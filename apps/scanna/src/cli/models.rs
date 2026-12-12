@@ -4,19 +4,39 @@ use scanna::{ModelInput, ModelServer, ModelService, NamingModel, ScanProfile};
 #[derive(Args)]
 pub(crate) struct ModelOptions {
     /// Ask an installed local model to suggest filing fields for each group.
-    #[arg(long, requires = "folder")]
+    #[arg(
+        env = "SCANNA_NAME_MODEL",
+        hide_env_values = true,
+        long,
+        requires = "folder"
+    )]
     name_model: Option<String>,
     /// Local model protocol.
-    #[arg(long, requires = "name_model")]
+    #[arg(
+        env = "SCANNA_MODEL_SERVICE",
+        hide_env_values = true,
+        long,
+        requires = "name_model"
+    )]
     model_service: Option<Service>,
     /// Override the loopback server port.
-    #[arg(long, requires = "name_model", value_parser = clap::value_parser!(u16).range(1..))]
+    #[arg(env = "SCANNA_MODEL_PORT", hide_env_values = true, long, requires = "name_model", value_parser = clap::value_parser!(u16).range(1..))]
     model_port: Option<u16>,
     /// First-page data permitted in a naming request.
-    #[arg(long, requires = "name_model")]
+    #[arg(
+        env = "SCANNA_MODEL_INPUT",
+        hide_env_values = true,
+        long,
+        requires = "name_model"
+    )]
     model_input: Option<Input>,
     /// Disable model requests saved in the selected profile.
-    #[arg(long, conflicts_with = "name_model")]
+    #[arg(
+        env = "SCANNA_NO_MODEL",
+        hide_env_values = true,
+        long,
+        conflicts_with = "name_model"
+    )]
     no_model: bool,
 }
 

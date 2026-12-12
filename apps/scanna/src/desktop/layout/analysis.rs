@@ -45,8 +45,8 @@ impl Models {
                 };
             return Ok(serde_json::to_string_pretty(&engine.read(&page)?)?);
         }
-        let model = ImageModel::open(&self.model)?;
-        Ok(serde_json::to_string_pretty(&model.analyze(
+        Ok(serde_json::to_string_pretty(&ImageModel::analyze_file(
+            &self.model,
             &page,
             &self.input,
             32,
@@ -86,7 +86,7 @@ pub(super) fn draw(w: &mut Workspace, parent: &egui::Ui) {
             ui.selectable_value(&mut models.ocr, true, "Text and coordinates");
         });
         ui.label(theme::muted(
-            "Only load models you trust. Inference runs locally.",
+            "Only use trusted models. Scanna runs selected files in a local process.",
         ));
         let mut file = |ui: &mut egui::Ui, title: &str, target: ModelFile, path: &mut PathBuf| {
             ui.horizontal(|ui| {

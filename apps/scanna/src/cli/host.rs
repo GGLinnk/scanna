@@ -9,30 +9,51 @@ use std::path::{Path, PathBuf};
 #[derive(clap::Args)]
 pub(crate) struct Request {
     /// Capture one document at this new path. Omit to inspect status only.
-    #[arg(long, short = 'o', alias = "output")]
+    #[arg(
+        env = "SCANNA_PLUGIN_OUT",
+        hide_env_values = true,
+        long,
+        short = 'o',
+        alias = "output"
+    )]
     out: Option<PathBuf>,
     /// Select a scanner ID, AirScan URL or the sample scanner.
-    #[arg(long, requires = "out")]
+    #[arg(
+        env = "SCANNA_PLUGIN_DEVICE",
+        hide_env_values = true,
+        long,
+        requires = "out"
+    )]
     device: Option<String>,
     /// Select the scanner input by ID.
-    #[arg(long, requires = "out")]
+    #[arg(
+        env = "SCANNA_PLUGIN_SOURCE",
+        hide_env_values = true,
+        long,
+        requires = "out"
+    )]
     source: Option<String>,
     /// Limit feeder faces per job. Use zero to clear a profile limit.
-    #[arg(long, requires = "out", value_parser = clap::value_parser!(u32).range(0..=2147483647))]
+    #[arg(env = "SCANNA_PLUGIN_PAGES", hide_env_values = true, long, requires = "out", value_parser = clap::value_parser!(u32).range(0..=2147483647))]
     pages: Option<u32>,
     /// Select a profile by name instead of the active one.
-    #[arg(long, requires = "out")]
+    #[arg(
+        env = "SCANNA_PLUGIN_PROFILE",
+        hide_env_values = true,
+        long,
+        requires = "out"
+    )]
     profile: Option<String>,
     /// Skip native device enumeration in the status report.
-    #[arg(long)]
+    #[arg(env = "SCANNA_PLUGIN_NO_PROBE", hide_env_values = true, long)]
     no_probe: bool,
     /// Suppress JSON output and use the exit code alone.
-    #[arg(long)]
+    #[arg(env = "SCANNA_PLUGIN_QUIET", hide_env_values = true, long)]
     quiet: bool,
 }
 
 impl Request {
-    pub(super) fn run(self, config: Option<&Path>) -> Result<()> {
+    pub(super) fn run(&self, config: Option<&Path>, setup: Result<()>) -> Result<()> {
         let mut report = json!({
             "protocol": 1,
             "version": env!("CARGO_PKG_VERSION"),
@@ -50,7 +71,7 @@ impl Request {
             "formats": ExportFormat::ALL,
             "devices": null,
         });
-        let result = self.execute(config, &mut report);
+        let result = setup.and_then(|()| self.execute(config, &mut report));
         report["ok"] = json!(result.is_ok());
         if let Err(error) = &result {
             report["error"] = json!(format!("{error:#}"));

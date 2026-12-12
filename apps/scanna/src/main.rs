@@ -24,6 +24,10 @@ fn main() -> std::process::ExitCode {
 
 fn run() -> anyhow::Result<()> {
     let arguments = Arguments::parse();
+    if matches!(arguments.command, Some(cli::Command::ModelWorker)) {
+        return cli::run(arguments);
+    }
+    scanna::ModelWorker::enable(&std::env::current_exe()?)?;
     if arguments.command.is_some() && (!arguments.images.is_empty() || arguments.export.is_some()) {
         use clap::CommandFactory;
         Arguments::command()
@@ -41,6 +45,7 @@ fn run() -> anyhow::Result<()> {
     #[cfg(feature = "desktop")]
     {
         use eframe::egui;
+        arguments.configure_scanner()?;
         let options = eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default()
                 .with_inner_size(desktop::WINDOW_SIZE)
@@ -68,6 +73,25 @@ fn run() -> anyhow::Result<()> {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn every_client_argument_has_a_scanna_environment_binding() {
+        use clap::CommandFactory;
+        fn check(command: &clap::Command) {
+            for arg in command.get_arguments() {
+                let key = arg.get_env().and_then(|s| s.to_str()).unwrap_or_default();
+                assert!(
+                    key.starts_with("SCANNA_"),
+                    "{} {}",
+                    command.get_name(),
+                    arg.get_id()
+                );
+                assert!(arg.is_hide_env_values_set(), "{key}");
+            }
+            command.get_subcommands().for_each(check);
+        }
+        check(&Arguments::command());
+    }
 
     #[test]
     fn opening_images_still_defaults_to_the_desktop() {

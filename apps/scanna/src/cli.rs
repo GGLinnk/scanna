@@ -6,14 +6,37 @@ mod models;
 mod package;
 
 use anyhow::{Context, Result, bail};
-pub(crate) use arguments::Arguments;
-use arguments::{Command, Options};
+use arguments::Options;
+pub(crate) use arguments::{Arguments, Command};
 use scanna::{ExportFormat, ImportBatch, Page, ProfileStore, ScanProfile, Tone, scanner};
 use std::path::{Path, PathBuf};
 
+impl Arguments {
+    pub(crate) fn configure_scanner(&self) -> Result<()> {
+        if let Some(path) = &self.airscan_trust {
+            scanna::Scanner::set_airscan_trust(path)?;
+        }
+        #[cfg(windows)]
+        if let Some(path) = &self.sane_library {
+            scanna::Scanner::set_sane_library(path)?;
+        }
+        Ok(())
+    }
+}
+
 pub(crate) fn run(args: Arguments) -> Result<()> {
+    if matches!(
+        args.command,
+        Some(Command::Devices { .. } | Command::Scan { .. } | Command::Maintenance { .. })
+    ) {
+        args.configure_scanner()?;
+    }
     let config = args.config.as_deref();
     match args.command {
+        Some(Command::ModelWorker) => {
+            scanna::ModelWorker::serve(std::io::stdin().lock(), std::io::stdout().lock())?;
+            Ok(())
+        }
         Some(Command::OcrModel { action }) => {
             use arguments::PackAction;
             let directory = scanna::OcrPack::directory_for(&profile_path(config)?);
@@ -35,7 +58,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&profile)?);
             Ok(())
         }
-        Some(Command::Plugin(request)) => request.run(config),
+        Some(Command::Plugin(ref request)) => request.run(config, args.configure_scanner()),
         Some(Command::Config { init, .. }) => {
             let path = profile_path(config)?;
             if init {
@@ -205,7 +228,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             let [page] = pages.as_slice() else {
                 bail!("Choose a single page for image analysis");
             };
-            let result = ImageModel::open(&model)?.analyze(page, &options, limit)?;
+            let result = ImageModel::analyze_file(&model, page, &options, limit)?;
             println!("{}", serde_json::to_string(&result)?);
             Ok(())
         }

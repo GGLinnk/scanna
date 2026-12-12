@@ -5,41 +5,72 @@ use scanna::{Cleanup, Film, Reduction};
 #[derive(Args, Default)]
 pub(super) struct Color {
     /// Correct the scanner response with a JSON matrix or a set of RGB patch pairs.
-    #[arg(long, alias = "color-profile")]
+    #[arg(
+        env = "SCANNA_SCANNER_PROFILE",
+        hide_env_values = true,
+        long,
+        alias = "color-profile"
+    )]
     scanner_profile: Option<std::path::PathBuf>,
     /// Ignore the color correction in the saved profile for this run.
-    #[arg(long, conflicts_with = "scanner_profile")]
+    #[arg(
+        env = "SCANNA_NO_SCANNER_PROFILE",
+        hide_env_values = true,
+        long,
+        conflicts_with = "scanner_profile"
+    )]
     no_scanner_profile: bool,
     /// Stretch input levels per color channel.
-    #[arg(long, num_args=0..=1, require_equals=true, default_missing_value="true")]
+    #[arg(env = "SCANNA_AUTO_LEVELS", hide_env_values = true, long, num_args=0..=1, require_equals=true, default_missing_value="true")]
     auto_levels: Option<bool>,
-    #[arg(long)]
+    #[arg(env = "SCANNA_LEVELS_BLACK", hide_env_values = true, long)]
     levels_black: Option<u8>,
-    #[arg(long)]
+    #[arg(env = "SCANNA_LEVELS_WHITE", hide_env_values = true, long)]
     levels_white: Option<u8>,
     /// Gamma from 0.01 to 10.
-    #[arg(long)]
+    #[arg(env = "SCANNA_LEVELS_GAMMA", hide_env_values = true, long)]
     levels_gamma: Option<f32>,
-    #[arg(long, allow_hyphen_values = true)]
+    #[arg(
+        env = "SCANNA_SATURATION",
+        hide_env_values = true,
+        long,
+        allow_hyphen_values = true
+    )]
     saturation: Option<i16>,
-    #[arg(long, allow_hyphen_values = true)]
+    #[arg(
+        env = "SCANNA_HUE",
+        hide_env_values = true,
+        long,
+        allow_hyphen_values = true
+    )]
     hue: Option<i16>,
     /// Comma-separated input:output control points in ascending order.
-    #[arg(long,value_parser=points)]
+    #[arg(env = "SCANNA_CURVES", hide_env_values = true, long,value_parser=points)]
     curves: Option<VecPoints>,
     /// Red, green and blue shifts in eight-bit units.
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
+    #[arg(
+        env = "SCANNA_CHANNELS",
+        hide_env_values = true,
+        long,
+        value_delimiter = ',',
+        allow_hyphen_values = true
+    )]
     channels: Vec<i16>,
-    #[arg(long,value_parser=film)]
+    #[arg(env = "SCANNA_FILM", hide_env_values = true, long,value_parser=film)]
     film: Option<Film>,
-    #[arg(long,value_parser=strength)]
+    #[arg(env = "SCANNA_GRAIN_REDUCTION", hide_env_values = true, long,value_parser=strength)]
     grain_reduction: Option<Reduction>,
-    #[arg(long,value_parser=strength)]
+    #[arg(env = "SCANNA_DUST", hide_env_values = true, long,value_parser=strength)]
     dust: Option<Reduction>,
-    #[arg(long)]
+    #[arg(env = "SCANNA_DESCREEN_DPI", hide_env_values = true, long)]
     descreen_dpi: Option<u16>,
     /// Clockwise adjustment from -45 to 45 degrees.
-    #[arg(long, allow_hyphen_values = true)]
+    #[arg(
+        env = "SCANNA_ANGLE",
+        hide_env_values = true,
+        long,
+        allow_hyphen_values = true
+    )]
     angle: Option<f32>,
 }
 
