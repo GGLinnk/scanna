@@ -12,7 +12,8 @@ mod defaults;
 #[cfg(test)]
 pub(super) use defaults::CONTROL_WIDTH;
 use defaults::{
-    MENU_ACCELERATOR_GAP, MENU_INSET, MENU_ROW_GAP, MENU_TEXT_PADDING, MENU_WIDTH, MENUS,
+    COMPACT_MENU_ROW_GAP, MENU_ACCELERATOR_GAP, MENU_INSET, MENU_ROW_GAP, MENU_TEXT_PADDING,
+    MENU_WIDTH, MENUS,
 };
 
 #[derive(Default)]
@@ -299,7 +300,11 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                     egui::Frame::popup(ui.style()).inner_margin(MENU_INSET).show(ui, |ui| {
                         ui.set_width(menu_width(ui, items));
                         ui.spacing_mut().button_padding.x = MENU_TEXT_PADDING;
-                        ui.spacing_mut().item_spacing.y = MENU_ROW_GAP;
+                        ui.spacing_mut().item_spacing.y = if ui.ctx().viewport_rect().height() < super::ROOMY_HEIGHT {
+                            COMPACT_MENU_ROW_GAP
+                        } else {
+                            MENU_ROW_GAP
+                        };
                         for (row, &(title, access, command)) in items.iter().enumerate() {
                             if matches!(
                                 command,
@@ -362,6 +367,9 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                     let response = ui.add(button);
                                     if command == SaveToProfile && !w.scanner.options.output.can_save() {
                                         response.on_disabled_hover_text("In Profiles and devices, choose an output folder and a valid filename.")
+                                    } else if command == HalfTurn {
+                                        response.on_hover_text("Rotate every marked page, or the current page if none are marked.")
+                                            .on_disabled_hover_text("Choose a page after the current operation finishes.")
                                     } else if command == SelectedBacks {
                                         response.on_hover_text("Turn marked backs. If no sides are recorded, pair marked pages front first.")
                                             .on_disabled_hover_text("Select a recorded back or a front and back pair.")

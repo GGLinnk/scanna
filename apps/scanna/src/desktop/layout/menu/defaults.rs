@@ -59,6 +59,7 @@ pub(super) const MENUS: [(&str, Key, &[Entry]); 6] = [
         &[
             ("Rotate left", Key::L, Left),
             ("Rotate right", Key::R, Right),
+            ("Rotate 180°", Key::O, HalfTurn),
             ("Turn selected backs 180°", Key::K, SelectedBacks),
             ("Frame book spread", Key::B, Book),
             ("Next area", Key::N, NextArea),
@@ -115,6 +116,7 @@ pub(in crate::desktop::layout) const CONTROL_WIDTH: f32 = 44.;
 pub(super) const MENU_WIDTH: f32 = 368.;
 pub(super) const MENU_INSET: i8 = 8;
 pub(super) const MENU_ROW_GAP: f32 = 2.;
+pub(super) const COMPACT_MENU_ROW_GAP: f32 = 1.;
 pub(super) const MENU_TEXT_PADDING: f32 = 12.;
 pub(super) const MENU_ACCELERATOR_GAP: f32 = 40.;
 pub(super) const ICON_SIZE: f32 = 11.;
