@@ -42,6 +42,24 @@ pub(crate) struct Request {
         value_name = "AREA"
     )]
     scan_area: Option<super::arguments::ScanBounds>,
+    /// Override scan width with a pixel count, a length such as 80mm or max for the source edge.
+    #[arg(
+        env = "SCANNA_PLUGIN_SCAN_WIDTH",
+        hide_env_values = true,
+        long,
+        requires = "out",
+        value_name = "LENGTH"
+    )]
+    scan_width: Option<super::arguments::ScanLength>,
+    /// Override scan height with a pixel count, a length such as 80mm or max for the source edge.
+    #[arg(
+        env = "SCANNA_PLUGIN_SCAN_HEIGHT",
+        hide_env_values = true,
+        long,
+        requires = "out",
+        value_name = "LENGTH"
+    )]
+    scan_height: Option<super::arguments::ScanLength>,
     /// Request the scanner resolution used for pixel coordinates.
     #[arg(env = "SCANNA_PLUGIN_DPI", hide_env_values = true, long, requires = "out", value_parser = clap::value_parser!(i32).range(1..))]
     dpi: Option<i32>,
@@ -158,6 +176,7 @@ impl Request {
             .or_else(|| profile.request.is_none().then(|| "sample".to_owned()));
         let job = Capture {
             area: self.scan_area,
+            lengths: [self.scan_width, self.scan_height],
             page_limit: self.pages,
             back: super::back_side(self.rotate_backs),
             skip_blank_backs: self.skip_blank_backs,
