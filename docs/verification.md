@@ -23,20 +23,42 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna --test corrections` | Check text revisions, isolation, word positions and Unicode extraction. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --no-default-features --test commands -- corrections::` | Apply valid revisions and verify preservation after a late failure. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --lib -- reading::apply::tests` | Exercise correction history, selection changes and unsaved content. |
-| `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop` | Check that child windows receive only their own scripted events. |
+| `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop --example verify_local` | Check input routing and desktop isolation without opening windows. |
+| `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --lib -- pages::selection` | Exercise side choices, arrow keys, focus, invalid ranges, pairing and undo offscreen. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --lib -- interaction::` | Drive the menu, document history and print range through egui_kittest. |
 | `cargo test --locked --release -p scanna --test large_tiff -- --ignored --nocapture` | Write and reopen a real BigTIFF with a directory beyond 4 GiB. Keep at least 5 GiB free in the local temporary directory. |
 | `cargo test --locked --release -p scanna-app --no-default-features --test cups -- --ignored` | Exercise an isolated print queue as an unprivileged user on Linux with cups-daemon and cups-client. |
 | `cargo doc --locked --workspace --no-deps --document-private-items` | Build the workspace reference. |
-| `cargo run --locked --release -p scanna-app --example verify_desktop -- target/native-wide` | Exercise native windows at 1220 by 780 in dark mode. |
-| `cargo run --locked --release -p scanna-app --example verify_desktop -- target/native-compact --compact` | Exercise the minimum size of 880 by 580 in light mode. |
-| `cargo run --release --locked -p scanna-app --example verify_local` | Check formatting, lints, documentation, tests, console mode and both desktop sizes. |
+| `cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/native-wide` | Exercise native windows at 1220 by 780 in dark mode. |
+| `cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/native-compact --compact` | Exercise the minimum size of 880 by 580 in light mode. |
+| `cargo run --release --locked -p scanna-app --example verify_local` | Check formatting, lints, documentation, offscreen interactions and console mode. |
+| `cargo run --release --locked -p scanna-app --example verify_local -- --isolated-desktop` | Include both native sizes on a private display. |
 | `cargo run --release --locked -p scanna-app --example verify_local -- --target aarch64-apple-darwin` | Add a Clippy pass for an installed cross target. |
 | `cargo run --release --locked -p scanna-app --example verify_local -- --sane-library <absolute-dll-path>` | Check two Windows SANE sessions with a trusted DLL and a temporary empty backend list. |
 | `cargo run --release --locked -p scanna-app --example verify_local -- --linux-drivers` | Also exercise the SANE test driver and the isolated CUPS scheduler in both Linux builds. |
 | `cargo run --release --locked -p scanna-app --no-default-features --example verify_local -- --console-only` | Run library and console checks on a host without a desktop session. |
 
-With Xvfb on Linux, prefix the graphical command with `xvfb-run -a -s "-screen 0 1600x1000x24"`.
+## Keyboard focus during checks
+
+Use targeted offscreen tests while editing.
+Reuse valid results for unchanged functionality.
+Reserve full native scenarios for the final layout and run only a missing scenario after an interruption.
+The local runner opens no native test windows by default.
+Even a direct call to the desktop scenario requires `--isolated-desktop`.
+
+On Windows the [display check](../apps/scanna/examples/verify_desktop/windows.rs) binds the event loop to a private [Windows desktop](https://learn.microsoft.com/en-us/windows/win32/winstation/desktops).
+It checks the thread's desktop handle and the desktop window before creating any Scanna windows.
+It never requests permission to switch the input desktop.
+A refusal stops the scenario before rendering.
+Ignoring input events or starting the parent without activation alone cannot prevent a child window from taking focus.
+
+On other systems the flag confirms that a separate display or test session is already available.
+On Linux, use a private headless compositor or prefix the graphical command with `env -u WAYLAND_DISPLAY xvfb-run -a -s "-screen 0 1600x1000x24"`.
+On macOS, use a dedicated test session.
+Leave native evidence open if no isolated environment is available.
+
+## Native scenario
+
 The [workflow](../.github/workflows/native.yml) allows manual runs and pull requests targeting `main` or `dev`.
 A direct push has no trigger.
 New commits to an open pull request can generate a [pull request synchronization event](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request).
@@ -72,7 +94,7 @@ It clears the marks and extends the range from page 1 to page 3 using Shift+Righ
 Shift+Left shortens the range to pages 1 and 2.
 After a removal and undo, the script opens **Select group** with `Ctrl+J`, filters by part of a name and confirms with Enter.
 It removes the group from all three pages with `Alt+E` and `N` and checks both levels of group history.
-It checks 34 window centers with a tolerance of two physical pixels when the host exposes bounds.
+It checks 37 window centers with a tolerance of two physical pixels when the host exposes bounds.
 The folder, post-save program, color profile, private HTTPS authority and OCR program windows use a deliberately moved profile window as their parent.
 The model chooser uses a separately moved analysis window as its parent.
 The protected destination uses the last center of the password window after a deliberate move.
@@ -89,30 +111,35 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.30 local runner completed the following checks.
+The 0.2.31 local runs completed the following checks.
 
 | Configuration | Windows x64 | Ubuntu x64 under WSL |
 | --- | ---: | ---: |
-| Workspace with all features | 505 | 491 |
-| Console | 104 | 104 |
+| Workspace with all features | 515 | 501 |
+| Console | 106 | 106 |
 | Driver checks | 1 | 8 |
-| Total | 610 | 603 |
+| Total | 622 | 615 |
 
 The separate child input isolation test passed on both hosts.
+The Windows wide scenario completed before the runner change.
+The compact scenario was stopped because its child windows could take focus.
+The Windows desktop check failed closed when desktop creation was denied.
+After confirming that the test thread was bound to a different desktop, the compact scenario completed on that private desktop.
+The runner also rejected a direct call without the display flag and a request combining console mode with native windows.
 
-The Windows console also passed all 94 command tests in an unoptimized build.
+The Windows console also passed all 96 command tests in an unoptimized build.
 
 The debug build previously exhausted the Windows stack on startup.
 The parser now handles scanning, conversion, reading and model analysis in separate argument types.
 The Windows run also passed the SANE library check.
 The Linux runner passed three SANE checks and one CUPS check in each build.
-Windows and X11 each measured 68 identical window centers across the two window sizes.
+Windows and X11 each measured 74 identical window centers across the two window sizes.
 Each run reopened two three-page PDFs, six five-page PDFs and two six-page PDFs with the corresponding text exports.
 Each host also reopened two pairs of encrypted group PDFs.
-With X11 at 150 percent scale, each axis of all 68 comparisons differed by at most half a physical pixel.
+With X11 at 150 percent scale, each axis of all 74 comparisons differed by at most half a physical pixel.
 The scaled workspace frames measured 1830 by 1170 and 1320 by 870 pixels.
-A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 192 application frames and reopened the same fourteen PDFs and two text files.
-The Wayland backend provided no window positions for the 68 comparisons.
+A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 206 application frames and reopened the same fourteen PDFs and two text files.
+The Wayland backend provided no window positions for the 74 comparisons.
 The compositor controls placement on that backend.
 The local macOS ARM64 check was a cross-target Clippy pass.
 The Windows and Linux ZIP archives were extracted and checked against both executables, the manual, the MIT license and the Inter license.
@@ -646,6 +673,44 @@ Neither retained blank front produced text.
 These results use the sample feeder.
 Physical feed order, paper tint and faint printing still require a device check.
 
+## Recorded sheet sides
+
+The mixed feeder reproduced a loss of two blank fronts in 0.2.30.
+A second filter on the saved six-page TIFF treated pages 2 and 4 as backs.
+Poppler found only four pages after conversion.
+The recorded backs in that filtered stack actually occupy pages 3 and 6.
+
+[Sheet sides](../crates/scanna/src/document/page/sheet_side.rs) now follow the completed face through callback delivery, splitting, movement, cleanup and replacement.
+The [selection tests](../crates/scanna/tests/blank_backs.rs) check a stack with an unrelated insert, a replacement and two views per face.
+The four back views in the twelve-page output have zero-based indices 4, 5, 10 and 11.
+A missing page invalidates the whole edit before any side changes.
+
+Scanna writes its own names in the standard TIFF [PageName field](https://www.loc.gov/preservation/digital/formats/content/tiff_tags.shtml).
+The field identifies each view's side and whether the source passed the blank check.
+The [decoder](../crates/scanna/src/document/page/tiff_side.rs) recognizes only the exact Scanna names.
+Pixels still have to pass the blank check on import.
+[TIFF tests](../crates/scanna/src/document/export/tiff.rs) cover an unknown name, ink under a false blank label and two BigTIFF pages with different sides and resolutions.
+
+The [desktop checks](../apps/scanna/src/desktop/layout/pages/selection/tests.rs) cover mouse input, arrow keys, Alt shortcuts and Enter after correcting an invalid list.
+The count, page numbers and action labels fit at 100, 125, 150 and 200 percent scale in both themes.
+Across eight layouts, 103 frames per layout gave 824 native frames.
+The sampled capitals of the side choices, the count and page digits, and the two action labels shared vertical centers in each row.
+Sampled text in these rows reached at least 7.09 to 1 contrast in light mode and 8.60 to 1 in dark mode.
+The no-match error reached at least 6.91 to 1 and 8.51 to 1 respectively.
+
+Each native scenario selected the two remaining backs and checked the orientation of all six images after rotation.
+Removing the four fronts left exactly two printed backs.
+Undo restored all six pages.
+Two independent flatbed captures started without recorded sides.
+An invalid selection left both untouched.
+Correcting the range paired the two scans and focused the second page.
+Undo removed the pairing.
+
+Both programs in both archives saved the mixed stack as TIFF and filtered it again into a second TIFF.
+MuPDF on Windows and Poppler on Linux reopened searchable outputs from the second file.
+The full stack had six pages, the fronts had four, the backs had two and the range from 2 through 5 had one back.
+The pixels and recognized words matched the corresponding source views in every output.
+
 ## Interrupted scans and retained pages
 
 The [file scanner tests](../crates/scanna/tests/file_scanner.rs) use a three-page TIFF at 254 DPI.
@@ -699,7 +764,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 
 | Reference | Scanna behavior | Verification or gap |
 | --- | --- | --- |
-| [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) cover order and polling. [Group changes](#changing-the-next-group) cover future scans. [Duplex groups](#duplex-groups) verify face order after blank removal. [Back rotation](#turning-duplex-backs) covers separate feeder batches and marked pages. [Blank backs](#skipping-blank-backs) checks filtering and review while preserving fronts. [Interruption checks](#interrupted-scan-feedback) verify the last received regions. |
+| [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) cover order and polling. [Group changes](#changing-the-next-group) cover future scans. [Duplex groups](#duplex-groups) verify face order after blank removal. [Back rotation](#turning-duplex-backs) covers separate feeder batches and marked pages. [Blank backs](#skipping-blank-backs) checks filtering and review while preserving fronts. [Recorded sides](#recorded-sheet-sides) covers edited stacks and repeated TIFF filtering. [Interruption checks](#interrupted-scan-feedback) verify the last received regions. |
 | [ScanPro editing](https://github.com/mica-alex/ScanPro#scanpro) | Insert, rescan, rotate, group, rearrange, remove, undo and redo | [Book spreads](#book-spreads-and-numbered-crops), [scan placement](#scan-insertion-and-replacement) and [selection moves](#moving-pages) exercise edits and retained pages. |
 | [ScanPro output](https://github.com/mica-alex/ScanPro#scanpro) | Direct and automatic filing, filename preview, formatted dates, group limits and extra formats | [Workflow tests](../crates/scanna/tests/workflow.rs) check traversal, collisions, grouping, date extraction and preview accuracy. [Command tests](../apps/scanna/tests/commands.rs) verify refusal to overwrite before acquisition. |
 | [ScanPro PDF](https://github.com/mica-alex/ScanPro#scanpro) | Searchable PDF and original JPEG reuse for eligible unedited pages | [JPEG tests](../crates/scanna/tests/jpeg.rs) verify byte identity and cropped image replacement. |
