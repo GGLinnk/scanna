@@ -830,6 +830,57 @@ impl Scenario {
                     "Undo did not restore the page selection edit"
                 );
                 println!("Verified page ranges, cancellation and undo");
+                Some((command, Key::G))
+            }
+            109 => {
+                check_center(input, GROUP)?;
+                *self.child_key.lock().unwrap() = Some((
+                    ViewportId::from_hash_of(GROUP),
+                    Event::Text("Receipts".into()),
+                ));
+                None
+            }
+            110 => Some((command, Key::A)),
+            111 => {
+                self.send_to(GROUP, Modifiers::NONE, Key::Enter);
+                None
+            }
+            112 => {
+                ensure!(
+                    pages.iter().all(|page| page.group().is_none())
+                        && input
+                            .viewports
+                            .contains_key(&ViewportId::from_hash_of(GROUP)),
+                    "A pending group was applied to a different selection"
+                );
+                self.capture(ctx, "group-changed", ViewportId::from_hash_of(GROUP));
+                None
+            }
+            113 => {
+                self.send_to(GROUP, Modifiers::ALT, Key::U);
+                None
+            }
+            114 => {
+                self.capture(ctx, "group-updated", ViewportId::from_hash_of(GROUP));
+                None
+            }
+            115 => {
+                self.send_to(GROUP, Modifiers::NONE, Key::Enter);
+                None
+            }
+            116 => {
+                ensure!(
+                    pages.len() == 3 && pages.iter().all(|page| page.group() == Some("Receipts")),
+                    "The reviewed group lost its name or pages"
+                );
+                Some((command, Key::Z))
+            }
+            117 => {
+                ensure!(
+                    pages.len() == 3 && pages.iter().all(|page| page.group().is_none()),
+                    "Grouping was not a single undo step"
+                );
+                println!("Verified a changed group selection, explicit update and undo");
                 for (name, capture) in self.captures.drain(..) {
                     capture
                         .recv_timeout(Duration::from_secs(3))
