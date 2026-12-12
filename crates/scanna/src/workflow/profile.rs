@@ -98,11 +98,29 @@ impl ScanProfile {
 
     /// Processes a batch in source order, preserving region order within each sheet.
     pub fn process(&self, pages: Vec<Page>) -> Result<Vec<Page>, DocumentError> {
+        let mut result = Vec::new();
+        self.process_into(pages, &mut result)?;
+        Ok(result)
+    }
+
+    /// Appends each finished region to the caller's collection in scan order.
+    ///
+    /// A later failure leaves prior results available for recovery.
+    /// No source pixels outside a successfully processed view are appended.
+    ///
+    /// # Errors
+    ///
+    /// Invalid profiles and recognition setup fail before appending any pages.
+    /// Framing or cleanup can fail after earlier pages have been appended.
+    pub fn process_into(
+        &self,
+        pages: Vec<Page>,
+        result: &mut Vec<Page>,
+    ) -> Result<(), DocumentError> {
         if !self.valid() {
             return Err(DocumentError::InvalidProcessing);
         }
         let apply = self.cleanup.prepare_with(&self.export.recognition)?;
-        let mut result = Vec::new();
         for page in pages {
             for view in self.frame(page)? {
                 if let Some(cleaned) = apply(&view)? {
@@ -110,6 +128,6 @@ impl ScanProfile {
                 }
             }
         }
-        Ok(result)
+        Ok(())
     }
 }
