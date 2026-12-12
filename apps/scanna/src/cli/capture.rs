@@ -117,23 +117,27 @@ impl Capture {
             .source
             .as_deref()
             .or_else(|| saved.map(|r| r.source_id.as_str()));
-        let source = scanner::sources(&device)?
-            .into_iter()
-            .find(|source| source_id.is_none_or(|id| source.id == id))
-            .context("Scan source unavailable")?;
+        let saved = saved.filter(|r| source_id == Some(r.source_id.as_str()));
+        let requested_color = self.color.as_deref().map(|name| match name {
+            "mono" => 0,
+            "gray" => 2,
+            _ => 3,
+        });
+        let dpi = self.dpi.or_else(|| saved.and_then(|r| r.resolution));
+        let color = requested_color.or_else(|| saved.and_then(|r| r.color));
+        let mut sources = scanner::sources(&device)?;
+        let index = device
+            .source_index(&sources, source_id, dpi, color)
+            .context("Scan source unavailable for the requested resolution and color")?;
+        let source = sources.swap_remove(index);
         let mut settings = saved
-            .filter(|r| r.source_id == source.id)
             .map(|r| [r.resolution, r.color, r.brightness, r.contrast])
             .unwrap_or_else(|| source.defaults());
         if let Some(dpi) = self.dpi {
             settings[0] = Some(dpi);
         }
-        if let Some(color) = &self.color {
-            settings[1] = Some(match color.as_str() {
-                "mono" => 0,
-                "gray" => 2,
-                _ => 3,
-            });
+        if let Some(color) = requested_color {
+            settings[1] = Some(color);
         }
         let mut request = source
             .request(&device, settings, false)
@@ -143,18 +147,10 @@ impl Capture {
         {
             bail!("The scanner does not advertise the requested resolution or color mode");
         }
-        request.area = self.area.or_else(|| {
-            saved
-                .filter(|r| r.source_id == source.id)
-                .and_then(|r| r.area)
-        });
+        request.area = self.area.or_else(|| saved.and_then(|r| r.area));
         request.page_limit = self
             .page_limit
-            .or_else(|| {
-                saved
-                    .filter(|r| r.source_id == source.id)
-                    .and_then(|r| r.page_limit)
-            })
+            .or_else(|| saved.and_then(|r| r.page_limit))
             .filter(|&pages| pages != 0);
         if !request.valid_limit() {
             return Err(scanna::ScannerError::PageLimit.into());
