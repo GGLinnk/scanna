@@ -163,6 +163,22 @@ impl Page {
         Ok(None)
     }
 
+    /// Returns the number of bits in each stored color or grayscale channel.
+    ///
+    /// The display preview always uses eight bits per channel.
+    /// Cropping and rotation leave this value unchanged.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let page = scanna::Page::from_image(image::DynamicImage::new_rgb16(2, 1), "Photo".into())?;
+    /// assert_eq!(page.bits_per_channel(), 16);
+    /// # Ok::<(), scanna::DocumentError>(())
+    /// ```
+    pub fn bits_per_channel(&self) -> u16 {
+        self.color.bits_per_pixel() / u16::from(self.color.channel_count())
+    }
+
     /// Returns the edited dimensions in pixels.
     pub fn dimensions(&self) -> [u32; 2] {
         let crop = self.crop.rotated(self.dimensions, self.quarter_turns);
