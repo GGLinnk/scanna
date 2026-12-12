@@ -9,7 +9,7 @@ mod page;
 mod paper;
 mod pixels;
 mod processing;
-pub use processing::{Cleanup, Tone};
+pub use processing::{Cleanup, Film, Levels, Reduction, Tone};
 mod session;
 #[cfg(test)]
 mod tests;

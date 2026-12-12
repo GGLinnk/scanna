@@ -16,6 +16,10 @@ pub enum Tone {
     Document,
     /// Invert a film negative.
     Negative,
+    /// Convert luminance to a warm brown scale.
+    Sepia,
+    /// Convert luminance to a blue scale.
+    Blue,
 }
 
 impl Tone {
@@ -26,6 +30,20 @@ impl Tone {
             Self::Negative => {
                 image.invert();
                 image
+            }
+            Self::Sepia | Self::Blue => {
+                let tint = if self == Self::Sepia {
+                    [255., 224., 174.]
+                } else {
+                    [170., 215., 255.]
+                };
+                let mut rgb = image.into_rgb8();
+                for pixel in rgb.pixels_mut() {
+                    let [r, g, b] = pixel.0.map(f32::from);
+                    let intensity = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.;
+                    pixel.0 = tint.map(|channel| (channel * intensity).round() as u8);
+                }
+                DynamicImage::ImageRgb8(rgb)
             }
             Self::Document => DynamicImage::ImageLuma8(document(&image.to_luma8())),
         }

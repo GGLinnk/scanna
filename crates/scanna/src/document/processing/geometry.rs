@@ -60,9 +60,13 @@ pub(super) fn deskew(image: DynamicImage) -> DynamicImage {
     if best.0 == 0 {
         return image;
     }
+    rotate(image, best.0 as f32 * STEP_DEGREES)
+}
+
+pub(super) fn rotate(image: DynamicImage, degrees: f32) -> DynamicImage {
     DynamicImage::ImageRgb8(rotate_about_center_no_crop(
-        &image.to_rgb8(),
-        (best.0 as f32 * STEP_DEGREES).to_radians(),
+        &image.into_rgb8(),
+        degrees.to_radians(),
         Interpolation::Bilinear,
         Border::Constant(Rgb([u8::MAX; 3])),
     ))

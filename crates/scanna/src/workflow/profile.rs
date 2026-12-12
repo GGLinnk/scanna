@@ -83,10 +83,11 @@ impl ScanProfile {
         if !self.valid() {
             return Err(DocumentError::InvalidProcessing);
         }
+        let apply = self.cleanup.prepare()?;
         let mut result = Vec::new();
         for page in pages {
             for view in self.frame(page)? {
-                if let Some(cleaned) = self.cleanup.apply(&view)? {
+                if let Some(cleaned) = apply(&view)? {
                     result.push(cleaned);
                 }
             }

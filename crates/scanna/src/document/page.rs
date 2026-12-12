@@ -19,6 +19,7 @@ pub struct Page {
     dimensions: [u32; 2],
     preview: Arc<RgbaImage>,
     quarter_turns: u8,
+    pub(super) rotation_locked: bool,
     crop: PixelRegion,
     paper_format: PaperFormat,
     dpi: Option<[f32; 2]>,
@@ -51,6 +52,7 @@ impl Page {
                 image.into_rgba8()
             }),
             quarter_turns: 0,
+            rotation_locked: false,
             crop: PixelRegion::entire(dimensions),
             paper_format: PaperFormat::default(),
             dpi: None,
@@ -178,6 +180,7 @@ impl Page {
 
     /// Applies a clockwise or counterclockwise quarter-turn.
     pub fn rotate(&mut self, clockwise: bool) {
+        self.rotation_locked = true;
         let step = if clockwise { 1 } else { MAX_QUARTER_TURNS - 1 };
         self.quarter_turns = (self.quarter_turns + step) % MAX_QUARTER_TURNS;
         self.paper_format = self.paper_format.rotated();

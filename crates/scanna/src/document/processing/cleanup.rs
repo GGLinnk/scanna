@@ -1,8 +1,8 @@
 use image::{DynamicImage, Rgb, RgbImage};
 use serde::{Deserialize, Serialize};
 
-use super::{Tone, geometry};
-use crate::document::{DocumentError, Page, over_white};
+use super::{Film, Levels, Reduction, Tone, geometry};
+use crate::document::{DocumentError, LocalOcr, Page, over_white};
 
 const INK_THRESHOLD: u8 = 225;
 const MIN_INK_PER_MILLION: u64 = 100;
@@ -16,6 +16,18 @@ const WHITE_PERCENTILE: usize = 100;
 pub struct Cleanup {
     /// Final color treatment.
     pub tone: Tone,
+    /// Per-channel levels and curves.
+    pub levels: Levels,
+    /// Photographic original response.
+    pub film: Film,
+    /// Suppress grain while retaining local contrast.
+    pub grain: Reduction,
+    /// Repair isolated outlier pixels using the visible RGB channels.
+    pub dust: Reduction,
+    /// Printed halftone screen frequency, in lines per inch.
+    pub descreen_dpi: Option<u16>,
+    /// Manual clockwise adjustment in tenths of a degree.
+    pub angle_tenths: i16,
     /// Signed offset in eight-bit channel units.
     pub brightness: i16,
     /// Contrast adjustment in percent.
@@ -26,6 +38,8 @@ pub struct Cleanup {
     pub flip: bool,
     /// Normalize the bright end of each color channel independently.
     pub white_balance: bool,
+    /// Use printed text to orient a page unless the user already rotated it.
+    pub auto_orient: bool,
     /// Estimate small text line inclinations and expand the canvas to retain corners.
     pub deskew: bool,
     /// Trim white margins after straightening.
@@ -44,7 +58,12 @@ impl Cleanup {
 
     /// Checks profile values before decoding a page.
     pub fn valid(&self) -> bool {
-        (-Self::MAX_BRIGHTNESS..=Self::MAX_BRIGHTNESS).contains(&self.brightness)
+        self.levels.valid()
+            && (-450..=450).contains(&self.angle_tenths)
+            && self
+                .descreen_dpi
+                .is_none_or(|dpi| (25..=300).contains(&dpi))
+            && (-Self::MAX_BRIGHTNESS..=Self::MAX_BRIGHTNESS).contains(&self.brightness)
             && (-Self::MAX_CONTRAST..=Self::MAX_CONTRAST).contains(&self.contrast)
     }
 
@@ -54,19 +73,74 @@ impl Cleanup {
     ///
     /// Invalid adjustments, inaccessible source files and encoding failures leave the original intact.
     pub fn apply(&self, page: &Page) -> Result<Option<Page>, DocumentError> {
+        self.prepare()?(page)
+    }
+
+    /// Shares one recognition engine across an ordered batch.
+    ///
+    /// # Errors
+    ///
+    /// Rejects invalid settings or incompatible OCR models before processing any pages.
+    pub fn prepare(
+        &self,
+    ) -> Result<impl Fn(&Page) -> Result<Option<Page>, DocumentError> + '_, DocumentError> {
         if !self.valid() {
             return Err(DocumentError::InvalidProcessing);
         }
-        if *self == Self::default() {
+        let engine = self.auto_orient.then(LocalOcr::new).transpose()?;
+        Ok(move |page: &Page| {
+            let Some(mut output) = self.apply_pixels(page)? else {
+                return Ok(None);
+            };
+            if let Some(engine) = &engine
+                && !page.rotation_locked
+            {
+                let layer = engine.read(&output)?;
+                if layer
+                    .lines
+                    .iter()
+                    .flatten()
+                    .filter(|word| word.text.chars().any(|c| c.is_alphabetic()))
+                    .count()
+                    >= 2
+                {
+                    for _ in 0..layer.turns {
+                        output.rotate(true);
+                    }
+                }
+            }
+            Ok(Some(output))
+        })
+    }
+
+    fn apply_pixels(&self, page: &Page) -> Result<Option<Page>, DocumentError> {
+        let no_enhancement = *self
+            == Self {
+                auto_orient: self.auto_orient,
+                skip_blank: self.skip_blank,
+                ..Self::default()
+            };
+        if no_enhancement && !self.skip_blank {
             return Ok(Some(page.clone()));
         }
         let mut image = flatten(page.render()?);
         if self.skip_blank && Self::is_blank(&image) {
             return Ok(None);
         }
+        if no_enhancement {
+            return Ok(Some(page.clone()));
+        }
+        if let Some(screen) = self.descreen_dpi {
+            let dpi = page.dpi().map_or(300., |axes| axes[0]);
+            let sigma = (dpi / f32::from(screen) * 0.35).clamp(0.5, 3.);
+            image = image::imageops::blur(&image, sigma);
+        }
+        Reduction::filter(&mut image, self.grain, self.dust);
+        self.film.apply(&mut image);
         if self.white_balance {
             balance(&mut image);
         }
+        self.levels.apply(&mut image);
         let mut image = DynamicImage::ImageRgb8(image);
         if self.mirror {
             image = image.fliph();
@@ -76,6 +150,9 @@ impl Cleanup {
         }
         if self.deskew {
             image = geometry::deskew(image);
+        }
+        if self.angle_tenths != 0 {
+            image = geometry::rotate(image, f32::from(self.angle_tenths) / 10.);
         }
         if self.brightness != 0 {
             image = image.brighten(self.brightness.into());
@@ -94,6 +171,7 @@ impl Cleanup {
         result.set_dpi(page.dpi());
         result.set_paper_format(page.paper_format());
         result.series.clone_from(&page.series);
+        result.rotation_locked = page.rotation_locked;
         result.set_group(page.group().unwrap_or_default());
         Ok(Some(result))
     }

@@ -23,8 +23,8 @@ pub mod workflow;
 pub use workflow::{OutputPlan, ProfileError, ProfileStore, ScanProfile, ScanSeries};
 
 pub use document::{
-    Cleanup, Document, DocumentError, ExportFormat, ImportBatch, LocalOcr, Page, PaperFormat,
-    TextLayer, Tone, Word,
+    Cleanup, Document, DocumentError, ExportFormat, Film, ImportBatch, Levels, LocalOcr, Page,
+    PaperFormat, Reduction, TextLayer, Tone, Word,
 };
 pub use printer::{Orientation, PrintRequest, Printer, PrinterError};
 pub use scanner::{Acquisition, ScanPreview, ScanRequest, Scanner, ScannerError, Source};
