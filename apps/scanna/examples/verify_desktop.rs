@@ -296,21 +296,31 @@ impl Scenario {
     ) -> Result<bool> {
         let id = ViewportId::from_hash_of(READING);
         let view = self.workspace.recognized_page();
-        if self.reading_step == 21 {
-            ensure!(view.is_none(), "Reading window remained open");
-            self.send_main(input, command, Key::Z);
+        let Some((number, text)) = view else {
+            match self.reading_step {
+                9 => self.send_main(input, command, Key::A),
+                10 => self.send_main(input, Modifiers::NONE, Key::Delete),
+                11 => {
+                    ensure!(
+                        self.workspace.document().pages().is_empty(),
+                        "The selection still has pages"
+                    );
+                    self.send_main(input, command | Modifiers::SHIFT, Key::T);
+                }
+                28 => self.send_main(input, command, Key::Z),
+                29 => {
+                    ensure!(
+                        self.workspace.document().output_views().count() == 5,
+                        "Undo lost a source"
+                    );
+                    println!("Verified reading navigation, correction, refresh and crop undo");
+                    return Ok(true);
+                }
+                _ => anyhow::bail!("Missing reading at step {}", self.reading_step),
+            }
             self.reading_step += 1;
             return Ok(false);
-        }
-        if self.reading_step == 22 {
-            ensure!(
-                self.workspace.document().output_views().count() == 5,
-                "Undo lost a source"
-            );
-            println!("Verified reading navigation, correction, refresh and crop undo");
-            return Ok(true);
-        }
-        let (number, text) = view.context("No reading window")?;
+        };
         let page = number.index();
         match self.reading_step {
             0 => {
@@ -343,27 +353,46 @@ impl Scenario {
                 );
                 self.capture(ctx, "ocr-changed", id);
             }
-            8 => self.send_main(input, command | Modifiers::SHIFT, Key::T),
-            9 => {
+            8 => self.send_to(READING, Modifiers::NONE, Key::Escape),
+            12 => {
+                check_center(input, READING)?;
+                ensure!(text == "Corrected first page", "Missing edited reading");
+                self.capture(ctx, "ocr-empty", id);
+                self.send_to(READING, Modifiers::ALT, Key::U);
+            }
+            13 => {
+                ensure!(text == "Corrected first page", "Empty refresh lost edits");
+                self.send_main(input, command, Key::Z);
+            }
+            14 => {
+                ensure!(
+                    self.workspace.document().output_views().count() == 6,
+                    "Undo did not restore the spread"
+                );
+                println!("Reopened edited text without source pages and restored the document");
+                self.send_main(input, command, Key::D);
+            }
+            15 => self.send_main(input, command | Modifiers::SHIFT, Key::T),
+            16 => {
                 ensure!(text.contains("Corrected"), "Repeated command erased edits");
                 self.send_to(READING, Modifiers::ALT, Key::U);
             }
-            10 => self.capture(ctx, "ocr-replace", id),
-            11 => self.send_to(READING, Modifiers::ALT, Key::K),
-            12 => {
+            17 => self.capture(ctx, "ocr-replace", id),
+            18 => self.send_to(READING, Modifiers::ALT, Key::K),
+            19 => {
                 ensure!(text.contains("Corrected"), "Keep edits failed");
                 self.send_to(READING, Modifiers::ALT, Key::U);
             }
-            13 => self.send_to(READING, Modifiers::ALT, Key::R),
-            14 => {
+            20 => self.send_to(READING, Modifiers::ALT, Key::R),
+            21 => {
                 ensure!(
                     !text.contains("Corrected"),
                     "The new reading did not replace edits"
                 );
                 self.capture(ctx, "ocr-refreshed", id);
             }
-            15..=19 => self.send_to(READING, Modifiers::ALT, Key::ArrowRight),
-            20 => {
+            22..=26 => self.send_to(READING, Modifiers::ALT, Key::ArrowRight),
+            27 => {
                 ensure!(page == 5, "The sixth output page is unreachable");
                 self.send_to(READING, Modifiers::NONE, Key::Escape);
             }
