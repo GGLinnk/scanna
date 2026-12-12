@@ -26,6 +26,7 @@ use defaults::{MAX_QUARTER_TURNS, PREVIEW_EDGE, THUMBNAIL_EDGE};
 #[derive(Clone)]
 pub struct Page {
     source: Arc<NamedTempFile>,
+    blank_source: bool,
     history: Arc<text::History>,
     correction: Option<Correction>,
     name: String,
@@ -72,6 +73,7 @@ impl Page {
         let dimensions = [image.width(), image.height()];
         Ok(Self {
             source: Arc::new(source),
+            blank_source: super::Cleanup::blank_snapshot(&image),
             history: Arc::default(),
             correction: None,
             name,
@@ -192,6 +194,15 @@ impl Page {
             && self.dpi == other.dpi
             && self.group == other.group
             && self.same_areas(other)
+    }
+
+    /// Returns whether the complete source snapshot is nearly white.
+    ///
+    /// The test uses [super::Cleanup::is_blank] before software crops and turns.
+    /// A blank region of a printed source does not make the entire side blank.
+    /// This reads a cached result without opening the image again.
+    pub fn source_is_blank(&self) -> bool {
+        self.blank_source
     }
 
     /// Returns the original file name.

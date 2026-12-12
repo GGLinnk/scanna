@@ -286,16 +286,35 @@ impl Cleanup {
 
     /// Treats a page with less than 0.01 percent dark pixels as blank.
     pub fn is_blank(image: &RgbImage) -> bool {
+        Self::blank_pixels(image.dimensions(), image.pixels().map(|pixel| pixel.0))
+    }
+
+    pub(crate) fn blank_snapshot(image: &DynamicImage) -> bool {
+        use image::GenericImageView;
+        match image {
+            DynamicImage::ImageRgb8(rgb) => Self::is_blank(rgb),
+            DynamicImage::ImageLuma8(gray) => {
+                Self::blank_pixels(gray.dimensions(), gray.pixels().map(|pixel| pixel.0))
+            }
+            _ => Self::blank_pixels(
+                image.dimensions(),
+                image.pixels().map(|(_, _, pixel)| over_white(pixel.0)),
+            ),
+        }
+    }
+
+    fn blank_pixels<const CHANNELS: usize>(
+        (width, height): (u32, u32),
+        pixels: impl Iterator<Item = [u8; CHANNELS]>,
+    ) -> bool {
         const MILLION: u64 = 1_000_000;
         let threshold =
-            (u64::from(image.width()) * u64::from(image.height()) * MIN_INK_PER_MILLION)
-                .div_ceil(MILLION);
-        image
-            .pixels()
-            .filter(|p| p.0.iter().any(|&v| v < INK_THRESHOLD))
-            .take(threshold as usize)
+            (u64::from(width) * u64::from(height) * MIN_INK_PER_MILLION).div_ceil(MILLION) as usize;
+        pixels
+            .filter(|pixel| pixel.iter().any(|&value| value < INK_THRESHOLD))
+            .take(threshold)
             .count()
-            < threshold as usize
+            < threshold
     }
 }
 
