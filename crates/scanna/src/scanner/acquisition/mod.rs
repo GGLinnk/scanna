@@ -26,6 +26,29 @@ pub struct Acquisition {
 }
 
 impl Acquisition {
+    /// Retains completed physical pages when a transfer worker exits without a result.
+    ///
+    /// Pass only snapshots reported by [`ScanPreview::on_page`] for this transfer.
+    /// A preview frame cannot substitute for a completed scan.
+    /// A recovered acquisition carries [`ScannerError::Interrupted`] in [`Self::issue`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScannerError::Interrupted`] when no pages were delivered.
+    pub fn interrupted(pages: Vec<Page>, canceled: bool) -> Result<Self, ScannerError> {
+        if pages.is_empty() {
+            return Err(ScannerError::Interrupted);
+        }
+        Ok(Self {
+            batch: ImportBatch {
+                pages,
+                ..Default::default()
+            },
+            issue: Some(ScannerError::Interrupted),
+            canceled,
+        })
+    }
+
     pub(super) fn accept_local(
         &mut self,
         page: Result<Page, ScannerError>,

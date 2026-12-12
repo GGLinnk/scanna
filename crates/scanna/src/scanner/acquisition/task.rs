@@ -43,7 +43,7 @@ impl Drop for Reservation {
 pub struct ScanTask {
     cancel: Arc<AtomicBool>,
     result: Receiver<Result<Acquisition, ScannerError>>,
-    finished: bool,
+    pending: Option<Receiver<crate::Page>>,
 }
 
 impl ScanTask {
@@ -57,6 +57,14 @@ impl ScanTask {
         let (sender, result) = mpsc::sync_channel(1);
         let cancel = Arc::<AtomicBool>::default();
         let signal = cancel.clone();
+        let (snapshots, pending) = mpsc::channel();
+        let preview = if request.preview {
+            preview
+        } else {
+            preview.observe(move |page| {
+                let _ = snapshots.send(page.clone());
+            })
+        };
         std::thread::Builder::new()
             .name("scanna-acquisition".into())
             .spawn(move || {
@@ -66,7 +74,7 @@ impl ScanTask {
         Ok(Self {
             cancel,
             result,
-            finished: false,
+            pending: Some(pending),
         })
     }
 
@@ -76,28 +84,32 @@ impl ScanTask {
     }
 
     /// Takes the final result once and returns no value while the driver is still running.
+    ///
+    /// If the thread exits without a result, completed pages remain available with
+    /// [`ScannerError::Interrupted`] in [`Acquisition::issue`].
     pub fn poll(&mut self) -> Option<Result<Acquisition, ScannerError>> {
-        if self.finished {
-            return None;
-        }
+        let pending = self.pending.as_ref()?;
         let result = match self.result.try_recv() {
             Ok(result) => result,
             Err(TryRecvError::Empty) => return None,
-            Err(TryRecvError::Disconnected) => Err(ScannerError::Interrupted),
+            Err(TryRecvError::Disconnected) => Acquisition::interrupted(
+                pending.try_iter().collect(),
+                self.cancel.load(Ordering::Relaxed),
+            ),
         };
-        self.finished = true;
+        self.pending = None;
         Some(result)
     }
 
     /// Indicates whether the caller already received the final result.
     pub fn finished(&self) -> bool {
-        self.finished
+        self.pending.is_none()
     }
 }
 
 impl Drop for ScanTask {
     fn drop(&mut self) {
-        if !self.finished {
+        if !self.finished() {
             self.cancel();
         }
     }
