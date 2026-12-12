@@ -1,43 +1,63 @@
 use std::io;
 
+/// Failures while importing, editing, recognizing or exporting a page.
 #[derive(Debug, thiserror::Error)]
 pub enum DocumentError {
+    /// An embedded OCR model could not be loaded.
     #[error("Could not load a local text recognition model")]
     Model(#[from] rten::LoadError),
+    /// OCR could not interpret the supplied pixel buffer.
     #[error("Could not prepare image pixels for recognition")]
     RecognitionInput(#[from] ocrs::ImageSourceError),
+    /// Local text inference failed.
     #[error("Text recognition failed")]
     Recognition(#[from] ocrs::OcrError),
+    /// The output directory or filename template is invalid.
     #[error("Choose a destination directory and a valid filename template")]
     InvalidDestination,
+    /// No encoder matches the destination extension.
     #[error("Unsupported export extension")]
     UnsupportedExtension,
+    /// A processing parameter lies outside its accepted range.
     #[error("Processing settings are outside their supported range")]
     InvalidProcessing,
+    /// Reading a source or inspecting the destination failed.
     #[error("Could not read the image")]
     Read(#[source] io::Error),
+    /// Image decoding failed.
     #[error("Could not decode the image")]
     Decode(#[source] image::ImageError),
+    /// A TIFF directory or strip could not be read.
     #[error("Could not decode the TIFF")]
     DecodeTiff(#[from] tiff::TiffError),
+    /// The TIFF decoder encountered an unsupported sample layout.
     #[error("This TIFF page uses an unsupported pixel format ({0:?})")]
     TiffColor(tiff::ColorType),
+    /// TIFF encoding failed.
     #[error("Could not encode the TIFF")]
     EncodeTiff(#[source] tiff::TiffError),
+    /// The number of TIFF samples disagrees with the image dimensions.
     #[error("The TIFF pixel data does not match the page dimensions")]
     TiffDimensions,
+    /// An image encoder rejected the page.
     #[error("Could not encode the image")]
     Encode(#[source] image::ImageError),
+    /// A crop or a display region has no usable area.
     #[error("The preview region must cover part of the page and have a positive display size")]
     InvalidPreviewRegion,
+    /// Creating a private snapshot or staging file failed.
     #[error("Could not create a temporary file")]
     TemporaryFile(#[source] io::Error),
+    /// Writing or committing the destination failed.
     #[error("Could not write the export")]
     Write(#[source] io::Error),
+    /// The output selection is empty.
     #[error("Add at least one page before exporting")]
     EmptyExport,
+    /// A physical sheet exceeds the supported PDF dimensions.
     #[error("The PDF page size must be positive and no larger than 5080 mm per side")]
     PdfSheetSize,
+    /// A single-image encoder received multiple pages.
     #[error("Select one page to export as an image")]
     SelectPage,
 }

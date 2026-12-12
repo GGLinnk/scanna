@@ -69,6 +69,15 @@ impl ScanProfile {
         Ok(vec![page])
     }
 
+    /// Frames a batch while keeping the original captures available on failure.
+    pub fn frame_batch(&self, pages: &[Page]) -> Result<Vec<Page>, DocumentError> {
+        let mut output = Vec::new();
+        for page in pages {
+            output.extend(self.frame(page.clone())?);
+        }
+        Ok(output)
+    }
+
     /// Processes a batch in source order, preserving region order within each sheet.
     pub fn process(&self, pages: Vec<Page>) -> Result<Vec<Page>, DocumentError> {
         if !self.valid() {

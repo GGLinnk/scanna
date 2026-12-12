@@ -15,6 +15,7 @@ pub struct Page {
     source: Arc<NamedTempFile>,
     name: String,
     group: Option<String>,
+    pub(crate) series: Option<Arc<()>>,
     dimensions: [u32; 2],
     preview: Arc<RgbaImage>,
     quarter_turns: u8,
@@ -42,6 +43,7 @@ impl Page {
             source: Arc::new(source),
             name,
             group: None,
+            series: None,
             dimensions,
             preview: Arc::new(if image.width().max(image.height()) > PREVIEW_EDGE {
                 image.thumbnail(PREVIEW_EDGE, PREVIEW_EDGE).into_rgba8()

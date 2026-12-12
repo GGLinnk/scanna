@@ -13,16 +13,26 @@ const LEGAL_MM: [f32; 2] = [215.9, 355.6];
 /// The physical format of a page and the starting frame for its crop.
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum PaperFormat {
+    /// Preserve the pixel aspect ratio and use source resolution when known.
     #[default]
     Original,
+    /// ISO A3, 297 by 420 mm.
     A3,
+    /// ISO A4, 210 by 297 mm.
     A4,
+    /// ISO A5, 148 by 210 mm.
     A5,
+    /// ISO A6, 105 by 148 mm.
     A6,
+    /// US Letter, 8.5 by 11 inches.
     Letter,
+    /// US Legal, 8.5 by 14 inches.
     Legal,
+    /// User-defined physical size in millimeters.
     Custom {
+        /// Positive horizontal dimension.
         width_mm: f32,
+        /// Positive vertical dimension.
         height_mm: f32,
     },
 }

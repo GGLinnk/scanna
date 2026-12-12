@@ -5,7 +5,9 @@ use super::{DocumentError, Page, decode};
 /// Successfully decoded pages and individual input failures in source order.
 #[derive(Default)]
 pub struct ImportBatch {
+    /// Successfully decoded pages in input order.
     pub pages: Vec<Page>,
+    /// Source paths paired with their individual decoding failures.
     pub failures: Vec<(PathBuf, DocumentError)>,
 }
 

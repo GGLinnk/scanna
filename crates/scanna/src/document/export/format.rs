@@ -13,15 +13,24 @@ const JPEG_QUALITY: u8 = 94;
 /// Destination encoder and text recognition policy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum ExportFormat {
+    /// One image-only PDF document.
     #[default]
     Pdf,
+    /// One TIFF with an image directory per page.
     Tiff,
+    /// A single lossless PNG image.
     Png,
+    /// A single JPEG flattened onto white.
     Jpeg,
+    /// PDF with a searchable, invisible OCR layer.
     SearchablePdf,
+    /// Plain text recognized locally in page order.
     Text,
+    /// A single WebP image.
     WebP,
+    /// A single bitmap image.
     Bmp,
+    /// A single palette-based GIF image.
     Gif,
 }
 
@@ -61,7 +70,6 @@ impl ExportFormat {
     }
 
     /// Whether one file can hold the entire selection.
-
     pub fn is_multipage(self) -> bool {
         matches!(
             self,

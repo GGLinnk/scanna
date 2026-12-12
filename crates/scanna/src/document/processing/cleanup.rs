@@ -93,6 +93,7 @@ impl Cleanup {
         let mut result = Page::from_image(image, page.name().to_owned())?;
         result.set_dpi(page.dpi());
         result.set_paper_format(page.paper_format());
+        result.series.clone_from(&page.series);
         result.set_group(page.group().unwrap_or_default());
         Ok(Some(result))
     }

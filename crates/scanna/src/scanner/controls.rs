@@ -1,13 +1,26 @@
+/// One setting advertised by the selected source.
 #[derive(Clone, Debug)]
 pub struct Control {
+    /// Value read from the driver.
     pub current: i32,
+    /// Choices supported by the driver.
     pub values: Values,
 }
 
+/// A discrete list or a stepped integer interval.
 #[derive(Clone, Debug)]
 pub enum Values {
+    /// Values in driver order.
     List(Vec<i32>),
-    Range { min: i32, max: i32, step: i32 },
+    /// Inclusive bounds and step size.
+    Range {
+        /// Smallest allowed value.
+        min: i32,
+        /// Largest allowed value.
+        max: i32,
+        /// Increment between consecutive values.
+        step: i32,
+    },
 }
 
 impl Values {

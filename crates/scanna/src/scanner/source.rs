@@ -1,13 +1,21 @@
 use super::Control;
 
+/// An acquisition mode with its own supported controls.
 #[derive(Clone, Debug)]
 pub struct Source {
+    /// Identifier within the scanner, including any duplex mode.
     pub id: String,
+    /// Display name for this input.
     pub label: String,
+    /// Whether one acquisition can consume a stack of sheets.
     pub feeder: bool,
+    /// Available resolutions in dots per inch.
     pub resolution: Option<Control>,
+    /// Supported color codes.
     pub color: Option<Control>,
+    /// Hardware brightness range in driver units.
     pub brightness: Option<Control>,
+    /// Hardware contrast range in driver units.
     pub contrast: Option<Control>,
 }
 

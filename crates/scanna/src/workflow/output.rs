@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use time::OffsetDateTime;
 
+const MAX_STEM_BYTES: usize = 180;
+
 /// Automatic saves use a dedicated directory and never replace existing output.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -40,17 +42,18 @@ impl OutputPlan {
         let now = OffsetDateTime::now_local().unwrap_or_else(|_| OffsetDateTime::now_utc());
         let clock = format!("{:02}-{:02}-{:02}", now.hour(), now.minute(), now.second());
         let group = pages.first().and_then(Page::group).unwrap_or("Scanna");
+        let digits = format!("{counter:04}");
         let value = self
             .template
             .replace("{date}", &now.date().to_string())
             .replace("{time}", &clock)
             .replace("{pages}", &pages.len().to_string())
-            .replace("{counter}", &format!("{counter:04}"))
+            .replace("{counter}", &digits)
             .replace("{group}", group)
             .replace("{title}", title.lines().next().unwrap_or("Scanna"));
-        let clean: String = value
+        let clipped = value.len() > MAX_STEM_BYTES;
+        let clean: String = value[..value.floor_char_boundary(MAX_STEM_BYTES)]
             .chars()
-            .take(100)
             .map(|c| {
                 if c.is_control() || "/\\:*?\"<>|".contains(c) {
                     '_'
@@ -60,8 +63,12 @@ impl OutputPlan {
             })
             .collect();
         let name = clean.trim_matches([' ', '.']);
-        if name.is_empty() {
-            "Scanna".into()
+        let name = if name.is_empty() { "Scanna" } else { name };
+        // Truncation can hide a counter at the end of a long OCR title.
+        if (clipped && self.template.contains("{counter}"))
+            || (counter > 1 && !self.template.contains("{counter}"))
+        {
+            format!("{name} {digits}")
         } else {
             name.to_string()
         }
@@ -93,10 +100,7 @@ impl OutputPlan {
             1
         }) {
             loop {
-                let mut stem = self.stem(chunk, title, counter);
-                if counter > 1 && !self.template.contains("{counter}") {
-                    stem.push_str(&format!(" {counter:04}"));
-                }
+                let stem = self.stem(chunk, title, counter);
                 let path = self
                     .directory
                     .join(format!("{stem}.{}", format.extension()));
