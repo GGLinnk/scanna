@@ -71,6 +71,17 @@ pub(super) fn adjustments(w: &mut Workspace, ui: &mut egui::Ui) {
     });
 }
 
+impl Workspace {
+    pub(super) fn open_group(&mut self, ctx: &egui::Context) {
+        if self.edits.group_dialog {
+            super::focus(ctx, "Group pages");
+        } else {
+            self.edits.group.clear();
+            self.edits.group_dialog = true;
+        }
+    }
+}
+
 pub(super) fn dialogs(w: &mut Workspace, ui: &mut egui::Ui) {
     profiles::show(w, ui);
     if w.edits.group_dialog {
@@ -87,10 +98,11 @@ pub(super) fn dialogs(w: &mut Workspace, ui: &mut egui::Ui) {
                     .hint_text("Group name")
                     .desired_width(f32::INFINITY),
             );
-            if ui.ctx().memory(|m| m.focused().is_none()) {
+            // Enter surrenders the text field's focus. Test it before restoring focus.
+            let submit = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if !submit && ui.ctx().memory(|m| m.focused().is_none()) {
                 field.request_focus();
             }
-            let submit = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             let name = w.edits.group.trim().to_owned();
             ui.horizontal(|ui| {
                 if (ui

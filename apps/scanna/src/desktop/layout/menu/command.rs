@@ -155,14 +155,7 @@ impl Command {
             Redo => w.redo(ctx),
             SelectAll => w.edits.marked = (0..w.document.pages().len()).collect(),
             Clear => w.edits.marked.clear(),
-            Group => {
-                if w.edits.group_dialog {
-                    super::super::focus(ctx, "Group pages");
-                } else {
-                    w.edits.group_dialog = true;
-                    w.edits.group.clear();
-                }
-            }
+            Group => w.open_group(ctx),
             Remove => w.remove(ctx),
             Scan => w.run_scan(false, ctx),
             Preview => w.run_scan(true, ctx),

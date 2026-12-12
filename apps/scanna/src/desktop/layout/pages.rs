@@ -148,7 +148,7 @@ fn groups(workspace: &mut Workspace, ui: &mut egui::Ui, count: usize) {
     };
     let menu = ui.menu_button(label, |ui| {
         if ui.button("Group selection").clicked() {
-            workspace.edits.group_dialog = true;
+            workspace.open_group(ui.ctx());
             ui.close();
         }
         if ui.button("Ungroup").clicked() {
