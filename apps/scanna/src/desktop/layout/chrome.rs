@@ -119,7 +119,7 @@ pub(super) fn status(workspace: &mut Workspace, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         if let Some(worker) = &workspace.worker {
             ui.add(egui::Spinner::new().size(14.0));
-            ui.label(worker.label());
+            status_message(ui, worker.label(), ui.visuals().text_color(), false);
             return;
         }
         if !workspace.status.details.is_empty()
@@ -130,7 +130,7 @@ pub(super) fn status(workspace: &mut Workspace, ui: &mut egui::Ui) {
         {
             open_details(workspace, ui.ctx());
         }
-        if workspace.edits.removed && ui.small_button("Undo removal").clicked() {
+        if workspace.edits.removed && ui.link("Undo removal").clicked() {
             workspace.undo(ui.ctx());
         }
         let tint = if workspace.status.success {
@@ -154,8 +154,26 @@ pub(super) fn status(workspace: &mut Workspace, ui: &mut egui::Ui) {
         } else {
             &workspace.status.text
         };
-        ui.add(egui::Label::new(RichText::new(message).color(tint)).truncate())
-            .on_hover_text(message);
+        status_message(ui, message, tint, !workspace.status.details.is_empty());
+    });
+}
+
+fn status_message(ui: &mut egui::Ui, message: &str, tint: egui::Color32, wrap: bool) {
+    // Keep the live region stable as the spinner, error link and undo action come and go.
+    let scope = egui::UiBuilder::new().scope_id(egui::Id::unique("operation-status"));
+    ui.scope_builder(scope, |ui| {
+        let label = egui::Label::new(RichText::new(message).color(tint));
+        let response = ui.add(if wrap { label.wrap() } else { label.truncate() });
+        ui.ctx().accesskit_node_builder(response.id, |node| {
+            node.set_role(egui::accesskit::Role::Status);
+            node.set_live(egui::accesskit::Live::Polite);
+            node.set_live_atomic();
+            node.clear_value();
+            node.set_label(message);
+        });
+        if !wrap {
+            response.on_hover_text(message);
+        }
     });
 }
 
