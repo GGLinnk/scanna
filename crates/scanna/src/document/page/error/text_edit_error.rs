@@ -6,13 +6,13 @@ pub enum TextEditError {
     #[error("The page changed. Read the current pages again.")]
     Changed,
     /// The edited text has a different number of lines.
-    #[error("Keep the original line breaks ({expected} lines).")]
+    #[error("{}", line_breaks(*.expected))]
     LineCount {
         /// Number of lines in the recognized layer.
         expected: usize,
     },
     /// A replacement would move text between word boxes.
-    #[error("Line {line} needs {expected} words or a blank line.")]
+    #[error("Line {line}. Keep {expected} {} or edit spacing.", if *.expected == 1 { "word" } else { "words" })]
     WordCount {
         /// One-based line number.
         line: usize,
@@ -25,4 +25,12 @@ pub enum TextEditError {
         /// One-based line number.
         line: usize,
     },
+}
+
+fn line_breaks(expected: usize) -> String {
+    match expected {
+        0 => "No text detected. Leave this page empty.".to_owned(),
+        1 => "Keep all words on one line.".to_owned(),
+        _ => format!("Keep the original line breaks ({expected} lines)."),
+    }
 }
