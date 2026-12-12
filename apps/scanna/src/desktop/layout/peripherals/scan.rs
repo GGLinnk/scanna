@@ -1,3 +1,6 @@
+mod area;
+pub(in crate::desktop) use area::AreaDraft;
+pub(super) use area::show as area_window;
 mod defaults;
 mod next_group;
 pub(super) use next_group::show as group_window;
@@ -417,60 +420,7 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
         if tall {
             theme::separate_sections(ui);
         }
-        let before = workspace.scanner.area;
-        let mut enabled = before.is_some();
-        let mut limit = |ui: &mut egui::Ui, label| {
-            ui.checkbox(&mut enabled, label).on_hover_text(
-                "Set a physical rectangle before scanning. Page crops are relative to this rectangle."
-            ).changed()
-        };
-        let area_changed = if workspace.scanner.can_edit_duplex() {
-            ui.columns(COMPACT_COLUMNS, |columns| {
-                let area_changed = limit(&mut columns[0], "Limit area");
-                let mut turn = workspace.duplex_back() == scanna::DuplexBack::Rotate180;
-                if columns[1]
-                    .checkbox(&mut turn, "Turn backs")
-                    .on_hover_text(super::super::BACK_SIDE_HINT)
-                    .changed()
-                {
-                    workspace.scanner.toggle_backs();
-                }
-                area_changed
-            })
-        } else {
-            limit(ui, "Limit scan area")
-        };
-        if area_changed {
-            workspace.scanner.area = enabled.then_some(scanna::ScanArea {
-                left: 0.,
-                top: 0.,
-                width: 100.,
-                height: 75.,
-            });
-        }
-        if let Some(area) = &mut workspace.scanner.area {
-            egui::Grid::new("source-rectangle")
-                .num_columns(2)
-                .show(ui, |ui| {
-                    for (title, value, minimum) in [
-                        ("Left", &mut area.left, 0.),
-                        ("Top", &mut area.top, 0.),
-                        ("Width", &mut area.width, 0.1),
-                        ("Height", &mut area.height, 0.1),
-                    ] {
-                        let label = ui.label(title);
-                        ui.add(
-                            egui::DragValue::new(value)
-                                .suffix(" mm")
-                                .speed(0.1)
-                                .range(minimum..=10000.),
-                        )
-                        .labelled_by(label.id);
-                        ui.end_row();
-                    }
-                });
-        }
-        changed |= before != workspace.scanner.area;
+        area::control(workspace, ui);
     }
     if changed {
         workspace.scan_settings_changed();

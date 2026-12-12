@@ -12,3 +12,17 @@ pub(super) const BUSY_INDICATOR: f32 = 14.;
 pub(super) const EXISTING_GROUP_ROWS: f32 = 3.;
 pub(super) const NEXT_GROUP_WINDOW: &str = "Group for next scans";
 pub(super) const NEXT_GROUP_SIZE: [f32; 2] = [464., 224.];
+
+pub(super) const AREA_WINDOW: &str = "Scan area";
+pub(super) const AREA_SIZE: [f32; 2] = [500., 430.];
+pub(super) const AREA_ROOMY_HEIGHT: f32 = 280.;
+pub(super) const AREA_LIST_WIDTH: f32 = 144.;
+pub(super) const AREA_GUTTER: f32 = 20.;
+pub(super) const MILLIMETER_STEP: f64 = 0.1;
+pub(super) const MAXIMUM_MM: f64 = 10_000.;
+pub(super) const DEFAULT_SCAN_AREA: scanna::ScanArea = scanna::ScanArea {
+    left: 0.,
+    top: 0.,
+    width: 100.,
+    height: 75.,
+};

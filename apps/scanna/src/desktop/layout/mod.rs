@@ -13,7 +13,7 @@ mod pages;
 pub(in crate::desktop) use menu::{MenuState, handle_menu};
 pub(in crate::desktop) use pages::{GroupFinder, MoveDraft};
 mod peripherals;
-pub(in crate::desktop) use peripherals::PRINT_WINDOW;
+pub(in crate::desktop) use peripherals::{AreaDraft, PRINT_WINDOW};
 mod preview;
 #[cfg(test)]
 mod tests;

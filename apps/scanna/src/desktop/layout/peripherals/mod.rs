@@ -1,12 +1,14 @@
 mod print;
 pub(in crate::desktop) use print::PRINT_WINDOW;
 pub(super) mod scan;
+pub(in crate::desktop) use scan::AreaDraft;
 
 use eframe::egui;
 
 use crate::desktop::{Workspace, theme};
 
 pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
+    scan::area_window(workspace, ui);
     scan::group_window(workspace, ui);
     if workspace.printer.visible {
         print::draw(workspace, ui);
