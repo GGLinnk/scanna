@@ -113,6 +113,13 @@ impl Workspace {
         self.scanner_busy()
     }
 
+    /// Returns the page count in the open print window before multiplying by copies.
+    ///
+    /// An invalid range or a missing group returns zero while the window is open.
+    pub fn print_page_count(&self) -> Option<usize> {
+        self.printer.visible.then(|| self.printer.scope.count(self))
+    }
+
     /// Sets the interval and optional scan count for the next flatbed series.
     ///
     /// A zero interval waits for manual advancement.

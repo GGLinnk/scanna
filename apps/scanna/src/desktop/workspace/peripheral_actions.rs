@@ -369,6 +369,8 @@ impl Workspace {
                 return;
             }
             self.printer.scope = super::PrintScope::initial(self);
+            self.printer.range.clear();
+            self.printer.group = None;
             self.printer.visible = true;
             self.refresh_printers(ctx);
         }

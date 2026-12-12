@@ -8,6 +8,8 @@ pub(in crate::desktop) struct PrintPanel {
     pub(in crate::desktop) orientation: Orientation,
     pub(in crate::desktop) copies: u16,
     pub(in crate::desktop) scope: PrintScope,
+    pub(in crate::desktop) range: String,
+    pub(in crate::desktop) group: Option<String>,
 }
 
 impl Default for PrintPanel {
@@ -19,6 +21,8 @@ impl Default for PrintPanel {
             orientation: Orientation::default(),
             copies: 1,
             scope: PrintScope::All,
+            range: String::new(),
+            group: None,
         }
     }
 }
