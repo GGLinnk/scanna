@@ -129,7 +129,11 @@ fn capture(
         "duplex" => format!(
             "Sheet {} · {}",
             index / 2 + 1,
-            if index % 2 == 0 { "Front" } else { "Back" }
+            if index.is_multiple_of(2) {
+                "Front"
+            } else {
+                "Back"
+            }
         ),
         "adf" => format!("Sheet {}", index + 1),
         _ => "Sample page".into(),
