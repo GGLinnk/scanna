@@ -4,6 +4,7 @@ mod format;
 mod pdf;
 mod protected;
 mod raster;
+mod recovery;
 mod settings;
 mod text;
 mod tiff;
