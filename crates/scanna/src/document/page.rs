@@ -24,6 +24,7 @@ pub struct Page {
     group: Option<String>,
     pub(crate) series: Option<Arc<()>>,
     dimensions: [u32; 2],
+    pub(super) color: image::ColorType,
     preview: Arc<RgbaImage>,
     quarter_turns: u8,
     pub(super) rotation_locked: bool,
@@ -67,6 +68,7 @@ impl Page {
             group: None,
             series: None,
             dimensions,
+            color: image.color(),
             preview: Arc::new(if image.width().max(image.height()) > PREVIEW_EDGE {
                 image.thumbnail(PREVIEW_EDGE, PREVIEW_EDGE).into_rgba8()
             } else {

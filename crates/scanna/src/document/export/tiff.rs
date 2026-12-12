@@ -2,7 +2,10 @@ use std::io::{Seek, Write};
 
 use ::tiff::{
     TiffError,
-    encoder::{Compression, DeflateLevel, Rational, TiffEncoder, TiffValue, colortype},
+    encoder::{
+        Compression, DeflateLevel, Rational, TiffEncoder, TiffKind, TiffKindBig, TiffKindStandard,
+        TiffValue, colortype,
+    },
     tags::{ExtraSamples, PhotometricInterpretation, ResolutionUnit, Tag},
 };
 use image::{DynamicImage, GenericImageView};
@@ -10,7 +13,39 @@ use image::{DynamicImage, GenericImageView};
 use crate::document::{DocumentError, Page};
 
 pub(super) fn write(pages: &[Page], writer: impl Write + Seek) -> Result<(), DocumentError> {
-    let mut encoder = TiffEncoder::new(writer)
+    if needs_big_tiff(pages) {
+        encode::<_, TiffKindBig>(pages, writer)
+    } else {
+        encode::<_, TiffKindStandard>(pages, writer)
+    }
+}
+
+// Choose the offset width before writing the header. Reserve space for
+// incompressible Deflate strips, strip tables and each image directory.
+fn needs_big_tiff(pages: &[Page]) -> bool {
+    const DIRECTORY_ALLOWANCE: u64 = 32 * 1024;
+    let mut size = 8u64;
+    for page in pages {
+        let [width, height] = page.dimensions();
+        let stride = match page.color {
+            image::ColorType::La8 => 4,
+            image::ColorType::La16 => 8,
+            color => u64::from(color.bytes_per_pixel()),
+        };
+        let raw = (u64::from(width) * u64::from(height)).saturating_mul(stride);
+        size = size
+            .saturating_add(raw)
+            .saturating_add(raw.div_ceil(100))
+            .saturating_add(DIRECTORY_ALLOWANCE);
+        if size > u64::from(u32::MAX) {
+            return true;
+        }
+    }
+    false
+}
+
+fn encode<W: Write + Seek, K: TiffKind>(pages: &[Page], writer: W) -> Result<(), DocumentError> {
+    let mut encoder = TiffEncoder::<W, K>::new_generic(writer)
         .map_err(DocumentError::EncodeTiff)?
         .with_compression(Compression::Deflate(DeflateLevel::Balanced));
     for page in pages {
@@ -19,43 +54,46 @@ pub(super) fn write(pages: &[Page], writer: impl Write + Seek) -> Result<(), Doc
         let dpi = page.dpi();
         match pixels {
             DynamicImage::ImageLuma8(image) => {
-                plane::<colortype::Gray8, _>(&mut encoder, size, dpi, image.as_raw())
+                plane::<colortype::Gray8, _, K>(&mut encoder, size, dpi, image.as_raw())
             }
             DynamicImage::ImageLuma16(image) => {
-                plane::<colortype::Gray16, _>(&mut encoder, size, dpi, image.as_raw())
+                plane::<colortype::Gray16, _, K>(&mut encoder, size, dpi, image.as_raw())
             }
             DynamicImage::ImageRgb8(image) => {
-                plane::<colortype::RGB8, _>(&mut encoder, size, dpi, image.as_raw())
+                plane::<colortype::RGB8, _, K>(&mut encoder, size, dpi, image.as_raw())
             }
             DynamicImage::ImageRgb16(image) => {
-                plane::<colortype::RGB16, _>(&mut encoder, size, dpi, image.as_raw())
+                plane::<colortype::RGB16, _, K>(&mut encoder, size, dpi, image.as_raw())
             }
             DynamicImage::ImageRgba16(image) => {
-                plane::<colortype::RGBA16, _>(&mut encoder, size, dpi, image.as_raw())
+                plane::<colortype::RGBA16, _, K>(&mut encoder, size, dpi, image.as_raw())
             }
-            DynamicImage::ImageLumaA16(_) => plane::<colortype::RGBA16, _>(
+            DynamicImage::ImageLumaA16(_) => plane::<colortype::RGBA16, _, K>(
                 &mut encoder,
                 size,
                 dpi,
                 pixels.into_rgba16().as_raw(),
             ),
             DynamicImage::ImageRgb32F(image) => {
-                plane::<colortype::RGB32Float, _>(&mut encoder, size, dpi, image.as_raw())
+                plane::<colortype::RGB32Float, _, K>(&mut encoder, size, dpi, image.as_raw())
             }
             DynamicImage::ImageRgba32F(image) => {
-                plane::<colortype::RGBA32Float, _>(&mut encoder, size, dpi, image.as_raw())
+                plane::<colortype::RGBA32Float, _, K>(&mut encoder, size, dpi, image.as_raw())
             }
-            other => {
-                plane::<colortype::RGBA8, _>(&mut encoder, size, dpi, other.into_rgba8().as_raw())
-            }
+            other => plane::<colortype::RGBA8, _, K>(
+                &mut encoder,
+                size,
+                dpi,
+                other.into_rgba8().as_raw(),
+            ),
         }
         .map_err(DocumentError::EncodeTiff)?;
     }
     Ok(())
 }
 
-fn plane<C: colortype::ColorType, W: Write + Seek>(
-    encoder: &mut TiffEncoder<W>,
+fn plane<C: colortype::ColorType, W: Write + Seek, K: TiffKind>(
+    encoder: &mut TiffEncoder<W, K>,
     (width, height): (u32, u32),
     dpi: Option<[f32; 2]>,
     data: &[C::Inner],
@@ -85,6 +123,39 @@ where
 mod tests {
     use crate::document::{ExportFormat, ImportBatch, Page};
     use image::{DynamicImage, Rgb, RgbImage};
+
+    #[test]
+    fn large_batches_choose_wide_offsets_without_allocating_the_full_series() {
+        let page = Page::from_image(DynamicImage::new_rgb8(1024, 1024), "Page".into()).unwrap();
+        assert!(!super::needs_big_tiff(&vec![page.clone(); 100]));
+        assert!(super::needs_big_tiff(&vec![page.clone(); 1400]));
+        let cropped = page.cropped_pixels([0, 0, 128, 128]).unwrap();
+        assert!(!super::needs_big_tiff(&vec![cropped; 1400]));
+    }
+
+    #[test]
+    fn big_tiff_round_trip_keeps_two_pages_and_their_resolutions() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("wide.tiff");
+        let mut first = Page::from_image(DynamicImage::new_luma16(12, 9), "Cover".into()).unwrap();
+        first.set_dpi(Some([300., 200.]));
+        let mut second = first.clone();
+        second.rotate(true);
+        super::encode::<_, super::TiffKindBig>(
+            &[first, second],
+            std::fs::File::create(&path).unwrap(),
+        )
+        .unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        assert!(matches!(&bytes[..4], b"II+\0" | b"MM\0+"));
+        let batch = ImportBatch::from_paths(vec![path]);
+        assert!(batch.failures.is_empty(), "{:?}", batch.failures);
+        assert_eq!(batch.pages.len(), 2);
+        assert_eq!(batch.pages[0].dimensions(), [12, 9]);
+        assert_eq!(batch.pages[0].dpi(), Some([300., 200.]));
+        assert_eq!(batch.pages[1].dimensions(), [9, 12]);
+        assert_eq!(batch.pages[1].dpi(), Some([200., 300.]));
+    }
 
     #[test]
     fn multipage_tiff_round_trip_keeps_order_and_edited_pixels() {
