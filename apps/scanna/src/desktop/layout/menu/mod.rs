@@ -281,6 +281,11 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                             let enabled = command.enabled(w);
                             let response = ui
                                 .add_enabled_ui(enabled, |ui| {
+                                    let title = if command == Timer && w.scanner.timer_paused() {
+                                        "Resume timer"
+                                    } else {
+                                        title
+                                    };
                                     let title = mnemonic(ui, title, access, true);
                                     let mut button = egui::Button::new(title)
                                         .frame_when_inactive(w.menu.row == row && enabled)

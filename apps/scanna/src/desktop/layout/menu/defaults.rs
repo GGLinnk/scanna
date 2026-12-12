@@ -34,6 +34,7 @@ pub(super) const MENUS: [(&str, Key, &[Entry]); 5] = [
             ("Scan now", Key::N, Scan),
             ("Preview bed", Key::P, Preview),
             ("Start series", Key::S, Series),
+            ("Pause timer", Key::T, Timer),
             ("Finish series", Key::F, Finish),
             ("Cancel scan", Key::C, Cancel),
             ("Refresh scanners", Key::R, Refresh),

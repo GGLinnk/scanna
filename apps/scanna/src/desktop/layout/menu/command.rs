@@ -20,6 +20,7 @@ pub(super) enum Command {
     Scan,
     Preview,
     Series,
+    Timer,
     Finish,
     Cancel,
     Refresh,
@@ -69,6 +70,7 @@ impl Command {
             Scan => (command, Key::N),
             Preview => (shift, Key::P),
             Series => (shift, Key::N),
+            Timer => (shift, Key::L),
             Finish => (command, Key::Enter),
             Cancel => (plain, Key::Escape),
             Refresh => (plain, Key::F5),
@@ -121,6 +123,7 @@ impl Command {
             Series => {
                 !w.scanner_busy() && (scanner.can_start_series() || scanner.can_repeat_feeder())
             }
+            Timer => scanner.countdown().is_some(),
             Finish => series,
             Cancel => false,
             Details => !w.status.details.is_empty(),
@@ -164,6 +167,7 @@ impl Command {
             Scan => w.run_scan(false, ctx),
             Preview => w.run_scan(true, ctx),
             Series => w.start_series(ctx),
+            Timer => w.scanner.toggle_timer(ctx),
             Finish => w.end_series(ctx),
             Cancel => w.cancel_scan(),
             Refresh => w.refresh_scanners(ctx),

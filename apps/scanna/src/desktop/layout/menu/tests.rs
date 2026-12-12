@@ -175,3 +175,28 @@ fn save_to_profile_uses_the_marked_pages_and_never_opens_a_picker() {
     assert!(folder.path().join("Default/Scan 01.tiff").is_file());
     assert!(!workspace.scanner.options.output.automatic);
 }
+
+#[test]
+fn the_timer_accepts_both_the_accelerator_and_the_scan_menu() {
+    let context = egui::Context::default();
+    let mut workspace = Workspace::empty();
+    let device = scanna::Scanner::sample();
+    workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
+    workspace.scanner.devices.push(device);
+    workspace.scanner.reset_for_source(0);
+    assert!(!Timer.enabled(&workspace));
+    assert!(workspace.configure_flatbed_series(60, None));
+    assert!(workspace.scanner.begin_series());
+    workspace.receive_test_scan(&context);
+    assert!(Timer.enabled(&workspace));
+    let shortcut = Modifiers::CTRL | Modifiers::COMMAND | Modifiers::SHIFT;
+    send(&mut workspace, &context, shortcut, Some(Key::L));
+    assert!(workspace.scanner.timer_paused());
+    send(&mut workspace, &context, Modifiers::ALT, Some(Key::S));
+    send(&mut workspace, &context, Modifiers::NONE, Some(Key::T));
+    assert!(!workspace.scanner.timer_paused());
+    assert!(!workspace.menu.active());
+    assert_eq!(workspace.series().unwrap().captures(), 1);
+    workspace.end_series(&context);
+    assert!(!Timer.enabled(&workspace));
+}
