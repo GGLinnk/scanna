@@ -1,8 +1,9 @@
 //! Local image files act as repeatable acquisition sources for saved scan workflows.
 
 use super::{Acquisition, ScanPreview, ScanRequest, Scanner, ScannerError, Source};
-use crate::ImportBatch;
+use crate::{ImportBatch, Page, ScanArea};
 use std::{
+    ops::ControlFlow,
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
 };
@@ -90,35 +91,34 @@ pub(super) fn acquire(
     {
         return Err(ScannerError::SourceMissing);
     }
-    let mut batch = ImportBatch::default();
+    let mut result = Acquisition::default();
     if !cancel.load(Ordering::Relaxed) {
-        let mut input = ImportBatch::from_paths(vec![path(&request.scanner_id)?]);
-        batch.failures.append(&mut input.failures);
-        for page in input.pages {
+        let path = path(&request.scanner_id)?;
+        if let Err(error) = ImportBatch::visit_path(&path, |page| {
             if cancel.load(Ordering::Relaxed) {
-                break;
+                return ControlFlow::Break(());
             }
-            let page = if let Some(area) = request.area {
-                let dpi = page.dpi().ok_or(ScannerError::Area)?;
-                let [x, y, width, height] = area.within(page.dimensions(), dpi)?;
-                let image = page.render()?.crop_imm(x, y, width, height);
-                let mut cropped = crate::Page::from_image(image, page.name().to_owned())?;
-                cropped.set_dpi(Some(dpi));
-                cropped
+            result.accept_local(crop(page, request.area), preview)?;
+            if request.preview || cancel.load(Ordering::Relaxed) {
+                ControlFlow::Break(())
             } else {
-                page
-            };
-            preview.update(|| Some((page.preview(), page.dimensions())));
-            preview.completed(&page);
-            batch.pages.push(page);
-            if request.preview {
-                break;
+                ControlFlow::Continue(())
             }
+        }) {
+            result.batch.failures.push((path, error));
         }
     }
-    Ok(Acquisition {
-        batch,
-        issue: None,
-        canceled: cancel.load(Ordering::Relaxed),
-    })
+    result.finish_local(cancel.load(Ordering::Relaxed))
+}
+
+fn crop(page: Page, area: Option<ScanArea>) -> Result<Page, ScannerError> {
+    let Some(area) = area else {
+        return Ok(page);
+    };
+    let dpi = page.dpi().ok_or(ScannerError::Area)?;
+    let [x, y, width, height] = area.within(page.dimensions(), dpi)?;
+    let image = page.render()?.crop_imm(x, y, width, height);
+    let mut cropped = Page::from_image(image, page.name().to_owned())?;
+    cropped.set_dpi(Some(dpi));
+    Ok(cropped)
 }

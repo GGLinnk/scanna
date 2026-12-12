@@ -2,7 +2,7 @@
 use super::{
     Acquisition, Control, ScanPreview, ScanRequest, Scanner, ScannerError, Source, Values,
 };
-use crate::{DocumentError, ImportBatch, Page};
+use crate::{DocumentError, Page};
 use image::{DynamicImage, Rgb, imageops::FilterType};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -100,35 +100,41 @@ pub(super) fn acquire(
     if !RESOLUTIONS.contains(&dpi) || !matches!(color, 0 | 2 | 3) {
         return Err(ScannerError::SourceMissing);
     }
-    let mut batch = ImportBatch::default();
+    let mut result = Acquisition::default();
     for index in 0..count {
-        if request.at_limit(batch.pages.len()) || cancel.load(Ordering::Relaxed) {
+        if request.at_limit(result.batch.pages.len()) || cancel.load(Ordering::Relaxed) {
             break;
         }
-        let mut image = raster(index, dpi as u32, color)?;
-        if let Some(area) = request.area {
-            let [x, y, width, height] =
-                area.within([image.width(), image.height()], [dpi as f32; 2])?;
-            image = image.crop_imm(x, y, width, height);
+        let page = capture(request, index, dpi as u32, color);
+        if result.accept_local(page, preview).is_break() {
+            break;
         }
-        let name = match request.source_id.as_str() {
-            "duplex" => format!(
-                "Sheet {} · {}",
-                index / 2 + 1,
-                if index % 2 == 0 { "Front" } else { "Back" }
-            ),
-            "adf" => format!("Sheet {}", index + 1),
-            _ => "Sample page".into(),
-        };
-        let mut page = Page::from_image(image, name)?;
-        page.set_dpi(Some([dpi as f32; 2]));
-        preview.update(|| Some((page.preview(), page.dimensions())));
-        preview.completed(&page);
-        batch.pages.push(page);
     }
-    Ok(Acquisition {
-        batch,
-        issue: None,
-        canceled: cancel.load(Ordering::Relaxed),
-    })
+    result.finish_local(cancel.load(Ordering::Relaxed))
+}
+
+fn capture(
+    request: &ScanRequest,
+    index: usize,
+    dpi: u32,
+    color: i32,
+) -> Result<Page, ScannerError> {
+    let mut image = raster(index, dpi, color)?;
+    if let Some(area) = request.area {
+        let [x, y, width, height] =
+            area.within([image.width(), image.height()], [dpi as f32; 2])?;
+        image = image.crop_imm(x, y, width, height);
+    }
+    let name = match request.source_id.as_str() {
+        "duplex" => format!(
+            "Sheet {} · {}",
+            index / 2 + 1,
+            if index % 2 == 0 { "Front" } else { "Back" }
+        ),
+        "adf" => format!("Sheet {}", index + 1),
+        _ => "Sample page".into(),
+    };
+    let mut page = Page::from_image(image, name)?;
+    page.set_dpi(Some([dpi as f32; 2]));
+    Ok(page)
 }

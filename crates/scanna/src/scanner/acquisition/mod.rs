@@ -9,11 +9,13 @@ pub use task::ScanTask;
 pub use preview::{ScanFrame, ScanPreview};
 pub use request::ScanRequest;
 
-use crate::document::ImportBatch;
+use crate::document::{ImportBatch, Page};
+use std::ops::ControlFlow;
 
 use super::ScannerError;
 
 /// The final state of one acquisition, including any recoverable pages.
+#[derive(Default)]
 pub struct Acquisition {
     /// Completed pages and individual decoding failures.
     pub batch: ImportBatch,
@@ -21,4 +23,35 @@ pub struct Acquisition {
     pub issue: Option<ScannerError>,
     /// Whether the transfer stopped in response to cancellation.
     pub canceled: bool,
+}
+
+impl Acquisition {
+    pub(super) fn accept_local(
+        &mut self,
+        page: Result<Page, ScannerError>,
+        preview: &ScanPreview,
+    ) -> ControlFlow<()> {
+        match page {
+            Ok(page) => {
+                preview.update(|| Some((page.preview(), page.dimensions())));
+                preview.completed(&page);
+                self.batch.pages.push(page);
+                ControlFlow::Continue(())
+            }
+            Err(error) => {
+                self.issue = Some(error);
+                ControlFlow::Break(())
+            }
+        }
+    }
+
+    pub(super) fn finish_local(mut self, canceled: bool) -> Result<Self, ScannerError> {
+        if self.batch.pages.is_empty()
+            && let Some(error) = self.issue.take()
+        {
+            return Err(error);
+        }
+        self.canceled = canceled;
+        Ok(self)
+    }
 }
