@@ -170,6 +170,13 @@ Use 12 points between field labels and values when the editor has 280 points of 
 Use [radio buttons](https://learn.microsoft.com/en-us/windows/apps/design/controls/radio-button) for portrait and landscape.
 Show the unit and keep field labels above the values.
 Pair width with height and left with top.
+Keep 20 points between the dimension columns.
+Align the two **Max** [checkboxes](https://developer.gnome.org/hig/patterns/controls/checkboxes.html) after a 64 point label and the field gap.
+Give each checkbox its own [accessible name](https://learn.microsoft.com/en-us/windows/apps/design/controls/checkbox).
+Show the affected edge in the value position while the corresponding measurement is automatic.
+Keep the other axis editable and leave both offsets available.
+Show orientation only when both dimensions are fixed.
+Restore the previous width or height when the limit is cleared on the same source.
 Keep **Apply** and **Cancel** at the bottom, including at the minimum height of 370 points.
 Support [keyboard navigation](https://developer.gnome.org/hig/guidelines/keyboard.html) through the list and the fields.
 Keep edits local until applied and show an explanation if the source changes.
