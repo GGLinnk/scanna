@@ -126,15 +126,22 @@ Choose **Page > Next area** to cycle through the frames with the keyboard.
 
 On the scanner bed, set up the areas before starting a series.
 Changing paper size keeps the numbered areas.
-On an existing document page, choose **Split** to replace that page with its numbered crops.
-Until you split, these areas are a draft for the current page.
-Apply them before leaving the page or exporting.
-Turning the page moves all its areas and preserves their reading order.
-Undoing a split restores the previous page, the areas and the active number.
+Each document page keeps its own numbered areas as you navigate, group, move or rotate it.
+The thumbnail shows how many areas belong to that page.
+When a source produces several pages, the page strip also shows the export count.
+Export, print and text recognition use each numbered crop in order.
+A print range uses the source page numbers shown in the strip.
+Image analysis uses the active area.
+**Clear areas** returns to the underlying single crop.
+
+Choose **Split** to edit the numbered crops as separate pages.
+Applying adjustments also replaces framed pages with their processed areas.
+If an adjustment fails, the original pages and their frames remain available.
+Undo restores the source, the numbered areas and the active number.
 
 If a scan stops, the desktop counts the pages it kept after splitting each captured sheet.
 A sheet with two regions contributes two pages.
-The series counter shows completed scans or feeder batches separately from the pages still in the document.
+The series counter shows completed scans or feeder batches separately from retained output pages.
 Splitting, removing or restoring pages changes only the page total.
 A partial transfer or a cleanup failure stops automatic saving of the affected series or feeder batch.
 Review the retained pages before exporting them manually.
@@ -323,6 +330,10 @@ Use **View** to follow the system appearance or choose a light or dark theme.
 Tool windows and file windows are independent.
 Different file operations can remain open together.
 Repeating a command brings its existing window to the front.
+If the selection or crops change while an export window is open, check the selection and press `Alt+U`.
+This updates the page list and cancels any pending replacement.
+Press Enter separately to save.
+If one image becomes several, cancel the single-file window and choose **Export** again to select a folder.
 Enter moves from the opening password to confirmation and then to a separate destination window.
 In **Password-protected PDF**, press `Alt+G` to toggle **Split by group** or set **Pages per PDF** to limit the size of each file.
 Leave the limit at zero for all pages in a group.
@@ -335,6 +346,7 @@ Some compositors, including Wayland, control placement themselves.
 
 | In a file window | Action |
 | --- | --- |
+| `Alt+U` | Refresh changed pages in an export window. |
 | `Ctrl+L` | Focus the folder path. |
 | `Ctrl+F` | Filter items by name. |
 | `Alt+Up` | Navigate to the parent folder. |
@@ -389,6 +401,7 @@ Keep deployment variables scoped to the process that needs them, especially outp
 | `scanna convert sheet.png --profile Book --skip-blank=false --sharpen=3 -o page.png` | Override selected adjustments for one job. |
 | `scanna convert book.tiff --select-pages "1, 3-5" -o sample.pdf` | Save four pages in document order. |
 | `scanna convert book.tiff --move-pages "1, 3-4" --move-to after:5 -o sorted.pdf` | Place pages 1, 3 and 4 after the original fifth page. |
+| `scanna convert cover.png spread.png --page-region 2=0,0,0.5,1 --page-region 2=0.5,0,1,1 -o book.pdf` | Keep the cover and split only the second image. |
 | `scanna convert cover.png book.tiff --select-pages 1,3 --print-to Office` | Print the cover and the second page of the TIFF. |
 | `scanna convert pair.tiff --input-group Front --input-group Back --select-group Back --print-to Office` | Print only the back of a two-page TIFF. |
 | `scanna convert book.tiff --input-group A --input-group B --input-group A --select-group A -o receipts.pdf` | Export pages 1 and 3 of a three-page TIFF. |
@@ -475,6 +488,14 @@ The list applies before cropping, splitting regions or discarding blank pages.
 Overlaps and repeated numbers keep each page once in document order.
 An empty list, a descending range or a missing page stops the command before writing or printing.
 For `scan`, `--pages` still limits acquisition.
+
+Use `--page-region PAGE=LEFT,TOP,RIGHT,BOTTOM` or `SCANNA_PAGE_REGION` to frame one original input page in `convert`.
+Number the input pages from 1 before filtering or moving them.
+Use normalized edges from 0 to 1.
+Repeat the option in reading order for each area on that page.
+Other pages keep the profile regions, `--region` or `--book-spread`.
+For a full cover followed by spreads, use `--book-spread --page-region 1=0,0,1,1`.
+Invalid rectangles and missing input pages stop the command before output.
 
 Repeat `--input-group NAME` once per imported page to label the original pages before filtering.
 Quote a name that contains spaces or a comma.
@@ -1053,6 +1074,12 @@ Use `ScanProfile::process_into` to keep completed regions if a later page fails.
 Use `ExportFormat::write_recovered` to save a partial document without replacing a previous file.
 After an export error, `ScanProfile::recover_after_failure` takes the processed pages, the optional original file path and the original password.
 Omit the file path for recovery in the profile's output folder.
+Use [`Page::set_areas`](crates/scanna/src/document/page/areas.rs) to attach normalized rectangles to a source page.
+`AreaIndex(0)` selects the first area.
+Use `Document::pages` for source positions and `Document::output_views` for ordered output.
+`Page::render` reads the underlying single crop.
+Call `render` on each entry in `Page::output_views` for the individual images.
+Single-image cleanup, recognition and model analysis use `Page::active_view`.
 Use `Page::cached_text` for a nonblocking lookup of a recognized crop.
 Use `ScanProfile::preview_path` to preview a relative output path without writing or starting recognition.
 Use `ProfileStore::save_if_unchanged` with the previously loaded store to detect intervening edits.
