@@ -9,7 +9,7 @@ pub(super) fn areas(w: &Workspace, scan: bool) -> (&[[f32; 4]], usize) {
     if scan {
         (&w.scanner.options.regions, w.scanner.region)
     } else {
-        (&w.edits.page_regions, w.edits.page_region)
+        w.page_areas()
     }
 }
 
@@ -18,7 +18,7 @@ fn activate(w: &mut Workspace, scan: bool, index: usize) {
         w.scanner.region = index;
         w.scanner.crop = w.scanner.options.regions[index];
     } else {
-        w.edits.page_region = index;
+        w.activate_area(index);
     }
     w.edits.cropping = false;
     if !w.canvas.editing {

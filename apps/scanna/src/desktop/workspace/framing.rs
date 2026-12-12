@@ -1,4 +1,5 @@
 use crate::document::PaperFormat;
+use scanna::{AreaIndex, Page, PageNumber};
 
 use super::{ScanPanel, Workspace};
 
@@ -42,7 +43,7 @@ impl Workspace {
             && let Some(page) = self.document.page_mut()
         {
             page.set_paper_format(format);
-            if self.edits.page_regions.is_empty() {
+            if page.areas().0.is_empty() {
                 let crop = format.centered_crop(page.uncropped_dimensions(), page.dpi());
                 page.set_crop(crop);
             }
@@ -69,6 +70,39 @@ impl Workspace {
         }
     }
 
+    pub(in crate::desktop) fn page_areas(&self) -> (&[[f32; 4]], usize) {
+        let (areas, active) = self.document.page().map(Page::areas).unwrap_or_default();
+        (areas, active.0)
+    }
+
+    fn edit_areas(&mut self, regions: &[[f32; 4]], active: usize, drag: bool) {
+        let changed = self.page_areas().0 != regions;
+        let checkpoint = (changed && !(drag && self.edits.cropping)).then(|| self.document.clone());
+        let Some(page) = self.document.page_mut() else {
+            return;
+        };
+        if let Err(error) = page.set_areas(regions, AreaIndex(active)) {
+            self.status = super::Status::failure("Check the numbered crop areas.", &error);
+            return;
+        }
+        if let Some(original) = checkpoint {
+            self.remember(original);
+        }
+        if changed {
+            self.dirty = true;
+            if let Some(series) = &mut self.scanner.series {
+                series.recount(self.document.pages());
+            }
+        }
+        self.edits.cropping = drag;
+    }
+
+    pub(in crate::desktop) fn activate_area(&mut self, index: usize) {
+        if let Some(page) = self.document.page_mut() {
+            page.select_area(AreaIndex(index));
+        }
+    }
+
     pub(in crate::desktop) fn set_areas(
         &mut self,
         scan: bool,
@@ -78,11 +112,7 @@ impl Workspace {
         if scan {
             self.scanner.use_regions(regions, selected);
         } else {
-            if self.edits.page_regions != regions {
-                self.checkpoint_areas();
-            }
-            self.edits.page_region = selected.min(regions.len().saturating_sub(1));
-            self.edits.page_regions = regions;
+            self.edit_areas(&regions, selected, false);
         }
         self.edits.cropping = false;
         self.canvas.reset();
@@ -97,35 +127,28 @@ impl Workspace {
         self.status = super::Status::message(if scan {
             "Book spread ready. Each scan uses both areas."
         } else {
-            "Book spread ready. Adjust the areas and choose Split."
+            "Export includes both areas. Split to edit each page separately."
         });
     }
 
     pub(in crate::desktop) fn can_split_areas(&self) -> bool {
-        self.can_frame_areas()
-            && !self.show_scan_preview
-            && self.document.page().is_some()
-            && !self.edits.page_regions.is_empty()
+        self.can_frame_areas() && !self.show_scan_preview && !self.page_areas().0.is_empty()
     }
 
     pub(in crate::desktop) fn split_areas(&mut self, ctx: &eframe::egui::Context) {
         if !self.can_split_areas() {
             return;
         }
-        let (Some(index), Some(page)) = (self.document.selection(), self.document.page()) else {
+        let (Some(number), Some(page)) = (
+            self.document.selection().and_then(PageNumber::from_index),
+            self.document.page(),
+        ) else {
             return;
         };
-        let pages = match page.regions(&self.edits.page_regions) {
-            Ok(pages) => pages,
-            Err(error) => {
-                self.status = super::Status::failure("Check the numbered crop areas.", &error);
-                return;
-            }
-        };
+        let pages = page.output_views().to_vec();
         let count = pages.len();
         self.checkpoint();
-        self.document.remove();
-        self.document.insert(index, pages);
+        self.document.replace_pages(number, pages);
         self.changed(ctx);
         self.status = super::Status::success(if count == 1 {
             "Crop applied.".into()
@@ -135,12 +158,11 @@ impl Workspace {
     }
 
     pub(in crate::desktop) fn set_crop(&mut self, crop: [f32; 4]) {
-        if !self.show_scan_preview && self.edits.page_region < self.edits.page_regions.len() {
-            if !self.edits.cropping {
-                self.checkpoint_areas();
-                self.edits.cropping = true;
-            }
-            self.edits.page_regions[self.edits.page_region] = crop;
+        let (regions, selected) = self.page_areas();
+        if !self.show_scan_preview && !regions.is_empty() {
+            let mut bounds = regions.to_vec();
+            bounds[selected] = crop;
+            self.edit_areas(&bounds, selected, true);
             return;
         }
         if !self.show_scan_preview && !self.edits.cropping && self.document.page().is_some() {
