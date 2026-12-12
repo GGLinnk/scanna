@@ -49,7 +49,9 @@ fn content(w: &mut Workspace, ui: &mut egui::Ui) {
         }
     }
     ui.add_enabled_ui(editable, |ui| profile_name(w, ui));
+    theme::separate_sections(ui);
     ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = theme::SECTION_SPACE * 2.;
         for (section, title) in [
             (ProfileSection::Filing, "Output"),
             (ProfileSection::Recognition, "Recognition"),
@@ -61,7 +63,7 @@ fn content(w: &mut Workspace, ui: &mut egui::Ui) {
             }
         }
     });
-    theme::separate_sections(ui);
+    ui.add_space(theme::SECTION_SPACE + theme::ACTION_PADDING);
     let height = (ui.available_height() - theme::FIELD_HEIGHT - theme::SECTION_SPACE)
         .max(theme::FIELD_HEIGHT);
     ui.add_enabled_ui(editable, |ui| {
@@ -186,7 +188,7 @@ fn output(w: &mut Workspace, ui: &mut egui::Ui) {
         ui.add(egui::Label::new(theme::muted(&label)).truncate())
             .on_hover_text(label);
     });
-    theme::separate_sections(ui);
+    theme::separate_groups(ui);
     let template = ui.label(theme::emphasis("Filename template"));
     ui.add(
         theme::field(&mut plan.template)

@@ -17,6 +17,7 @@ impl Browser {
         ui.horizontal(|ui| {
             if let Some(places) = directories::UserDirs::new() {
                 ui.menu_button("Places", |ui| {
+                    theme::menu_list(ui);
                     for (label, path) in [
                         ("Home", Some(places.home_dir())),
                         ("Desktop", places.desktop_dir()),
@@ -68,6 +69,7 @@ impl Browser {
         if let Some(next) = next {
             self.load(next, false, ui.ctx());
         }
+        ui.add_space(theme::ITEM_SPACE);
         ui.horizontal(|ui| {
             let filters = theme::button_width(ui, "New folder")
                 + theme::label_width(ui, "Show hidden")
