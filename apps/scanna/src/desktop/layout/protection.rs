@@ -4,6 +4,7 @@ use eframe::egui;
 use scanna::ExportFormat;
 use zeroize::Zeroizing;
 
+pub(super) const DESTINATION: &str = "Save protected PDF";
 const TITLE: &str = "Password-protected PDF";
 
 #[derive(Default)]
@@ -11,15 +12,21 @@ pub(in crate::desktop) struct Protection {
     password: Zeroizing<String>,
     confirmation: Zeroizing<String>,
     searchable: bool,
+    initial_focus: bool,
 }
 
 impl Workspace {
     pub(super) fn open_protection(&mut self, ctx: &egui::Context) {
+        if self.has_file_window(DESTINATION) {
+            focus(ctx, DESTINATION);
+            return;
+        }
         if self.protection.is_some() {
             focus(ctx, TITLE);
             return;
         }
         self.protection = Some(Protection {
+            initial_focus: true,
             searchable: self.export_format == ExportFormat::SearchablePdf,
             ..Default::default()
         });
@@ -35,17 +42,24 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
         ui.label("The password applies to this export only.");
         ui.add_space(6.);
         ui.label(theme::muted("Opening password"));
-        ui.add(
+        let first = ui.add(
             egui::TextEdit::singleline(&mut *form.password)
                 .password(true)
                 .desired_width(f32::INFINITY),
         );
+        if std::mem::take(&mut form.initial_focus) {
+            first.request_focus();
+        }
         ui.label(theme::muted("Repeat password"));
-        ui.add(
+        let second = ui.add(
             egui::TextEdit::singleline(&mut *form.confirmation)
                 .password(true)
                 .desired_width(f32::INFINITY),
         );
+        let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+        if first.lost_focus() && enter {
+            second.request_focus();
+        }
         ui.checkbox(&mut form.searchable, "Include searchable text");
         let valid = ExportFormat::valid_password(&form.password);
         let same = form.password == form.confirmation;
@@ -57,10 +71,15 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
         } else if !form.confirmation.is_empty() && !same {
             ui.colored_label(theme::palette(ui.ctx()).error, "The passwords differ.");
         }
-        let ready = valid && same && w.files.is_none() && !w.busy() && w.document.page().is_some();
+        let ready = valid
+            && same
+            && !w.has_file_window(DESTINATION)
+            && !w.busy()
+            && w.document.page().is_some();
         if ui
             .add_enabled(ready, theme::primary(ui, "Choose destination…"))
             .clicked()
+            || (ready && second.lost_focus() && enter)
         {
             owner = Some(ui.input(|i| i.viewport().clone()));
         }

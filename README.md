@@ -77,6 +77,9 @@ The numbered crop areas are relative to the captured rectangle.
 File sources need embedded resolution metadata to use a physical rectangle.
 A preview of the scanner bed sets the frame for the next scan.
 Use **Areas** to set multiple regions in reading order.
+Open the pixel dimensions under the preview to enter the crop origin and size.
+Switch to millimeters when the source provides a resolution.
+Click the empty preview to import an image.
 Adjustments on the current page affect future scans when retained in the profile.
 Apply them to the selection or the whole document to change existing pages.
 
@@ -142,6 +145,9 @@ Use the underlined letters, arrows, Enter and Escape to navigate.
 
 Use **View** to follow the system appearance or choose a light or dark theme.
 Tool windows and file windows are independent.
+Different file operations can remain open together.
+Repeating a command brings its existing window to the front.
+Enter moves from the opening password to confirmation and then to a separate destination window.
 A new window opens centered on the window that launched it when the desktop provides position information.
 Moving a window after opening it overrides that initial position.
 Some compositors, including Wayland, control placement themselves.

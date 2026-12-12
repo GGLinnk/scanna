@@ -182,20 +182,43 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
 
     let source = workspace.scanner.sources.get(selected);
     let [resolution, color, brightness, contrast] = &mut workspace.scanner.settings;
-    let mut changed = number(
-        ui,
-        "Resolution",
-        source.and_then(|s| s.resolution.as_ref()),
-        resolution,
-        |value| format!("{value} DPI"),
-    );
-    changed |= number(
-        ui,
-        "Color mode",
-        source.and_then(|s| s.color.as_ref()),
-        color,
-        |value| color_label(value).to_owned(),
-    );
+    let mut resolution_field = |ui: &mut egui::Ui| {
+        number(
+            ui,
+            "Resolution",
+            source.and_then(|s| s.resolution.as_ref()),
+            resolution,
+            |value| format!("{value} DPI"),
+        )
+    };
+    let mut color_field = |ui: &mut egui::Ui| {
+        number(
+            ui,
+            "Color mode",
+            source.and_then(|s| s.color.as_ref()),
+            color,
+            |value| color_label(value).to_owned(),
+        )
+    };
+    let compact = ui.input(|input| input.content_rect().height() < 680.)
+        && source.is_some_and(|s| {
+            [&s.resolution, &s.color].into_iter().all(|control| {
+                matches!(
+                    control,
+                    Some(Control {
+                        values: Values::List(_),
+                        ..
+                    })
+                )
+            })
+        });
+    let mut changed = if compact {
+        ui.columns(2, |columns| {
+            resolution_field(&mut columns[0]) | color_field(&mut columns[1])
+        })
+    } else {
+        resolution_field(ui) | color_field(ui)
+    };
     if let Some(source) = source {
         for (title, control, setting) in [
             ("Brightness", source.brightness.as_ref(), brightness),
@@ -270,13 +293,15 @@ fn number(
             egui::ComboBox::from_id_salt(title)
                 .width(ui.available_width())
                 .selected_text(label(*value))
+                .truncate()
                 .show_ui(ui, |ui| {
                     for &item in values {
                         ui.selectable_value(value, item, label(item));
                     }
                 })
                 .response
-                .labelled_by(title_label.id);
+                .labelled_by(title_label.id)
+                .on_hover_text(label(*value));
         }
         &Values::Range { min, max, step } => {
             ui.horizontal(|ui| {

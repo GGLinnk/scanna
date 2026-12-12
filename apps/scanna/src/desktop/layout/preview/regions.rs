@@ -142,3 +142,66 @@ pub(super) fn paint(w: &Workspace, painter: &egui::Painter, image: Rect, scan: b
         );
     }
 }
+
+pub(super) fn coordinates(
+    ui: &mut egui::Ui,
+    bounds: &mut Rect,
+    pixels: egui::Vec2,
+    dpi: Option<[f32; 2]>,
+) -> bool {
+    let key = ui.scope_id().with("millimeters");
+    let mut metric = dpi.is_some() && ui.data(|d| d.get_temp(key).unwrap_or(false));
+    ui.horizontal(|ui| {
+        ui.strong("Crop");
+        ui.selectable_value(&mut metric, false, "Pixels");
+        if dpi.is_some() {
+            ui.selectable_value(&mut metric, true, "mm");
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(key, metric));
+    let units = match dpi {
+        Some([x, y]) if metric => egui::vec2(25.4 / x, 25.4 / y),
+        _ => egui::Vec2::splat(1.),
+    };
+    let mut origin = (bounds.min.to_vec2() * pixels).round();
+    let mut size = ((bounds.max.to_vec2() * pixels).round() - origin).max(egui::Vec2::splat(1.));
+    let mut changed = false;
+    egui::Grid::new("crop-dimensions")
+        .num_columns(2)
+        .show(ui, |ui| {
+            for (label, axis, dimension) in [
+                ("Left", 0, false),
+                ("Top", 1, false),
+                ("Width", 0, true),
+                ("Height", 1, true),
+            ] {
+                let (value, min, max) = if dimension {
+                    (&mut size[axis], 1., pixels[axis] - origin[axis])
+                } else {
+                    (&mut origin[axis], 0., pixels[axis] - size[axis])
+                };
+                let scale = units[axis];
+                let mut display = *value * scale;
+                let name = ui.label(label);
+                if ui
+                    .add(
+                        egui::DragValue::new(&mut display)
+                            .range(min * scale..=max.max(min) * scale)
+                            .speed(if metric { 0.1 } else { 1. })
+                            .max_decimals(if metric { 2 } else { 0 }),
+                    )
+                    .labelled_by(name.id)
+                    .changed()
+                {
+                    *value = (display / scale).round().clamp(min, max.max(min));
+                    changed = true;
+                }
+                ui.end_row();
+            }
+        });
+    if changed {
+        *bounds = Rect::from_min_size((origin / pixels).to_pos2(), size / pixels);
+        bounds.max = bounds.max.min(egui::pos2(1., 1.));
+    }
+    changed
+}

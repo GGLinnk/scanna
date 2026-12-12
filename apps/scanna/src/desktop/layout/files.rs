@@ -42,6 +42,7 @@ impl FileMode {
             Self::Import => "Import images",
             Self::Folder => "Automatic output folder",
             Self::Batch(..) => "Export to folder",
+            Self::Export(_, _, Some(_), _) => super::protection::DESTINATION,
             Self::Export(..) => "Export document",
         }
     }
@@ -104,9 +105,8 @@ impl Workspace {
         ctx: &egui::Context,
         owner: egui::ViewportInfo,
     ) {
-        if let Some(pending) = &self.files {
+        if let Some(pending) = self.files.iter().find(|p| p.mode.title() == mode.title()) {
             focus(ctx, pending.mode.title());
-            self.status = Status::message("A file window is already open.");
             return;
         }
         let folder = self
@@ -123,7 +123,7 @@ impl Workspace {
             })
             .unwrap_or_else(|| ".".into());
         let browser = Browser::new(folder, &mode, ctx);
-        self.files = Some(FilePicker {
+        self.files.push(FilePicker {
             mode,
             owner,
             browser,
@@ -132,29 +132,38 @@ impl Workspace {
     }
 
     pub(super) fn poll_files(&mut self, parent: &egui::Ui) {
-        let Some(mut pending) = self.files.take() else {
-            return;
-        };
-        let mut result = None;
-        let close = owned(
-            parent,
-            pending.mode.title(),
-            [760., 494.],
-            &pending.owner,
-            |ui| {
-                result = pending
-                    .browser
-                    .show(ui, &pending.mode, self.worker.is_none());
-            },
-        );
-        if close || pending.browser.cancelled {
-            return;
+        let mut files = std::mem::take(&mut self.files);
+        let mut index = 0;
+        while index < files.len() {
+            let pending = &mut files[index];
+            let mut result = None;
+            let source = matches!(pending.mode, FileMode::Source | FileMode::Calibration);
+            let enabled = self.worker.is_none()
+                && (!source || (!self.scanner_busy() && self.scanner.series_pages().is_none()));
+            let close = owned(
+                parent,
+                pending.mode.title(),
+                [760., 494.],
+                &pending.owner,
+                |ui| {
+                    result = pending.browser.show(ui, &pending.mode, enabled);
+                },
+            );
+            if close || pending.browser.cancelled {
+                files.remove(index);
+            } else if let Some((paths, replace)) = result {
+                let mode = files.remove(index).mode;
+                self.accept_files(mode, paths, replace, parent.ctx());
+            } else {
+                index += 1;
+            }
         }
-        if let Some((paths, replace)) = result {
-            self.accept_files(pending.mode, paths, replace, parent.ctx());
-        } else {
-            self.files = Some(pending);
-        }
+        files.append(&mut self.files);
+        self.files = files;
+    }
+
+    pub(super) fn has_file_window(&self, title: &str) -> bool {
+        self.files.iter().any(|picker| picker.mode.title() == title)
     }
 
     fn accept_files(

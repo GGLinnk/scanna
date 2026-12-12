@@ -75,7 +75,7 @@ jobs:
         shell: pwsh
         run: |
           $frames = Get-ChildItem -LiteralPath 'target/native','target/compact' -Filter '*.png' -File
-          if ($frames.Count -lt 34) { throw "Missing native frames" }
+          if ($frames.Count -lt 38) { throw "Missing native frames" }
           foreach ($frame in $frames) {
             $checksum = Get-FileHash -LiteralPath $frame.FullName -Algorithm SHA256
             Write-Output "$($frame.Directory.Name)/$($frame.Name) $($frame.Length) bytes $($checksum.Hash)"

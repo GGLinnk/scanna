@@ -53,6 +53,9 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     .cloned();
     ui.horizontal_wrapped(|ui| {
         ui.add_enabled_ui(editable, |ui| paper_control(workspace, ui));
+        if texture.is_none() {
+            return;
+        }
         ui.separator();
         for (editing, label, hint) in [
             (
@@ -94,7 +97,12 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         });
     });
     let mut selection = current_crop(workspace, scan);
-    let height = (ui.available_height() - FOOTER_HEIGHT - ui.spacing().item_spacing.y).max(1.0);
+    let reserved = if texture.is_some() {
+        FOOTER_HEIGHT + ui.spacing().item_spacing.y
+    } else {
+        0.
+    };
+    let height = (ui.available_height() - reserved).max(1.);
     let (canvas, response) = ui.allocate_exact_size(
         vec2(ui.available_width(), height),
         egui::Sense::click_and_drag(),
@@ -102,8 +110,6 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     let painter = ui.painter_at(canvas);
     let dropping = active && ui.input(|input| !input.raw.hovered_files.is_empty());
     backdrop(&painter, canvas, dropping, &mut workspace.canvas.grid);
-    let mut zoom = None;
-    let mut dimensions = None;
     if let Some(texture) = texture {
         let pixels = source_pixels(workspace, scan, &texture);
         let original = selection;
@@ -151,16 +157,27 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
             crop::paint(&painter, image, selected, workspace.canvas.dragging_crop());
             regions::paint(workspace, &painter, image, scan);
         }
-        zoom = Some(scale);
-        dimensions = Some(
-            ((pixels * selection.max.to_vec2()).round()
-                - (pixels * selection.min.to_vec2()).round())
-            .max(Vec2::splat(1.0)),
-        );
+        let dimensions = ((pixels * selection.max.to_vec2()).round()
+            - (pixels * selection.min.to_vec2()).round())
+        .max(Vec2::splat(1.0));
+        footer(workspace, ui, scale, dimensions, pixels, editable, scan);
     } else {
-        empty(&painter, canvas, dropping);
+        let scanning = workspace.scanner.cancel.is_some();
+        let available = active && !scanning;
+        let over = available && response.hovered();
+        empty(&painter, canvas, dropping, scanning, over);
+        if available {
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Button, true, "Import images")
+            });
+            if response
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .clicked()
+            {
+                workspace.open_files(super::FileMode::Import, ui.ctx());
+            }
+        }
     }
-    footer(workspace, ui, zoom, dimensions);
 }
 
 fn current_crop(workspace: &Workspace, scan: bool) -> Rect {
@@ -274,41 +291,103 @@ fn backdrop(painter: &egui::Painter, rect: Rect, dropping: bool, grid: &mut Opti
     );
 }
 
-fn empty(painter: &egui::Painter, area: Rect, dropping: bool) {
+fn empty(painter: &egui::Painter, area: Rect, dropping: bool, scanning: bool, over: bool) {
     let center = area.center();
-    let icon = Rect::from_center_size(center - vec2(0.0, 28.0), vec2(46.0, 46.0));
-    mark(painter, icon);
-    let heading = if dropping {
-        "Drop to import"
+    let palette = theme::palette(painter.ctx());
+    let accent = palette.accent;
+    let sheet = Rect::from_center_size(center - vec2(0., 33.), vec2(52., 66.));
+    let frame = sheet.expand2(vec2(16., 5.));
+    let edge = Stroke::new(
+        1.4,
+        if over || dropping {
+            accent
+        } else {
+            palette.muted
+        },
+    );
+    for x in [-1., 1.] {
+        for y in [-1., 1.] {
+            let corner = frame.center() + frame.size() * vec2(x, y) * 0.5;
+            painter.line_segment([corner, corner - vec2(10. * x, 0.)], edge);
+            painter.line_segment([corner, corner - vec2(0., 10. * y)], edge);
+        }
+    }
+    painter.rect(
+        sheet.translate(vec2(4., 4.)),
+        4.,
+        palette.surface,
+        Stroke::new(1., palette.border),
+        StrokeKind::Inside,
+    );
+    painter.rect(
+        sheet,
+        4.,
+        palette.panel,
+        Stroke::new(1., palette.muted),
+        StrokeKind::Inside,
+    );
+    let at = sheet.left_top() + vec2(9., 12.);
+    for (row, len) in [18., 34., 30., 34., 23.].into_iter().enumerate() {
+        let y = at.y + row as f32 * 10.;
+        let line = if row == 0 {
+            Stroke::new(3., accent)
+        } else {
+            Stroke::new(1.5, palette.muted)
+        };
+        painter.hline(at.x..=at.x + len, y, line);
+    }
+    let y = sheet.center().y + 3.;
+    painter.hline(
+        frame.x_range(),
+        y,
+        Stroke::new(7., accent.gamma_multiply(0.14)),
+    );
+    painter.hline(frame.x_range(), y, Stroke::new(1.5, accent));
+    let (heading, hint) = if dropping {
+        (
+            "Drop images to import",
+            "Pages will be added to this document.",
+        )
+    } else if scanning {
+        (
+            "Scanning",
+            "The preview will appear as the scanner sends image data.",
+        )
     } else {
-        "No preview yet"
+        ("Scan a document", "Drop images here or click to browse")
     };
     painter.text(
-        center + vec2(0.0, 8.0),
+        center + vec2(0., 34.),
         Align2::CENTER_CENTER,
         heading,
-        FontId::proportional(19.0),
-        theme::palette(painter.ctx()).text,
+        FontId::proportional(21.),
+        palette.text,
     );
     painter.text(
-        center + vec2(0.0, 33.0),
+        center + vec2(0., 61.),
         Align2::CENTER_CENTER,
-        "Scan a document or drop an image here.",
-        FontId::proportional(14.0),
-        theme::palette(painter.ctx()).muted,
+        hint,
+        FontId::proportional(14.),
+        if over || dropping {
+            accent
+        } else {
+            palette.muted
+        },
     );
 }
 
 fn footer(
     workspace: &mut Workspace,
     ui: &mut egui::Ui,
-    zoom: Option<f32>,
-    dimensions: Option<Vec2>,
+    value: f32,
+    size: Vec2,
+    pixels: Vec2,
+    editable: bool,
+    scan: bool,
 ) {
     ui.horizontal(|ui| {
         ui.label(RichText::new("Zoom").color(theme::palette(ui.ctx()).muted));
-        ui.add_enabled_ui(zoom.is_some(), |ui| {
-            let value = zoom.unwrap_or(1.0);
+        ui.scope(|ui| {
             if ui
                 .add(theme::quiet("−"))
                 .on_hover_text("Zoom out")
@@ -318,8 +397,7 @@ fn footer(
                     .canvas
                     .zoom_to(value, value / ZOOM_STEP, Vec2::ZERO);
             }
-            let percent =
-                zoom.map_or_else(|| "100%".into(), |scale| format!("{:.0}%", scale * 100.0));
+            let percent = format!("{:.0}%", value * 100.);
             if ui
                 .add_sized(
                     [55.0, ui.spacing().interact_size.y],
@@ -343,15 +421,42 @@ fn footer(
                 workspace.canvas.fit();
             }
         });
-        if let Some(size) = dimensions {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(theme::muted(format!("{:.0} × {:.0} px", size.x, size.y)));
-                if let Some(error) = workspace.canvas.detail.error() {
-                    ui.colored_label(theme::palette(ui.ctx()).error, "Detail unavailable")
-                        .on_hover_text(error);
-                }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let dpi = if scan {
+                workspace
+                    .scanner
+                    .overview_page
+                    .as_ref()
+                    .and_then(|p| p.dpi())
+                    .or(workspace.scanner.preview_dpi.map(|dpi| [dpi; 2]))
+            } else {
+                workspace.document.page().and_then(|p| p.dpi())
+            };
+            let pixels_label = format!("{:.0} × {:.0} px", size.x, size.y);
+            ui.add_enabled_ui(editable, |ui| {
+                ui.menu_button(pixels_label, |ui| {
+                    let mut bounds = current_crop(workspace, scan);
+                    if regions::coordinates(ui, &mut bounds, pixels, dpi) {
+                        workspace.set_crop(crop::bounds(bounds));
+                    }
+                })
+                .response
+                .on_hover_text("Edit the crop by exact coordinates");
             });
-        }
+            if let Some([x, y]) = dpi
+                && ui.available_width() >= 182.
+            {
+                ui.label(theme::muted(format!(
+                    "{:.1} × {:.1} mm",
+                    size.x * 25.4 / x,
+                    size.y * 25.4 / y
+                )));
+            }
+            if let Some(error) = workspace.canvas.detail.error() {
+                ui.colored_label(theme::palette(ui.ctx()).error, "Detail unavailable")
+                    .on_hover_text(error);
+            }
+        });
     });
 }
 

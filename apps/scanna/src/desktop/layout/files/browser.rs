@@ -33,8 +33,13 @@ pub(super) struct Browser {
 impl Browser {
     pub(super) fn new(directory: PathBuf, mode: &FileMode, ctx: &egui::Context) -> Self {
         let mut browser = Self::default();
-        if let FileMode::Export(format, ..) = mode {
-            browser.name = format!("Scanna.{}", format.extension());
+        if let FileMode::Export(format, _, password, _) = mode {
+            let base = if password.is_some() {
+                "Scanna protected"
+            } else {
+                "Scanna"
+            };
+            browser.name = format!("{base}.{}", format.extension());
         }
         browser.load(directory, false, ctx);
         browser
