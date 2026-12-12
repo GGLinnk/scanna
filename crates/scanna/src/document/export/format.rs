@@ -137,10 +137,21 @@ impl ExportFormat {
         destination: &Path,
         password: &str,
     ) -> Result<(), DocumentError> {
-        if !matches!(self, Self::Pdf | Self::SearchablePdf) || !Self::valid_password(password) {
-            return Err(DocumentError::InvalidPassword);
-        }
         self.persist(pages, destination, true, Some(password))
+    }
+
+    /// Writes a password-protected PDF only if the destination does not exist.
+    ///
+    /// # Errors
+    ///
+    /// Invalid passwords, unsupported formats, encoding errors and file conflicts leave existing files intact.
+    pub fn write_protected_new(
+        self,
+        pages: &[Page],
+        destination: &Path,
+        password: &str,
+    ) -> Result<(), DocumentError> {
+        self.persist(pages, destination, false, Some(password))
     }
 
     fn persist(
@@ -150,6 +161,11 @@ impl ExportFormat {
         replace: bool,
         password: Option<&str>,
     ) -> Result<(), DocumentError> {
+        if password.is_some_and(|p| {
+            !matches!(self, Self::Pdf | Self::SearchablePdf) || !Self::valid_password(p)
+        }) {
+            return Err(DocumentError::InvalidPassword);
+        }
         let Some(page) = pages.first() else {
             return Err(DocumentError::EmptyExport);
         };
