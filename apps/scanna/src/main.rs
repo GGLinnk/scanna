@@ -30,7 +30,17 @@ fn run() -> anyhow::Result<()> {
     if matches!(arguments.command, Some(cli::Command::ModelWorker)) {
         return cli::run(arguments);
     }
-    scanna::ModelWorker::enable(&std::env::current_exe()?)?;
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    if matches!(arguments.command, Some(cli::Command::SaneWorker)) {
+        return cli::run(arguments);
+    }
+    let executable = std::env::current_exe()?;
+    scanna::ModelWorker::enable(&executable)?;
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    scanna::SaneWorker::enable(
+        &executable,
+        std::time::Duration::from_secs(arguments.sane_idle_seconds),
+    )?;
     if arguments.command.is_some() && (!arguments.images.is_empty() || arguments.export.is_some()) {
         use clap::CommandFactory;
         Arguments::command()

@@ -35,6 +35,12 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
     }
     let config = args.config.as_deref();
     match args.command {
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+        Some(Command::SaneWorker) => {
+            args.configure_scanner()?;
+            scanna::SaneWorker::serve()?;
+            Ok(())
+        }
         Some(Command::ModelWorker) => {
             scanna::ModelWorker::serve(std::io::stdin().lock(), std::io::stdout().lock())?;
             Ok(())

@@ -46,6 +46,11 @@ pub(crate) struct Arguments {
         value_name = "DLL"
     )]
     pub sane_library: Option<PathBuf>,
+    /// Seconds without SANE progress before stopping the transfer. Zero disables the deadline.
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    #[arg(long, global = true, env = "SCANNA_SANE_IDLE_SECONDS", hide_env_values = true,
+        default_value_t = scanna::SaneWorker::DEFAULT_IDLE_SECONDS, value_name = "SECONDS")]
+    pub sane_idle_seconds: u64,
     #[command(subcommand)]
     pub command: Option<Command>,
     /// Export ordered input images without opening the desktop.
@@ -67,6 +72,10 @@ pub(crate) enum Command {
     /// Serve one bounded model request from the parent application.
     #[command(name = scanna::ModelWorker::COMMAND, hide = true)]
     ModelWorker,
+    /// Handle one private SANE transfer from the current application.
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    #[command(name = scanna::SaneWorker::COMMAND, hide = true)]
+    SaneWorker,
     /// Install or check trusted local detection and recognition models.
     OcrModel {
         #[command(subcommand)]
