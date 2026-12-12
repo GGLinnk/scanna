@@ -157,6 +157,33 @@ struct Scenario {
     finished: bool,
 }
 
+/// Checks the index stripes on each sample face, including the first after a group change.
+fn check_duplex_backs(pages: &[scanna::Page], turned: bool) -> Result<()> {
+    ensure!(pages.len() == 8, "Unexpected number of duplex faces");
+    for (index, page) in pages.iter().enumerate() {
+        let image = page.render()?.into_rgb8();
+        let side = index % 4;
+        let rotated = turned && side % 2 == 1;
+        ensure!(
+            image.dimensions() == (1320, 820) && page.group() == (index >= 4).then_some(RECEIPTS),
+            "Face {} changed size or group",
+            index + 1
+        );
+        for stripe in 0..4 {
+            let x = 140 + 96 * stripe;
+            let marker = |x, y| image.get_pixel(x, y).0 == [22, 102, 168];
+            let present = stripe as usize <= side;
+            ensure!(
+                marker(x, 666) == (present && !rotated)
+                    && marker(1319 - x, 153) == (present && rotated),
+                "Face {} has the wrong index or orientation",
+                index + 1
+            );
+        }
+    }
+    Ok(())
+}
+
 fn check_center(input: &egui::RawInput, title: &str) -> Result<()> {
     let owner = if matches!(title, OUTPUT | PROGRAM | READER | CALIBRATION | AUTHORITIES) {
         ViewportId::from_hash_of(PROFILES)
@@ -1992,9 +2019,13 @@ impl Scenario {
                     ),
                     "Unable to select the sample duplex feeder"
                 );
-                None
+                Some((command | Modifiers::SHIFT, Key::U))
             }
             195 => {
+                ensure!(
+                    self.workspace.duplex_back() == scanna::DuplexBack::Rotate180,
+                    "The shortcut did not enable duplex correction"
+                );
                 self.capture(ctx, "feeder-settings", root);
                 None
             }
@@ -2045,11 +2076,49 @@ impl Scenario {
                         "Duplex batch lost its group or face order"
                     );
                 }
+                check_duplex_backs(pages, true)?;
                 self.capture(ctx, "feeder-finished", root);
                 println!("Verified the order and groups of eight sides in two duplex batches");
                 None
             }
-            203 => {
+            203 => Some((Modifiers::ALT, Key::S)),
+            204 => {
+                self.capture(ctx, "feeder-back-menu", root);
+                None
+            }
+            205 => Some((Modifiers::NONE, Key::B)),
+            206 => {
+                ensure!(
+                    self.workspace.duplex_back() == scanna::DuplexBack::AsScanned,
+                    "The Scan menu did not turn off correction"
+                );
+                check_duplex_backs(pages, true)?;
+                Some((command, Key::A))
+            }
+            207 => Some((Modifiers::ALT, Key::P)),
+            208 => {
+                self.capture(ctx, "selected-backs-menu", root);
+                None
+            }
+            209 => Some((Modifiers::NONE, Key::K)),
+            210 => {
+                check_duplex_backs(pages, false)?;
+                self.capture(ctx, "selected-backs-turned", root);
+                None
+            }
+            211 => Some((command, Key::Z)),
+            212 => {
+                check_duplex_backs(pages, true)?;
+                self.capture(ctx, "selected-backs-undo", root);
+                None
+            }
+            213 => Some((command, Key::U)),
+            214 => {
+                check_duplex_backs(pages, false)?;
+                println!("Verified duplex pixels, selection, menu commands, undo and shortcuts");
+                None
+            }
+            215 => {
                 for (name, capture) in self.captures.drain(..) {
                     capture
                         .recv_timeout(Duration::from_secs(3))
