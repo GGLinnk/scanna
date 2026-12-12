@@ -31,7 +31,7 @@ Run commands from the workspace root.
 | `cargo build --locked --release -p scanna-app` | Build the desktop and command line together. |
 | `cargo build --locked --release -p scanna-app --no-default-features` | Build a console executable without the desktop. |
 | `cargo doc --locked --no-deps -p scanna` | Generate the library reference. |
-| `cargo run --locked --release -p scanna-app --example verify_local` | Run local checks, including both native desktop scenarios. |
+| `cargo run --locked --release -p scanna-app --example verify_local` | Run local checks and offscreen UI tests without opening application windows. |
 
 Both application builds write to `target/release/scanna` or `target/release/scanna.exe`.
 Keep a copy under a different name if you need both.
