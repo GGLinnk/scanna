@@ -46,5 +46,5 @@ pub use printer::{
 pub use scanner::SaneWorker;
 pub use scanner::{
     Acquisition, DuplexBack, Maintenance, ScanArea, ScanHandle, ScanPreview, ScanRequest, ScanTask,
-    ScanWaitError, Scanner, ScannerError, Source,
+    ScanWaitError, Scanner, ScannerError, Source, StreamedAcquisition,
 };

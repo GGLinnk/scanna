@@ -4,7 +4,7 @@ use crate::scanner::ScannerError;
 
 const TICK: Duration = Duration::from_millis(50);
 
-pub(super) fn tick() {
+pub(in crate::scanner) fn tick() {
     if objc2::MainThreadMarker::new().is_some() {
         // Console calls need to deliver delegate messages while waiting for the scanner.
         objc2::rc::autoreleasepool(|_| {

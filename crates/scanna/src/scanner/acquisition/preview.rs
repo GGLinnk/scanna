@@ -1,9 +1,12 @@
 use std::{
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, Instant},
 };
 
-use crate::Page;
+use crate::{ImportBatch, Page};
 use image::RgbaImage;
 type PageCallback = Arc<dyn Fn(&Page) + Send + Sync>;
 
@@ -13,6 +16,11 @@ const PREVIEW_EDGE: u32 = 768;
 /// A sampled image together with the native pixel extent it represents.
 pub type ScanFrame = (RgbaImage, [u32; 2]);
 
+struct Delivery {
+    received: Arc<AtomicUsize>,
+    send: Box<dyn Fn(Page) + Send + Sync>,
+}
+
 /// Publishes bounded previews from native transfer callbacks.
 #[derive(Clone)]
 pub struct ScanPreview {
@@ -20,6 +28,7 @@ pub struct ScanPreview {
     publish: Arc<dyn Fn(ScanFrame) + Send + Sync>,
     previous: Arc<Mutex<Option<Instant>>>,
     page: Option<PageCallback>,
+    delivery: Option<Arc<Delivery>>,
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     delivered: Arc<std::sync::atomic::AtomicBool>,
 }
@@ -32,6 +41,7 @@ impl ScanPreview {
             publish: Arc::new(publish),
             previous: Arc::default(),
             page: None,
+            delivery: None,
             #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             delivered: Arc::default(),
         }
@@ -67,7 +77,54 @@ impl ScanPreview {
         })
     }
 
-    pub(in crate::scanner) fn completed(&self, face: usize, page: &mut Page) {
+    pub(in crate::scanner) fn into_pages(
+        mut self,
+        received: Arc<AtomicUsize>,
+        send: impl Fn(Page) + Send + Sync + 'static,
+    ) -> Self {
+        self.delivery = Some(Arc::new(Delivery {
+            received,
+            send: Box::new(send),
+        }));
+        self
+    }
+
+    pub(in crate::scanner) fn received(&self, batch: &ImportBatch) -> usize {
+        self.delivery.as_ref().map_or_else(
+            || batch.pages.len(),
+            |target| target.received.load(Ordering::Relaxed),
+        )
+    }
+
+    pub(in crate::scanner) fn accept(&self, batch: &mut ImportBatch, mut page: Page) {
+        self.completed(self.received(batch) + batch.failures.len(), &mut page);
+        match &self.delivery {
+            Some(target) => (target.send)(page),
+            None => batch.pages.push(page),
+        }
+    }
+
+    #[cfg(windows)]
+    pub(in crate::scanner) fn accept_file(
+        &self,
+        first: usize,
+        batch: &mut ImportBatch,
+        live: bool,
+    ) {
+        for (offset, page) in batch.pages.iter_mut().enumerate() {
+            self.completed(first + offset, page);
+        }
+        if live {
+            self.finish_page(|| batch.pages.last().map(|p| (p.preview(), p.dimensions())));
+        }
+        if let Some(target) = &self.delivery {
+            for page in std::mem::take(&mut batch.pages) {
+                (target.send)(page);
+            }
+        }
+    }
+
+    fn completed(&self, face: usize, page: &mut Page) {
         // Count physical sides before cleanup or splitting. Each transfer starts at zero.
         if let Some(orientation) = self.duplex_back {
             let side = crate::SheetSide::at(face);
@@ -76,6 +133,9 @@ impl ScanPreview {
                 orientation.turn(page);
             }
         }
+        if let Some(target) = &self.delivery {
+            target.received.fetch_add(1, Ordering::Relaxed);
+        }
         if let Some(publish) = &self.page {
             publish(page);
         }
@@ -83,7 +143,7 @@ impl ScanPreview {
 
     #[cfg(windows)]
     pub(in crate::scanner) fn observes_pages(&self) -> bool {
-        self.page.is_some()
+        self.page.is_some() || self.delivery.is_some()
     }
 
     pub(in crate::scanner) fn update(&self, render: impl FnOnce() -> Option<ScanFrame>) {

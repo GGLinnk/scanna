@@ -23,8 +23,10 @@ mod wia;
 
 use std::sync::{Arc, atomic::AtomicBool};
 
+pub(crate) use acquisition::transfer_pages;
 pub use acquisition::{
     Acquisition, DuplexBack, ScanArea, ScanFrame, ScanHandle, ScanPreview, ScanRequest, ScanTask,
+    StreamedAcquisition, acquire_with_pages,
 };
 pub use controls::{Control, Values, color_label};
 pub use device::Scanner;
@@ -119,9 +121,9 @@ pub fn acquire(
     let duplex = request.feeder_duplex == Some(true);
     preview.duplex_back =
         (duplex && !request.preview).then(|| preview.duplex_back.unwrap_or_default());
-    let mut result = transfer(request, cancel, preview)?;
+    let mut result = transfer(request, cancel, preview.clone())?;
     if !result.canceled && result.issue.is_none() && result.batch.failures.is_empty() {
-        let captured = result.batch.pages.len();
+        let captured = preview.received(&result.batch);
         if limit.is_some_and(|count| captured > count as usize) {
             result.issue = Some(ScannerError::Overrun);
         } else if duplex && !captured.is_multiple_of(crate::document::DUPLEX_SIDES) {

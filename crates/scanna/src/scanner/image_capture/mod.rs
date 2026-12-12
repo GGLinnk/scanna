@@ -3,7 +3,7 @@ mod browser;
 mod delegate;
 mod main_thread;
 mod raster;
-mod run_loop;
+pub(super) mod run_loop;
 mod session;
 mod transfer;
 mod unit;
