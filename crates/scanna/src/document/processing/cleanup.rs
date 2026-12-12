@@ -87,7 +87,9 @@ impl Cleanup {
             && (-Self::MAX_CONTRAST..=Self::MAX_CONTRAST).contains(&self.contrast)
     }
 
-    /// Returns an edited snapshot, or no page when blank removal is enabled and matches.
+    /// Returns the edited active crop, or no page when blank removal is enabled and matches.
+    ///
+    /// Process each of [Page::output_views] to retain all numbered areas.
     ///
     /// # Errors
     ///
@@ -122,6 +124,7 @@ impl Cleanup {
         }
         let engine = self.auto_orient.then(|| recognition.engine()).transpose()?;
         Ok(move |page: &Page| {
+            let page = page.active_view();
             let Some(mut output) = self.apply_pixels(page)? else {
                 return Ok(None);
             };

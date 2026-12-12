@@ -34,7 +34,7 @@ impl Page {
             .try_lock()
             .ok()?
             .iter()
-            .find(|reading| reading.matches(self, settings))
+            .find(|reading| reading.matches(self.active_view(), settings))
             .map(|reading| reading.layer.clone())
     }
 

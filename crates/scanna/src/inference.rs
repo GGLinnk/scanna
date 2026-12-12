@@ -107,7 +107,7 @@ impl ImageModel {
 
     /// Analyzes a file with the registered [ModelWorker] or the in-process engine.
     ///
-    /// The worker receives only the rendered page, its model path and input settings.
+    /// The worker receives only the active view, its model path and input settings.
     ///
     /// # Errors
     ///
@@ -119,13 +119,18 @@ impl ImageModel {
         limit: usize,
     ) -> Result<Vec<TensorSummary>, InferenceError> {
         if ModelWorker::enabled() {
-            Ok(ModelWorker::analyze(path, &page.render()?, options, limit)?)
+            Ok(ModelWorker::analyze(
+                path,
+                &page.active_view().render()?,
+                options,
+                limit,
+            )?)
         } else {
             Self::open(path)?.analyze(page, options, limit)
         }
     }
 
-    /// Runs on the visible page pixels and returns bounded numeric samples for each output.
+    /// Runs on the active crop and returns bounded numeric samples for each output.
     ///
     /// # Errors
     ///
@@ -136,7 +141,7 @@ impl ImageModel {
         options: &ImageInput,
         limit: usize,
     ) -> Result<Vec<TensorSummary>, InferenceError> {
-        self.analyze_image(page.render()?, options, limit)
+        self.analyze_image(page.active_view().render()?, options, limit)
     }
 
     fn analyze_image(

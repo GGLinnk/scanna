@@ -164,9 +164,11 @@ impl LocalOcr {
         })?))
     }
 
-    /// Recognizes the visible crop, including its current rotation.
+    /// Recognizes the active crop, including its current rotation.
+    ///
+    /// Iterate over [Page::output_views] to read all numbered areas.
     pub fn read(&self, page: &Page) -> Result<TextLayer, DocumentError> {
-        self.read_rendered(page, None)
+        self.read_rendered(page.active_view(), None)
     }
 
     pub(in crate::document) fn read_rendered(
