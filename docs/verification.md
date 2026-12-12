@@ -36,6 +36,7 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --tiff-groups target/tiff` | Limit the isolated desktop run to grouped TIFF export and reopening. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --airscan target/airscan` | Check duplex acquisition, page turns and undo on four simulated faces on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --batch-report target/reports` | Exercise partial grouped export and retry on a private display. |
+| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --save-conflict target/conflicts` | Verify file conflicts and concurrent edits on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --ocr-languages target/recognition` | Check the reader menu, Escape and the language field on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --scan-area target/area` | Check the scan area window, a two-page series and a third scan to the bottom edge on a private display. |
 | `cargo run --release --locked -p scanna-app --example verify_local` | Check formatting, lints, documentation, offscreen interactions and console mode. |
@@ -131,6 +132,77 @@ The script opens the two text export destinations with `Alt+F` followed by `B` o
 It verifies [correction, restoration and undo](#applying-and-restoring-corrections) before the final crop undo.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
+
+## Local verification for 0.2.41
+
+### Changes during a series
+
+A manual two-page scan on Ubuntu used a destination with mode `0640`.
+After the first side, a second writer changed the contents and restored the original length and modification time.
+The packaged console received Enter only after the external write.
+
+| Version | Exit code | Original path | Completed pages |
+| --- | ---: | --- | --- |
+| 0.2.40 | 0 | The scan overwrote the edit and changed the mode to `0600`. | Both pages went to the original path. |
+| 0.2.41 | 1 | The external bytes and mode `0640` remained intact. | Poppler counted two pages in `Series.recovered-1.pdf`. |
+
+The [library tests](../crates/scanna/tests/destinations.rs) check a missing file, an empty file, deletion and edits with unchanged timestamps.
+Two simultaneous writers kept the original and took separate numbered names.
+The Unix check covered permission changes, successful replacement and refusal to replace a symbolic link.
+The final fingerprint comparison and the rename are separate operations.
+Only exclusive creation and numbered output avoid replacement altogether.
+
+The [manual series test](../apps/scanna/tests/commands/progress.rs) requires the prompt and the first progress message before the second side.
+Either thread can write its line first.
+The [console recovery checks](../apps/scanna/tests/commands/recovery.rs) verify the reported path, a password-protected copy and incompatible options.
+
+### Existing file choices
+
+The [native scenario](../apps/scanna/examples/verify_desktop/save_conflict.rs) scanned two sample pages.
+The folder contained `Scanna.pdf` and `Scanna (2).pdf`.
+
+- Repeated Enter left the review open without saving.
+- `Alt+K` saved both pages to `Scanna (3).pdf` and reported that path.
+- `Alt+R` rejected a change made during review and left the two pages open.
+- A fresh review allowed replacement of the unchanged file.
+- The scenario reopened the replacement and the numbered copy with lopdf.
+
+The [offscreen checks](../apps/scanna/src/desktop/layout/files/browser/group_tests.rs) covered both appearances at 100, 125, 150 and 200 percent.
+The TIFF notice, replacement actions and both accelerators stayed visible at 500 by 370 and 760 by 494 points.
+
+| Private display | Scale | Appearance | Largest center difference | Lowest sampled contrast |
+| --- | ---: | --- | ---: | ---: |
+| Windows x64 | 100% | Dark | 0 pixels | 8.60 to 1 |
+| Ubuntu x64 under WSL with Xvfb | 100% | Light | 0 pixels | 7.09 to 1 |
+| Ubuntu x64 under WSL with Xvfb | 150% | Dark | 0.5 pixels | 8.60 to 1 |
+
+Each run compared four initial window centers with the invoking window.
+The initial capitals of the file name, notice and action labels aligned within their respective rows.
+Whole word bounds differed by up to two points in the file name row because of descenders.
+No verification window ran on the interactive desktop.
+
+### Local checks and packages
+
+| Configuration | Windows x64 | Ubuntu x64 under WSL |
+| --- | ---: | ---: |
+| Workspace with all features | 611 | 593 |
+| Console | 131 | 130 |
+| Driver checks | 1 | 10 |
+| Total | 743 | 733 |
+
+The totals count each passing case once per configuration.
+Checks resumed after adding missing environment bindings and correcting the ordering assumption in the manual series fixture.
+Formatting, strict Clippy and public and private documentation passed.
+macOS ARM64 passed cross-target Clippy only.
+Rust 1.100.1 resolved no newer compatible packages.
+All 48 stable direct dependencies matched the refreshed index alongside `rustls-rustcrypto` 0.1.0-pre.0.
+
+Both ZIP archives passed decompression and SHA-256 checks.
+The four extracted binaries preserved the original and wrote a numbered PDF with a 1245 by 125 pixel image.
+MuPDF and Poppler recovered the expected text and two 874 by 820 pixel images from each searchable PDF.
+The Windows SDK unpacked the unsigned MSIX.
+All 1307 SHA-256 blocks matched across 11 entries.
+No package was registered for this verification.
 
 ## Local verification for 0.2.40
 
@@ -1341,6 +1413,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [Open Scanline batch output](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Numbered contact sheets, TIFF compression and automatic BigTIFF | [Batch tests](../crates/scanna/tests/workflow.rs) cover group order and collisions. [TIFF groups](#tiff-groups) cover selected metadata on export and import. [Sheet tests](../crates/scanna/src/document/contact.rs) exclude hidden crop pixels. [TIFF tests](../crates/scanna/src/document/export/tiff.rs) verify offset selection, page order and resolution. |
 | [Open Scanline batch recovery](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#batch-output) | Keep completed pages when a later crop, reader or export fails | [Scan recovery](#failed-scan-exports) checks ordered files and protected fallback after acquisition. [Grouped export reports](#grouped-export-reports) distinguish saved and failed destinations. A full or inaccessible destination can still prevent recovery. |
 | [Open Scanline PDF compression](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#batch-output) | Automatic lossless grayscale, packed monochrome and 16-bit image streams | [Sample comparisons](#pdf-image-precision) cover automatic selection and an explicit JPEG override. |
+| [Open Scanline existing files](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#existing-files-and-permissions) | Protect existing files and retain Unix access bits on replacement | [Changes during a series](#changes-during-a-series) cover external edits and recovery. [Existing file choices](#existing-file-choices) cover keyboard actions and numbered copies. |
 | [Open Scanline export](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Multipage PDF and TIFF, raster formats, batch conversion, piped and file-based PDF passwords | [Protection tests](../crates/scanna/tests/protected.rs) verify decryption, Unicode handling, group limits and rejection of unprotected companion files. |
 | [Open Scanline OCR models](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#ocr) | Install a local OCR pair, inspect it and pin its hashes in a profile | [Command tests](../apps/scanna/tests/commands.rs) cover first use, invalid updates, two-sided PDF export, damage detection and repair. [Profile tests](../crates/scanna/tests/recognition.rs) verify a saved pair after the current selection changes. |
 | [Open Scanline offline OCR](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#ocr) | Separate 5 by 7 capitals and digits, word positions and searchable output | A rotated label reads as two words in JSON and PDF. Fonts outside the [fixed alphabet](../crates/scanna/src/document/glyph.rs) require another reader. |
