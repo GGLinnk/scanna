@@ -4441,7 +4441,7 @@ dependencies = [
 
 [[package]]
 name = "scanna"
-version = "0.2.27"
+version = "0.2.28"
 dependencies = [
  "base64",
  "directories",
@@ -4486,7 +4486,7 @@ dependencies = [
 
 [[package]]
 name = "scanna-app"
-version = "0.2.27"
+version = "0.2.28"
 dependencies = [
  "anyhow",
  "clap",
