@@ -7,6 +7,7 @@ use image::{DynamicImage, GenericImageView, Rgb, RgbImage};
 
 use super::Workspace;
 
+mod areas;
 mod placement;
 mod series;
 
