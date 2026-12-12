@@ -54,6 +54,8 @@ pub(super) const MENUS: [(&str, Key, &[Entry]); 5] = [
         &[
             ("Rotate left", Key::L, Left),
             ("Rotate right", Key::R, Right),
+            ("Frame book spread", Key::B, Book),
+            ("Split into pages", Key::G, Split),
             ("Move earlier", Key::E, Earlier),
             ("Move later", Key::M, Later),
             ("Move pages…", Key::P, Place),

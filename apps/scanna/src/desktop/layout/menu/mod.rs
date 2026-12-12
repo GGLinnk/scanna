@@ -275,6 +275,7 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                     | Group
                                     | Refresh
                                     | Network
+                                    | Book
                                     | Earlier
                                     | Insert
                                     | Process
@@ -324,6 +325,11 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                     } else if command == Rescan {
                                         response.on_hover_text("Replace the current page with one scan. Keep its group.")
                                             .on_disabled_hover_text("Select a page and a flatbed or one-sided feeder outside a series.")
+                                    } else if command == Book {
+                                        response.on_hover_text("Prepare left and right areas on the current page or scanner bed.")
+                                    } else if command == Split {
+                                        response.on_hover_text("Replace the current page with its numbered areas.")
+                                            .on_disabled_hover_text("Frame areas on a document page first.")
                                     } else if command == Insert {
                                         response.on_hover_text("Insert every scanned face and area after the current page.")
                                     } else {
