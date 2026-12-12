@@ -22,6 +22,8 @@ pub struct ScanProfile {
     pub format: ExportFormat,
     /// Destination and file naming preferences.
     pub output: OutputPlan,
+    /// Group boundaries, additional encoders and page limits for folder output.
+    pub batch: super::BatchOptions,
 }
 
 impl ScanProfile {

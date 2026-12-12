@@ -166,3 +166,76 @@ fn clipped_unicode_titles_keep_a_unique_counter() {
     assert_eq!(paths[0], dir.path().join(format!("{a}.png")));
     assert_eq!(paths[1], dir.path().join(format!("{b}.png")));
 }
+
+#[test]
+fn grouped_output_preserves_order_caps_document_size_and_emits_companions() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut profile = ScanProfile::default();
+    profile.output.directory = dir.path().to_owned();
+    profile.output.template = "{profile}/{group}/Part {counter:02}".into();
+    profile.batch.per_group = true;
+    profile.batch.max_pages = 2;
+    profile.batch.copies = vec![ExportFormat::Png, ExportFormat::Png];
+    let mut pages = vec![sheet(), sheet(), sheet(), sheet()];
+    for (page, name) in pages.iter_mut().zip(["A", "B", "A", "A"]) {
+        page.set_group(name);
+    }
+    let paths = profile.save_batch(&pages, "Project").unwrap();
+    assert_eq!(paths.len(), 7);
+    assert!(paths[0].ends_with("Project/A/Part 01.pdf"));
+    assert!(paths[1].ends_with("Project/A/Part 02.pdf"));
+    assert!(paths[5].ends_with("Project/B/Part 01.pdf"));
+    assert_eq!(
+        lopdf::Document::load(&paths[0]).unwrap().get_pages().len(),
+        2
+    );
+    assert_eq!(
+        lopdf::Document::load(&paths[1]).unwrap().get_pages().len(),
+        1
+    );
+}
+
+#[test]
+fn scanned_text_cannot_supply_extra_template_components() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut plan = OutputPlan {
+        directory: dir.path().to_owned(),
+        ..Default::default()
+    };
+    for invalid in [
+        "/absolute",
+        "../x",
+        "x//file",
+        "x/{unknown}",
+        "{counter:0}",
+        "C:/file",
+        "{sender",
+    ] {
+        plan.template = invalid.into();
+        assert!(!plan.valid(), "{invalid}");
+    }
+    plan.template = "{type}/{doc_date} {sender}".into();
+    let text = "Northwind / {counter}\nFacture\n31/02/2026 14/09/2026";
+    let paths = plan.save(&[sheet()], ExportFormat::Png, text).unwrap();
+    assert!(paths[0].ends_with("Invoice/2026-09-14 Northwind _ {counter}.png"));
+    let suggestion = scanna::Suggestion::from_text(text);
+    assert_eq!(
+        suggestion.filename(),
+        "2026-09-14 Northwind _ {counter} Invoice"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linked_subfolder_does_not_redirect_exports() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(outside.path(), dir.path().join("Archive")).unwrap();
+    let plan = OutputPlan {
+        directory: dir.path().to_owned(),
+        template: "Archive/{title}".into(),
+        automatic: true,
+    };
+    assert!(plan.save(&[sheet()], ExportFormat::Png, "scan").is_err());
+    assert_eq!(std::fs::read_dir(outside.path()).unwrap().count(), 0);
+}

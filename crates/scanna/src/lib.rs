@@ -20,7 +20,9 @@ pub mod printer;
 pub mod scanner;
 /// Shared capture profiles, sequential scanning and output automation.
 pub mod workflow;
-pub use workflow::{OutputPlan, ProfileError, ProfileStore, ScanProfile, ScanSeries};
+pub use workflow::{
+    BatchOptions, OutputPlan, ProfileError, ProfileStore, ScanProfile, ScanSeries, Suggestion,
+};
 
 pub use document::{
     Cleanup, Document, DocumentError, ExportFormat, Film, ImportBatch, Levels, LocalOcr, Page,

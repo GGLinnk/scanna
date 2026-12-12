@@ -3,7 +3,7 @@ mod profile;
 mod series;
 mod store;
 
-pub use output::OutputPlan;
+pub use output::{BatchOptions, OutputPlan, Suggestion};
 pub use profile::ScanProfile;
 pub use series::ScanSeries;
 pub use store::{ProfileError, ProfileStore};

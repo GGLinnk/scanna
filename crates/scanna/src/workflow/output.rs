@@ -1,9 +1,13 @@
+mod naming;
+
+use super::ScanProfile;
+use crate::LocalOcr;
 use crate::{DocumentError, ExportFormat, Page};
+use naming::Fields;
+pub use naming::Suggestion;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use time::OffsetDateTime;
-
-const MAX_STEM_BYTES: usize = 180;
 
 /// Automatic saves use a dedicated directory and never replace existing output.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -11,7 +15,7 @@ const MAX_STEM_BYTES: usize = 180;
 pub struct OutputPlan {
     /// Root directory for automatic output.
     pub directory: PathBuf,
-    /// Filename stem with date, time, group, title, pages and counter substitutions.
+    /// Relative naming template with optional subfolders and document fields.
     pub template: String,
     /// Save a completed acquisition or finished series without a dialog.
     pub automatic: bool,
@@ -27,83 +31,97 @@ impl Default for OutputPlan {
     }
 }
 
+/// Organization and extra formats for a folder export.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BatchOptions {
+    /// Write one document per group, keeping page order inside each group.
+    pub per_group: bool,
+    /// Maximum pages per multipage file, or zero for no limit.
+    pub max_pages: usize,
+    /// Batches in an explicitly repeated feeder run, or zero to wait until canceled.
+    pub feeder_limit: u32,
+    /// Additional exports for the same selection, deduplicated by extension.
+    pub copies: Vec<ExportFormat>,
+}
+
+fn now() -> OffsetDateTime {
+    OffsetDateTime::now_local().unwrap_or_else(|_| OffsetDateTime::now_utc())
+}
+
 impl OutputPlan {
-    /// Rejects missing filenames and paths embedded in a filename template.
+    /// Checks the destination and rejects absolute paths, traversal and unknown fields.
     pub fn valid(&self) -> bool {
-        (!self.automatic || !self.directory.as_os_str().is_empty())
-            && !self.template.trim().is_empty()
-            && !self
-                .template
-                .contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+        (!self.automatic || !self.directory.as_os_str().is_empty()) && naming::valid(&self.template)
     }
 
-    /// Resolves a portable filename stem, sanitizing text from the scanned page.
+    /// Resolves the final filename stem without any parent directories.
     pub fn stem(&self, pages: &[Page], title: &str, counter: usize) -> String {
-        let now = OffsetDateTime::now_local().unwrap_or_else(|_| OffsetDateTime::now_utc());
-        let clock = format!("{:02}-{:02}-{:02}", now.hour(), now.minute(), now.second());
-        let group = pages.first().and_then(Page::group).unwrap_or("Scanna");
-        let digits = format!("{counter:04}");
-        let value = self
-            .template
-            .replace("{date}", &now.date().to_string())
-            .replace("{time}", &clock)
-            .replace("{pages}", &pages.len().to_string())
-            .replace("{counter}", &digits)
-            .replace("{group}", group)
-            .replace("{title}", title.lines().next().unwrap_or("Scanna"));
-        let clipped = value.len() > MAX_STEM_BYTES;
-        let clean: String = value[..value.floor_char_boundary(MAX_STEM_BYTES)]
-            .chars()
-            .map(|c| {
-                if c.is_control() || "/\\:*?\"<>|".contains(c) {
-                    '_'
-                } else {
-                    c
-                }
-            })
-            .collect();
-        let name = clean.trim_matches([' ', '.']);
-        let name = if name.is_empty() { "Scanna" } else { name };
-        // Truncation can hide a counter at the end of a long OCR title.
-        if (clipped && self.template.contains("{counter}"))
-            || (counter > 1 && !self.template.contains("{counter}"))
-        {
-            format!("{name} {digits}")
-        } else {
-            name.to_string()
-        }
+        let fields = Fields {
+            pages,
+            suggestion: &Suggestion::from_text(title),
+            now: now(),
+            profile: "Default",
+            scanner: "Scanna",
+            first_page: 1,
+        };
+        fields.render(
+            self.template.rsplit('/').next().unwrap_or_default(),
+            counter,
+            true,
+        )
     }
 
     /// Writes each image separately or the complete document as one file.
     ///
     /// # Errors
     ///
-    /// An invalid destination or a failed encoder stops the batch without replacing existing files.
+    /// Invalid destinations and encoder failures stop the batch without replacing existing files.
     pub fn save(
         &self,
         pages: &[Page],
         format: ExportFormat,
         title: &str,
     ) -> Result<Vec<PathBuf>, DocumentError> {
-        if pages.is_empty() {
+        let fields = Fields {
+            pages,
+            suggestion: &Suggestion::from_text(title),
+            now: now(),
+            profile: "Default",
+            scanner: "Scanna",
+            first_page: 1,
+        };
+        self.write_parts(fields, format, 0)
+    }
+
+    fn write_parts(
+        &self,
+        fields: Fields<'_>,
+        format: ExportFormat,
+        limit: usize,
+    ) -> Result<Vec<PathBuf>, DocumentError> {
+        if fields.pages.is_empty() {
             return Err(DocumentError::EmptyExport);
         }
         if !self.valid() || self.directory.as_os_str().is_empty() {
             return Err(DocumentError::InvalidDestination);
         }
+        let count = match (format.is_multipage(), limit) {
+            (false, _) => 1,
+            (true, 0) => fields.pages.len(),
+            (true, n) => n,
+        };
         std::fs::create_dir_all(&self.directory).map_err(DocumentError::Write)?;
         let mut paths = Vec::new();
         let mut counter = 1usize;
-        for chunk in pages.chunks(if format.is_multipage() {
-            pages.len()
-        } else {
-            1
-        }) {
+        for (index, chunk) in fields.pages.chunks(count).enumerate() {
+            let part = Fields {
+                pages: chunk,
+                first_page: index * count + 1,
+                ..fields
+            };
             loop {
-                let stem = self.stem(chunk, title, counter);
-                let path = self
-                    .directory
-                    .join(format!("{stem}.{}", format.extension()));
+                let path = self.resolve(&part, counter, format)?;
                 counter = counter
                     .checked_add(1)
                     .ok_or(DocumentError::InvalidDestination)?;
@@ -122,6 +140,117 @@ impl OutputPlan {
                         break;
                     }
                 }
+            }
+        }
+        Ok(paths)
+    }
+
+    fn resolve(
+        &self,
+        fields: &Fields<'_>,
+        counter: usize,
+        format: ExportFormat,
+    ) -> Result<PathBuf, DocumentError> {
+        let mut path = self.directory.clone();
+        let mut segments = self.template.split('/');
+        let leaf = segments
+            .next_back()
+            .ok_or(DocumentError::InvalidDestination)?;
+        for segment in segments {
+            path.push(fields.render(segment, counter, false));
+            match std::fs::create_dir(&path) {
+                Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => {
+                    return Err(DocumentError::Write(e));
+                }
+                _ => {}
+            }
+            // Never route recognized text through an existing link to another directory.
+            let metadata = std::fs::symlink_metadata(&path).map_err(DocumentError::Read)?;
+            if !metadata.is_dir() || metadata.is_symlink() {
+                return Err(DocumentError::InvalidDestination);
+            }
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::MetadataExt;
+                const REPARSE_POINT: u32 = 0x400;
+                if metadata.file_attributes() & REPARSE_POINT != 0 {
+                    return Err(DocumentError::InvalidDestination);
+                }
+            }
+        }
+        let name = fields.render(leaf, counter, true);
+        path.push(format!("{name}.{}", format.extension()));
+        Ok(path)
+    }
+}
+
+impl ScanProfile {
+    /// Exports a selection using the profile's group, naming and page limit settings.
+    ///
+    /// OCR runs on each group's first page only when the name uses recognized fields.
+    /// A later failure leaves completed output files intact.
+    ///
+    /// # Errors
+    ///
+    /// Empty input, invalid destinations, recognition failures and encoder errors stop the job.
+    pub fn save_batch(
+        &self,
+        pages: &[Page],
+        profile_name: &str,
+    ) -> Result<Vec<PathBuf>, DocumentError> {
+        if pages.is_empty() {
+            return Err(DocumentError::EmptyExport);
+        }
+        if !self.output.valid() || self.output.directory.as_os_str().is_empty() {
+            return Err(DocumentError::InvalidDestination);
+        }
+        let mut groups = Vec::<Vec<Page>>::new();
+        let mut indexes = std::collections::HashMap::new();
+        for page in pages {
+            let key = if self.batch.per_group {
+                page.group()
+            } else {
+                None
+            };
+            let index = *indexes.entry(key).or_insert_with(|| {
+                groups.push(Vec::new());
+                groups.len() - 1
+            });
+            groups[index].push(page.clone());
+        }
+        let ocr = naming::needs_text(&self.output.template)
+            .then(LocalOcr::new)
+            .transpose()?;
+        let mut formats = vec![self.format];
+        for &format in &self.batch.copies {
+            if !formats.iter().any(|f| f.extension() == format.extension()) {
+                formats.push(format);
+            }
+        }
+        let time = now();
+        let mut paths = Vec::new();
+        for group in groups {
+            let text = match &ocr {
+                Some(engine) => engine.read(&group[0])?.text(),
+                None => String::new(),
+            };
+            let suggestion = Suggestion::from_text(&text);
+            for &format in &formats {
+                let fields = Fields {
+                    pages: &group,
+                    suggestion: &suggestion,
+                    now: time,
+                    profile: profile_name,
+                    scanner: self
+                        .request
+                        .as_ref()
+                        .map_or("Scanna", |r| r.scanner_id.as_str()),
+                    first_page: 1,
+                };
+                paths.extend(
+                    self.output
+                        .write_parts(fields, format, self.batch.max_pages)?,
+                );
             }
         }
         Ok(paths)

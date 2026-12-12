@@ -2,11 +2,12 @@ use super::ScanProfile;
 use crate::{Page, ScanRequest, Source};
 use std::sync::Arc;
 
-/// A flatbed series freezes the frame and device settings until the last capture.
+/// A capture series freezes the frame and device settings until the last capture.
 #[derive(Clone, Debug)]
 pub struct ScanSeries {
     profile: ScanProfile,
     completed: usize,
+    batches: Option<u32>,
     identity: Arc<()>,
 }
 
@@ -20,8 +21,47 @@ impl ScanSeries {
         Some(Self {
             profile,
             completed: 0,
+            batches: None,
             identity: Arc::default(),
         })
+    }
+
+    /// Starts a repeated feeder session with a fixed source and processing profile.
+    ///
+    /// The caller can poll again after an empty tray without recording a completed batch.
+    pub fn begin_feeder(source: &Source, profile: ScanProfile) -> Option<Self> {
+        let request = profile.request.as_ref()?;
+        if !source.feeder || source.id != request.source_id || !profile.valid() {
+            return None;
+        }
+        Some(Self {
+            profile,
+            completed: 0,
+            batches: Some(0),
+            identity: Arc::default(),
+        })
+    }
+
+    /// Returns the feeder batch count or no count for a flatbed series.
+    pub fn batches(&self) -> Option<u32> {
+        self.batches
+    }
+
+    /// Records a completed feeder batch and returns whether another one is due.
+    ///
+    /// A zero limit allows the caller to continue until canceled.
+    pub fn finish_batch(&mut self) -> bool {
+        let Some(count) = &mut self.batches else {
+            return false;
+        };
+        *count = count.saturating_add(1);
+        let limit = self.profile.batch.feeder_limit;
+        limit == 0 || *count < limit
+    }
+
+    /// Returns the polling delay, including a short pause when no interval is configured.
+    pub fn feeder_delay(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(u64::from(self.profile.interval_seconds.max(1)))
     }
 
     /// Returns the same settings for each manual or timed acquisition.
