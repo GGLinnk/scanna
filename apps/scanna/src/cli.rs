@@ -14,6 +14,19 @@ use std::path::{Path, PathBuf};
 pub(crate) fn run(args: Arguments) -> Result<()> {
     let config = args.config.as_deref();
     match args.command {
+        Some(Command::OcrModel { action }) => {
+            use arguments::PackAction;
+            let directory = scanna::OcrPack::directory_for(&profile_path(config)?);
+            let pack = match action {
+                PackAction::Status => scanna::OcrPack::open(&directory)?,
+                PackAction::Install {
+                    detection,
+                    recognition,
+                } => scanna::OcrPack::install(&directory, &detection, &recognition)?,
+            };
+            println!("{}", serde_json::to_string_pretty(&pack)?);
+            Ok(())
+        }
         Some(Command::Package { output, companion }) => {
             package::write(&output, companion.as_deref())
         }
@@ -145,6 +158,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                         engine,
                         lang.as_deref(),
                         tesseract.as_deref(),
+                        config,
                     )?;
                     settings.engine()?
                 }
@@ -308,6 +322,7 @@ impl Options {
             self.ocr_engine,
             self.ocr_lang.as_deref(),
             self.tesseract.as_deref(),
+            config,
         )?;
         if let Some(value) = self.quality {
             profile.export.jpeg_quality = Some(value);

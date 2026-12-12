@@ -24,6 +24,11 @@ pub(crate) struct Arguments {
 
 #[derive(Subcommand)]
 pub(crate) enum Command {
+    /// Install or check trusted local detection and recognition models.
+    OcrModel {
+        #[command(subcommand)]
+        action: PackAction,
+    },
     /// Package this build, the manual and license notices in a portable ZIP.
     Package {
         /// New ZIP archive to create.
@@ -184,9 +189,25 @@ pub(crate) enum Mode {
     Blue,
 }
 
+#[derive(Subcommand)]
+pub(crate) enum PackAction {
+    /// Verify and select a pair of local ONNX models for this configuration.
+    Install {
+        /// Text detection model.
+        #[arg(long)]
+        detection: PathBuf,
+        /// Matching text recognition model.
+        #[arg(long)]
+        recognition: PathBuf,
+    },
+    /// Verify the selected model files and show their SHA-256 digests.
+    Status,
+}
+
 #[derive(Clone, Copy, ValueEnum)]
 pub(crate) enum Reader {
     Bundled,
+    Pack,
     Auto,
     System,
 }
@@ -196,6 +217,7 @@ pub(super) fn configure_ocr(
     engine: Option<Reader>,
     language: Option<&str>,
     tesseract: Option<&std::path::Path>,
+    config: Option<&std::path::Path>,
 ) -> anyhow::Result<()> {
     use scanna::OcrProvider;
     if let Some(path) = tesseract {
@@ -213,6 +235,11 @@ pub(super) fn configure_ocr(
             target.language.clear();
         }
         target.provider = match engine {
+            Reader::Pack => {
+                let folder = scanna::OcrPack::directory_for(&super::profile_path(config)?);
+                *target = scanna::OcrPack::open(&folder)?.settings();
+                OcrProvider::Pack
+            }
             Reader::Bundled => OcrProvider::Bundled,
             Reader::System => OcrProvider::System,
             Reader::Auto => OcrProvider::Automatic,
@@ -222,7 +249,7 @@ pub(super) fn configure_ocr(
     }
     if let Some(language) = language {
         anyhow::ensure!(
-            target.provider != OcrProvider::Bundled,
+            !matches!(target.provider, OcrProvider::Bundled | OcrProvider::Pack),
             "Language selection requires auto, system or Tesseract recognition"
         );
         target.language = language.to_owned();
