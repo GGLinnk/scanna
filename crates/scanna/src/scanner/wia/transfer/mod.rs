@@ -50,11 +50,10 @@ pub(in crate::scanner) fn acquire(
         unsafe { item.GetItemCategory() }.map_err(driver_error("read the selected source"))?;
     let props: IWiaPropertyStorage = item.cast().map_err(driver_error("open scan settings"))?;
     let feeder = category == WIA_CATEGORY_FEEDER;
-    if duplex_name.is_some() {
-        if !feeder {
-            return Err(ScannerError::SourceMissing);
-        }
-        duplex::enable(&props)?;
+    if feeder {
+        duplex::select(&props, duplex_name.is_some())?;
+    } else if duplex_name.is_some() {
+        return Err(ScannerError::SourceMissing);
     }
     settings::apply(&props, &request, feeder)?;
     let transfer: IWiaTransfer = item

@@ -1,8 +1,8 @@
 use windows::{
     Win32::{
         Devices::ImageAcquisition::{
-            ADVANCED_DUPLEX, BACK_ONLY, DUPLEX, FRONT_ONLY, IWiaPropertyStorage,
-            WIA_IPS_DOCUMENT_HANDLING_SELECT,
+            ADVANCED_DUPLEX, BACK_FIRST, BACK_ONLY, DUPLEX, FRONT_FIRST, FRONT_ONLY,
+            IWiaPropertyStorage, WIA_IPS_DOCUMENT_HANDLING_SELECT,
         },
         Foundation::E_FAIL,
     },
@@ -50,27 +50,46 @@ fn with_both_sides(value: u32) -> u32 {
     (value & !SIDE_SELECTION) | DUPLEX
 }
 
-pub(super) fn enable(storage: &IWiaPropertyStorage) -> Result<(), ScannerError> {
+fn front_only(value: u32) -> bool {
+    value & SIDE_SELECTION == FRONT_ONLY
+}
+
+fn with_front_only(value: u32) -> u32 {
+    // WIA permits the ordering flags only while duplex is active.
+    (value & !(SIDE_SELECTION | FRONT_FIRST | BACK_FIRST)) | FRONT_ONLY
+}
+
+pub(super) fn select(storage: &IWiaPropertyStorage, duplex: bool) -> Result<(), ScannerError> {
     let property = WIA_IPS_DOCUMENT_HANDLING_SELECT;
-    let mask = properties::writable_flags(storage, property)
-        .map_err(driver_error("read duplex capabilities"))?;
-    if !allows_duplex(mask) {
-        return Err(ScannerError::SourceMissing);
+    if !supported(storage) {
+        return if duplex {
+            Err(ScannerError::SourceMissing)
+        } else {
+            Ok(())
+        };
     }
     let current = properties::integer(storage, property)
         .map_err(driver_error("read the current feeder mode"))? as u32;
-    if both_sides(current) {
+    let matches = if duplex { both_sides } else { front_only };
+    if matches(current) {
         return Ok(());
     }
-    properties::write_int(storage, property, with_both_sides(current) as i32)
-        .map_err(driver_error("enable two-sided scanning"))?;
+    let requested = if duplex {
+        with_both_sides(current)
+    } else {
+        with_front_only(current)
+    };
+    properties::write_int(storage, property, requested as i32)
+        .map_err(driver_error("set the feeder sides"))?;
     let value = properties::integer(storage, property)
         .map_err(driver_error("read the selected feeder mode"))?;
-    if !both_sides(value as u32) {
-        return Err(driver_error("select two-sided scanning")(Error::new(
-            E_FAIL,
-            "The scanner retained a different document handling mode",
-        )));
+    if !matches(value as u32) {
+        return Err(driver_error("verify the selected feeder sides")(
+            Error::new(
+                E_FAIL,
+                "The scanner retained a different document handling mode",
+            ),
+        ));
     }
     Ok(())
 }
@@ -78,9 +97,7 @@ pub(super) fn enable(storage: &IWiaPropertyStorage) -> Result<(), ScannerError> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows::Win32::Devices::ImageAcquisition::{
-        AUTO_ADVANCE, BACK_FIRST, FEEDER, FRONT_FIRST,
-    };
+    use windows::Win32::Devices::ImageAcquisition::{AUTO_ADVANCE, FEEDER};
 
     #[test]
     fn native_and_duplex_source_ids_are_distinct_and_round_trip() {
@@ -112,6 +129,16 @@ mod tests {
             DUPLEX | BACK_ONLY,
         ] {
             assert!(!both_sides(mode));
+        }
+    }
+
+    #[test]
+    fn returning_to_simplex_clears_duplex_order_and_preserves_advance() {
+        for order in [FRONT_FIRST, BACK_FIRST] {
+            let value = with_front_only(DUPLEX | order | FEEDER | AUTO_ADVANCE);
+            assert_eq!(value, FRONT_ONLY | FEEDER | AUTO_ADVANCE);
+            assert!(front_only(value));
+            assert!(!front_only(value | DUPLEX));
         }
     }
 
