@@ -5,6 +5,7 @@ use scanna::{Cleanup, Tone};
 pub(super) struct Adjustments {
     #[arg(env = "SCANNA_TONE", hide_env_values = true, long)]
     tone: Option<Mode>,
+    /// Offset from -255 to 255. Each step spans 257 values on 16-bit input.
     #[arg(
         env = "SCANNA_BRIGHTNESS",
         hide_env_values = true,

@@ -23,8 +23,10 @@ pub(super) struct Color {
     /// Stretch input levels per color channel.
     #[arg(env = "SCANNA_AUTO_LEVELS", hide_env_values = true, long, num_args=0..=1, require_equals=true, default_missing_value="true")]
     auto_levels: Option<bool>,
+    /// Black point on the 0 to 255 profile scale at either channel depth.
     #[arg(env = "SCANNA_LEVELS_BLACK", hide_env_values = true, long)]
     levels_black: Option<u8>,
+    /// White point on the 0 to 255 profile scale at either channel depth.
     #[arg(env = "SCANNA_LEVELS_WHITE", hide_env_values = true, long)]
     levels_white: Option<u8>,
     /// Gamma from 0.01 to 10.
@@ -47,7 +49,7 @@ pub(super) struct Color {
     /// Comma-separated input:output control points in ascending order.
     #[arg(env = "SCANNA_CURVES", hide_env_values = true, long,value_parser=points)]
     curves: Option<VecPoints>,
-    /// Red, green and blue shifts in eight-bit units.
+    /// Red, green and blue shifts. Each step spans 257 values on 16-bit input.
     #[arg(
         env = "SCANNA_CHANNELS",
         hide_env_values = true,
