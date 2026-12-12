@@ -119,6 +119,19 @@ The numbered crop areas are relative to the captured rectangle.
 File sources need embedded resolution metadata to use a physical rectangle.
 A preview of the scanner bed sets the frame for the next scan.
 Use **Areas** to set multiple regions in reading order.
+**Frame book spread** divides the preview into left and right halves.
+Only pixels outside all numbered areas are shaded.
+Click another frame or its number to edit it without changing the order or zoom.
+Choose **Page > Next area** to cycle through the frames with the keyboard.
+
+On the scanner bed, set up the areas before starting a series.
+Changing paper size keeps the numbered areas.
+On an existing document page, choose **Split** to replace that page with its numbered crops.
+Until you split, these areas are a draft for the current page.
+Apply them before leaving the page or exporting.
+Turning the page moves all its areas and preserves their reading order.
+Undoing a split restores the previous page, the areas and the active number.
+
 If a scan stops, the desktop counts the pages it kept after splitting each captured sheet.
 A sheet with two regions contributes two pages.
 The series counter shows completed scans or feeder batches separately from the pages still in the document.
@@ -284,6 +297,9 @@ Use the underlined letters, arrows, Enter and Escape to navigate.
 | `Ctrl+Shift+Z` | Redo. |
 | `Ctrl+R` | Rotate right. |
 | `Ctrl+Shift+R` | Rotate left. |
+| `Ctrl+Shift+B` or `Alt+P`, then `B` | Frame a book spread on the current page or scanner bed. |
+| `Alt+P`, then `N` | Select the next numbered area. |
+| `Ctrl+Shift+X` or `Alt+P`, then `G` | Split the current document page into the numbered areas. |
 | `Ctrl+I` or `Alt+P`, then `I` | Insert a scan after the current page. |
 | `Ctrl+Shift+K` or `Alt+P`, then `S` | Rescan the current page using the active area. |
 | `Ctrl+Left`, `Ctrl+Right` | Move each selected run or the current page one position. |
@@ -361,6 +377,8 @@ Keep deployment variables scoped to the process that needs them, especially outp
 | `scanna scan --device sample --series 2 --interval 1 -o test.pdf` | Capture two test sheets automatically. |
 | `scanna scan --device sample -o scan.pdf --no-clobber` | Refuse an existing file before capture and check again when publishing. |
 | `scanna scan --device sample --source duplex --pages 2 -o pair.pdf` | Acquire both sides of one sheet. |
+| `scanna scan --device sample --series 2 --book-spread -o book.pdf` | Capture two spreads as four pages. Press Enter for the second spread. |
+| `scanna convert spread.tiff --book-spread --rotate 270 -o halves.tiff` | Turn each half left and keep both pages in reading order. |
 | `scanna scan --device sample --source duplex --batches 2 --folder scans` | Save two four-page sample documents. |
 | `scanna scan --profile Feeder --repeat --folder archive` | Keep saving feeder batches until interrupted. |
 | `scanna scan --device https://scanner.local/eSCL --folder scans` | Acquire from an explicit endpoint. |
@@ -428,6 +446,10 @@ An interrupted acquisition recovers only completed scans without assembling a pa
 The first scan starts immediately.
 The flatbed limit counts completed scans, including a scan that produces no pages after blank removal.
 Two crop regions can produce four pages from two scans.
+Use `--book-spread` for left and right halves or repeat `--region` for custom areas.
+Either option replaces the saved regions for this invocation.
+For an odd image width, the center column belongs to the left half.
+The split precedes blank removal, cleanup and `--rotate`.
 The desktop keeps the scan count separate from saved profiles.
 An empty feeder check consumes no batch.
 
