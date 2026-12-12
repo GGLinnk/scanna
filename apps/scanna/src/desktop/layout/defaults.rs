@@ -9,6 +9,8 @@ pub(super) const TITLE_HEIGHT: f32 = 38.;
 pub(super) const HEADER_MARGIN: i8 = 7;
 pub(super) const STRIP_MARGIN: i8 = 8;
 pub(super) const STATUS_MARGIN: i8 = 4;
+pub(super) const DETAILS_TITLE: &str = "Operation details";
+pub(super) const DETAILS_SIZE: [f32; 2] = [540., 360.];
 pub(super) const MIN_TOOL_WIDTH: f32 = 500.;
 pub(super) const MIN_TOOL_HEIGHT: f32 = 370.;
 

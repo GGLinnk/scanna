@@ -1,13 +1,16 @@
+#[cfg(test)]
+mod tests;
+
 use crate::desktop::theme::Icon;
 use eframe::egui::{self, Align, Layout, RichText};
 
 use crate::{
-    desktop::{Workspace, theme},
+    desktop::{Workspace, theme, workspace::Status},
     document::ExportFormat,
     printer,
 };
 
-use super::defaults::{COMPACT_WINDOW_WIDTH, QUICK_FORMATS};
+use super::defaults::{COMPACT_WINDOW_WIDTH, DETAILS_SIZE, DETAILS_TITLE, QUICK_FORMATS};
 
 pub(super) fn toolbar(w: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     theme::action_row(ui, |ui| {
@@ -119,8 +122,13 @@ pub(super) fn status(workspace: &mut Workspace, ui: &mut egui::Ui) {
             ui.label(worker.label());
             return;
         }
-        if !workspace.status.details.is_empty() && ui.small_button("Details").clicked() {
-            workspace.show_details = true;
+        if !workspace.status.details.is_empty()
+            && ui
+                .link("Details")
+                .on_hover_text("View operation details")
+                .clicked()
+        {
+            open_details(workspace, ui.ctx());
         }
         if workspace.edits.removed && ui.small_button("Undo removal").clicked() {
             workspace.undo(ui.ctx());
@@ -151,19 +159,37 @@ pub(super) fn status(workspace: &mut Workspace, ui: &mut egui::Ui) {
     });
 }
 
+pub(super) fn open_details(workspace: &mut Workspace, ctx: &egui::Context) {
+    if workspace.operation_details.is_some() {
+        super::focus(ctx, DETAILS_TITLE);
+    }
+    if !workspace.status.details.is_empty() {
+        workspace.operation_details = Some(workspace.status.clone());
+    }
+}
+
+fn details(ui: &mut egui::Ui, status: &Status) {
+    egui::ScrollArea::vertical()
+        .id_salt(&status.text)
+        .show(ui, |ui| {
+            ui.heading(&status.text);
+            if !status.guidance.is_empty() {
+                ui.add(egui::Label::new(status.guidance).wrap().selectable(true));
+            }
+            theme::separate_sections(ui);
+            ui.label(theme::emphasis("Technical details"));
+            for detail in &status.details {
+                ui.add(egui::Label::new(detail).selectable(true).wrap());
+                theme::separate_sections(ui);
+            }
+        });
+}
+
 pub(super) fn dialogs(workspace: &mut Workspace, ui: &mut egui::Ui) {
-    if workspace.show_details
-        && super::auxiliary(ui, "Operation details", [540., 360.], |ui| {
-            ui.heading(&workspace.status.text);
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                for detail in &workspace.status.details {
-                    ui.add(egui::Label::new(detail).selectable(true).wrap());
-                    theme::separate_sections(ui);
-                }
-            });
-        })
+    if let Some(report) = &workspace.operation_details
+        && super::auxiliary(ui, DETAILS_TITLE, DETAILS_SIZE, |ui| details(ui, report))
     {
-        workspace.show_details = false;
+        workspace.operation_details = None;
     }
     if workspace.document.pages().is_empty() {
         workspace.close_dialog = false;

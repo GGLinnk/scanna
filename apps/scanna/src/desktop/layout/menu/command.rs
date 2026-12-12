@@ -128,7 +128,7 @@ impl Command {
             Timer => scanner.countdown().is_some(),
             Finish => series,
             Cancel => false,
-            Details => !w.status.details.is_empty(),
+            Details => w.operation_details.is_some() || !w.status.details.is_empty(),
             Refresh | Network | Sample | ImageSource | Profiles => !series && !w.scanner_busy(),
             Insert | Rescan => {
                 has && !series
@@ -191,12 +191,7 @@ impl Command {
             Process => w.edits.adjusting = !w.edits.adjusting,
             Read => w.recognize(ctx),
             Analyze => w.analyze(ctx),
-            Details => {
-                if w.show_details {
-                    super::super::focus(ctx, "Operation details");
-                }
-                w.show_details = true;
-            }
+            Details => super::super::chrome::open_details(w, ctx),
             Fit => w.canvas.fit(),
             Bed | Page => w.show_scanner_preview(self == Bed),
             Next | Previous => {
