@@ -1,4 +1,10 @@
+mod batch;
+mod defaults;
 mod naming;
+
+pub use batch::BatchOptions;
+#[cfg(windows)]
+use defaults::REPARSE_POINT;
 
 use super::ScanProfile;
 use crate::ExportSettings;
@@ -19,42 +25,6 @@ pub struct OutputPlan {
     pub template: String,
     /// Save a completed acquisition or finished series without a dialog.
     pub automatic: bool,
-}
-
-impl Default for OutputPlan {
-    fn default() -> Self {
-        Self {
-            directory: PathBuf::new(),
-            template: "Scan {date} {counter}".into(),
-            automatic: false,
-        }
-    }
-}
-
-/// Organization and extra formats for a folder export.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct BatchOptions {
-    /// Write one document per group, keeping page order inside each group.
-    pub per_group: bool,
-    /// Maximum pages per multipage file, or zero for no limit.
-    pub max_pages: usize,
-    /// Batches in an explicitly repeated feeder run, or zero to wait until canceled.
-    pub feeder_limit: u32,
-    /// Additional exports for the same selection, deduplicated by extension.
-    pub copies: Vec<ExportFormat>,
-    /// Optional numbered overview written after the documents in each group.
-    pub contact_sheet: Option<crate::ContactSheet>,
-}
-
-impl BatchOptions {
-    /// Returns whether the selected output rules require a folder destination.
-    pub fn needs_folder(&self) -> bool {
-        self.per_group
-            || self.max_pages > 0
-            || !self.copies.is_empty()
-            || self.contact_sheet.is_some()
-    }
 }
 
 fn chunk_size(format: ExportFormat, limit: usize) -> usize {
@@ -238,7 +208,6 @@ impl OutputPlan {
             #[cfg(windows)]
             {
                 use std::os::windows::fs::MetadataExt;
-                const REPARSE_POINT: u32 = 0x400;
                 if metadata.file_attributes() & REPARSE_POINT != 0 {
                     return Err(DocumentError::InvalidDestination);
                 }
