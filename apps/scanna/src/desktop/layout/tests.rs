@@ -397,6 +397,53 @@ fn the_recovery_message_fits_beside_details_in_a_compact_window() {
 }
 
 #[test]
+fn the_compact_feeder_exposes_all_settings_and_keeps_each_row_centered() {
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        let ctx = egui::Context::default();
+        ctx.set_theme(appearance);
+        theme::configure(&ctx);
+        for scale in [1., 1.25, 1.5, 2.] {
+            let mut workspace = Workspace::empty();
+            let device = scanna::Scanner::sample();
+            workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
+            workspace.scanner.devices.push(device);
+            workspace.scanner.reset_for_source(0);
+            assert!(!workspace.configure_feeder_series("flatbed", 0, None));
+            assert!(workspace.configure_feeder_series("duplex", 0, None));
+            render_at(&mut workspace, &ctx, vec![], scale);
+            let labels = render_at(&mut workspace, &ctx, vec![], scale);
+            assert!(!labels.contains_key("Preview scan"));
+            for row in [
+                &["Sheets", "Batches", "Delay"][..],
+                &["All", "Any", "1"],
+                &["Group", "Optional", "Profiles"],
+                &["Scan", "Repeat"],
+            ] {
+                for pair in row.windows(2) {
+                    let rect = |name: &str| {
+                        *labels
+                            .get(name)
+                            .unwrap_or_else(|| panic!("{name} is clipped at {scale}"))
+                    };
+                    let [left, right] = [rect(pair[0]), rect(pair[1])];
+                    assert!(left.right() < right.left(), "{pair:?}");
+                    assert!(
+                        (left.center().y - right.center().y).abs() <= 1.,
+                        "{pair:?} at {scale}"
+                    );
+                }
+            }
+            let seconds = labels[" s"];
+            assert!((labels["1"].right() - seconds.left()).abs() <= 1.);
+            assert!((labels["1"].center().y - seconds.center().y).abs() <= 1.);
+            assert_eq!(workspace.scanner.options.interval_seconds, 0);
+            click_at(&mut workspace, &ctx, labels["Profiles"], scale);
+            assert!(workspace.preferences.visible);
+        }
+    }
+}
+
+#[test]
 fn a_compact_series_keeps_pause_resume_and_both_scan_actions_visible() {
     for appearance in [egui::Theme::Light, egui::Theme::Dark] {
         let ctx = egui::Context::default();
