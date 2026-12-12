@@ -34,7 +34,7 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/native-wide` | Exercise native windows at 1220 by 780 in dark mode. |
 | `cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/native-compact --compact` | Exercise the minimum size of 880 by 580 in light mode. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --tiff-groups target/tiff` | Limit the isolated desktop run to grouped TIFF export and reopening. |
-| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --airscan target/airscan` | Check the duplex controls and four simulated faces on a private display. |
+| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --airscan target/airscan` | Check duplex acquisition, page turns and undo on four simulated faces on a private display. |
 | `cargo run --release --locked -p scanna-app --example verify_local` | Check formatting, lints, documentation, offscreen interactions and console mode. |
 | `cargo run --release --locked -p scanna-app --example verify_local -- --isolated-desktop` | Include both native sizes on a private display. |
 | `cargo run --release --locked -p scanna-app --example verify_local -- --target aarch64-apple-darwin` | Add a Clippy pass for an installed cross target. |
@@ -128,6 +128,63 @@ The script opens the two text export destinations with `Alt+F` followed by `B` o
 It verifies [correction, restoration and undo](#applying-and-restoring-corrections) before the final crop undo.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
+
+## Local verification for 0.2.36
+
+Windows checks ran with disconnected input on a private desktop.
+The Ubuntu runner used WSL with the display variables and Wayland socket removed.
+These counts include each passing case once per configuration.
+The first thumbnail assertion looked for a mesh where egui painted a textured rectangle.
+The Windows runner repeated only the corrected case before continuing with the remaining tests.
+Formatting, Clippy and public and private documentation checks passed.
+The macOS ARM64 check covered cross-target Clippy only.
+
+| Configuration | Windows x64 | Ubuntu x64 under WSL |
+| --- | ---: | ---: |
+| Workspace with all features | 559 | 544 |
+| Console | 118 | 118 |
+| Driver checks | 1 | 8 |
+| Total | 678 | 670 |
+
+### Manual turns on mixed pages
+
+The [library checks](../crates/scanna/src/document/selection/page_turn.rs) compared the pixels of both areas of a spread after each turn.
+They checked asymmetric resolution, paper dimensions, sheet side, group membership and page focus.
+A missing final page left every source untouched.
+
+The [command checks](../apps/scanna/tests/commands/page_rotation.rs) covered four inputs, three grouped pages and two crops on a turned page.
+The four output TIFF images matched the expected pixels in their new order.
+A recognition review changed `42871` to `90210` on a rotated crop.
+Reopening the searchable PDF recovered only the corrected number.
+An invalid angle, missing page or conflicting rotation left the previous file intact and produced no partial text.
+
+The [menu checks](../apps/scanna/src/desktop/layout/menu/interaction.rs) turned a noncontiguous group by click, mnemonic and accelerator.
+Each undo restored the pages and selection.
+The [tile checks](../apps/scanna/src/desktop/layout/pages/tests.rs) covered light and dark themes at 100%, 125%, 150% and 200%.
+They measured preview proportions and caption positions with a long group name, two areas and recorded sides.
+
+The [native scenario](../apps/scanna/examples/verify_desktop/airscan.rs) used a private Xvfb server and a simulated four-face feeder.
+It exercised `Page Down`, `Alt+P` followed by `O`, `Ctrl+2`, `Ctrl+R` and undo.
+Each undo restored all four faces and the first back kept focus.
+The compact **Page** menu left 10 pixels below its frame.
+The following measurements use the visible ink of both caption lines and the selected portrait preview.
+
+| Layout | Scale | Portrait preview | Largest vertical offset | Minimum caption contrast |
+| --- | ---: | ---: | ---: | ---: |
+| Light at 880 by 580 points | 100% | 20 by 32 px | 0 px | 6.52:1 |
+| Dark at 1220 by 780 points | 150% | 30 by 48 px | 1 px | 5.74:1 |
+
+Both extracted programs on each system converted four copies of the [sample](../crates/scanna/assets/sample.png) in headless mode.
+They applied clockwise turns of 90, 180 and 270 degrees to pages 2, 3 and 4 and kept the lower half of page 4.
+Automatic orientation and searchable text were enabled.
+MuPDF on Windows and Poppler on Ubuntu found `42871` on all four pages.
+The readers recovered images of 1320 by 820, 820 by 1320, 1320 by 820 and 820 by 660 pixels in order.
+The center of the recognized number differed from its predicted position by less than 0.1% of the page size on each axis.
+
+Both portable archives passed ZIP integrity and SHA-256 checks.
+The extracted binaries matched their manifest sizes and hashes.
+Each archive contained the manual, MIT license, font license and recognition notice.
+Physical duplex feeding and native macOS behavior remain unverified for this change.
 
 ## Local verification for 0.2.35
 
@@ -973,6 +1030,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | --- | --- | --- |
 | [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) cover order and polling. [Group changes](#changing-the-next-group) cover future scans. [Duplex groups](#duplex-groups) verify face order after blank removal. [Back rotation](#turning-duplex-backs) covers separate feeder batches and marked pages. [Blank backs](#skipping-blank-backs) checks filtering and review while preserving fronts. [Recorded sides](#recorded-sheet-sides) covers edited stacks and repeated TIFF filtering. [Interruption checks](#interrupted-scan-feedback) verify the last received regions. |
 | [ScanPro editing](https://github.com/mica-alex/ScanPro#scanpro) | Insert, rescan, rotate, group, rearrange, remove, undo and redo | [Book spreads](#book-spreads-and-numbered-crops), [scan placement](#scan-insertion-and-replacement) and [selection moves](#moving-pages) exercise edits and retained pages. |
+| [ScanPro orientation](https://github.com/mica-alex/ScanPro#scanpro) | Combine portrait and landscape pages and respect manual corrections during automatic orientation | [Mixed orientation checks](#manual-turns-on-mixed-pages) cover rotation, crop order, accessible captions and independent checks of searchable PDF output. |
 | [ScanPro output](https://github.com/mica-alex/ScanPro#scanpro) | Direct and automatic filing, filename preview, formatted dates, group limits and extra formats | [Workflow tests](../crates/scanna/tests/workflow.rs) check traversal, collisions, grouping, date extraction and preview accuracy. [Command tests](../apps/scanna/tests/commands.rs) verify refusal to overwrite before acquisition. |
 | [ScanPro PDF](https://github.com/mica-alex/ScanPro#scanpro) | Searchable PDF and original JPEG reuse for eligible unedited pages | [JPEG tests](../crates/scanna/tests/jpeg.rs) verify byte identity and cropped image replacement. |
 | [ScanPro integrations](https://github.com/mica-alex/ScanPro#scanpro) | Bundled recognition, Windows OCR, Apple Vision and deterministic document naming | Automatic fallback passed on unpackaged Windows. Native Apple Vision read the sample on macOS. Packaged Windows recognition still needs verification. The macOS SANE path needs hardware validation. |
