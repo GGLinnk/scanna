@@ -63,6 +63,7 @@ pub(super) fn draw(
                     .add_sized(
                         [ui.available_width(), theme::FIELD_HEIGHT],
                         theme::field(&mut printer.range)
+                            .id_salt("page-range")
                             .hint_text("1, 3-5")
                             .desired_width(f32::INFINITY),
                     )
