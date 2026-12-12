@@ -1,6 +1,10 @@
+mod movement;
+mod revision;
+
 use super::{Operation, Status, Workspace};
 use crate::desktop::worker::AdjustmentResult;
 use eframe::egui;
+use revision::Revision;
 use scanna::{Cleanup, Document, GroupTarget, ImportBatch, Page, PageSelection};
 use std::collections::BTreeSet;
 
@@ -23,8 +27,8 @@ pub(in crate::desktop) struct Edits {
     pub focus_curve: bool,
     pub placement: Placement,
     pub cropping: bool,
-    pub history: Vec<Document>,
-    pub future: Vec<Document>,
+    pub history: Vec<Revision>,
+    pub future: Vec<Revision>,
     pub removed: bool,
     pub scroll_to_page: bool,
     pub dragged: Option<usize>,
@@ -34,17 +38,6 @@ pub(in crate::desktop) struct Edits {
 }
 
 impl Workspace {
-    pub(in crate::desktop) fn checkpoint(&mut self) {
-        self.remember(self.document.clone());
-    }
-
-    fn remember(&mut self, original: Document) {
-        self.edits.history.push(original);
-        self.edits.future.clear();
-        self.edits.removed = false;
-        self.thumbnails.clear();
-    }
-
     pub(in crate::desktop) fn changed(&mut self, ctx: &egui::Context) {
         self.dirty = true;
         self.edits.marked.clear();
@@ -54,27 +47,6 @@ impl Workspace {
         self.show_scanner_preview(self.document.pages().is_empty());
         self.canvas.reset();
         self.refresh_preview(ctx);
-    }
-
-    pub(in crate::desktop) fn undo(&mut self, ctx: &egui::Context) {
-        if let Some(previous) = self.edits.history.pop() {
-            self.edits
-                .future
-                .push(std::mem::replace(&mut self.document, previous));
-            self.edits.removed = false;
-            self.changed(ctx);
-            self.status = Status::message("Change undone.");
-        }
-    }
-
-    pub(in crate::desktop) fn redo(&mut self, ctx: &egui::Context) {
-        if let Some(next) = self.edits.future.pop() {
-            self.edits
-                .history
-                .push(std::mem::replace(&mut self.document, next));
-            self.changed(ctx);
-            self.status = Status::message("Change restored.");
-        }
     }
 
     pub(in crate::desktop) fn indices(&self) -> Vec<usize> {
@@ -203,21 +175,6 @@ impl Workspace {
         self.dirty = true;
         self.canvas.reset();
         self.refresh_preview(ctx);
-    }
-
-    pub(in crate::desktop) fn move_page(&mut self, offset: isize) {
-        if let Some(to) = self
-            .document
-            .selection()
-            .and_then(|index| index.checked_add_signed(offset))
-            && to < self.document.pages().len()
-        {
-            self.checkpoint();
-            self.document.move_page(offset);
-            self.edits.marked.clear();
-            self.edits.scroll_to_page = true;
-            self.dirty = true;
-        }
     }
 
     pub(in crate::desktop) fn remove(&mut self, ctx: &egui::Context) {

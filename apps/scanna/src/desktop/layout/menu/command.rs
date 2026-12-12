@@ -116,8 +116,10 @@ impl Command {
             Export | ExportGroups | Protect | Print | Remove | Left | Right | Read | Analyze
             | Page | Group | SelectAll | SelectPages => has,
             SaveToProfile => has && scanner.options.output.can_save(),
-            Earlier | Previous => w.document.selection().is_some_and(|i| i > 0),
-            Later | Next => w
+            Earlier => w.can_move(scanna::PageMove::Earlier),
+            Later => w.can_move(scanna::PageMove::Later),
+            Previous => w.document.selection().is_some_and(|i| i > 0),
+            Next => w
                 .document
                 .selection()
                 .is_some_and(|i| i + 1 < w.document.pages().len()),
@@ -192,8 +194,8 @@ impl Command {
                 w.run_scan(false, ctx);
             }
             Left | Right => w.rotate(self == Right, ctx),
-            Earlier => w.move_page(-1),
-            Later => w.move_page(1),
+            Earlier => w.move_selected(scanna::PageMove::Earlier, ctx),
+            Later => w.move_selected(scanna::PageMove::Later, ctx),
             Process => {
                 w.edits.focus_curve = false;
                 w.edits.adjusting = !w.edits.adjusting;

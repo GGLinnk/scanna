@@ -6,3 +6,6 @@ pub(super) const TILE_WIDTH: f32 = 184.0;
 pub(super) const TILE_HEIGHT: f32 = 46.0;
 pub(super) const THUMBNAIL_EDGE: f32 = 32.0;
 pub(super) const TOOLS_MIN_WIDTH: f32 = 720.0;
+pub(super) const INSERTION_WIDTH: f32 = 3.0;
+pub(super) const SCROLL_EDGE: f32 = 32.0;
+pub(super) const SCROLL_SPEED: f32 = 600.0;

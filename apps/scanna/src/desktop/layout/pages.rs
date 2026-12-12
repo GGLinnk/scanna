@@ -3,8 +3,11 @@ use eframe::egui;
 use crate::desktop::{Workspace, theme};
 
 mod defaults;
+mod drag;
 mod grouping;
 mod selection;
+#[cfg(test)]
+mod tests;
 use defaults::*;
 pub(super) use grouping::show as grouping;
 pub(super) use selection::show as selection;
@@ -24,7 +27,7 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
             }
             return;
         }
-        if let Some(index) = workspace.document.selection() {
+        if workspace.document.selection().is_some() {
             ui.add_enabled_ui(active, |ui| {
                 groups(workspace, ui, count);
             });
@@ -32,16 +35,19 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
                 ui.add_enabled_ui(active, |ui| {
                     if ui.available_width() < TOOLS_MIN_WIDTH {
                         ui.menu_button("Page actions", |ui| {
-                            page_actions(workspace, ui, index, count, true);
+                            page_actions(workspace, ui, true);
                         });
                     } else {
-                        page_actions(workspace, ui, index, count, false);
+                        page_actions(workspace, ui, false);
                     }
                 });
             });
         }
     });
     let count = workspace.document.pages().len();
+    if !active || count == 0 || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        workspace.edits.dragged = None;
+    }
     if count == 0 {
         return;
     }
@@ -117,24 +123,13 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
                         );
                     }
                     let [width, height] = page.dimensions();
-                    if tile.drag_started() {
-                        workspace.edits.dragged = Some(index);
-                    }
-                    if workspace.edits.dragged.is_some() && tile.contains_pointer() {
-                        ui.painter().rect_stroke(
-                            tile.rect,
-                            5.,
-                            egui::Stroke::new(1.5, theme::palette(ui.ctx()).accent),
-                            egui::StrokeKind::Inside,
-                        );
-                        if ui.input(|input| input.pointer.any_released()) {
-                            drop_at = Some(index);
-                        }
+                    let depth = page.bits_per_channel();
+                    if active && let Some(target) = drag::target(workspace, ui, &tile, index) {
+                        drop_at = Some(target);
                     }
                     if tile
                         .on_hover_text(format!(
-                            "{label}\n{width} × {height} px\n{} bits per channel",
-                            page.bits_per_channel()
+                            "{label}\n{width} × {height} px\n{depth} bits per channel"
                         ))
                         .clicked()
                     {
@@ -142,16 +137,16 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
                     }
                 }
             });
+            if overflow && workspace.edits.dragged.is_some() {
+                drag::scroll(ui, viewport, extent);
+            }
         });
-    if ui.input(|i| i.pointer.any_released())
+    if ui.input(|i| !i.pointer.primary_down() || i.pointer.interact_pos().is_none())
         && let Some(from) = workspace.edits.dragged.take()
-        && let Some(to) = drop_at
-        && from != to
-        && active
+        && ui.input(|i| i.pointer.primary_released())
+        && let Some(movement) = drop_at
     {
-        workspace.checkpoint();
-        workspace.document.reorder(from, to);
-        workspace.changed(ui.ctx());
+        workspace.move_pages(Some(from), movement, ui.ctx());
     }
     if let Some(index) = clicked {
         workspace.mark(index, ui.input(|i| i.modifiers), ui.ctx());
@@ -223,28 +218,31 @@ fn groups(workspace: &mut Workspace, ui: &mut egui::Ui, count: usize) {
     menu.response.on_hover_text(format!("{modifier}-click to toggle, Shift-click for a range. Export and print respect the selection."));
 }
 
-fn page_actions(
-    workspace: &mut Workspace,
-    ui: &mut egui::Ui,
-    index: usize,
-    count: usize,
-    menu: bool,
-) {
+fn page_actions(workspace: &mut Workspace, ui: &mut egui::Ui, menu: bool) {
     let button = |label: &'static str| egui::Button::new(label).frame_when_inactive(false);
     let mut acted = true;
     if ui
         .add(button("Remove"))
-        .on_hover_text("Remove selected page")
+        .on_hover_text("Remove the selected pages")
         .clicked()
     {
         workspace.remove(ui.ctx());
     } else if ui
-        .add_enabled(index + 1 < count, button("Move later"))
+        .add_enabled(
+            workspace.can_move(scanna::PageMove::Later),
+            button("Move later"),
+        )
         .clicked()
     {
-        workspace.move_page(1);
-    } else if ui.add_enabled(index > 0, button("Move earlier")).clicked() {
-        workspace.move_page(-1);
+        workspace.move_selected(scanna::PageMove::Later, ui.ctx());
+    } else if ui
+        .add_enabled(
+            workspace.can_move(scanna::PageMove::Earlier),
+            button("Move earlier"),
+        )
+        .clicked()
+    {
+        workspace.move_selected(scanna::PageMove::Earlier, ui.ctx());
     } else if ui.add(button("Rotate right")).clicked() {
         workspace.rotate(true, ui.ctx());
     } else if ui.add(button("Rotate left")).clicked() {

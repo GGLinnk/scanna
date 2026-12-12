@@ -272,7 +272,7 @@ fn a_timed_series_exports_the_final_order_without_removed_or_unrelated_pages() {
     w.remove(&ctx);
     w.select(2, &ctx);
     w.rotate(true, &ctx);
-    w.move_page(-1);
+    w.move_selected(scanna::PageMove::Earlier, &ctx);
     w.end_series(&ctx);
     assert!(w.scanner.countdown().is_none());
     let worker = w.worker.take().unwrap();
