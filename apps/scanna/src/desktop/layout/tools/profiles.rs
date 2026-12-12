@@ -7,7 +7,7 @@ use crate::desktop::{
     worker::Operation,
     workspace::ProfileSection,
 };
-use eframe::egui::{self, RichText};
+use eframe::egui;
 
 pub(super) fn show(w: &mut Workspace, ui: &mut egui::Ui) {
     if !w.preferences.visible {
@@ -50,7 +50,7 @@ pub(super) fn show(w: &mut Workspace, ui: &mut egui::Ui) {
                 }
             }
         });
-        ui.separator();
+        theme::separate_sections(ui);
         let height = (ui.available_height() - 34.).max(60.);
         ui.add_enabled_ui(editable, |ui| {
             egui::ScrollArea::vertical()
@@ -60,7 +60,7 @@ pub(super) fn show(w: &mut Workspace, ui: &mut egui::Ui) {
                 .show(ui, |ui| match w.preferences.section {
                     ProfileSection::Filing => output(w, ui),
                     ProfileSection::Recognition => {
-                        ui.strong("Text recognition and JPEG quality");
+                        ui.label(theme::emphasis("Text recognition and JPEG quality"));
                         recognition(w, ui);
                     }
                     ProfileSection::Automation => automation(w, ui),
@@ -69,8 +69,10 @@ pub(super) fn show(w: &mut Workspace, ui: &mut egui::Ui) {
         });
         let status = if !editable {
             "Finish the current operation before changing settings."
+        } else if w.preferences.read_only && w.preferences.message.is_empty() {
+            "Settings for this session only. Saved profiles are read-only."
         } else if w.preferences.message.is_empty() {
-            "Save the current source, crop areas, adjustments and output settings together."
+            "Save the source, crop areas, adjustments and output settings."
         } else {
             &w.preferences.message
         };
@@ -91,9 +93,9 @@ fn profile_name(w: &mut Workspace, ui: &mut egui::Ui) {
         .cloned()
         .collect::<Vec<_>>();
 
-    ui.horizontal(|ui| {
+    theme::action_row(ui, |ui| {
         ui.add(
-            egui::TextEdit::singleline(&mut w.preferences.name)
+            theme::field(&mut w.preferences.name)
                 .hint_text("Profile name")
                 .desired_width((ui.available_width() - 305.).clamp(110., 260.)),
         );
@@ -122,7 +124,7 @@ fn profile_name(w: &mut Workspace, ui: &mut egui::Ui) {
         {
             w.save_profile();
         }
-        if exists && ui.add(theme::quiet("Delete")).clicked() {
+        if exists && !w.preferences.read_only && ui.add(theme::quiet("Delete")).clicked() {
             let mut store = w.preferences.store.clone();
             store.profiles.remove(&name);
             if store.active.as_ref() == Some(&name) {
@@ -136,7 +138,7 @@ fn profile_name(w: &mut Workspace, ui: &mut egui::Ui) {
 }
 
 fn output(w: &mut Workspace, ui: &mut egui::Ui) {
-    ui.label(RichText::new("Automatic output").strong());
+    ui.label(theme::emphasis("Output folder"));
     let mut browse = false;
     let plan = &mut w.scanner.options.output;
     ui.checkbox(
@@ -145,7 +147,7 @@ fn output(w: &mut Workspace, ui: &mut egui::Ui) {
     );
     ui.horizontal(|ui| {
         let choose = ui
-            .add(theme::quiet("Choose folder"))
+            .add(theme::tool(theme::Icon::Open, "Choose folder"))
             .on_hover_text("Choose an output folder (Alt+O)");
         browse = choose.clicked();
         let label = if plan.directory.as_os_str().is_empty() {
@@ -156,17 +158,38 @@ fn output(w: &mut Workspace, ui: &mut egui::Ui) {
         ui.add(egui::Label::new(theme::muted(label)).truncate());
     });
     ui.add(
-        egui::TextEdit::singleline(&mut plan.template)
+        theme::field(&mut plan.template)
             .desired_width(f32::INFINITY)
             .hint_text("Filename"),
     );
-    ui.small("{date}   {counter}   {group}   {pages}   {title}   {suggested}");
+    if plan.automatic && plan.directory.as_os_str().is_empty() {
+        ui.colored_label(
+            theme::palette(ui.ctx()).error,
+            "Choose a folder for automatic output.",
+        );
+    }
+    let profile = w.output_profile();
+    match profile.preview_path(w.output_selection(), &w.output_profile_name()) {
+        Ok(path) => {
+            let text = format!("Example   {}", path.display());
+            ui.add(egui::Label::new(theme::muted(&text)).truncate())
+                .on_hover_text(format!(
+                    "{text}\nThe final name depends on recognized text and existing files."
+                ));
+        }
+        Err(_) => {
+            ui.colored_label(
+                theme::palette(ui.ctx()).error,
+                "Check the filename fields and folder separators.",
+            );
+        }
+    }
     egui::CollapsingHeader::new("Folders and batch formats").show(ui, |ui| {
         ui.label(theme::muted(
-            "Use / for a subfolder, as in {type}/{doc_date} {sender} {counter:03}",
+            "Use / for a subfolder, as in {type}/{doc_date:%d.%m.%Y} {sender} {counter:03}",
         ));
         ui.label(theme::muted(
-            "Other fields include {time}, {year}, {month}, {day}, {page}, {profile} and {scanner}.",
+            "Fields include {date}, {time}, {datetime}, {year}, {month}, {day}, {group}, {page}, {pages}, {profile}, {scanner}, {title} and {suggested}.",
         ));
         let batch = &mut w.scanner.options.batch;
         ui.checkbox(&mut batch.per_group, "Separate document for each group");
@@ -217,12 +240,6 @@ fn output(w: &mut Workspace, ui: &mut egui::Ui) {
         });
     });
 
-    if !plan.valid() {
-        ui.colored_label(
-            theme::palette(ui.ctx()).error,
-            "Choose a folder and a valid filename.",
-        );
-    }
     if browse {
         w.open_files(FileMode::Folder, ui.ctx());
     }
@@ -230,8 +247,8 @@ fn output(w: &mut Workspace, ui: &mut egui::Ui) {
 
 fn automation(w: &mut Workspace, ui: &mut egui::Ui) {
     super::naming::settings(w, ui);
-    ui.separator();
-    ui.strong("After saving");
+    theme::separate_sections(ui);
+    ui.label(theme::emphasis("After saving"));
     let program = &mut w.scanner.options.export.after_save;
     ui.label(theme::muted(
         "A trusted program receives each saved file as its only argument.",
@@ -258,10 +275,10 @@ fn automation(w: &mut Workspace, ui: &mut egui::Ui) {
 }
 
 fn devices(w: &mut Workspace, ui: &mut egui::Ui) {
-    ui.label(RichText::new("AirScan").strong());
-    ui.horizontal(|ui| {
+    ui.label(theme::emphasis("AirScan"));
+    theme::action_row(ui, |ui| {
         ui.add(
-            egui::TextEdit::singleline(&mut w.preferences.address)
+            theme::field(&mut w.preferences.address)
                 .hint_text("https://scanner.local/eSCL")
                 .desired_width(262.),
         );
@@ -327,8 +344,8 @@ fn devices(w: &mut Workspace, ui: &mut egui::Ui) {
         });
     }
 
-    ui.separator();
-    ui.strong("Scanner color correction");
+    theme::separate_sections(ui);
+    ui.label(theme::emphasis("Scanner color correction"));
     ui.horizontal_wrapped(|ui| {
         let loaded = w.scanner.options.cleanup.color_profile.is_some();
         let label = if loaded {
@@ -349,15 +366,15 @@ fn devices(w: &mut Workspace, ui: &mut egui::Ui) {
             ui.label(theme::muted("JSON matrix or RGB patch pairs"));
         }
     });
-    ui.separator();
-    ui.strong("Scanner maintenance");
+    theme::separate_sections(ui);
+    ui.label(theme::emphasis("Scanner maintenance"));
     let Some(scanner) = w.scanner.devices.get(w.scanner.device) else {
         ui.label(theme::muted("Choose a scanner on the Capture tab."));
         return;
     };
-    ui.label(&scanner.label);
     let mut request = None;
     ui.horizontal_wrapped(|ui| {
+        ui.label(&scanner.label);
         if ui.add(theme::quiet("Check available actions")).clicked() {
             request = Some(Operation::Maintenance(scanner.clone(), None));
         }
@@ -372,7 +389,7 @@ fn devices(w: &mut Workspace, ui: &mut egui::Ui) {
         }
     });
     ui.label(theme::muted(
-        "Prepare the scanner as described by its manufacturer before starting a cycle.",
+        "Follow the scanner’s instructions before starting maintenance.",
     ));
     if let Some(request) = request {
         w.start(request, ui.ctx());
@@ -455,7 +472,7 @@ fn recognition(w: &mut Workspace, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.label("Language");
             ui.add(
-                egui::TextEdit::singleline(&mut reader.language)
+                theme::field(&mut reader.language)
                     .desired_width(140.)
                     .hint_text(if tesseract {
                         "Default"
