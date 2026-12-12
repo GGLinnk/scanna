@@ -3472,6 +3472,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "object"
+version = "0.41.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "61d294bc254b94d6535104c15fed6c315463ff2fd097f2c8ee4786c70431001b"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "ocrs"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3984,6 +3993,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "quick-xml"
+version = "0.42.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4462,7 +4480,7 @@ dependencies = [
 
 [[package]]
 name = "scanna"
-version = "0.2.38"
+version = "0.2.39"
 dependencies = [
  "base64",
  "directories",
@@ -4480,9 +4498,11 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
  "objc2-vision",
+ "object",
  "ocrs",
  "pdf-writer",
  "png",
+ "quick-xml 0.42.0",
  "roxmltree",
  "rten",
  "rten-tensor",
@@ -4507,7 +4527,7 @@ dependencies = [
 
 [[package]]
 name = "scanna-app"
-version = "0.2.38"
+version = "0.2.39"
 dependencies = [
  "anyhow",
  "clap",
@@ -5633,7 +5653,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "338e30461b3a2b67d70eb30a6d89f8e0c93a833e07d2ae89085cd070c4a00ac0"
 dependencies = [
  "proc-macro2",
- "quick-xml",
+ "quick-xml 0.41.0",
  "quote",
 ]
 
