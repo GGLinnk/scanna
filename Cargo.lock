@@ -4451,6 +4451,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tiff",
  "time",
+ "unicode-segmentation",
  "ureq",
  "url",
  "windows 0.101.0",
