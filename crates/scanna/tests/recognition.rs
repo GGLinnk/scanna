@@ -54,3 +54,40 @@ fn recropping_a_recognized_page_removes_the_excluded_text_from_the_pdf() {
     assert!(text.contains("Scanna"), "{text}");
     assert!(!text.contains("42871"), "{text}");
 }
+
+#[test]
+fn saved_profiles_keep_their_verified_pair_when_the_active_record_changes() {
+    use scanna::{OcrPack, ProfileStore, ScanProfile};
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("profiles.json");
+    let directory = OcrPack::directory_for(&config);
+    let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/ocr");
+    let pack = OcrPack::install(
+        &directory,
+        &assets.join("text-detection.onnx"),
+        &assets.join("text-recognition.onnx"),
+    )
+    .unwrap();
+    let mut profile = ScanProfile::default();
+    profile.export.recognition = pack.settings();
+    let mut store = ProfileStore::default();
+    store.profiles.insert("Local".into(), profile);
+    store.save(&config).unwrap();
+    std::fs::write(
+        directory.join("current.json"),
+        br#"["../outside","../bad"]"#,
+    )
+    .unwrap();
+    assert!(matches!(
+        OcrPack::open(&directory),
+        Err(scanna::DocumentError::InvalidPack)
+    ));
+    let reopened = ProfileStore::load(&config).unwrap();
+    let settings = &reopened.profiles["Local"].export.recognition;
+    let input = image::load_from_memory(SAMPLE).unwrap();
+    let page = Page::from_image(input, "Letter".into()).unwrap();
+    let layer = settings.engine().unwrap().read(&page).unwrap();
+    assert!(layer.text().contains("42871"));
+    assert_eq!(page.cached_text(settings).unwrap().text(), layer.text());
+    assert!(page.cached_text(&Default::default()).is_none());
+}

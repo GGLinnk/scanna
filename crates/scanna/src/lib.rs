@@ -29,8 +29,8 @@ pub use workflow::{
 
 pub use document::{
     Cleanup, ColorProfile, Document, DocumentError, ExportFormat, ExportSettings, Film,
-    ImportBatch, Levels, LocalOcr, OcrProvider, Page, PaperFormat, Recognition, Reduction, Resize,
-    TextLayer, Tone, Word,
+    ImportBatch, Levels, LocalOcr, OcrPack, OcrProvider, Page, PaperFormat, Recognition, Reduction,
+    Resize, TextLayer, Tone, Word,
 };
 pub use printer::{Orientation, PrintRequest, Printer, PrinterError};
 pub use scanner::{

@@ -28,7 +28,13 @@ pub enum DocumentError {
     #[cfg(target_os = "macos")]
     #[error("Apple Vision text recognition failed: {0}")]
     Vision(String),
-    /// An embedded OCR model could not be loaded.
+    /// A recognition model or its installation record could not be read or written.
+    #[error("Cannot access the installed text recognition models")]
+    ModelStorage(#[source] io::Error),
+    /// The installed pair is missing required fields or a model no longer matches its digest.
+    #[error("Invalid OCR model pack. Install a matching detector and recognizer again")]
+    InvalidPack,
+    /// An OCR model could not be loaded.
     #[error("Could not load a local text recognition model")]
     Model(#[from] rten::LoadError),
     /// OCR could not interpret the supplied pixel buffer.

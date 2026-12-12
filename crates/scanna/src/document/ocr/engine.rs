@@ -1,4 +1,4 @@
-use super::{TextLayer, Word};
+use super::{OcrPack, TextLayer, Word};
 use crate::document::{DocumentError, Page, processing::flatten};
 use image::{DynamicImage, RgbImage};
 use ocrs::{ImageSource, OcrEngine, OcrEngineParams, TextItem};
@@ -15,6 +15,8 @@ pub enum OcrProvider {
     /// Use the bundled offline models on every platform.
     #[default]
     Bundled,
+    /// Use the verified model pair installed for a profile.
+    Pack,
     /// Try platform recognition and fall back to the bundled models.
     Automatic,
     /// Require platform recognition in the specified language.
@@ -33,11 +35,17 @@ pub struct Recognition {
     pub language: String,
     /// Absolute path of the trusted executable for optional TSV recognition.
     pub tesseract: std::path::PathBuf,
+    /// Exact model pair selected by an installed-pack profile.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pack: Option<Box<OcrPack>>,
 }
 
 impl Recognition {
     /// Checks the selected engine's language syntax and any required program path.
     pub fn valid(&self) -> bool {
+        if self.provider == OcrProvider::Pack {
+            return self.language.is_empty() && self.pack.as_deref().is_some_and(OcrPack::valid);
+        }
         if self.provider == OcrProvider::Tesseract {
             return super::tesseract::valid(self);
         }
@@ -52,7 +60,7 @@ impl Recognition {
     ///
     /// # Errors
     ///
-    /// Bundled models must load successfully when selected.
+    /// Selected models must load successfully and installed copies must match their hashes.
     /// System availability is checked when reading a page.
     pub fn engine(&self) -> Result<LocalOcr, DocumentError> {
         if !self.valid() {
@@ -60,6 +68,17 @@ impl Recognition {
         }
         match self.provider {
             OcrProvider::Bundled => LocalOcr::bundled(self.clone()),
+            OcrProvider::Pack => {
+                let [detector, recognizer] = self
+                    .pack
+                    .as_deref()
+                    .ok_or(DocumentError::InvalidPack)?
+                    .models()?;
+                Ok(LocalOcr(Engine::Cached(
+                    LocalOcr::models(detector, recognizer)?,
+                    self.clone(),
+                )))
+            }
             OcrProvider::Tesseract => Ok(LocalOcr(Engine::External(self.clone()))),
             _ => Ok(LocalOcr(Engine::System(self.clone()))),
         }
@@ -67,7 +86,7 @@ impl Recognition {
 }
 
 enum Engine {
-    Bundled(Box<OcrEngine>, Recognition),
+    Cached(Box<OcrEngine>, Recognition),
     Models(Box<OcrEngine>),
     System(Recognition),
     External(Recognition),
@@ -87,7 +106,7 @@ impl LocalOcr {
     }
 
     fn bundled(settings: Recognition) -> Result<Self, DocumentError> {
-        Ok(Self(Engine::Bundled(
+        Ok(Self(Engine::Cached(
             Self::models(
                 Model::load_static_slice(DETECTOR)?,
                 Model::load_static_slice(RECOGNIZER)?,
@@ -138,7 +157,7 @@ impl LocalOcr {
             })
         };
         match &self.0 {
-            Engine::Bundled(_, settings) | Engine::System(settings) => {
+            Engine::Cached(_, settings) | Engine::System(settings) => {
                 page.read_with(settings, read)
             }
             // A custom model or executable can change between calls at the same path.
@@ -178,9 +197,7 @@ impl LocalOcr {
                 return Err(DocumentError::InvalidPreviewRegion);
             }
             let lines = match &self.0 {
-                Engine::Bundled(engine, _) | Engine::Models(engine) => {
-                    model_lines(engine, &pixels)?
-                }
+                Engine::Cached(engine, _) | Engine::Models(engine) => model_lines(engine, &pixels)?,
                 Engine::External(settings) => super::tesseract::read(&pixels, settings)?,
                 Engine::System(settings) => system_lines(&pixels, &settings.language)?,
             };

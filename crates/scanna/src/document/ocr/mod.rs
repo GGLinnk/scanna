@@ -1,5 +1,7 @@
 mod engine;
 mod layer;
+mod pack;
+pub use pack::OcrPack;
 mod tesseract;
 
 #[cfg(windows)]

@@ -4,7 +4,7 @@ mod decode;
 mod error;
 mod export;
 mod ocr;
-pub use ocr::{LocalOcr, OcrProvider, Recognition, TextLayer, Word};
+pub use ocr::{LocalOcr, OcrPack, OcrProvider, Recognition, TextLayer, Word};
 mod page;
 mod paper;
 mod pixels;
