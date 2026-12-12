@@ -34,6 +34,9 @@ pub enum DocumentError {
     /// Local text inference failed.
     #[error("Text recognition failed")]
     Recognition(#[from] ocrs::OcrError),
+    /// A user-selected local naming service failed.
+    #[error("Could not suggest a document name")]
+    Naming(#[from] crate::workflow::ModelError),
     /// The output directory or filename template is invalid.
     #[error("Choose a destination directory and a valid filename template")]
     InvalidDestination,

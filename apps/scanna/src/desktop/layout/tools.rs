@@ -1,4 +1,5 @@
 mod color;
+mod naming;
 use crate::desktop::{Workspace, theme};
 use eframe::egui::{self, RichText};
 use scanna::{Cleanup, Tone};
@@ -185,6 +186,7 @@ pub(super) fn profiles(w: &mut Workspace, ui: &mut egui::Ui) {
                         ui.colored_label(theme::palette(ui.ctx()).error, "Choose a folder and a valid filename.");
                     }
                     ui.separator();
+                    naming::settings(w, ui);
                     if browse {
                         w.open_files(super::FileMode::Folder, ui.ctx());
                     }

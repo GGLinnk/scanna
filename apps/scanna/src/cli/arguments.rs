@@ -32,6 +32,16 @@ pub(crate) enum Command {
         #[arg(long)]
         show: Option<String>,
     },
+    /// Inspect a local model server without sending document data.
+    Models {
+        #[arg(long, value_enum, default_value_t)]
+        service: super::models::Service,
+        #[arg(long, value_parser = clap::value_parser!(u16).range(1..))]
+        port: Option<u16>,
+        /// Load an installed model before listing models.
+        #[arg(long)]
+        load: Option<String>,
+    },
     /// Show the shared per-user settings path.
     ConfigPath,
     /// Capture one feeder batch or a sequence of flatbed pages.
@@ -157,6 +167,8 @@ pub(super) fn configure_ocr(
 
 #[derive(Args)]
 pub(crate) struct Options {
+    #[command(flatten)]
+    pub(super) model: super::models::ModelOptions,
     /// Select the local engine for text, searchable PDF and automatic orientation.
     #[arg(long, value_enum)]
     pub ocr_engine: Option<Reader>,

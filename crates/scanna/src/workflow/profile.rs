@@ -22,6 +22,8 @@ pub struct ScanProfile {
     pub format: ExportFormat,
     /// Text recognition and image compression preferences.
     pub encoding: crate::Encoding,
+    /// Optional model for document fields in folder templates.
+    pub naming_model: Option<super::NamingModel>,
     /// Destination and file naming preferences.
     pub output: OutputPlan,
     /// Group boundaries, additional encoders and page limits for folder output.
@@ -45,6 +47,10 @@ impl ScanProfile {
                 .as_ref()
                 .is_none_or(|r| !r.preview && r.resolution.is_none_or(|dpi| dpi > 0))
             && self.encoding.valid()
+            && self
+                .naming_model
+                .as_ref()
+                .is_none_or(super::NamingModel::valid)
             && self.output.valid()
     }
 

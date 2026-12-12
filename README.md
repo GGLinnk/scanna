@@ -197,6 +197,31 @@ Check inferred names before relying on them for filing.
 | `{doc_date}` | First recognized ISO or day-first date, falling back to the current date. |
 | `{suggested}` | Available date, sender and document category. |
 
+### Local naming models
+
+Built-in filing rules work without a server.
+To use a model, open **Profiles and devices > Local naming model** and enable suggestions.
+Choose the service, select **List models** and pick a model with the input capabilities you need.
+Listing and loading models send no page contents.
+Choose **Text**, **Image** or **Both** and use a field such as `{suggested}` in the folder template.
+Only the first page of each group is used.
+The text limit is 12,000 UTF-8 bytes and the image is a JPEG rendering of the visible page with a maximum edge of 1,280 pixels.
+
+| Command | Result |
+| --- | --- |
+| `scanna models` | List models from [Ollama](https://docs.ollama.com/api/tags) on port 11434. |
+| `scanna models --service studio --load my-model` | Load an installed model and refresh the [LM Studio list](https://lmstudio.ai/docs/developer/rest/list) on port 1234. |
+| `scanna models --service compatible --port 8080` | Read model IDs from a compatible server exposing `/v1/models`. |
+| `scanna convert a.png --folder out --name-model my-model --model-input both` | Ask a local vision model for filing fields. |
+| `scanna scan --profile Archive --no-model` | Use built-in filing rules for this scan. |
+
+Use `--model-service` and `--model-port` to select the service during conversion or scanning.
+Scanna connects only to `127.0.0.1` for naming, without proxy settings or redirects.
+Use a trusted local server and a locally hosted model because the service controls its own retention and forwarding.
+Unknown capabilities remain unspecified.
+A failed naming request stops that export and preserves earlier files.
+Use `--no-model` to retry with built-in rules.
+
 ## Data and recognition
 
 Scanna keeps page snapshots in temporary files during editing.

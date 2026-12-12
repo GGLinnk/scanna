@@ -13,6 +13,10 @@ type Exported = (PathBuf, Option<Vec<crate::document::Page>>);
 
 pub(in crate::desktop) enum Outcome {
     Adjusted(AdjustmentResult),
+    Models(
+        scanna::ModelServer,
+        Result<Vec<scanna::ModelInfo>, scanna::ModelError>,
+    ),
     Analyzed(anyhow::Result<String>),
     Recognized(Result<String, DocumentError>),
     Network(Result<Vec<Scanner>, ScannerError>),

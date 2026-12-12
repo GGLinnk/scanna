@@ -9,5 +9,5 @@ pub use reduction::Reduction;
 mod tone;
 
 pub use cleanup::Cleanup;
-pub(super) use cleanup::flatten;
+pub(crate) use cleanup::flatten;
 pub use tone::Tone;

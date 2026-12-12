@@ -8,7 +8,7 @@ pub use ocr::{LocalOcr, OcrProvider, Recognition, TextLayer, Word};
 mod page;
 mod paper;
 mod pixels;
-mod processing;
+pub(crate) mod processing;
 pub use processing::{Cleanup, Film, Levels, Reduction, Tone};
 mod session;
 #[cfg(test)]

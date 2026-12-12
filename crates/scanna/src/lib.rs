@@ -23,7 +23,8 @@ pub mod scanner;
 /// Shared capture profiles, sequential scanning and output automation.
 pub mod workflow;
 pub use workflow::{
-    BatchOptions, OutputPlan, ProfileError, ProfileStore, ScanProfile, ScanSeries, Suggestion,
+    BatchOptions, ModelError, ModelInfo, ModelInput, ModelServer, ModelService, NamingModel,
+    OutputPlan, ProfileError, ProfileStore, ScanProfile, ScanSeries, Suggestion,
 };
 
 pub use document::{

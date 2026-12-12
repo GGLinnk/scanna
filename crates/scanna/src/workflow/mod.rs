@@ -1,8 +1,10 @@
+mod models;
 mod output;
 mod profile;
 mod series;
 mod store;
 
+pub use models::{ModelError, ModelInfo, ModelInput, ModelServer, ModelService, NamingModel};
 pub use output::{BatchOptions, OutputPlan, Suggestion};
 pub use profile::ScanProfile;
 pub use series::ScanSeries;

@@ -7,6 +7,7 @@ license.workspace = true
 description = "Native scanner acquisition, local OCR and document processing"
 
 [dependencies]
+base64.workspace = true
 directories.workspace = true
 image.workspace = true
 imageproc.workspace = true

@@ -57,6 +57,17 @@ impl Workspace {
     pub(super) fn finish(&mut self, outcome: Outcome, ctx: &egui::Context) {
         match outcome {
             Outcome::Adjusted(result) => self.finish_adjustments(result, ctx),
+            Outcome::Models(server, result) => match result {
+                Ok(list) => {
+                    self.preferences.message = format!("{} models available.", list.len());
+                    self.preferences.models = Some((server, list));
+                }
+                Err(error) => {
+                    self.preferences.models = None;
+                    self.preferences.message = describe_error(&error);
+                    self.status = Status::failure("Cannot reach local models.", &error);
+                }
+            },
             Outcome::Analyzed(result) => match result {
                 Ok(data) => {
                     self.analysis.result = data;

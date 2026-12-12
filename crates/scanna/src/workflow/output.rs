@@ -55,6 +55,11 @@ impl OutputPlan {
         (!self.automatic || !self.directory.as_os_str().is_empty()) && naming::valid(&self.template)
     }
 
+    /// Whether this naming template needs information from the first page.
+    pub fn uses_document_fields(&self) -> bool {
+        naming::needs_text(&self.template)
+    }
+
     /// Resolves the final filename stem without any parent directories.
     pub fn stem(&self, pages: &[Page], title: &str, counter: usize) -> String {
         let fields = Fields {
@@ -219,7 +224,9 @@ impl ScanProfile {
             });
             groups[index].push(page.clone());
         }
-        let ocr = naming::needs_text(&self.output.template)
+        let use_fields = self.output.uses_document_fields();
+        let model = self.naming_model.as_ref().filter(|_| use_fields);
+        let ocr = (use_fields && model.is_none_or(|m| m.input.uses_text()))
             .then(|| self.encoding.recognition.engine())
             .transpose()?;
         let mut formats = vec![self.format];
@@ -235,7 +242,16 @@ impl ScanProfile {
                 Some(engine) => engine.read(&group[0])?.text(),
                 None => String::new(),
             };
-            let suggestion = Suggestion::from_text(&text);
+            let suggestion = if let Some(model) = model {
+                let frame = model
+                    .input
+                    .uses_image()
+                    .then(|| group[0].render())
+                    .transpose()?;
+                model.suggest(&text, frame.as_ref())?
+            } else {
+                Suggestion::from_text(&text)
+            };
             for &format in &formats {
                 let fields = Fields {
                     pages: &group,

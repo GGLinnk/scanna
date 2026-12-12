@@ -204,7 +204,7 @@ impl Cleanup {
     }
 }
 
-pub(in crate::document) fn flatten(image: DynamicImage) -> RgbImage {
+pub(crate) fn flatten(image: DynamicImage) -> RgbImage {
     if !image.color().has_alpha() {
         return image.into_rgb8();
     }

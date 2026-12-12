@@ -12,6 +12,7 @@ pub(in crate::desktop) struct Preferences {
     pub pending: Option<ScanProfile>,
     pub read_only: bool,
     pub message: String,
+    pub models: Option<(scanna::ModelServer, Vec<scanna::ModelInfo>)>,
 }
 
 impl Workspace {

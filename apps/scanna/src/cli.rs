@@ -1,6 +1,7 @@
 mod arguments;
 mod capture;
 mod color;
+mod models;
 
 use anyhow::{Context, Result, bail};
 pub(crate) use arguments::Arguments;
@@ -55,6 +56,18 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                     println!("{name}");
                 }
             }
+            Ok(())
+        }
+        Some(Command::Models {
+            service,
+            port,
+            load,
+        }) => {
+            let server = service.server(port);
+            if let Some(identifier) = load {
+                server.load(&identifier)?;
+            }
+            println!("{}", serde_json::to_string_pretty(&server.models()?)?);
             Ok(())
         }
         Some(Command::ConfigPath) => {
@@ -269,6 +282,7 @@ impl Options {
         if let Some(template) = &self.name {
             profile.output.template.clone_from(template);
         }
+        self.model.configure(&mut profile, self.name.is_some());
         if !self.groups.is_empty() {
             profile.batch.per_group = true;
         }
