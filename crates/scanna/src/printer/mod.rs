@@ -1,5 +1,7 @@
 mod print_queue;
 mod print_request;
+mod recovery;
+pub use recovery::recover;
 mod queue;
 mod queue_state;
 
@@ -101,13 +103,5 @@ pub fn queues() -> Result<Vec<PrintQueue>, PrinterError> {
 
 /// Queues a document on the selected printer and returns the spooler's job number.
 pub fn submit(request: PrintRequest) -> Result<i32, PrinterError> {
-    if request.pages.is_empty() {
-        return Err(PrinterError::EmptyDocument);
-    }
-    #[cfg(windows)]
-    return spooler::submit(request);
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    return cups::submit(request);
-    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
-    Err(PrinterError::Unsupported)
+    request.submit()
 }

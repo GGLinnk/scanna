@@ -17,7 +17,7 @@ pub(in crate::printer) fn discover() -> Result<Vec<PrintQueue>, PrinterError> {
     Ok(Destinations::read(&api)?.printers())
 }
 
-pub(in crate::printer) fn submit(request: PrintRequest) -> Result<i32, PrinterError> {
+pub(in crate::printer) fn submit(request: &PrintRequest) -> Result<i32, PrinterError> {
     let api = Api::load()?;
     let queue = Destinations::read(&api)?
         .printers()
@@ -36,8 +36,8 @@ pub(in crate::printer) fn submit(request: PrintRequest) -> Result<i32, PrinterEr
     let folder = tempfile::tempdir().map_err(PrinterError::PrintFile)?;
     let path = folder.path().join("Scanna.pdf");
     ExportFormat::Pdf.write(&request.pages, &path)?;
-    let destination =
-        CString::new(request.printer).map_err(|error| invalid("read the printer name", error))?;
+    let destination = CString::new(request.printer.as_str())
+        .map_err(|error| invalid("read the printer name", error))?;
     let path = CString::new(path.as_os_str().as_bytes())
         .map_err(|error| invalid("read the print spool path", error))?;
     let mut options = Options::new(&api);

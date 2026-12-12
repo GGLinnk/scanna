@@ -37,7 +37,7 @@ impl Drop for Job {
     }
 }
 
-pub(in crate::printer) fn submit(request: PrintRequest) -> Result<i32, PrinterError> {
+pub(in crate::printer) fn submit(request: &PrintRequest) -> Result<i32, PrinterError> {
     let name: Vec<_> = request.printer.encode_utf16().chain([0]).collect();
     let name = PCWSTR(name.as_ptr());
     let mut mode = settings::configure(name, request.orientation)?;

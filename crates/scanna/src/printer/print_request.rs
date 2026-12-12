@@ -1,3 +1,4 @@
+use super::PrinterError;
 use crate::document::Page;
 
 /// An ordered print job for a single queue.
@@ -10,6 +11,28 @@ pub struct PrintRequest {
     pub copies: u16,
     /// Physical orientation requested from the driver.
     pub orientation: Orientation,
+}
+
+impl PrintRequest {
+    /// Submits the ordered document once without consuming its pages.
+    ///
+    /// The caller can keep the document open or call [`super::recover`] after an error.
+    /// Check the queue before retrying a job whose final status is unknown.
+    ///
+    /// # Errors
+    ///
+    /// Empty input, missing queues, rendering failures and spooler errors prevent confirmation.
+    pub fn submit(&self) -> Result<i32, PrinterError> {
+        if self.pages.is_empty() {
+            return Err(PrinterError::EmptyDocument);
+        }
+        #[cfg(windows)]
+        return super::spooler::submit(self);
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        return super::cups::submit(self);
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+        Err(PrinterError::Unsupported)
+    }
 }
 
 /// Paper orientation for a print job.
