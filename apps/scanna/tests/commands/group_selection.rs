@@ -1,0 +1,144 @@
+use super::{fs, run, success};
+use scanna::{ImportBatch, Page};
+use std::path::Path;
+
+fn inputs(root: &Path) {
+    for number in 1..=4 {
+        image::GrayImage::from_pixel(20 + number, 16, image::Luma([number as u8]))
+            .save(root.join(format!("{number}.png")))
+            .unwrap();
+    }
+    success(
+        root,
+        &["convert", "1.png", "2.png", "3.png", "-o", "book.tiff"],
+        b"",
+    );
+}
+
+fn sizes(path: &Path) -> Vec<[u32; 2]> {
+    let batch = ImportBatch::from_paths(vec![path.to_owned()]);
+    assert!(batch.failures.is_empty());
+    batch.pages.iter().map(Page::dimensions).collect()
+}
+
+#[test]
+fn input_group_filtering_precedes_moving_and_cropping() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    inputs(root);
+    let source = fs::read(root.join("book.tiff")).unwrap();
+    success(
+        root,
+        &[
+            "convert",
+            "book.tiff",
+            "4.png",
+            "--input-group",
+            "A, Paris",
+            "--input-group",
+            "a, paris",
+            "--input-group",
+            "A, Paris",
+            "--input-group",
+            "A, Paris",
+            "--select-pages",
+            "1-3",
+            "--select-group",
+            "A, Paris",
+            "--move-pages",
+            "2",
+            "--move-to",
+            "earlier",
+            "--region",
+            "0,0,1,0.5",
+            "--region",
+            "0,0.5,1,1",
+            "-o",
+            "selected.tiff",
+        ],
+        b"",
+    );
+    assert_eq!(
+        sizes(&root.join("selected.tiff")),
+        [[23, 8], [23, 8], [21, 8], [21, 8]]
+    );
+    assert_eq!(fs::read(root.join("book.tiff")).unwrap(), source);
+}
+
+#[test]
+fn input_groups_follow_original_pages_to_separate_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    inputs(root);
+    success(
+        root,
+        &[
+            "convert",
+            "book.tiff",
+            "--input-group",
+            "A",
+            "--input-group",
+            "B",
+            "--input-group",
+            "A",
+            "--move-pages",
+            "3",
+            "--move-to",
+            "before:1",
+            "--folder",
+            "out",
+            "--format",
+            "tiff",
+            "--name",
+            "{group}",
+        ],
+        b"",
+    );
+    assert_eq!(sizes(&root.join("out/A.tiff")), [[23, 16], [21, 16]]);
+    assert_eq!(sizes(&root.join("out/B.tiff")), [[22, 16]]);
+}
+
+#[test]
+fn invalid_input_groups_never_expand_a_selection_or_replace_the_original() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    inputs(root);
+    let original = fs::read(root.join("book.tiff")).unwrap();
+    for args in [
+        vec!["--select-group", "A"],
+        vec!["--input-group", "A"],
+        vec![
+            "--input-group",
+            "A",
+            "--input-group",
+            "B",
+            "--input-group",
+            "A",
+            "--select-group",
+            "a",
+        ],
+        vec![
+            "--input-group",
+            "A",
+            "--input-group",
+            "B",
+            "--input-group",
+            "A",
+            "--select-group",
+            "A",
+            "--select-pages",
+            "2",
+        ],
+    ] {
+        let mut command = vec!["convert", "book.tiff", "-o", "book.tiff"];
+        command.extend(args);
+        let result = run(root, &command, b"");
+        assert!(!result.status.success());
+        assert!(
+            String::from_utf8_lossy(&result.stderr)
+                .to_lowercase()
+                .contains("group")
+        );
+        assert_eq!(fs::read(root.join("book.tiff")).unwrap(), original);
+    }
+}
