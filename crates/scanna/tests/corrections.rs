@@ -170,3 +170,32 @@ fn revision_checks_include_visible_pixels_and_exclude_the_rest_of_the_sheet() {
     );
     assert!(serde_json::from_str::<PageNumber>("0").is_err());
 }
+
+#[test]
+fn searchable_words_keep_unicode_across_font_changes() {
+    let mut page = letter();
+    let reader = LocalOcr::new().unwrap();
+    let mut review = reader.review(&page).unwrap();
+    let alphabet = ('一'..='乭').collect::<String>();
+    let revised = review
+        .layer()
+        .text()
+        .replace("Scanna", "École")
+        .replace("Paper", "cœur")
+        .replace("light", "東京")
+        .replace("fox", "Δοκιμή")
+        .replace("Library", &format!("{alphabet}𐐀É"));
+    assert!(review.apply(&mut page, AreaIndex(0), &revised).unwrap());
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("unicode.pdf");
+    for _ in 0..4 {
+        ExportFormat::SearchablePdf
+            .write(std::slice::from_ref(&page), &path)
+            .unwrap();
+        let pdf = lopdf::Document::load(&path).unwrap();
+        let extracted = pdf.extract_text(&[1]).unwrap();
+        let compact = |text: &str| text.split_whitespace().collect::<String>();
+        assert_eq!(compact(&extracted), compact(&revised));
+        page.rotate(true);
+    }
+}
