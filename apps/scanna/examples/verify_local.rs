@@ -113,16 +113,21 @@ fn main() -> Result<()> {
     }
     #[cfg(target_os = "linux")]
     if check.linux_drivers {
-        for suite in ["sane", "cups"] {
+        for features in ["--no-default-features", "--all-features"] {
+            if check.console_only && features == "--all-features" {
+                continue;
+            }
             run(cargo().args([
                 "test",
                 "--release",
                 "--locked",
                 "-p",
                 "scanna-app",
-                "--no-default-features",
+                features,
                 "--test",
-                suite,
+                "sane",
+                "--test",
+                "cups",
                 "--",
                 "--ignored",
             ]))?;
