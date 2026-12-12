@@ -18,6 +18,7 @@ Scanna's source code is available under the [MIT License](LICENSE).
 - Run trusted local ONNX image models and inspect their numeric output.
 - Organize output by group, page count, document date and sender.
 - Create numbered contact sheets for each group.
+- Keep both versions of a document when a name is taken.
 - Review the files saved before an export stopped.
 - Preview and print the document, marked pages, one page, a range or a named group.
 
@@ -549,9 +550,28 @@ A new window opens centered on the window that launched it when the desktop prov
 Moving a window after opening it overrides that initial position.
 Some compositors, including Wayland, control placement themselves.
 
+### Save when a file already exists
+
+Choose **Save** or press Enter to check the destination.
+When the name already appears in the folder, the export window offers two choices.
+
+- Choose **Keep both** to save a numbered copy such as `Scanna (2).pdf`.
+- Choose **Replace file** only if you intend to overwrite the checked file.
+
+Repeating Enter on **Save** cannot approve replacement.
+You can keep working while Scanna checks the file.
+Use **Cancel** to return to the name field or edit the name directly.
+Changing the destination, the reviewed pages or the inclusion of TIFF group names cancels the pending choice.
+
+If a different program changes the destination during export, Scanna leaves the pages open.
+Read **Operation details** and reopen **Export** to choose a new name or keep both files.
+Use `F5` to refresh a folder after another program adds a file.
+
 | In a file window | Action |
 | --- | --- |
 | `Alt+U` | Refresh changed pages in an export window. |
+| `Alt+K` | Keep both files when a name is taken. |
+| `Alt+R` | Replace the checked file if it is still unchanged. |
 | `Ctrl+L` | Focus the folder path. |
 | `Ctrl+F` | Filter items by name. |
 | `Alt+Up` | Navigate to the parent folder. |
@@ -599,6 +619,7 @@ A configured external program can still open its own windows.
 | `scanna scan --device sample --series 0 --folder out --split-by-group --name "{group}" --group Book` | Type `group Appendix` and press Enter, press Enter again to scan, then type `q` and press Enter to save both groups. |
 | `scanna scan --device sample --series 2 --interval 1 -o test.pdf` | Capture two test sheets automatically. |
 | `scanna scan --device sample -o scan.pdf --no-clobber` | Refuse an existing file before capture and check again when publishing. |
+| `scanna scan --device sample -o scan.pdf --keep-both` | Save a numbered copy if needed and print the final path. |
 | `scanna scan --device sample --source duplex --pages 2 -o pair.pdf` | Acquire both sides of one sheet. |
 | `scanna scan --device sample --source duplex --pages 2 --progress --book-spread -o views.pdf` | Report two sides and export four pages. |
 | `scanna scan --device sample --series 2 --book-spread -o book.pdf` | Capture two spreads as four pages. Press Enter for the second spread. |
@@ -1109,7 +1130,36 @@ Use `--batches` to repeat the acquisition and `--max-pages` to split the process
 A device may prefeed sheets before it receives a stop request.
 Scanna retains extra completed pages and reports an error if the driver exceeds the requested count or returns an unmatched duplex side.
 Ctrl+C requests cancellation.
-Direct output paths can replace an existing file after successful encoding.
+
+### Protect a single output file
+
+Use one of these choices with `scan -o`, `convert -o` or `--export`.
+
+| Choice | If the name is taken |
+| --- | --- |
+| `--keep-both` | Use the next available name, starting with `book (2).pdf` for `book.pdf`. |
+| `--no-clobber` | Fail before acquisition or import and refuse any new collision during the write. |
+| Neither option | Replace an existing regular file if it passes the final check. |
+
+With `--keep-both`, a completed export prints the actual path and passes it to the configured post-save program.
+A partial scan follows the [recovery rules](#failed-scan-exports).
+A print preview or an insertion into an existing document requires a new file.
+You cannot combine these operations with `--keep-both`.
+
+Set `SCANNA_KEEP_BOTH` or `SCANNA_NO_CLOBBER` for `scan` and `convert`.
+Use `SCANNA_EXPORT_KEEP_BOTH` or `SCANNA_EXPORT_NO_CLOBBER` for `--export`.
+
+Before replacing a file, Scanna compares its SHA-256 digest and metadata with the original review.
+A missing file at review time permits creation only.
+A link or a special file cannot be approved for replacement.
+On Unix, replacement preserves the existing access bits.
+The check and the final rename are separate operations.
+Use `--keep-both` or `--no-clobber` for destinations shared with concurrent writers.
+
+Rust clients can prepare an [ExportTarget](crates/scanna/src/document/export/target/mod.rs) before scanning.
+Pass it to [ExportFormat::write_to](crates/scanna/src/document/export/format.rs) to obtain the published path.
+Choose `new_file`, `keep_both` or `review` to set the policy.
+
 Folder exports choose a free filename and never replace an existing file.
 Treat the printed output paths as the record of completed folder exports.
 
@@ -1188,7 +1238,7 @@ New recognition, a naming model or an existing file can change the final name.
 | `--folder` with `--name` | Use a relative template such as `{type}/{doc_date:%d.%m.%Y} {sender} {counter:03}`. |
 | `--max-pages` | Split long documents into smaller files. |
 | `--also` | Add another format for every group. |
-| `--no-clobber` with `-o` | Disable replacement for a single file in `scan` or `convert`. |
+| `--keep-both` or `--no-clobber` | [Protect a single output file](#protect-a-single-output-file). |
 
 Folder exports always skip existing names.
 
