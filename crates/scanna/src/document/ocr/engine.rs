@@ -166,6 +166,7 @@ impl LocalOcr {
 
     /// Recognizes the active crop, including its current rotation.
     ///
+    /// Applied text corrections take precedence over automatic recognition.
     /// Iterate over [Page::output_views] to read all numbered areas.
     pub fn read(&self, page: &Page) -> Result<TextLayer, DocumentError> {
         self.read_rendered(page.active_view(), None)
@@ -207,6 +208,9 @@ impl LocalOcr {
         page: &Page,
         rendered: Option<DynamicImage>,
     ) -> Result<TextLayer, DocumentError> {
+        if let Some(layer) = page.corrected_text() {
+            return Ok(layer.clone());
+        }
         let read = || {
             self.read_image(match rendered {
                 Some(image) => image,

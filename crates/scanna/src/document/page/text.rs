@@ -24,11 +24,14 @@ impl Reading {
 pub(super) struct History(Mutex<VecDeque<Reading>>);
 
 impl Page {
-    /// Returns previously recognized text for this exact crop, orientation and reader.
+    /// Returns the applied correction or previously recognized text for this crop and reader.
     ///
     /// The lookup never waits for a running read or starts a new one.
-    /// Edited pixels, a different language and user-supplied models require a fresh read.
+    /// A manual correction takes precedence over every reader until the pixels change.
     pub fn cached_text(&self, settings: &Recognition) -> Option<TextLayer> {
+        if let Some(layer) = self.corrected_text() {
+            return Some(layer.clone());
+        }
         self.history
             .0
             .try_lock()
