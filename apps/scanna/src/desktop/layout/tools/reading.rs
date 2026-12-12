@@ -9,18 +9,31 @@ use eframe::egui::{self, Key, Modifiers};
 #[cfg(test)]
 mod tests;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Source {
+    Current,
+    Changed,
+    Empty,
+}
+
 pub(super) fn show(workspace: &mut Workspace, parent: &egui::Ui) {
     let Some(reading) = workspace.edits.reading.as_ref().filter(|item| item.visible) else {
         return;
     };
-    let current = reading.current(workspace);
-    let enabled = workspace.worker.is_none() && workspace.document.page().is_some();
+    let source = if workspace.document.page().is_none() {
+        Source::Empty
+    } else if reading.current(workspace) {
+        Source::Current
+    } else {
+        Source::Changed
+    };
+    let idle = workspace.worker.is_none();
     let mut refresh = false;
     let Some(reading) = &mut workspace.edits.reading else {
         return;
     };
     let close = layout::auxiliary(parent, layout::READING_WINDOW, layout::READING_SIZE, |ui| {
-        refresh = content(ui, reading, current, enabled);
+        refresh = content(ui, reading, source, idle);
     });
     if close {
         if reading.edited || reading.state == ReadingState::Pending {
@@ -78,15 +91,20 @@ fn navigation(ui: &mut egui::Ui, reading: &mut Reading) {
     });
 }
 
-fn feedback(reading: &Reading, current: bool) -> &'static str {
+fn feedback(reading: &Reading, source: Source) -> &'static str {
     match reading.state {
         ReadingState::Confirm => "Replace your edits with a new reading?",
         ReadingState::Pending => "Reading the current pages locally…",
         ReadingState::Failed => "Reading failed. The earlier text is still available.",
-        ReadingState::Ready if !current && reading.edited => {
+        ReadingState::Ready if source == Source::Empty => {
+            "The document is empty. You can still copy this text."
+        }
+        ReadingState::Ready if source == Source::Changed && reading.edited => {
             "Pages or settings changed. Edits are for copying only."
         }
-        ReadingState::Ready if !current => "Pages or settings changed. Press Alt+U to read again.",
+        ReadingState::Ready if source == Source::Changed => {
+            "Pages or settings changed. Press Alt+U to read again."
+        }
         ReadingState::Ready if reading.edited => {
             "Edits apply to copies only. The PDF text stays unchanged."
         }
@@ -97,7 +115,11 @@ fn feedback(reading: &Reading, current: bool) -> &'static str {
     }
 }
 
-fn content(ui: &mut egui::Ui, reading: &mut Reading, current: bool, enabled: bool) -> bool {
+fn content(ui: &mut egui::Ui, reading: &mut Reading, source: Source, idle: bool) -> bool {
+    if source == Source::Empty && reading.state == ReadingState::Confirm {
+        reading.state = ReadingState::Ready;
+    }
+    let enabled = idle && source != Source::Empty;
     navigation(ui, reading);
     let height = (ui.available_height()
         - theme::CONTROL_HEIGHT
@@ -129,7 +151,7 @@ fn content(ui: &mut egui::Ui, reading: &mut Reading, current: bool, enabled: boo
         });
     ui.horizontal(|ui| {
         ui.set_height(theme::FIELD_HEIGHT);
-        let hint = feedback(reading, current);
+        let hint = feedback(reading, source);
         ui.add(egui::Label::new(theme::muted(hint)).truncate())
             .on_hover_text(hint);
     });
