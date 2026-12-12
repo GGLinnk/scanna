@@ -24,8 +24,10 @@ struct Check {
     sane_library: Option<PathBuf>,
 }
 
-fn cargo() -> Command {
-    Command::new(env!("CARGO"))
+fn cargo(subcommand: &str) -> Command {
+    let mut command = Command::new(env!("CARGO"));
+    command.args([subcommand, "--manifest-path", "Cargo.toml"]);
+    command
 }
 
 fn run(command: &mut Command) -> Result<()> {
@@ -39,7 +41,7 @@ fn main() -> Result<()> {
     let check = Check::parse();
     let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     std::env::set_current_dir(&workspace).context("Open the workspace root")?;
-    run(cargo().args(["fmt", "--all", "--check"]))?;
+    run(cargo("fmt").args(["--all", "--check"]))?;
 
     let features = if check.console_only {
         "--no-default-features"
@@ -47,42 +49,27 @@ fn main() -> Result<()> {
         "--all-features"
     };
     for target in std::iter::once(None).chain(check.targets.iter().map(Some)) {
-        let mut lint = cargo();
-        lint.args([
-            "clippy",
-            "--locked",
-            "--workspace",
-            "--all-targets",
-            features,
-        ]);
+        let mut lint = cargo("clippy");
+        lint.args(["--locked", "--workspace", "--all-targets", features]);
         if let Some(target) = target {
             lint.arg("--target").arg(target);
         }
         run(lint.args(["--", "-D", "warnings"]))?;
     }
 
-    run(cargo().env("RUSTDOCFLAGS", "-D warnings").args([
-        "doc",
+    run(cargo("doc").env("RUSTDOCFLAGS", "-D warnings").args([
         "--workspace",
         "--locked",
         "--no-deps",
         "--document-private-items",
         features,
     ]))?;
-    run(cargo()
+    run(cargo("doc")
         .env("RUSTDOCFLAGS", "-D warnings -D missing-docs")
-        .args([
-            "doc",
-            "--lib",
-            "--workspace",
-            "--locked",
-            "--no-deps",
-            features,
-        ]))?;
-    run(cargo().args(["test", "--workspace", "--release", "--locked", features]))?;
+        .args(["--lib", "--workspace", "--locked", "--no-deps", features]))?;
+    run(cargo("test").args(["--workspace", "--release", "--locked", features]))?;
     if !check.console_only {
-        run(cargo().args([
-            "test",
+        run(cargo("test").args([
             "--release",
             "--locked",
             "-p",
@@ -98,8 +85,7 @@ fn main() -> Result<()> {
             config.path().join("library.txt"),
             library.to_str().context("DLL path encoding")?,
         )?;
-        run(cargo().env("SANE_CONFIG_DIR", config.path()).args([
-            "test",
+        run(cargo("test").env("SANE_CONFIG_DIR", config.path()).args([
             "--release",
             "--locked",
             "-p",
@@ -117,8 +103,7 @@ fn main() -> Result<()> {
             if check.console_only && features == "--all-features" {
                 continue;
             }
-            run(cargo().args([
-                "test",
+            run(cargo("test").args([
                 "--release",
                 "--locked",
                 "-p",
@@ -144,10 +129,9 @@ fn main() -> Result<()> {
             let output = std::env::var_os("CARGO_TARGET_DIR")
                 .map_or_else(|| PathBuf::from("target"), PathBuf::from)
                 .join(folder);
-            let mut scenario = cargo();
+            let mut scenario = cargo("run");
             scenario
                 .args([
-                    "run",
                     "--release",
                     "--locked",
                     "-p",
