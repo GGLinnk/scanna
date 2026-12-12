@@ -20,3 +20,11 @@ impl PageNumber {
         self.0.get() - 1
     }
 }
+
+impl std::str::FromStr for PageNumber {
+    type Err = super::PageSelectionError;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        Self::new(super::number(value)?).ok_or(super::PageSelectionError::InvalidEntry)
+    }
+}

@@ -18,7 +18,32 @@ pub enum PageMove {
 }
 
 impl PageSelection {
-    fn destination(&self, count: usize, movement: PageMove) -> Result<Self, PageSelectionError> {
+    /// Returns the page positions a move would select without editing the document.
+    ///
+    /// The original selection is returned for a drop on a selected page or a step at the edge.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the document is empty or a position is outside it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use scanna::{Page, PageMove, PageSelection};
+    ///
+    /// let page = Page::from_image(image::DynamicImage::new_luma8(8, 8), "Sheet".into())?;
+    /// let pages = vec![page; 3];
+    /// let choice: PageSelection = "1, 3".parse()?;
+    /// let target = PageMove::After("2".parse()?);
+    /// assert_eq!(choice.preview_move(&pages, target)?, "2-3".parse()?);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn preview_move(
+        &self,
+        pages: &[Page],
+        movement: PageMove,
+    ) -> Result<Self, PageSelectionError> {
+        let count = pages.len();
         self.validate_count(count)?;
         match movement {
             PageMove::Earlier | PageMove::Later => {
@@ -54,7 +79,7 @@ impl PageSelection {
     ///
     /// An invalid selection, missing anchor or drop onto a marked page returns false.
     pub fn can_move(&self, pages: &[Page], movement: PageMove) -> bool {
-        self.destination(pages.len(), movement)
+        self.preview_move(pages, movement)
             .is_ok_and(|next| next != *self)
     }
 
@@ -98,7 +123,7 @@ impl PageSelection {
         movement: PageMove,
         focus: Option<&mut usize>,
     ) -> Result<Option<Self>, PageSelectionError> {
-        let next = self.destination(pages.len(), movement)?;
+        let next = self.preview_move(pages, movement)?;
         if next == *self {
             return Ok(None);
         }

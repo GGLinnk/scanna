@@ -66,6 +66,8 @@ fn every_small_selection_keeps_the_same_pages_and_focus() {
             let mut slice = original.pages().to_vec();
             let moved = selection.reorder(&mut slice, movement).unwrap();
             assert_eq!(moved.is_some(), changed);
+            let preview = selection.preview_move(original.pages(), movement).unwrap();
+            assert_eq!(&preview, moved.as_ref().unwrap_or(&selection));
             for (page, &id) in slice.iter().zip(&expected) {
                 assert!(page.same_view(&original.pages()[id]));
             }
@@ -112,6 +114,10 @@ fn invalid_moves_leave_the_document_intact() {
     ] {
         let selected = list.parse::<PageSelection>().unwrap();
         assert!(!selected.can_move(doc.pages(), target));
+        assert_eq!(
+            selected.preview_move(doc.pages(), target),
+            Err(PageSelectionError::OutOfBounds { count: 3 })
+        );
         assert_eq!(
             doc.move_pages(&selected, target),
             Err(PageSelectionError::OutOfBounds { count: 3 })
