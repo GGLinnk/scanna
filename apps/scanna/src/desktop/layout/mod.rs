@@ -26,6 +26,7 @@ use super::{Workspace, theme};
 pub(super) use preview::CanvasView;
 
 mod defaults;
+pub(in crate::desktop) use defaults::READING_WINDOW;
 use defaults::*;
 
 pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {

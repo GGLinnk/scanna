@@ -1,6 +1,7 @@
 mod color;
 mod naming;
 mod profiles;
+mod reading;
 use crate::desktop::{Workspace, theme};
 use eframe::egui;
 use scanna::{Cleanup, Tone};
@@ -76,28 +77,5 @@ pub(super) fn adjustments(w: &mut Workspace, ui: &mut egui::Ui) {
 
 pub(super) fn dialogs(w: &mut Workspace, ui: &mut egui::Ui) {
     profiles::show(w, ui);
-    if let Some(text) = &mut w.edits.text {
-        let close = super::auxiliary(ui, "Recognized text", [580., 460.], |ui| {
-            if text.trim().is_empty() {
-                ui.label("No printed Latin text detected.");
-            }
-            egui::ScrollArea::vertical()
-                .max_height((ui.available_height() - 56.).max(60.))
-                .show(ui, |ui| {
-                    ui.add(
-                        egui::TextEdit::multiline(text)
-                            .desired_width(f32::INFINITY)
-                            .desired_rows(9),
-                    );
-                });
-            ui.horizontal(|ui| {
-                if ui.add(theme::primary(ui, "Copy text")).clicked() {
-                    ui.ctx().copy_text(text.clone());
-                }
-            });
-        });
-        if close {
-            w.edits.text = None;
-        }
-    }
+    reading::show(w, ui);
 }
