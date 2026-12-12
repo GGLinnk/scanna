@@ -29,6 +29,31 @@ fn document(ctx: &egui::Context) -> Workspace {
 }
 
 #[test]
+fn inserting_a_stack_can_restore_its_blank_backs_before_undoing_insertion() {
+    for cleanup in [true, false] {
+        let ctx = egui::Context::default();
+        let mut w = document(&ctx);
+        w.scanner.sources[0].feeder = true;
+        w.scanner.sources[0].duplex = true;
+        w.scanner.options.cleanup.mirror = cleanup;
+        assert!(w.set_skip_blank_backs(true));
+        assert!(w.prepare_placement(Placement::After));
+        w.receive_mixed_stack(&ctx);
+        w.finish_pending_for_test(&ctx);
+        assert_eq!(w.document.pages().len(), 9);
+        assert_eq!(w.document.pages()[3].name(), "Blank 3");
+        assert!(w.status.text.contains("Skipped 2 blank backs."));
+        w.undo(&ctx);
+        assert_eq!(w.document.pages().len(), 11);
+        assert_eq!(w.document.pages()[3].name(), "Blank 2");
+        assert_eq!(w.document.pages()[7].name(), "Blank 6");
+        w.undo(&ctx);
+        assert_eq!(w.document.pages().len(), 3);
+        assert_eq!(w.edits.marked, [1, 2].into());
+    }
+}
+
+#[test]
 fn an_empty_rescan_cannot_erase_the_original_page() {
     let ctx = egui::Context::default();
     let mut workspace = document(&ctx);

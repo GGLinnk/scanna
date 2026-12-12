@@ -12,6 +12,80 @@ fn series() -> Workspace {
 }
 
 #[test]
+fn skipping_blank_backs_preserves_the_fronts_and_both_areas_for_undo() {
+    let ctx = egui::Context::default();
+    let mut w = series();
+    w.scanner.sources[0].feeder = true;
+    w.scanner.sources[0].duplex = true;
+    assert!(w.set_skip_blank_backs(true));
+    assert!(w.scanner.begin_feeder());
+    assert!(!w.set_skip_blank_backs(false));
+    w.receive_mixed_stack(&ctx);
+    assert_eq!(w.scanner.feeder_batches(), Some(1));
+    assert_eq!(w.series_pages(), Some(12));
+    assert!(
+        w.status.text.contains("Skipped 2 blank backs."),
+        "{}",
+        w.status.text
+    );
+    assert!(
+        w.document
+            .pages()
+            .iter()
+            .all(|page| page.group() == Some("Book"))
+    );
+    assert!(
+        w.document
+            .pages()
+            .iter()
+            .filter(|p| p.source_is_blank())
+            .map(Page::name)
+            .all(|s| s.contains("Blank 3") || s.contains("Blank 5"))
+    );
+    w.undo(&ctx);
+    assert_eq!(w.series_pages(), Some(16));
+    assert_eq!(
+        w.document
+            .pages()
+            .iter()
+            .filter(|p| p.source_is_blank())
+            .count(),
+        8
+    );
+    w.redo(&ctx);
+    assert_eq!(w.series_pages(), Some(12));
+    assert_eq!(w.scanner.feeder_batches(), Some(1));
+    w.receive_mixed_stack(&ctx);
+    assert_eq!(w.series_pages(), Some(24));
+    assert_eq!(w.scanner.feeder_batches(), Some(2));
+    w.undo(&ctx);
+    assert_eq!(w.series_pages(), Some(28));
+    w.undo(&ctx);
+    assert_eq!(w.series_pages(), Some(12));
+}
+
+#[test]
+fn interrupted_scans_and_invalid_frames_keep_all_blank_backs() {
+    for interrupted in [true, false] {
+        let ctx = egui::Context::default();
+        let mut w = series();
+        w.scanner.sources[0].feeder = true;
+        w.scanner.sources[0].duplex = true;
+        assert!(w.set_skip_blank_backs(true));
+        let mut report = super::mixed_result();
+        if interrupted {
+            report.issue = Some(ScannerError::Interrupted);
+        } else {
+            w.scanner.options.regions = vec![[0., 0., 0., 1.]];
+        }
+        w.finished_scan(false, Ok(report), &ctx);
+        assert!(!w.status.success, "{}", w.status.text);
+        assert_eq!(w.document.pages().len(), if interrupted { 16 } else { 8 });
+        assert_eq!(w.edits.history.len(), 1);
+    }
+}
+
+#[test]
 fn edits_change_the_page_total_without_advancing_or_resuming_the_timer() {
     let ctx = egui::Context::default();
     let mut w = series();

@@ -24,7 +24,28 @@ fn scan_result(width: u32, height: u32) -> Acquisition {
     }
 }
 
+fn mixed_result() -> Acquisition {
+    let mut report = scan_result(80, 60);
+    for side in 2..=8 {
+        let page = if matches!(side, 2 | 3 | 5 | 6) {
+            Page::from_image(
+                image::GrayImage::from_pixel(80, 60, image::Luma([255])).into(),
+                format!("Blank {side}"),
+            )
+            .unwrap()
+        } else {
+            scan_result(80 + side, 60).batch.pages.pop().unwrap()
+        };
+        report.batch.pages.push(page);
+    }
+    report
+}
+
 impl Workspace {
+    pub(in crate::desktop) fn receive_mixed_stack(&mut self, ctx: &egui::Context) {
+        self.finished_scan(false, Ok(mixed_result()), ctx);
+    }
+
     pub(in crate::desktop) fn receive_test_scan(&mut self, ctx: &egui::Context) {
         self.finished_scan(false, Ok(scan_result(80, 60)), ctx);
     }
