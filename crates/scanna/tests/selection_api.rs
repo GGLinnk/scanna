@@ -60,3 +60,32 @@ fn group_sizes_and_selections_follow_the_pages_and_keep_similar_names_separate()
         [("Tickets, office", 1), ("café", 2)]
     );
 }
+
+#[test]
+fn print_counts_use_distinct_ranges_and_recheck_the_live_document() {
+    let page =
+        scanna::Page::from_image(image::DynamicImage::new_luma8(8, 8), "Input".into()).unwrap();
+    let pages = vec![page; 8];
+    let all = PageSelection::all(&pages[..5]).unwrap();
+    assert_eq!(all.count(&pages).unwrap(), 5);
+    assert_eq!(all.to_string(), "1-5");
+    assert_eq!(
+        PageSelection::all(&pages).unwrap().count(&pages).unwrap(),
+        8
+    );
+    assert_eq!(
+        PageSelection::all(&[]),
+        Err(PageSelectionError::EmptyDocument)
+    );
+    let choice: PageSelection = "8, 1, 4-6, 4-5, 6".parse().unwrap();
+    assert_eq!(choice.count(&pages).unwrap(), 5);
+    assert_eq!(
+        choice.count(&pages[..7]),
+        Err(PageSelectionError::OutOfBounds { count: 7 })
+    );
+    let wide: PageSelection = format!("1-{}", usize::MAX).parse().unwrap();
+    assert_eq!(
+        wide.count(&pages),
+        Err(PageSelectionError::OutOfBounds { count: 8 })
+    );
+}
