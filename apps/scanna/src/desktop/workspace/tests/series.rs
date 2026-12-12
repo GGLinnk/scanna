@@ -243,3 +243,38 @@ fn cleanup_failure_prevents_saving_unprocessed_pages_with_the_series() {
     assert!(w.dirty && !w.status.success);
     assert!(w.worker.is_none());
 }
+
+#[test]
+fn a_copy_failure_stops_the_timer_and_automatic_export_without_losing_areas() {
+    let mut w = series();
+    let folder = tempfile::tempdir().unwrap();
+    w.scanner.options.output = scanna::OutputPlan {
+        directory: folder.path().to_owned(),
+        template: "Book".into(),
+        automatic: true,
+    };
+    assert!(w.scanner.begin_series());
+    let saved = std::path::PathBuf::from("first.png");
+    let problem = scanna::BatchFailure {
+        reason: DocumentError::InvalidDestination,
+        committed: vec![saved.clone()].into(),
+        destination: Some("second.png".into()),
+    };
+    w.finish_with_copies(
+        false,
+        Ok(scan_result(80, 60)),
+        Some(Err(problem)),
+        &egui::Context::default(),
+    );
+    assert!(w.series().is_none() && w.scanner.countdown().is_none());
+    assert!(w.worker.is_none());
+    assert!(w.dirty && !w.status.success);
+    assert_eq!(w.document.pages().len(), 2);
+    assert_eq!(w.saved_files(), &[saved]);
+    assert_eq!(folder.path().read_dir().unwrap().count(), 0);
+    assert!(w.status.text.contains("Page copies stopped"));
+    assert_eq!(
+        w.status.destination.as_deref(),
+        Some(std::path::Path::new("second.png"))
+    );
+}

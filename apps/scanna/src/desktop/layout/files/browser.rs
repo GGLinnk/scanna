@@ -2,6 +2,8 @@
 
 mod conflict;
 #[cfg(test)]
+mod copy_tests;
+#[cfg(test)]
 mod group_tests;
 mod view;
 
