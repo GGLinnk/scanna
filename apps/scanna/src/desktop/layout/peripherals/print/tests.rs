@@ -213,3 +213,106 @@ fn the_group_shortcut_and_arrows_leave_the_main_selection_alone() {
         assert!(!w.busy());
     }
 }
+
+#[test]
+fn same_size_selections_replace_the_picture_and_keep_the_source_numbers_visible() {
+    use crate::desktop::workspace::PrintScope;
+    use std::time::{Duration, Instant};
+
+    let context = egui::Context::default();
+    theme::configure(&context);
+    let mut w = Workspace::empty();
+    let pages = (0..4)
+        .map(|_| Page::from_image(image::DynamicImage::new_luma8(8, 8), "Test".into()).unwrap())
+        .collect();
+    w.document.append(pages);
+    w.printer.visible = true;
+    w.printer.scope = PrintScope::Selection;
+    w.edits.marked = [0, 2].into();
+    let draw = |w: &mut Workspace| labels(w, &context, 1.5, WINDOW_SIZE);
+    let wait = |w: &mut Workspace| {
+        let start = Instant::now();
+        while !w.print_preview_ready() {
+            assert!(start.elapsed() < Duration::from_secs(8));
+            draw(w);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    wait(&mut w);
+    let original = w.print_preview_page().unwrap().page.clone();
+    let controls = draw(&mut w);
+    for text in ["Marked pages", "1, 3", "Page 1", "1 of 2"] {
+        assert!(controls.contains_key(text), "{text}");
+    }
+    w.printer.viewer.index = 1;
+    draw(&mut w);
+    w.edits.marked = [1, 3].into();
+    let changed = draw(&mut w);
+    for text in ["2, 4", "Page 2", "1 of 2"] {
+        assert!(changed.contains_key(text), "{text}");
+    }
+    wait(&mut w);
+    assert_eq!(w.print_preview_page().unwrap().source.index(), 1);
+    assert!(!w.printer.viewer.ready(&original));
+    w.edits.marked.clear();
+    let empty = draw(&mut w);
+    assert!(empty.contains_key("Mark pages in the main window."));
+    assert!(empty.contains_key("0 pages × 1 copy"));
+    assert!(!empty.contains_key("1 of 2"));
+    assert!(!w.print_preview_ready() && w.print_preview_page().is_none());
+    assert_eq!(w.print_page_count(), Some(0));
+}
+
+#[test]
+fn a_narrow_preview_tracks_both_book_areas_and_refuses_an_empty_shortcut() {
+    use egui::{Event, Key, Modifiers};
+    let context = egui::Context::default();
+    theme::configure(&context);
+    let mut w = Workspace::empty();
+    let mut page = Page::from_image(image::DynamicImage::new_luma8(18, 12), "Book".into()).unwrap();
+    page.set_areas(&Page::BOOK_SPREAD, scanna::AreaIndex(1))
+        .unwrap();
+    w.document.append(vec![page]);
+    w.printer.visible = true;
+    let key = |w: &mut Workspace, key| {
+        for pressed in [true, false] {
+            let input = egui::RawInput {
+                events: vec![Event::Key {
+                    key,
+                    physical_key: Some(key),
+                    pressed,
+                    repeat: false,
+                    modifiers: Modifiers::ALT,
+                }],
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(468., 300.),
+                )),
+                ..Default::default()
+            };
+            context
+                .run_ui(input, |ui| content(w, ui, true))
+                .drop_without_applying_deltas();
+        }
+    };
+    key(&mut w, Key::V);
+    assert!(w.printer.viewer.preview_only);
+    assert_eq!(w.print_page_count(), Some(2));
+    for (arrow, expected) in [
+        (Key::ArrowLeft, 0),
+        (Key::ArrowRight, 1),
+        (Key::ArrowRight, 1),
+        (Key::ArrowLeft, 0),
+    ] {
+        key(&mut w, arrow);
+        assert_eq!(w.print_preview_page().unwrap().area.unwrap().0, expected);
+    }
+    key(&mut w, Key::S);
+    assert!(!w.printer.viewer.preview_only);
+    assert_eq!(w.print_page_count(), Some(0));
+    key(&mut w, Key::A);
+    assert_eq!(w.print_page_count(), Some(2));
+    key(&mut w, Key::G);
+    assert_eq!(w.print_page_count(), Some(0));
+    assert!(w.worker.is_none());
+}
