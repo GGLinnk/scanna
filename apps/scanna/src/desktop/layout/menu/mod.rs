@@ -68,9 +68,15 @@ pub(in crate::desktop) fn handle_menu(w: &mut Workspace, ctx: &egui::Context) ->
                 key,
                 modifiers,
                 pressed: true,
-                repeat: false,
+                repeat,
                 ..
-            } => Some((*key, *modifiers)),
+            } if !repeat
+                || (!menu.active()
+                    && modifiers.matches_exact(Modifiers::SHIFT)
+                    && matches!(key, Key::ArrowLeft | Key::ArrowRight)) =>
+            {
+                Some((*key, *modifiers))
+            }
             _ => None,
         })
     });

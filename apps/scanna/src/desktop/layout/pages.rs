@@ -228,7 +228,7 @@ fn groups(workspace: &mut Workspace, ui: &mut egui::Ui) {
     } else {
         "Ctrl"
     };
-    menu.response.on_hover_text(format!("{modifier}-click to toggle, Shift-click for a range. Export and print respect the selection."));
+    menu.response.on_hover_text(format!("{modifier}-click to toggle pages.\nShift-click or use Shift+Left and Shift+Right to extend a range.\nExport and print use the selection."));
 }
 
 fn page_actions(workspace: &mut Workspace, ui: &mut egui::Ui, menu: bool) {

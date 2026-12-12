@@ -15,6 +15,8 @@ pub(super) enum Command {
     Redo,
     SelectAll,
     SelectPages,
+    ExtendBack,
+    ExtendForward,
     Clear,
     Group,
     Remove,
@@ -69,6 +71,8 @@ impl Command {
             Redo => (shift, Key::Z),
             SelectAll => (command, Key::A),
             SelectPages => (shift, Key::A),
+            ExtendBack => (Modifiers::SHIFT, Key::ArrowLeft),
+            ExtendForward => (Modifiers::SHIFT, Key::ArrowRight),
             Clear => (command, Key::D),
             Group => (command, Key::G),
             Remove => (plain, Key::Delete),
@@ -123,8 +127,8 @@ impl Command {
             Earlier => w.can_move(scanna::PageMove::Earlier),
             Later => w.can_move(scanna::PageMove::Later),
             Place => w.can_place_pages(),
-            Previous => w.document.selection().is_some_and(|i| i > 0),
-            Next => w
+            Previous | ExtendBack => w.document.selection().is_some_and(|i| i > 0),
+            Next | ExtendForward => w
                 .document
                 .selection()
                 .is_some_and(|i| i + 1 < w.document.pages().len()),
@@ -219,16 +223,18 @@ impl Command {
             Details => super::super::chrome::open_details(w, ctx),
             Fit => w.canvas.fit(),
             Bed | Page => w.show_scanner_preview(self == Bed),
-            Next | Previous => {
+            Next | Previous | ExtendBack | ExtendForward => {
                 if let Some(index) = w.document.selection() {
-                    w.select(
-                        if self == Next {
-                            index + 1
-                        } else {
-                            index.saturating_sub(1)
-                        },
-                        ctx,
-                    );
+                    let destination = if matches!(self, Next | ExtendForward) {
+                        index + 1
+                    } else {
+                        index.saturating_sub(1)
+                    };
+                    if matches!(self, ExtendBack | ExtendForward) {
+                        w.mark(destination, Modifiers::SHIFT, ctx);
+                    } else {
+                        w.select(destination, ctx);
+                    }
                 }
             }
         }
