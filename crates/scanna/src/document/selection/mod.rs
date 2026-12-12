@@ -5,7 +5,7 @@ mod page_number;
 pub use movement::PageMove;
 pub use page_number::PageNumber;
 
-use super::Page;
+use super::{Page, SheetSide};
 pub use error::PageSelectionError;
 use std::{fmt, ops::Range, str::FromStr};
 
@@ -184,17 +184,91 @@ impl PageSelection {
         Ok(())
     }
 
-    fn back_indices<'a>(
-        &'a self,
-        pages: &[Page],
-    ) -> Result<impl Iterator<Item = usize> + use<'a>, PageSelectionError> {
-        Ok(self.indices(pages)?.skip(1).step_by(super::DUPLEX_SIDES))
+    /// Checks whether any selected page has a recorded sheet side.
+    ///
+    /// # Errors
+    ///
+    /// An empty input or a missing selected page rejects the whole selection.
+    pub fn has_recorded_sides(&self, pages: &[Page]) -> Result<bool, PageSelectionError> {
+        Ok(self
+            .indices(pages)?
+            .any(|index| pages[index].sheet_side().is_some()))
     }
 
-    /// Lists zero-based positions of blank backs in a front-first selection.
+    /// Records a front-first pairing on a stack with no side information.
     ///
-    /// Pairing follows document order before any page is removed.
-    /// Each selected page must represent one face, including blank fronts.
+    /// Call before removing or moving sides of a known duplex import.
+    /// Returns false without changes if any selected page already has a side.
+    ///
+    /// # Errors
+    ///
+    /// An empty input or a missing selected page rejects the whole edit.
+    pub fn record_sides(&self, pages: &mut [Page]) -> Result<bool, PageSelectionError> {
+        if self.has_recorded_sides(pages)? {
+            return Ok(false);
+        }
+        for (position, index) in self.indices(pages)?.enumerate() {
+            pages[index].set_sheet_side(SheetSide::at(position));
+        }
+        Ok(true)
+    }
+
+    /// Lists zero-based indices for one side of the selected sheets.
+    ///
+    /// When any selected page has a recorded side, only matching recorded
+    /// sides qualify. This keeps unrelated inserts out of duplex operations.
+    /// Otherwise, treat the selected pages as a front-first stack in document order.
+    /// Each page of an unmarked stack must represent one physical side.
+    ///
+    /// # Errors
+    ///
+    /// An empty input or a missing selected page rejects the whole selection.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use scanna::{Page, PageSelection, SheetSide};
+    ///
+    /// let page = Page::from_image(image::DynamicImage::new_luma8(8, 6), "Original".into())?;
+    /// let pages = vec![page; 5];
+    /// let stack: PageSelection = "2, 4-5".parse()?;
+    /// assert!(stack.side_indices(&pages, SheetSide::Front)?.eq([1, 4]));
+    /// assert!(stack.side_indices(&pages, SheetSide::Back)?.eq([3]));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn side_indices<'a>(
+        &'a self,
+        pages: &'a [Page],
+        side: SheetSide,
+    ) -> Result<impl Iterator<Item = usize> + 'a, PageSelectionError> {
+        let recorded = self.has_recorded_sides(pages)?;
+        Ok(self
+            .indices(pages)?
+            .enumerate()
+            .filter_map(move |(position, index)| {
+                side.matches(&pages[index], position, recorded)
+                    .then_some(index)
+            }))
+    }
+
+    /// Narrows this list to one side using [Self::side_indices].
+    ///
+    /// Returns `None` if no pages match, so an empty result never selects the document.
+    ///
+    /// # Errors
+    ///
+    /// An empty input or a missing selected page rejects the whole selection.
+    pub fn for_side(
+        &self,
+        pages: &[Page],
+        side: SheetSide,
+    ) -> Result<Option<Self>, PageSelectionError> {
+        Ok(Self::from_indices(self.side_indices(pages, side)?).ok())
+    }
+
+    /// Lists zero-based positions of blank backs in a selection.
+    ///
+    /// [Self::side_indices] uses recorded sides or a front-first stack.
     /// The test uses [Page::source_is_blank] even when the visible crop is blank.
     ///
     /// # Errors
@@ -218,21 +292,41 @@ impl PageSelection {
         pages: &'a [Page],
     ) -> Result<impl Iterator<Item = usize> + 'a, PageSelectionError> {
         Ok(self
-            .back_indices(pages)?
+            .side_indices(pages, SheetSide::Back)?
             .filter(|&index| pages[index].source_is_blank()))
     }
 
-    /// Turns every second selected page through 180 degrees in document order.
+    /// Turns selected backs through 180 degrees and returns the number of views changed.
     ///
-    /// The first selected page is a front. Unselected pages stay unchanged.
-    /// Returns the number of backs turned, ignoring an unmatched last front.
+    /// [Self::side_indices] follows the original sides after splitting, removal or movement.
+    /// An unmarked selection starts with a front and alternates in document order.
     ///
     /// # Errors
     ///
     /// An empty input or a missing selected page rejects the whole edit.
     pub fn rotate_backs(&self, pages: &mut [Page]) -> Result<usize, PageSelectionError> {
+        let recorded = self.has_recorded_sides(pages)?;
         let mut count = 0;
-        for index in self.back_indices(pages)? {
+        for (position, index) in self.indices(pages)?.enumerate() {
+            if SheetSide::Back.matches(&pages[index], position, recorded) {
+                pages[index].rotate_half_turn();
+                count += 1;
+            }
+        }
+        Ok(count)
+    }
+
+    /// Turns every second page of an explicitly paired selection in document order.
+    ///
+    /// Use this to override recorded sides for a stack that begins at a different front.
+    /// The first selected page is a front. Recorded side labels remain unchanged.
+    ///
+    /// # Errors
+    ///
+    /// An empty input or a missing selected page rejects the whole edit.
+    pub fn rotate_paired_backs(&self, pages: &mut [Page]) -> Result<usize, PageSelectionError> {
+        let mut count = 0;
+        for index in self.indices(pages)?.skip(1).step_by(super::DUPLEX_SIDES) {
             pages[index].rotate_half_turn();
             count += 1;
         }

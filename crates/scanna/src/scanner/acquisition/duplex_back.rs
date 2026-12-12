@@ -1,4 +1,4 @@
-use crate::Page;
+use crate::{Page, SheetSide};
 
 /// Orientation of the back of each sheet in a front-first duplex stack.
 ///
@@ -14,10 +14,10 @@ pub enum DuplexBack {
 }
 
 impl DuplexBack {
-    /// Applies this choice to an ordered batch of alternating fronts and backs.
+    /// Applies this choice to recorded backs, including repeated views.
     ///
-    /// The first page is a front. An unmatched last front stays unchanged.
-    /// Call this before selecting, regrouping or dropping blank sides.
+    /// Only when the entire stack lacks recorded sides, alternate from a front.
+    /// In that case, apply the turn before filtering or moving pages.
     /// A scan acquired with this correction already includes the turn.
     ///
     /// # Examples
@@ -34,8 +34,11 @@ impl DuplexBack {
     /// # Ok::<(), scanna::DocumentError>(())
     /// ```
     pub fn apply(self, pages: &mut [Page]) {
-        for [_, back] in pages.as_chunks_mut::<2>().0 {
-            self.turn(back);
+        let recorded = pages.iter().any(|page| page.sheet_side().is_some());
+        for (position, page) in pages.iter_mut().enumerate() {
+            if SheetSide::Back.matches(page, position, recorded) {
+                self.turn(page);
+            }
         }
     }
 

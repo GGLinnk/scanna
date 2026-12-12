@@ -177,11 +177,11 @@ impl Document {
         }
     }
 
-    /// Turns every second selected page through 180 degrees and returns the count.
+    /// Turns selected backs through 180 degrees and returns the number of views changed.
     ///
-    /// The first selected page is a front, even if earlier pages are unselected.
-    /// Pairs follow document order regardless of the order of the input ranges.
-    /// An unmatched last front, unselected pages and the current focus stay unchanged.
+    /// [PageSelection::side_indices] uses recorded sides where available.
+    /// An unmarked stack starts with the first selected page as a front.
+    /// Unselected pages and the current focus stay unchanged.
     ///
     /// # Errors
     ///
