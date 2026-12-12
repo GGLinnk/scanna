@@ -366,3 +366,77 @@ fn invalid_page_regions_cannot_replace_the_destination_or_leave_partial_files() 
         assert_eq!(root.read_dir().unwrap().count(), 6);
     }
 }
+
+#[test]
+fn reading_areas_emits_one_layer_per_crop_including_blank_views() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(
+        root.join("letter.png"),
+        include_bytes!("../../../../crates/scanna/assets/sample.png"),
+    )
+    .unwrap();
+    let result = run(
+        root,
+        &[
+            "read",
+            "letter.png",
+            "letter.png",
+            "letter.png",
+            "--select-pages",
+            "2,3",
+            "--book-spread",
+            "--page-region",
+            "2=0.75,0,1,1",
+            "--page-region",
+            "2=0,0,0.5,0.3",
+            "--rotate",
+            "90",
+            "--json",
+        ],
+        b"",
+    );
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let layers: Vec<scanna::TextLayer> = std::str::from_utf8(&result.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(layers.len(), 4);
+    assert!(layers[0].text().is_empty() && layers[3].text().is_empty());
+    assert!(layers[1].text().contains("Scanna"), "{}", layers[1].text());
+    assert!(!layers[1].text().contains("42871"));
+    assert!(layers[2].text().contains("42871"));
+    for layer in &layers[1..3] {
+        assert_eq!(layer.turns, 3);
+        for word in layer.lines.iter().flatten() {
+            assert!(word.bounds.iter().all(|edge| (0.0..=1.0).contains(edge)));
+        }
+    }
+}
+
+#[test]
+fn invalid_read_requests_emit_no_prefix_of_an_earlier_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    inputs(root);
+    for extra in [
+        vec!["--page-region", "4=0,0,1,1"],
+        vec!["--region", "0,0,0.5,1", "--book-spread"],
+        vec!["--region", "0,0,0.5,1", "--region", "0.5,0,0.25,1"],
+        vec!["--select-pages", "1,4"],
+        vec!["--rotate", "89"],
+    ] {
+        let mut args = vec!["read", "book.tiff", "--engine", "block", "--json"];
+        args.extend(extra);
+        let result = run(root, &args, b"");
+        assert!(
+            !result.status.success() && result.stdout.is_empty(),
+            "{args:?}"
+        );
+    }
+}
