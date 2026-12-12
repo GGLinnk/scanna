@@ -128,8 +128,11 @@ Apply them to the selection or the whole document to change existing pages.
 | Action | Behavior |
 | --- | --- |
 | Scan series | Keep the flatbed settings and crop areas fixed until the series ends. |
-| Series delay | Leave **Manual** at zero to advance with Enter or type a delay in seconds. |
-| Pause | Stop the countdown and retain the series. |
+| Delay | Keep **Manual** at zero to advance with Enter or type a delay in seconds. |
+| Scans | Enter the number of flatbed scans or use zero for **Any** to finish manually. |
+| Pause | Freeze the remaining time before the next scan or feeder batch. |
+| Scan now | Advance once while paused and keep the timer paused. |
+| Resume | Continue the countdown with the remaining time. |
 | Repeat | Wait for paper between feeder batches. |
 | Sheets per batch | Choose a sheet count or set zero to scan the entire stack. |
 | Batches | Set a limit or use zero to continue until stopped. |
@@ -176,6 +179,7 @@ Use the underlined letters, arrows, Enter and Escape to navigate.
 | `Ctrl+N` | Start a scan. |
 | `Ctrl+Shift+P` | Preview the flatbed. |
 | `Ctrl+Shift+N` | Start a series or repeat feeder batches. |
+| `Ctrl+Shift+L` | Pause or resume the timer, also available through `Alt+S` then `T`. |
 | `Enter` | Advance the series once. |
 | `Ctrl+Enter` | Finish a series. |
 | `F5` | Refresh devices. |
@@ -246,7 +250,8 @@ Keep deployment variables scoped to the process that needs them, especially outp
 | `scanna config-path` | Show the per-user settings path. |
 | `scanna profiles` | List saved profiles. |
 | `scanna profiles --show Book` | Print one profile as JSON. |
-| `scanna scan --profile Book --series 10 -o chapter.pdf` | Capture up to ten flatbed pages with the saved settings. |
+| `scanna scan --profile Book --series 10 -o chapter.pdf` | Make up to ten flatbed scans with the saved settings. |
+| `scanna scan --device sample --series 0 --region 0,0,0.5,1 --region 0.5,0,1,1 -o book.pdf` | Keep two pages per scan until the series ends. |
 | `scanna scan --device file:/absolute/path/book.tif -o book.pdf` | Read all TIFF pages as a scan source. |
 | `scanna scan --device sample --scan-area 5,7,50,25 -o label.png` | Read a 50 by 25 mm area starting 5 mm from the left and 7 mm from the top. |
 | `scanna scan --profile Book --full-bed -o sheet.pdf` | Ignore the profile's acquisition rectangle for one job. |
@@ -283,12 +288,40 @@ Each acquisition reads the current contents of the selected file.
 A TIFF preview shows its first page and a full scan returns every page in order.
 Saved profiles store the local file URL, including its path.
 
-Use `q` followed by Enter to finish a manual series early.
+### Sequential capture
+
+The first scan starts immediately.
+The flatbed limit counts completed scans, including a scan that produces no pages after blank removal.
+Two crop regions can produce four pages from two scans.
+The desktop keeps the scan count separate from saved profiles.
+An empty feeder check consumes no batch.
+
+| Input between scans | Result |
+| --- | --- |
+| Enter | Advance once and keep any pause in effect. |
+| `p` then Enter | Freeze the timer. |
+| `r` then Enter | Resume with the remaining time. |
+| `q` then Enter | Finish early and save completed pages. |
+| Ctrl+C | Interrupt the job and return status 130 after recovery. |
+
+Use `--series 0` for an open-ended flatbed session.
+End of input finishes manual, open-ended flatbed and paused sessions.
+A bounded automatic job or a running feeder loop can continue without input.
+The feeder waits at least one second between requests.
+An unknown command does not advance the scanner.
+Each command accepts up to 256 UTF-8 bytes including its line ending.
+
+Supply one `--groups` name per output page, in order.
+An early finish uses only the names for completed pages.
+A completed job still requires an exact match.
+When a series stops early, an occupied `-o book.pdf` stays intact.
+The console reports the first free recovery name, such as `book.recovered-1.pdf`.
+A password also protects the recovery copy.
 
 ### Protected PDF batches
 
 Use `--password-stdin` or `--password-file -` to read one UTF-8 line from a pipe.
-Subsequent lines remain available to a manual scan series.
+Subsequent lines remain available to the series controls.
 For unattended use, `--password-file` also accepts the path to a private, single-line UTF-8 file.
 Keep that file outside the project and limit its permissions to your account.
 The `SCANNA_PASSWORD_FILE` environment variable holds only the path.
@@ -636,6 +669,12 @@ Use `ScanTask::start` and poll it from a running event loop for non-blocking acq
 Attach a `ScanPreview::on_page` callback to receive completed physical pages before the batch ends.
 Use `ScanProfile::acquire` on a worker thread for overlapping feeder acquisition and recognition.
 Inspect the partial result before calling `ScanProfile::process` to prepare logical pages.
+Call `ScanSeries::begin_flatbed` with an optional scan limit or `ScanSeries::begin_feeder` for repeated batches.
+Call `start_transfer` before acquisition and `record` with the number of retained output pages.
+Call `finish_capture` once per successful flatbed scan or nonempty feeder batch.
+If another scan is allowed, call `schedule_next` and use `remaining`, `pause` and `resume` to control the countdown.
+An empty feeder poll only needs `schedule_next`.
+Use `ExportFormat::write_recovered` to save a partial document without replacing a previous file.
 Use `Page::cached_text` for a nonblocking lookup of a recognized crop.
 Use `ScanProfile::preview_path` to preview a relative output path without writing or starting recognition.
 Use `ProfileStore::save_if_unchanged` with the previously loaded store to detect intervening edits.
