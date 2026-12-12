@@ -122,17 +122,37 @@ impl ScanProfile {
         pages: Vec<Page>,
         result: &mut Vec<Page>,
     ) -> Result<(), DocumentError> {
+        let append = self.prepare_processing()?;
+        for page in pages {
+            append(page, result)?;
+        }
+        Ok(())
+    }
+
+    /// Prepares framing and cleanup once for an incoming stream of physical pages.
+    ///
+    /// Each call appends completed regions in order, preserving earlier output on error.
+    /// Use with [Self::acquire_with_pages] to release the unprocessed source after each call.
+    ///
+    /// # Errors
+    ///
+    /// Invalid settings or unavailable recognition models prevent preparation.
+    /// The returned function reports framing and cleanup errors for the current page.
+    pub fn prepare_processing(
+        &self,
+    ) -> Result<impl Fn(Page, &mut Vec<Page>) -> Result<(), DocumentError> + '_, DocumentError>
+    {
         if !self.valid() {
             return Err(DocumentError::InvalidProcessing);
         }
         let apply = self.cleanup.prepare_with(&self.export.recognition)?;
-        for page in pages {
+        Ok(move |page, result: &mut Vec<Page>| {
             for view in self.frame(page)? {
                 if let Some(cleaned) = apply(&view)? {
                     result.push(cleaned);
                 }
             }
-        }
-        Ok(())
+            Ok(())
+        })
     }
 }
