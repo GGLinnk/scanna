@@ -353,3 +353,71 @@ fn the_current_area_and_one_sided_feeder_are_available_for_rescans() {
         );
     }
 }
+
+#[test]
+fn shift_selection_via_arrows_and_the_edit_menu_respects_one_anchor() {
+    let ctx = egui::Context::default();
+    let mut w = Workspace::empty();
+    for _ in 0..5 {
+        w.receive_test_scan(&ctx);
+    }
+    w.select(2, &ctx);
+    let history = w.edits.history.len();
+    send(&mut w, &ctx, Modifiers::SHIFT, Some(Key::ArrowRight));
+    assert_eq!(w.indices(), [2, 3]);
+    send(&mut w, &ctx, Modifiers::ALT, Some(Key::E));
+    send(&mut w, &ctx, Modifiers::NONE, Some(Key::F));
+    assert_eq!(w.indices(), [2, 3, 4]);
+    send(&mut w, &ctx, Modifiers::SHIFT, Some(Key::ArrowRight));
+    assert_eq!(w.document.selection(), Some(4));
+    send(&mut w, &ctx, Modifiers::ALT, Some(Key::E));
+    send(&mut w, &ctx, Modifiers::NONE, Some(Key::B));
+    assert_eq!(w.indices(), [2, 3]);
+    send(&mut w, &ctx, Modifiers::SHIFT, Some(Key::ArrowLeft));
+    assert_eq!(w.output_pages().len(), 1);
+    send(&mut w, &ctx, Modifiers::SHIFT, Some(Key::ArrowLeft));
+    assert_eq!(w.indices(), [1, 2]);
+    send(&mut w, &ctx, Modifiers::COMMAND, Some(Key::D));
+    send(&mut w, &ctx, Modifiers::SHIFT, Some(Key::ArrowLeft));
+    assert_eq!(w.indices(), [0, 1]);
+    send(&mut w, &ctx, Modifiers::COMMAND, Some(Key::A));
+    send(&mut w, &ctx, Modifiers::SHIFT, Some(Key::ArrowRight));
+    assert_eq!(w.indices(), [0, 1]);
+    assert_eq!(w.edits.history.len(), history);
+}
+
+#[test]
+fn shift_selection_does_not_consume_text_field_events() {
+    let ctx = egui::Context::default();
+    let mut w = Workspace::empty();
+    w.receive_test_scan(&ctx);
+    w.receive_test_scan(&ctx);
+    w.select(0, &ctx);
+    let mut name = "Receipts".to_owned();
+    ctx.run_ui(Default::default(), |ui| {
+        ui.text_edit_singleline(&mut name).request_focus();
+    })
+    .drop_without_applying_deltas();
+    let event = egui::Event::Key {
+        key: Key::ArrowRight,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::SHIFT,
+    };
+    ctx.run_ui(
+        egui::RawInput {
+            focused: true,
+            events: vec![event],
+            ..Default::default()
+        },
+        |ui| {
+            assert!(!handle_menu(&mut w, ui.ctx()));
+            assert!(ui.input(|i| i.key_pressed(Key::ArrowRight)));
+            ui.text_edit_singleline(&mut name);
+        },
+    )
+    .drop_without_applying_deltas();
+    assert!(w.edits.marked.is_empty());
+    assert_eq!(w.document.selection(), Some(0));
+}
