@@ -1,13 +1,14 @@
 //! Filename expansion keeps scanner and OCR data separate from path syntax.
 
-use crate::Page;
-use time::{Date, Month, OffsetDateTime};
+use time::{Date, Month, OffsetDateTime, format_description::parse_strftime_borrowed};
 
+const MAX_COUNTER_WIDTH: usize = 12;
+const YEAR_DIGITS: usize = 4;
 const MAX_STEM_BYTES: usize = 180;
 const OCR_FIELDS: [&str; 5] = ["{title}", "{type}", "{sender}", "{doc_date}", "{suggested}"];
 
 pub(super) fn needs_text(template: &str) -> bool {
-    OCR_FIELDS.iter().any(|key| template.contains(key))
+    template.contains("{doc_date:") || OCR_FIELDS.iter().any(|key| template.contains(key))
 }
 
 /// Local suggestions for organizing scanned documents.
@@ -67,7 +68,8 @@ impl Suggestion {
             kind: matched.map_or("Document", |(name, _)| *name).into(),
             date: body
                 .split(|c: char| !c.is_ascii_digit() && !matches!(c, '-' | '/' | '.'))
-                .find_map(parse_date),
+                .find_map(parse_date)
+                .map(|date| date.to_string()),
         }
     }
 
@@ -78,20 +80,52 @@ impl Suggestion {
     }
 }
 
-fn parse_date(token: &str) -> Option<String> {
+fn parse_date(token: &str) -> Option<Date> {
     let mut parts = token.trim_matches(['.', '-', '/']).split(['.', '-', '/']);
     let (a, b, c) = (parts.next()?, parts.next()?, parts.next()?);
-    if parts.next().is_some() || a.len().max(c.len()) != 4 {
+    if parts.next().is_some() || a.len().max(c.len()) != YEAR_DIGITS {
         return None;
     }
-    let (year, day) = if a.len() == 4 { (a, c) } else { (c, a) };
-    let date = Date::from_calendar_date(
+    let (year, day) = if a.len() == YEAR_DIGITS {
+        (a, c)
+    } else {
+        (c, a)
+    };
+    Date::from_calendar_date(
         year.parse().ok()?,
         Month::try_from(b.parse::<u8>().ok()?).ok()?,
         day.parse().ok()?,
     )
-    .ok()?;
-    Some(date.to_string())
+    .ok()
+}
+
+// Date fields stay within one path component even if a directive expands to a slash.
+fn timestamp(key: &str, now: OffsetDateTime, document_date: Option<&str>) -> Option<String> {
+    let (field, mask) = match key.split_once(':') {
+        Some((name @ ("date" | "time" | "datetime" | "doc_date"), mask))
+            if mask.contains('%') && !mask.contains('{') =>
+        {
+            (name, mask)
+        }
+        None => (
+            key,
+            match key {
+                "date" | "doc_date" => "%F",
+                "time" => "%H-%M-%S",
+                "datetime" => "%F %H-%M-%S",
+                _ => return None,
+            },
+        ),
+        _ => return None,
+    };
+    let instant = if field == "doc_date" {
+        document_date
+            .and_then(parse_date)
+            .map_or(now, |date| now.replace_date(date))
+    } else {
+        now
+    };
+    instant.format(&parse_strftime_borrowed(mask).ok()?).ok()
 }
 
 pub(super) fn valid(template: &str) -> bool {
@@ -101,11 +135,10 @@ pub(super) fn valid(template: &str) -> bool {
             && !segment.chars().any(char::is_control);
         valid
             && expand(segment, |key| match key {
-                "date" | "year" | "month" | "day" | "time" | "group" | "pages" | "page"
-                | "title" | "counter" | "type" | "sender" | "doc_date" | "suggested"
-                | "scanner" | "profile" => Some(String::new()),
+                "year" | "month" | "day" | "group" | "pages" | "page" | "title" | "counter"
+                | "type" | "sender" | "suggested" | "scanner" | "profile" => Some(String::new()),
                 _ if width(key).is_some() => Some(String::new()),
-                _ => None,
+                _ => timestamp(key, OffsetDateTime::UNIX_EPOCH, None).map(|_| String::new()),
             })
             .is_some_and(|name| !name.contains(':'))
     })
@@ -115,7 +148,7 @@ fn width(key: &str) -> Option<usize> {
     key.strip_prefix("counter:")?
         .parse()
         .ok()
-        .filter(|n| (1..=12).contains(n))
+        .filter(|n| (1..=MAX_COUNTER_WIDTH).contains(n))
 }
 
 fn expand(pattern: &str, mut lookup: impl FnMut(&str) -> Option<String>) -> Option<String> {
@@ -171,7 +204,8 @@ fn clean(value: &str) -> String {
 
 #[derive(Clone, Copy)]
 pub(super) struct Fields<'a> {
-    pub pages: &'a [Page],
+    pub group: Option<&'a str>,
+    pub page_count: usize,
     pub suggestion: &'a Suggestion,
     pub now: OffsetDateTime,
     pub profile: &'a str,
@@ -186,18 +220,11 @@ impl Fields<'_> {
         let padded = format!("{counter:04}");
         let rendered = expand(pattern, |key| {
             Some(match key {
-                "date" => now.date().to_string(),
                 "year" => now.year().to_string(),
                 "month" => format!("{:02}", u8::from(now.month())),
                 "day" => format!("{:02}", now.day()),
-                "time" => format!("{:02}-{:02}-{:02}", now.hour(), now.minute(), now.second()),
-                "group" => self
-                    .pages
-                    .first()
-                    .and_then(Page::group)
-                    .unwrap_or("Scanna")
-                    .to_string(),
-                "pages" => self.pages.len().to_string(),
+                "group" => self.group.unwrap_or("Scanna").to_string(),
+                "pages" => self.page_count.to_string(),
                 "page" => self.first_page.to_string(),
                 "counter" => padded.clone(),
                 "profile" => self.profile.to_string(),
@@ -205,9 +232,9 @@ impl Fields<'_> {
                 "title" => info.title.clone(),
                 "sender" => info.sender.clone(),
                 "type" => info.kind.clone(),
-                "doc_date" => info.date.clone().unwrap_or_else(|| now.date().to_string()),
                 "suggested" => info.filename(),
-                key => format!("{counter:0width$}", width = width(key)?),
+                key if width(key).is_some() => format!("{counter:0width$}", width = width(key)?),
+                key => timestamp(key, now, info.date.as_deref())?,
             })
         })
         .unwrap_or_default();

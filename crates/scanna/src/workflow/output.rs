@@ -57,6 +57,14 @@ impl BatchOptions {
     }
 }
 
+fn chunk_size(format: ExportFormat, limit: usize) -> usize {
+    match (format.is_multipage(), limit) {
+        (false, _) => 1,
+        (true, 0) => usize::MAX,
+        (true, n) => n,
+    }
+}
+
 fn now() -> OffsetDateTime {
     OffsetDateTime::now_local().unwrap_or_else(|_| OffsetDateTime::now_utc())
 }
@@ -67,6 +75,11 @@ impl OutputPlan {
         (!self.automatic || !self.directory.as_os_str().is_empty()) && naming::valid(&self.template)
     }
 
+    /// Checks that a folder export has both a root directory and a valid template.
+    pub fn can_save(&self) -> bool {
+        !self.directory.as_os_str().is_empty() && self.valid()
+    }
+
     /// Whether this naming template needs information from the first page.
     pub fn uses_document_fields(&self) -> bool {
         naming::needs_text(&self.template)
@@ -75,7 +88,8 @@ impl OutputPlan {
     /// Resolves the final filename stem without any parent directories.
     pub fn stem(&self, pages: &[Page], title: &str, counter: usize) -> String {
         let fields = Fields {
-            pages,
+            group: pages.first().and_then(Page::group),
+            page_count: pages.len(),
             suggestion: &Suggestion::from_text(title),
             now: now(),
             profile: "Default",
@@ -101,53 +115,57 @@ impl OutputPlan {
         title: &str,
     ) -> Result<Vec<PathBuf>, DocumentError> {
         let fields = Fields {
-            pages,
+            group: pages.first().and_then(Page::group),
+            page_count: pages.len(),
             suggestion: &Suggestion::from_text(title),
             now: now(),
             profile: "Default",
             scanner: "Scanna",
             first_page: 1,
         };
-        self.write_parts(fields, format, 0, &ExportSettings::default(), None)
+        self.write_parts(pages, fields, format, 0, &ExportSettings::default(), None)
     }
 
     fn write_parts(
         &self,
+        pages: &[Page],
         fields: Fields<'_>,
         format: ExportFormat,
         limit: usize,
         encoding: &ExportSettings,
         password: Option<&str>,
     ) -> Result<Vec<PathBuf>, DocumentError> {
-        if fields.pages.is_empty() {
+        if pages.is_empty() {
             return Err(DocumentError::EmptyExport);
         }
-        if !self.valid() || self.directory.as_os_str().is_empty() {
+        if !self.can_save() {
             return Err(DocumentError::InvalidDestination);
         }
-        let count = match (format.is_multipage(), limit) {
-            (false, _) => 1,
-            (true, 0) => fields.pages.len(),
-            (true, n) => n,
-        };
-        self.write_chunks(&fields, count, format.extension(), |part, path| {
-            format.write_with(part.pages, path, encoding, false, password)
-        })
+        let count = chunk_size(format, limit);
+        self.write_chunks(
+            pages,
+            &fields,
+            count,
+            format.extension(),
+            |chunk, _, path| format.write_with(chunk, path, encoding, false, password),
+        )
     }
 
     fn write_chunks(
         &self,
+        pages: &[Page],
         fields: &Fields<'_>,
         count: usize,
         extension: &str,
-        write: impl Fn(&Fields<'_>, &Path) -> Result<(), DocumentError>,
+        write: impl Fn(&[Page], usize, &Path) -> Result<(), DocumentError>,
     ) -> Result<Vec<PathBuf>, DocumentError> {
         std::fs::create_dir_all(&self.directory).map_err(DocumentError::Write)?;
         let mut paths = Vec::new();
         let mut counter = 1usize;
-        for (index, chunk) in fields.pages.chunks(count).enumerate() {
+        for (index, chunk) in pages.chunks(count).enumerate() {
             let part = Fields {
-                pages: chunk,
+                group: chunk.first().and_then(Page::group),
+                page_count: chunk.len(),
                 first_page: index * count + 1,
                 ..*fields
             };
@@ -159,7 +177,7 @@ impl OutputPlan {
                 if Path::try_exists(&path).map_err(DocumentError::Read)? {
                     continue;
                 }
-                match write(&part, &path) {
+                match write(chunk, part.first_page, &path) {
                     Err(DocumentError::Write(e))
                         if e.kind() == std::io::ErrorKind::AlreadyExists =>
                     {
@@ -176,19 +194,36 @@ impl OutputPlan {
         Ok(paths)
     }
 
-    fn resolve(
+    fn relative_path(
         &self,
         fields: &Fields<'_>,
         counter: usize,
         extension: &str,
     ) -> Result<PathBuf, DocumentError> {
-        let mut path = self.directory.clone();
+        let mut path = PathBuf::new();
         let mut segments = self.template.split('/');
         let leaf = segments
             .next_back()
             .ok_or(DocumentError::InvalidDestination)?;
         for segment in segments {
             path.push(fields.render(segment, counter, false));
+        }
+        let name = fields.render(leaf, counter, true);
+        path.push(format!("{name}.{extension}"));
+        Ok(path)
+    }
+
+    fn resolve(
+        &self,
+        fields: &Fields<'_>,
+        counter: usize,
+        extension: &str,
+    ) -> Result<PathBuf, DocumentError> {
+        let relative = self.relative_path(fields, counter, extension)?;
+        let mut path = self.directory.clone();
+        let folders = relative.parent().ok_or(DocumentError::InvalidDestination)?;
+        for segment in folders {
+            path.push(segment);
             match std::fs::create_dir(&path) {
                 Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => {
                     return Err(DocumentError::Write(e));
@@ -209,13 +244,60 @@ impl OutputPlan {
                 }
             }
         }
-        let name = fields.render(leaf, counter, true);
-        path.push(format!("{name}.{extension}"));
-        Ok(path)
+        Ok(self.directory.join(relative))
     }
 }
 
 impl ScanProfile {
+    fn scanner_name(&self) -> &str {
+        self.request
+            .as_ref()
+            .map_or("Scanna", |r| r.scanner_id.as_str())
+    }
+
+    /// Previews the first relative output path before checking for existing files.
+    ///
+    /// The preview uses cached text and skips recognition, model requests and filesystem access.
+    /// Empty input uses a one-page example.
+    /// The final name may change after reading the page or advancing the counter.
+    ///
+    /// # Errors
+    ///
+    /// Invalid template fields and unsafe folder components prevent a preview.
+    pub fn preview_path<'a>(
+        &self,
+        pages: impl IntoIterator<Item = &'a Page>,
+        profile_name: &str,
+    ) -> Result<PathBuf, DocumentError> {
+        if !naming::valid(&self.output.template) {
+            return Err(DocumentError::InvalidDestination);
+        }
+        let mut pages = pages.into_iter();
+        let first = pages.next();
+        let group = first.and_then(Page::group);
+        let capacity = chunk_size(self.format, self.batch.max_pages);
+        let extra = pages
+            .filter(|page| !self.batch.per_group || page.group() == group)
+            .take(capacity - 1)
+            .count();
+        let text = first
+            .filter(|_| self.output.uses_document_fields())
+            .and_then(|page| page.cached_text(&self.export.recognition))
+            .map(|layer| layer.text())
+            .unwrap_or_default();
+        let fields = Fields {
+            group,
+            page_count: 1 + extra,
+            suggestion: &Suggestion::from_text(&text),
+            now: now(),
+            profile: profile_name,
+            scanner: self.scanner_name(),
+            first_page: 1,
+        };
+        self.output
+            .relative_path(&fields, 1, self.format.extension())
+    }
+
     /// Exports a selection using the profile's group, naming and page limit settings.
     ///
     /// OCR runs on each group's first page only when the name uses recognized fields.
@@ -272,7 +354,7 @@ impl ScanProfile {
         if pages.is_empty() {
             return Err(DocumentError::EmptyExport);
         }
-        if !self.output.valid() || self.output.directory.as_os_str().is_empty() {
+        if !self.output.can_save() {
             return Err(DocumentError::InvalidDestination);
         }
         if self
@@ -325,18 +407,17 @@ impl ScanProfile {
                 Suggestion::from_text(&text)
             };
             let fields = Fields {
-                pages: &group,
+                group: group[0].group(),
+                page_count: group.len(),
                 suggestion: &suggestion,
                 now: time,
                 profile: profile_name,
-                scanner: self
-                    .request
-                    .as_ref()
-                    .map_or("Scanna", |r| r.scanner_id.as_str()),
+                scanner: self.scanner_name(),
                 first_page: 1,
             };
             for &format in &formats {
                 paths.extend(self.output.write_parts(
+                    &group,
                     fields,
                     format,
                     self.batch.max_pages,
@@ -346,11 +427,12 @@ impl ScanProfile {
             }
             if let Some(layout) = self.batch.contact_sheet {
                 paths.extend(self.output.write_chunks(
+                    &group,
                     &fields,
                     layout.capacity(),
                     "contact.png",
-                    |part, path| {
-                        let sheet = layout.render(part.pages, part.first_page)?;
+                    |chunk, first_page, path| {
+                        let sheet = layout.render(chunk, first_page)?;
                         ExportFormat::Png.write_with(&[sheet], path, &self.export, false, None)
                     },
                 )?);

@@ -210,6 +210,13 @@ fn scanned_text_cannot_supply_extra_template_components() {
         "../x",
         "x//file",
         "x/{unknown}",
+        "{date:}",
+        "{time:broken}",
+        "{datetime:%}",
+        "{sender:%F}",
+        "{doc_date:%d/%m/%Y}",
+        "{doc_date:../../%d}",
+        "{datetime:{counter}%Y}",
         "{counter:0}",
         "C:/file",
         "{sender",
@@ -226,6 +233,66 @@ fn scanned_text_cannot_supply_extra_template_components() {
         suggestion.filename(),
         "2026-09-14 Northwind _ {counter} Invoice"
     );
+}
+
+#[test]
+fn formatted_document_dates_keep_directive_output_inside_one_component() {
+    let root = tempfile::tempdir().unwrap();
+    let mut plan = OutputPlan {
+        directory: root.path().to_owned(),
+        template: "{doc_date:%Y}/{doc_date:%d.%m.%Y} {doc_date:%D} {counter:4}".into(),
+        ..Default::default()
+    };
+    assert!(plan.valid() && plan.uses_document_fields());
+    let paths = plan
+        .save(&[sheet()], ExportFormat::Png, "Invoice 14/09/2026")
+        .unwrap();
+    assert!(paths[0].ends_with("2026/14.09.2026 09_14_26 0001.png"));
+    plan.template = "{datetime} {date:%Y-%m-%d} {time:%H-%M-%S}".into();
+    assert!(plan.valid() && !plan.uses_document_fields());
+    let stem = plan.stem(&[], "", 1);
+    let (datetime, parts) = stem.split_at(19);
+    assert_eq!(datetime, parts.trim());
+    plan.template = "{doc_date:%F} {date:%F}".into();
+    let fallback = plan.stem(&[], "Impossible 30/02/2026", 1);
+    let (first, last) = fallback.split_once(' ').unwrap();
+    assert_eq!(first, last);
+}
+
+#[test]
+fn filing_preview_predicts_the_first_group_without_writes_or_recognition() {
+    let root = tempfile::tempdir().unwrap();
+    let mut profile = ScanProfile::default();
+    profile.output.directory = root.path().join("Output");
+    profile.output.template = "{profile}/{group} {pages} {counter:02}".into();
+    profile.batch.per_group = true;
+    profile.batch.max_pages = 2;
+    profile.format = ExportFormat::Tiff;
+    let pages = ["North", "South", "North", "North"].map(|group| {
+        let mut page = sheet();
+        page.set_group(group);
+        page
+    });
+    let preview = profile.preview_path(&pages, "Archive").unwrap();
+    assert!(preview.ends_with("Archive/North 2 01.tiff"));
+    assert!(!profile.output.directory.exists());
+    let saved = profile.save_batch(&pages, "Archive").unwrap();
+    assert_eq!(saved[0], profile.output.directory.join(preview));
+    profile.format = ExportFormat::Png;
+    assert!(
+        profile
+            .preview_path(&pages, "Archive")
+            .unwrap()
+            .ends_with("Archive/North 1 01.png")
+    );
+    profile.output.template = "{title}".into();
+    assert_eq!(
+        profile.preview_path(&pages, "Test").unwrap(),
+        std::path::Path::new("Scanna.png")
+    );
+    assert!(pages[0].cached_text(&profile.export.recognition).is_none());
+    profile.output.template = "../file".into();
+    assert!(profile.preview_path(&pages, "Test").is_err());
 }
 
 #[cfg(unix)]
