@@ -154,6 +154,18 @@ Without a selection, a single-image export uses the current page and a multipage
 An export window keeps a snapshot of the pages that were selected when it opened.
 Hover over a shortened page title to see its full name.
 
+### Group pages
+
+Press `Ctrl+G` to name the marked pages or the current page.
+Check the page numbers beside **Group name**.
+Type a new name or the exact name of an existing group.
+Press Enter to group those pages or Escape to cancel.
+
+If the selection changes, the window keeps the name you typed.
+Check the new pages and choose **Use selection** or press `Alt+U`.
+Press Enter to apply the group.
+A single `Ctrl+Z` in the main window undoes the assignment.
+
 ### Saved profiles
 
 Open **Profiles and devices** with `Ctrl+,`.
@@ -192,6 +204,7 @@ Use the underlined letters, arrows, Enter and Escape to navigate.
 | `Ctrl+Shift+A` | Select pages by number, also available through `Alt+E` then `P`. |
 | `Ctrl+D` | Clear the selection. |
 | `Ctrl+G` | Group selected pages. |
+| `Alt+U` in Group pages | Use the revised selection without losing the draft name. |
 | `Delete` | Remove marked pages or the current page. |
 | `Ctrl+Z` | Undo. |
 | `Ctrl+Shift+Z` | Redo. |
@@ -328,9 +341,17 @@ Overlaps and repeated numbers keep each page once in document order.
 An empty list, a descending range or a missing page stops the command before writing or printing.
 For `scan`, `--pages` still limits acquisition.
 
-Supply one `--groups` name per output page, in order.
+Use `--group Receipts` to name every output page, including multiple regions from each scan.
+For different groups, supply one `--groups` name per output page, in order.
 An early finish uses only the names for completed pages.
 A completed job still requires an exact match.
+
+If the names do not match the scanned pages, the command reports failure and stops further feeds.
+Look for `Recovered 0001.pdf` or the next available number directly in the output folder.
+Scanna keeps the primary format, page order, page limit per file and any requested PDF password.
+Recovery skips subfolders, extra copies, contact sheets, automatic naming and the post-save program.
+A conversion with a group count error leaves the output folder untouched.
+
 When a series stops early, an occupied `-o book.pdf` stays intact.
 The console reports the first free recovery name, such as `book.recovered-1.pdf`.
 A password also protects the recovery copy.
@@ -722,6 +743,10 @@ The library has no dependency on the desktop.
 Parse a page list with `"1,3-5".parse::<scanna::PageSelection>()`.
 Use `PageSelection::indices` for zero-based positions or `PageSelection::retain` to filter a page vector in place.
 Both check the entire list before returning any positions or changing the vector.
+Build a compact page list from zero-based positions with `PageSelection::from_indices`.
+Call `GroupTarget::capture` before editing a group and pass the live list to `GroupTarget::apply`.
+A changed page or selection rejects the entire edit.
+Use `ScanProfile::recover_ungrouped` to preserve an unassigned batch in capture order.
 Use `printer::queues` for direct printers, current queue conditions and available job counts.
 Use `QueueState::rejects_jobs` to check for an explicit refusal.
 Use `QueueState::delayed` to distinguish possible output delays.
