@@ -91,12 +91,14 @@ impl Workspace {
             .then_some(pages)
             .into_iter()
             .flatten();
-        let marked = self
-            .edits
+        all.chain(self.marked_pages())
+    }
+
+    pub(super) fn marked_pages(&self) -> impl Iterator<Item = &Page> {
+        self.edits
             .marked
             .iter()
-            .filter_map(|&index| pages.get(index));
-        all.chain(marked)
+            .filter_map(|&index| self.document.pages().get(index))
     }
 
     pub(in crate::desktop) fn output_pages(&self) -> Vec<Page> {

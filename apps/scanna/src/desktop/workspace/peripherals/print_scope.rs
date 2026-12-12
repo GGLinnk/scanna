@@ -20,7 +20,7 @@ impl PrintScope {
     pub(in crate::desktop) fn count(self, workspace: &Workspace) -> usize {
         match self {
             Self::All => workspace.document.pages().len(),
-            Self::Selection => workspace.edits.marked.len(),
+            Self::Selection => workspace.marked_pages().count(),
             Self::Current => usize::from(workspace.document.page().is_some()),
         }
     }
@@ -29,12 +29,7 @@ impl PrintScope {
     pub(in crate::desktop) fn pages(self, workspace: &Workspace) -> Vec<Page> {
         match self {
             Self::All => workspace.document.pages().to_vec(),
-            Self::Selection => workspace
-                .edits
-                .marked
-                .iter()
-                .filter_map(|&index| workspace.document.pages().get(index).cloned())
-                .collect(),
+            Self::Selection => workspace.marked_pages().cloned().collect(),
             Self::Current => workspace.document.page().cloned().into_iter().collect(),
         }
     }
