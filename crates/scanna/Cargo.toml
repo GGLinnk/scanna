@@ -13,6 +13,7 @@ image.workspace = true
 imageproc.workspace = true
 getrandom.workspace = true
 hex.workspace = true
+httpdate.workspace = true
 lopdf.workspace = true
 zeroize.workspace = true
 jxl-oxide.workspace = true
