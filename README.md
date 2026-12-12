@@ -1416,7 +1416,32 @@ It returns the number of skipped sides and leaves incomplete transfers intact.
 For a document, [`PageSelection::blank_backs`](crates/scanna/src/document/selection/mod.rs) yields zero-based page indices for review.
 Both use [`Page::source_is_blank`](crates/scanna/src/document/page.rs), which checks the original snapshot even after a software crop.
 
-Attach a `ScanPreview::on_page` callback to receive completed physical pages before the batch ends.
+### Choose how to receive pages
+
+| Rust API | Ownership |
+| --- | --- |
+| [`scanner::acquire`](crates/scanna/src/scanner/mod.rs) | Keep all completed captures in the returned batch. |
+| [`scanner::acquire_with_pages`](crates/scanna/src/scanner/acquisition/stream.rs) | Take each page by value on the calling thread, starting at page 1. |
+| [`ScanProfile::acquire_with_pages`](crates/scanna/src/workflow/acquire.rs) | Receive the same stream with the selected back orientation and any eligible concurrent recognition. |
+| [`ScanProfile::prepare_processing`](crates/scanna/src/workflow/profile.rs) | Prepare one function to append framed and cleaned views as each source arrives. |
+
+A `ScanPreview::on_page` observer borrows each completed capture before ownership passes to the consumer.
+The transfer waits for the consumer to return before the next handoff.
+Release each page after using it to avoid accumulating snapshots.
+Keeping a crop, an edit or a clone keeps the underlying source available.
+A driver can still use its own transfer files, and recognition can hold a snapshot while reading it.
+
+Check `StreamedAcquisition::delivered` for the physical count.
+Inspect `issue`, `failures` and `canceled` even after receiving pages.
+Set the shared stop flag to cancel from the callback.
+Pages already handed over remain available to their owner.
+
+The command line processes incoming pages in order and keeps output views for export and recovery.
+When skipping blank backs it holds the original stack until a complete duplex transfer is confirmed.
+The desktop keeps editable pages in the document.
+
+### Background scans
+
 If the worker exits without sending a result, `ScanTask::poll` returns the confirmed pages once with an interruption in `Acquisition::issue`.
 A disconnected task with no confirmed pages returns `ScannerError::Interrupted`.
 The desktop follows the same rule and never adds a scanner bed preview to the document.
