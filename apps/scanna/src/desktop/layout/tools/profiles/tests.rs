@@ -225,3 +225,37 @@ fn portable_profiles_explain_fallback_and_keep_manual_tags_until_the_reader_chan
             .is_empty()
     );
 }
+
+#[test]
+fn grouping_and_naming_are_available_before_expanding_advanced_output() {
+    use egui::{Key, Modifiers};
+    use egui_kittest::kittest::Queryable;
+    let mut view = reader_profile(scanna::SystemOcr::ManualLanguage);
+    view.run();
+    view.get_by_label("Pages per file");
+    view.get_by_label("Separate document for each group")
+        .click();
+    view.run();
+    assert!(view.state().scanner.options.batch.per_group);
+    view.key_press_modifiers(Modifiers::ALT, Key::G);
+    view.run();
+    assert!(!view.state().scanner.options.batch.per_group);
+    view.key_press_modifiers(Modifiers::ALT, Key::N);
+    view.run();
+    let shortcut = Modifiers::COMMAND
+        | if cfg!(target_os = "macos") {
+            Modifiers::MAC_CMD
+        } else {
+            Modifiers::CTRL
+        };
+    view.key_press_modifiers(shortcut, Key::A);
+    view.run();
+    view.event(egui::Event::Text("{group}/Part {counter:02}".into()));
+    view.run();
+    assert_eq!(
+        view.state().scanner.options.output.template,
+        "{group}/Part {counter:02}"
+    );
+    let sample = std::path::Path::new("Scanna").join("Part 01.pdf");
+    view.get_by_label(&format!("Example   {}", sample.display()));
+}

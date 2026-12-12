@@ -7,7 +7,7 @@ mod tests;
 
 use crate::desktop::{
     Workspace,
-    layout::{FileMode, auxiliary},
+    layout::{FileMode, alt_shortcut, auxiliary},
     theme,
     worker::Operation,
     workspace::ProfileSection,
@@ -187,7 +187,7 @@ fn output(w: &mut Workspace, ui: &mut egui::Ui) {
         &mut plan.automatic,
         "Save after a scan or at the end of a series",
     );
-    ui.horizontal(|ui| {
+    theme::action_row(ui, |ui| {
         let choose = ui
             .add(theme::tool(theme::Icon::Open, "Choose folder"))
             .on_hover_text("Choose an output folder (Alt+O)");
@@ -200,14 +200,30 @@ fn output(w: &mut Workspace, ui: &mut egui::Ui) {
         ui.add(egui::Label::new(theme::muted(&label)).truncate())
             .on_hover_text(label);
     });
-    theme::separate_groups(ui);
-    let template = ui.label(theme::emphasis("Filename template"));
-    ui.add(
-        theme::field(&mut plan.template)
-            .desired_width(f32::INFINITY)
-            .hint_text("Enter a template"),
-    )
-    .labelled_by(template.id);
+    theme::separate_sections(ui);
+    let hint = |ui: &mut egui::Ui, key| {
+        let shortcut = egui::KeyboardShortcut::new(egui::Modifiers::ALT, key);
+        ui.label(theme::muted(ui.ctx().format_shortcut(&shortcut)));
+    };
+    let template = ui
+        .horizontal(|ui| {
+            let label = ui.label(theme::emphasis("Filename template"));
+            hint(ui, egui::Key::N);
+            label.id
+        })
+        .inner;
+    let field = ui
+        .add(
+            theme::field(&mut plan.template)
+                .id_salt("output-template")
+                .desired_width(f32::INFINITY)
+                .hint_text("Enter a template"),
+        )
+        .labelled_by(template);
+    if alt_shortcut(ui, egui::Key::N) {
+        field.request_focus();
+        field.scroll_to_me(None);
+    }
     if plan.automatic && plan.directory.as_os_str().is_empty() {
         ui.colored_label(
             theme::palette(ui.ctx()).error,
@@ -230,20 +246,31 @@ fn output(w: &mut Workspace, ui: &mut egui::Ui) {
             );
         }
     }
-    egui::CollapsingHeader::new("Folders and batch formats").show(ui, |ui| {
+    theme::separate_sections(ui);
+    let batch = &mut w.scanner.options.batch;
+    ui.horizontal(|ui| {
+        let split = ui.checkbox(&mut batch.per_group, "Separate document for each group");
+        hint(ui, egui::Key::G);
+        if alt_shortcut(ui, egui::Key::G) {
+            batch.per_group = !batch.per_group;
+            split.request_focus();
+            split.scroll_to_me(None);
+        }
+    });
+    theme::action_row(ui, |ui| {
+        let label = ui.label("Pages per file");
+        ui.add(egui::DragValue::new(&mut batch.max_pages))
+            .labelled_by(label.id);
+        ui.label(theme::muted("0 for unlimited"));
+    });
+    theme::separate_sections(ui);
+    egui::CollapsingHeader::new("Naming fields, contact sheet and extra formats").show(ui, |ui| {
         ui.label(theme::muted(
             "Use / for a subfolder, as in {type}/{doc_date:%d.%m.%Y} {sender} {counter:03}",
         ));
         ui.label(theme::muted(
             "Fields include {date}, {time}, {datetime}, {year}, {month}, {day}, {group}, {page}, {pages}, {profile}, {scanner}, {title} and {suggested}.",
         ));
-        let batch = &mut w.scanner.options.batch;
-        ui.checkbox(&mut batch.per_group, "Separate document for each group");
-        ui.horizontal(|ui| {
-            ui.label("Pages per file");
-            ui.add(egui::DragValue::new(&mut batch.max_pages).range(0..=99999));
-            ui.label(theme::muted("0 for unlimited"));
-        });
         let mut contact = batch.contact_sheet.is_some();
         if ui
             .checkbox(&mut contact, "Add a numbered PNG contact sheet")
