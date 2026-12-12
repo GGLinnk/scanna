@@ -8,6 +8,7 @@ fn capture(root: &Path, args: &[&str]) {
     let output = Command::new(env!("CARGO_BIN_EXE_scanna"))
         .current_dir(root)
         .env("SANE_CONFIG_DIR", root)
+        .env("SCANNA_SANE_IDLE_SECONDS", "10")
         .args(["--config", "isolated.json", "scan", "--device", "test:0"])
         .args(args)
         .output()
