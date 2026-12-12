@@ -24,6 +24,7 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --no-default-features --test commands -- corrections::` | Apply valid revisions and verify preservation after a late failure. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --lib -- reading::apply::tests` | Exercise correction history, selection changes and unsaved content. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop --example verify_local` | Check input routing and desktop isolation without opening windows. |
+| `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --ignored verify_private_display_without_opening_windows` | Check a private Linux display without opening a window. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --lib -- pages::selection` | Exercise side choices, arrow keys, focus, invalid ranges, pairing and undo offscreen. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --lib -- interaction::` | Drive the menu, document history and print range through egui_kittest. |
 | `cargo test --locked --release -p scanna --test large_tiff -- --ignored --nocapture` | Write and reopen a real BigTIFF with a directory beyond 4 GiB. Keep at least 5 GiB free in the local temporary directory. |
@@ -46,15 +47,31 @@ Reserve full native scenarios for the final layout and run only a missing scenar
 The local runner opens no native test windows by default.
 Even a direct call to the desktop scenario requires `--isolated-desktop`.
 
+The [test launcher](../apps/scanna/tests/support/process.rs) disconnects standard input and clears inherited `SCANNA_` settings.
+On Windows it requests [CREATE_NO_WINDOW](https://learn.microsoft.com/en-us/windows/win32/procthread/process-creation-flags) for console children.
+The [CLI fixtures](../apps/scanna/tests/support/mod.rs) require headless mode even when testing the desktop executable.
+Interactive cases provide their own input pipes.
+On Linux the fixtures also remove both display names and the inherited Wayland socket.
+
 On Windows the [display check](../apps/scanna/examples/verify_desktop/windows.rs) binds the event loop to a private [Windows desktop](https://learn.microsoft.com/en-us/windows/win32/winstation/desktops).
 It checks the thread's desktop handle and the desktop window before creating any Scanna windows.
 It never requests permission to switch the input desktop.
 A refusal stops the scenario before rendering.
 Ignoring input events or starting the parent without activation alone cannot prevent a child window from taking focus.
 
-On other systems the flag confirms that a separate display or test session is already available.
-On Linux, use a private headless compositor or prefix the graphical command with `env -u WAYLAND_DISPLAY xvfb-run -a -s "-screen 0 1600x1000x24"`.
-On macOS, use a dedicated test session.
+On Linux the [display check](../apps/scanna/examples/verify_desktop/linux.rs) inspects the [Unix socket table](https://docs.rs/procfs/latest/procfs/net/index.html#functions) without connecting to a display.
+It matches every candidate socket to a single server through `/proc`.
+The client and server must see the same file for a visible socket.
+A duplicate name or an unverified owner stops the scenario.
+Under WSL, choose a display number unused by WSLg even when Xvfb has its own temporary directory.
+Unset `WAYLAND_SOCKET` and select exactly one display.
+
+| Display | Requirement |
+| --- | --- |
+| X11 | Unset `WAYLAND_DISPLAY` and use a local Xvfb display such as `:99`. Both socket types must lead to the same Xvfb process when present. |
+| Wayland | Unset `DISPLAY` and point `WAYLAND_DISPLAY` at a private [Weston](https://wayland.pages.freedesktop.org/weston/toc/running-weston.html) instance with an explicit headless backend. |
+
+On macOS the flag confirms that the caller has provided a dedicated test session.
 Leave native evidence open if no isolated environment is available.
 
 ## Native scenario
@@ -109,17 +126,38 @@ It verifies [correction, restoration and undo](#applying-and-restoring-correctio
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
 
-## Native evidence
+## Local verification for 0.2.32
 
-The 0.2.31 local runs completed the following checks.
+Both local runners completed one pass without requesting native window scenarios.
+They started with an invalid inherited `SCANNA_SANE_IDLE_SECONDS` to check environment isolation.
 
 | Configuration | Windows x64 | Ubuntu x64 under WSL |
 | --- | ---: | ---: |
-| Workspace with all features | 515 | 501 |
-| Console | 106 | 106 |
+| Workspace with all features | 516 | 502 |
+| Console | 107 | 107 |
 | Driver checks | 1 | 8 |
-| Total | 622 | 615 |
+| Total | 624 | 617 |
 
+The separate runner tests checked input routing, startup options and desktop isolation.
+Under WSL, Xvfb initially chose `:0` inside a private mount while WSLg held the visible socket for that number.
+The check stopped before rendering.
+The Linux verifier now checks the socket table without connecting to either display.
+Only the affected Linux checks were repeated after that change.
+A duplicate socket name failed the isolation check.
+Xvfb on `:99` and a private headless Weston instance passed without opening windows.
+No layout changed, so the existing native frames still supply the visual evidence.
+The macOS ARM64 check was limited to cross-target Clippy.
+
+All four extracted executables rejected both an empty headless request and an image without an export path in headless mode.
+Each wrote a two-page TIFF using the flag and converted that TIFF to PDF using the environment setting.
+MuPDF on Windows and Poppler on Linux recovered both 1320 by 820 images.
+The Windows archive checks used a separate desktop.
+Linux had no display variables.
+The executable digests matched the build records in both archives.
+
+## Native evidence
+
+The following window and rendering results come from 0.2.31.
 The separate child input isolation test passed on both hosts.
 The Windows wide scenario completed before the runner change.
 The compact scenario was stopped because its child windows could take focus.
