@@ -429,6 +429,8 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             batches,
             pages,
             progress,
+            page_folder,
+            page_format,
             repeat,
             interval,
             placement,
@@ -463,7 +465,22 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             if full_bed && let Some(request) = &mut profile.request {
                 request.area = None;
             }
+            let copies = page_folder
+                .as_deref()
+                .map(|directory| -> Result<_> {
+                    let copies = scanna::PageCopies::new(
+                        directory,
+                        page_format.unwrap_or(ExportFormat::Png),
+                    )?
+                    .with_turn(options.adjustments.turn());
+                    copies.check_directory().with_context(|| {
+                        format!("Choose an existing page folder at {}", directory.display())
+                    })?;
+                    Ok(copies)
+                })
+                .transpose()?;
             let job = capture::Capture {
+                copies,
                 area: scan_area,
                 lengths: [scan_width, scan_height],
                 page_limit: pages,
@@ -769,9 +786,9 @@ impl Options {
         if pages.is_empty() {
             bail!("No pages remain after processing");
         }
-        for page in &mut pages {
-            for _ in 0..self.adjustments.rotate / 90 {
-                page.rotate(true);
+        if let Some(turn) = self.adjustments.turn() {
+            for page in &mut pages {
+                turn.apply(page);
             }
         }
         if let Some(path) = corrections {

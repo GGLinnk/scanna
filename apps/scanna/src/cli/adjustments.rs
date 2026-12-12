@@ -49,7 +49,7 @@ pub(super) struct Adjustments {
     flip: Option<bool>,
     /// Clockwise rotation in degrees.
     #[arg(env = "SCANNA_ROTATE", hide_env_values = true, long,default_value_t=0,value_parser=rotation)]
-    pub(super) rotate: u16,
+    rotate: u16,
 }
 
 pub(super) fn rotation(value: &str) -> Result<u16, &'static str> {
@@ -77,6 +77,15 @@ fn pixel_crop(s: &str) -> Result<[u32; 4], &'static str> {
 }
 
 impl Adjustments {
+    pub(super) fn turn(&self) -> Option<scanna::PageTurn> {
+        match self.rotate {
+            90 => Some(scanna::PageTurn::Right),
+            180 => Some(scanna::PageTurn::Half),
+            270 => Some(scanna::PageTurn::Left),
+            _ => None,
+        }
+    }
+
     pub(super) fn configure(&self, process: &mut Cleanup) {
         if let Some(tone) = self.tone {
             process.tone = match tone {

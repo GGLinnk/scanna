@@ -28,6 +28,7 @@ pub(super) struct Capture {
     pub back: scanna::DuplexBack,
     pub skip_blank_backs: bool,
     pub progress: Option<Progress>,
+    pub copies: Option<scanna::PageCopies>,
     pub group_controls: bool,
     pub color: Option<String>,
     pub series: u32,
@@ -177,6 +178,13 @@ impl Capture {
             events = progress.observe(events);
         }
         let append = profile.prepare_processing()?;
+        let writer = if let Some(copies) = &self.copies {
+            let (observed, task) = copies.attach(profile, events)?;
+            events = observed;
+            Some(task)
+        } else {
+            None
+        };
         let mut failed = None;
         let mut deferred = Vec::new();
         let transfer =
@@ -191,6 +199,7 @@ impl Capture {
                     cancel.store(true, Ordering::Relaxed);
                 }
             });
+        let copies = writer.map(progress::finish_copies).transpose();
         if let Some(error) = failed {
             return Err(error.into());
         }
@@ -229,6 +238,7 @@ impl Capture {
         if !captured && !repeated {
             bail!("The scanner returned no pages");
         }
+        copies?;
         Ok(captured)
     }
 

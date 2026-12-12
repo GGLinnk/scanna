@@ -1,5 +1,17 @@
 use super::{Options, ScanBounds, ScanLength};
 use clap::Args;
+use scanna::{ExportFormat, PageCopies};
+use std::path::{Path, PathBuf};
+
+fn page_format(value: &str) -> Result<ExportFormat, &'static str> {
+    ExportFormat::from_path(Path::new(&format!("page.{value}")))
+        .ok()
+        .filter(|format| {
+            value.bytes().all(|byte| byte.is_ascii_alphanumeric())
+                && PageCopies::FORMATS.contains(format)
+        })
+        .ok_or("Choose png, tiff, jpeg, webp, jxl, bmp or gif")
+}
 
 #[derive(Args)]
 pub(crate) struct ScanArgs {
@@ -63,6 +75,15 @@ pub(crate) struct ScanArgs {
     /// Report each side on standard error with its dimensions before software cropping.
     #[arg(env = "SCANNA_PROGRESS", hide_env_values = true, long)]
     pub progress: bool,
+    /// Keep unencrypted image copies of each processed area in a new numbered subfolder.
+    /// Includes backs before duplex blank filtering and excludes later edits.
+    #[arg(env = "SCANNA_PAGE_FOLDER", hide_env_values = true, long,
+        conflicts_with_all = ["password_stdin", "password_file"], value_name = "DIRECTORY")]
+    pub page_folder: Option<PathBuf>,
+    /// Image format for page copies. Defaults to PNG.
+    #[arg(env = "SCANNA_PAGE_FORMAT", hide_env_values = true, long,
+        requires = "page_folder", value_parser = page_format, value_name = "FORMAT")]
+    pub page_format: Option<ExportFormat>,
     /// Wait for paper after each feeder batch until interrupted.
     #[arg(env = "SCANNA_REPEAT", hide_env_values = true, long, conflicts_with_all=["series","output","print_to","batches"])]
     pub repeat: bool,

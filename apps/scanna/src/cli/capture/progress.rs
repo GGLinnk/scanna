@@ -55,3 +55,23 @@ impl Drop for Progress {
         }
     }
 }
+
+pub(super) fn finish_copies(task: scanna::PageCopyTask) -> anyhow::Result<()> {
+    let report = task.finish();
+    let paths = match &report {
+        Ok(paths) => paths.as_slice(),
+        Err(failure) => &failure.committed,
+    };
+    for path in paths {
+        crate::cli::diagnostic(format_args!("Page copy saved at {}", path.display()));
+    }
+    if let Err(failure) = report {
+        if let Some(path) = &failure.destination {
+            crate::cli::diagnostic(format_args!("Cannot save page copy at {}", path.display()));
+        }
+        let error = anyhow::Error::new(failure.reason).context("Page copies stopped");
+        crate::cli::diagnostic(format_args!("{error:#}"));
+        return Err(error);
+    }
+    Ok(())
+}

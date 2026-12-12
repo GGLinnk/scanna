@@ -175,6 +175,7 @@ impl Request {
             .clone()
             .or_else(|| profile.request.is_none().then(|| "sample".to_owned()));
         let job = Capture {
+            copies: None,
             area: self.scan_area,
             lengths: [self.scan_width, self.scan_height],
             page_limit: self.pages,
