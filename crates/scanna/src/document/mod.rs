@@ -24,7 +24,7 @@ pub use processing::{Cleanup, ColorProfile, Film, Levels, Reduction, Resize, Ton
 mod scan_target;
 pub use scan_target::{ScanTarget, ScanTargetError};
 mod selection;
-pub use selection::{PageMove, PageNumber, PageSelection, PageSelectionError};
+pub use selection::{PageMove, PageNumber, PageSelection, PageSelectionError, PageTurn};
 mod session;
 #[cfg(test)]
 mod tests;
