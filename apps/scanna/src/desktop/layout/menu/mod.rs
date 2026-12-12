@@ -166,7 +166,7 @@ pub(in crate::desktop) fn handle_menu(w: &mut Workspace, ctx: &egui::Context) ->
             select_enabled(w, matches!(key, Key::ArrowUp | Key::End));
             return true;
         }
-    } else if !ctx.any_popup_open()
+    } else if !crate::desktop::layout::popup_open(ctx)
         && (!ctx.egui_wants_keyboard_input()
             || mods.command && !matches!(key, Key::A | Key::Z | Key::ArrowLeft | Key::ArrowRight))
     {

@@ -71,9 +71,11 @@ fn content(workspace: &mut Workspace, ui: &mut egui::Ui, draft: &mut String) -> 
     };
     ui.label(theme::muted(text));
     let mut apply = field.lost_focus()
-        && !ui.ctx().any_popup_open()
+        && !crate::desktop::layout::popup_open(ui.ctx())
         && ui.input(|input| input.key_pressed(egui::Key::Enter));
-    if ui.ctx().memory(|memory| memory.focused().is_none()) && !ui.ctx().any_popup_open() {
+    if ui.ctx().memory(|memory| memory.focused().is_none())
+        && !crate::desktop::layout::popup_open(ui.ctx())
+    {
         field.request_focus();
     }
     let mut cancel = false;

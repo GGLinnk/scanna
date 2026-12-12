@@ -156,7 +156,8 @@ fn group_field(
         if focus {
             field.request_focus();
         }
-        if field.has_focus() && !groups.is_empty() && !ui.ctx().any_popup_open() {
+        if field.has_focus() && !groups.is_empty() && !crate::desktop::layout::popup_open(ui.ctx())
+        {
             let up = ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::ArrowUp));
             let down = ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::ArrowDown));
             if up || down {

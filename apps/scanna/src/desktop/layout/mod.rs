@@ -29,6 +29,12 @@ mod defaults;
 pub(in crate::desktop) use defaults::READING_WINDOW;
 use defaults::*;
 
+// Before a child draws, only viewport memory knows about its open combo boxes.
+// Later in the pass, include menus whose open state belongs to their caller.
+pub(in crate::desktop) fn popup_open(ctx: &egui::Context) -> bool {
+    egui::Popup::is_any_open(ctx) || ctx.any_popup_open()
+}
+
 // A bottom panel starts at its previous height. Reflow once when its contents change height.
 fn bottom_panel(ui: &mut egui::Ui, panel: egui::Panel, draw: impl FnOnce(&mut egui::Ui)) {
     let edge = ui.available_rect_before_wrap().bottom();

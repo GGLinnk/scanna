@@ -29,7 +29,7 @@ fn content(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     let wide = ui.available_width() >= SETTINGS_WIDTH + COLUMN_GAP + PREVIEW_WIDTH;
     let mut expanded = workspace.printer.viewer.preview_only;
     let mut shortcut = None;
-    if !ui.ctx().any_popup_open() {
+    if !crate::desktop::layout::popup_open(ui.ctx()) {
         if ui.input_mut(|input| input.consume_key(egui::Modifiers::ALT, egui::Key::V)) {
             expanded = !expanded;
         }

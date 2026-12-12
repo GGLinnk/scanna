@@ -9,7 +9,7 @@ use crate::desktop::worker::Outcome;
 
 impl Workspace {
     pub(in crate::desktop) fn take_series_enter(ctx: &egui::Context) -> bool {
-        if ctx.egui_wants_keyboard_input() || ctx.any_popup_open() {
+        if ctx.egui_wants_keyboard_input() || crate::desktop::layout::popup_open(ctx) {
             return false;
         }
         ctx.input_mut(|input| {

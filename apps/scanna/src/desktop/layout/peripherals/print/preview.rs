@@ -131,7 +131,7 @@ fn message(ui: &egui::Ui, rect: Rect, text: &str, color: Color32) {
 fn navigation(ui: &mut egui::Ui, position: &mut usize, count: usize) {
     let mut previous = false;
     let mut next = false;
-    if !ui.ctx().any_popup_open() {
+    if !crate::desktop::layout::popup_open(ui.ctx()) {
         ui.input_mut(|input| {
             previous = input.consume_key(Modifiers::ALT, Key::ArrowLeft);
             next = input.consume_key(Modifiers::ALT, Key::ArrowRight);
