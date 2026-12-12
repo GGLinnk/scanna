@@ -1,5 +1,6 @@
 //! Fit an affine RGB correction to measured target patches.
 
+use super::sample::Sample;
 use crate::document::DocumentError;
 use serde::{Deserialize, Serialize};
 use std::{io::Read, path::Path};
@@ -135,10 +136,36 @@ impl ColorProfile {
 
     /// Applies the transform to a pixel and clamps each channel to the eight-bit range.
     pub fn correct(&self, rgb: [u8; 3]) -> [u8; 3] {
-        let [r, g, b] = rgb.map(i32::from);
-        self.0.map(|[x, y, z, offset]| {
-            let value = x * r + y * g + z * b + offset;
-            ((value + PRECISION / 2) / PRECISION).clamp(0, 255) as u8
+        self.map_channels(rgb)
+    }
+
+    /// Applies this profile to a 16-bit pixel using the profile's original measurement scale.
+    ///
+    /// The channel gains stay constant and each unit of bias spans 257 sample values.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let profile = scanna::ColorProfile::try_from([
+    ///     [1., 0., 0., 1.],
+    ///     [0., 1., 0., 0.],
+    ///     [0., 0., 1., 0.],
+    /// ])?;
+    /// assert_eq!(profile.correct16([41, 5, 6]), [298, 5, 6]);
+    /// # Ok::<(), scanna::DocumentError>(())
+    /// ```
+    pub fn correct16(&self, rgb: [u16; 3]) -> [u16; 3] {
+        self.map_channels(rgb)
+    }
+
+    pub(super) fn map_channels<T: Sample>(&self, rgb: [T; 3]) -> [T; 3] {
+        // Three maximum gains on a bright 16-bit pixel exceed signed 32-bit arithmetic.
+        let [r, g, b] = rgb.map(|v| i64::from(v.into()));
+        let scale = i64::from(PRECISION);
+        self.0.map(|row| {
+            let [x, y, z, offset] = row.map(i64::from);
+            let value = x * r + y * g + z * b + offset * i64::from(T::UNIT);
+            T::clip(((value + scale / 2) / scale) as i32)
         })
     }
 }
@@ -146,6 +173,18 @@ impl ColorProfile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn large_gains_saturate_without_wrapping_and_offsets_scale_with_depth() {
+        let profile =
+            ColorProfile::try_from([[8., 8., 8., 255.], [-8., 0., 0., -255.], [0., 0., 1., 1.]])
+                .unwrap();
+        assert_eq!(
+            profile.correct16([u16::MAX, u16::MAX, 42]),
+            [u16::MAX, 0, 299]
+        );
+        assert_eq!(profile.correct([255, 255, 42]), [255, 0, 43]);
+    }
 
     #[test]
     fn target_fit_handles_mixed_channels_and_an_offset() {
