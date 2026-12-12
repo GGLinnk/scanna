@@ -61,7 +61,18 @@ fn render_at(
     events: Vec<Event>,
     scale: f32,
 ) -> BTreeMap<String, Rect> {
-    let screen = Rect::from_min_size(Pos2::ZERO, MIN_WINDOW_SIZE.into());
+    let output = workspace_frame(workspace, ctx, events, scale, MIN_WINDOW_SIZE);
+    visible_labels(output, MIN_WINDOW_SIZE)
+}
+
+fn workspace_frame(
+    workspace: &mut Workspace,
+    ctx: &egui::Context,
+    events: Vec<Event>,
+    scale: f32,
+    size: [f32; 2],
+) -> egui::FullOutput {
+    let screen = Rect::from_min_size(Pos2::ZERO, size.into());
     let mut input = egui::RawInput {
         screen_rect: Some(screen),
         events,
@@ -72,7 +83,11 @@ fn render_at(
         .get_mut(&egui::ViewportId::ROOT)
         .unwrap()
         .native_pixels_per_point = Some(scale);
-    let output = ctx.run_ui(input, |ui| super::draw(workspace, ui));
+    ctx.run_ui(input, |ui| super::draw(workspace, ui))
+}
+
+fn visible_labels(output: egui::FullOutput, size: [f32; 2]) -> BTreeMap<String, Rect> {
+    let screen = Rect::from_min_size(Pos2::ZERO, size.into());
     let labels = output
         .shapes
         .iter()
@@ -392,6 +407,72 @@ fn the_recovery_message_fits_beside_details_in_a_compact_window() {
             assert!(details.right() < recovery.left());
             assert!((details.center().y - recovery.center().y).abs() <= 1.);
             assert!(recovery.right() <= MIN_WINDOW_SIZE[0]);
+        }
+    }
+}
+
+#[test]
+fn feeder_fields_fit_on_both_sides_of_the_height_breakpoint() {
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            let ctx = egui::Context::default();
+            ctx.set_theme(appearance);
+            theme::configure(&ctx);
+            let mut workspace = Workspace::empty();
+            let device = scanna::Scanner::sample();
+            workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
+            workspace.scanner.devices.push(device);
+            workspace.scanner.reset_for_source(0);
+            assert!(workspace.configure_feeder_series(
+                "duplex-mixed",
+                60,
+                std::num::NonZeroU32::new(2)
+            ));
+            for height in [
+                MIN_WINDOW_SIZE[1],
+                super::ROOMY_HEIGHT - 1.,
+                super::ROOMY_HEIGHT,
+                super::FEEDER_HEADING_MIN_WINDOW_HEIGHT - 1.,
+                super::FEEDER_HEADING_MIN_WINDOW_HEIGHT,
+                crate::desktop::WINDOW_SIZE[1],
+            ] {
+                let size = [MIN_WINDOW_SIZE[0], height];
+                let mut frame = || workspace_frame(&mut workspace, &ctx, vec![], scale, size);
+                frame().drop_without_applying_deltas();
+                let output = frame();
+                for label in ["All", "2", "60"] {
+                    let center = output
+                        .shapes
+                        .iter()
+                        .find_map(|s| match &s.shape {
+                            egui::Shape::Text(t) if t.galley.text() == label => {
+                                Some(t.visual_bounding_rect().center())
+                            }
+                            _ => None,
+                        })
+                        .unwrap_or_else(|| panic!("Missing {label} at {height} and {scale}"));
+                    let (field, clip) = output
+                        .shapes
+                        .iter()
+                        .find_map(|s| match &s.shape {
+                            egui::Shape::Rect(r)
+                                if r.rect.contains(center)
+                                    && (r.rect.height() - theme::FIELD_HEIGHT).abs() <= 1. =>
+                            {
+                                Some((r.rect, s.clip_rect))
+                            }
+                            _ => None,
+                        })
+                        .unwrap_or_else(|| {
+                            panic!("Missing field around {label} at {height} and {scale}")
+                        });
+                    assert!(
+                        clip.contains_rect(field),
+                        "{label} field {field:?} clipped by {clip:?} at {height} and {scale}"
+                    );
+                }
+                output.drop_without_applying_deltas();
+            }
         }
     }
 }
