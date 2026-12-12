@@ -1,6 +1,7 @@
 //! Keyboard-accessible profile settings share one native, non-blocking window.
 
 mod defaults;
+mod recognition;
 #[cfg(test)]
 mod tests;
 
@@ -16,6 +17,7 @@ use eframe::egui;
 
 pub(super) fn show(w: &mut Workspace, ui: &mut egui::Ui) {
     if !w.preferences.visible {
+        w.preferences.languages = Default::default();
         return;
     }
     let close = auxiliary(ui, "Profiles and devices", WINDOW_SIZE, |ui| content(w, ui));
@@ -26,7 +28,13 @@ pub(super) fn show(w: &mut Workspace, ui: &mut egui::Ui) {
 
 fn content(w: &mut Workspace, ui: &mut egui::Ui) {
     let editable = !w.scanner_busy() && w.scanner.series_pages().is_none();
-    if editable {
+    let focus_reader = editable
+        && !crate::desktop::layout::popup_open(ui.ctx())
+        && ui.input_mut(|input| input.consume_key(egui::Modifiers::ALT, egui::Key::R));
+    if focus_reader {
+        w.preferences.section = ProfileSection::Recognition;
+    }
+    if editable && !crate::desktop::layout::popup_open(ui.ctx()) {
         if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::O)) {
             w.preferences.section = ProfileSection::Filing;
             w.open_files(FileMode::Folder, ui.ctx());
@@ -58,7 +66,11 @@ fn content(w: &mut Workspace, ui: &mut egui::Ui) {
             (ProfileSection::Automation, "Automation"),
             (ProfileSection::Devices, "Devices"),
         ] {
-            if theme::tab(ui, w.preferences.section == section, title).clicked() {
+            let tab = theme::tab(ui, w.preferences.section == section, title);
+            if section == ProfileSection::Recognition {
+                tab.clone().on_hover_text("Choose the text reader (Alt+R)");
+            }
+            if tab.clicked() {
                 w.preferences.section = section;
             }
         }
@@ -75,7 +87,7 @@ fn content(w: &mut Workspace, ui: &mut egui::Ui) {
                 ProfileSection::Filing => output(w, ui),
                 ProfileSection::Recognition => {
                     ui.label(theme::emphasis("Text recognition"));
-                    recognition(w, ui);
+                    recognition::show(w, ui, focus_reader);
                 }
                 ProfileSection::Automation => automation(w, ui),
                 ProfileSection::Devices => devices(w, ui),
@@ -430,128 +442,11 @@ fn devices(w: &mut Workspace, ui: &mut egui::Ui) {
     }
 }
 
-fn recognition(w: &mut Workspace, ui: &mut egui::Ui) {
-    use scanna::OcrProvider;
-
-    let settings = &mut w.scanner.options.export;
-    let reader = &mut settings.recognition;
-    let mut use_pack = false;
-    let previous = reader.provider;
-    ui.horizontal_wrapped(|ui| {
-        ui.label("Reader");
-        ui.selectable_value(&mut reader.provider, OcrProvider::Bundled, "Bundled");
-        ui.selectable_value(&mut reader.provider, OcrProvider::Block, "5×7");
-        ui.selectable_value(&mut reader.provider, OcrProvider::Automatic, "Automatic");
-        ui.add_enabled_ui(cfg!(any(windows, target_os = "macos")), |ui| {
-            ui.selectable_value(&mut reader.provider, OcrProvider::System, "System only");
-        });
-        use_pack = ui
-            .selectable_label(reader.provider == OcrProvider::Pack, "Installed pair")
-            .on_hover_text("Check and use the latest installed models (Alt+I)")
-            .clicked()
-            || ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::I));
-    });
-    let tesseract = reader.provider == OcrProvider::Tesseract;
-    if previous != reader.provider
-        && (matches!(reader.provider, OcrProvider::Block | OcrProvider::Bundled)
-            || matches!(previous, OcrProvider::Pack | OcrProvider::Tesseract))
-    {
-        reader.language.clear();
-    }
-    let choose = ui
-        .horizontal(|ui| {
-            let click = ui
-                .add(theme::quiet(if tesseract {
-                    "Change Tesseract…"
-                } else {
-                    "Choose Tesseract…"
-                }))
-                .on_hover_text("Use an installed executable (Alt+T)")
-                .clicked();
-            if tesseract {
-                ui.add(
-                    egui::Label::new(theme::muted(reader.tesseract.display().to_string()))
-                        .truncate(),
-                )
-                .on_hover_text(reader.tesseract.display().to_string());
-            }
-            click
-        })
-        .inner;
-    let help = match reader.provider {
-        OcrProvider::Tesseract => "The selected program reads the visible image locally.",
-        OcrProvider::Bundled => "Offline models work best with printed English.",
-        OcrProvider::Block => "Read separated 5×7 capitals and digits on a light background.",
-        OcrProvider::Pack => "Scanna verifies both local models before use.",
-        OcrProvider::Automatic => "Try the system reader first, then use the bundled models.",
-        OcrProvider::System => "Stop if the system reader or language is unavailable.",
-    };
-    ui.label(theme::muted(help));
-    if reader.provider == OcrProvider::Pack
-        && let Some(pack) = &reader.pack
-    {
-        let [detector, recognizer] = pack.digests();
-        ui.label(theme::muted(format!(
-            "Detector {:.10} · Recognizer {:.10}",
-            detector, recognizer
-        )))
-        .on_hover_text(format!(
-            "Detector SHA-256 {detector}\nRecognizer SHA-256 {recognizer}"
-        ));
-    }
-    if !matches!(
-        reader.provider,
-        OcrProvider::Bundled | OcrProvider::Block | OcrProvider::Pack
-    ) {
-        ui.horizontal(|ui| {
-            ui.label("Language");
-            ui.add(
-                theme::field(&mut reader.language)
-                    .desired_width(140.)
-                    .hint_text(if tesseract {
-                        "Default"
-                    } else {
-                        "System default"
-                    }),
-            );
-            if reader.valid() {
-                ui.label(theme::muted(if tesseract {
-                    "e.g. fra+eng"
-                } else {
-                    "e.g. fr-FR"
-                }));
-            } else {
-                ui.colored_label(
-                    theme::palette(ui.ctx()).error,
-                    if tesseract {
-                        "Use a code like fra."
-                    } else {
-                        "Use a tag like fr-FR."
-                    },
-                );
-            }
-        });
-    }
-    theme::separate_sections(ui);
-    quality(ui, &mut settings.jpeg_quality);
-    if choose {
-        w.open_files(FileMode::Reader, ui.ctx());
-    } else if use_pack {
-        w.start(
-            Operation::OcrPack {
-                config: w.preferences.config.clone(),
-                install: None,
-            },
-            ui.ctx(),
-        );
-    }
-}
-
 fn quality(ui: &mut egui::Ui, value: &mut Option<u8>) {
     ui.label(theme::emphasis("PDF and JPEG quality"));
     let mut enabled = value.is_some();
     let shortcut = ui.is_enabled()
-        && !ui.ctx().any_popup_open()
+        && !crate::desktop::layout::popup_open(ui.ctx())
         && ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::J));
     let change = ui
         .checkbox(&mut enabled, RECOMPRESS)
