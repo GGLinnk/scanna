@@ -5,10 +5,7 @@ mod state;
 
 use std::{ffi::CString, os::unix::ffi::OsStrExt};
 
-use crate::{
-    document::ExportFormat,
-    printer::{Orientation, PrintQueue, PrintRequest, PrinterError},
-};
+use crate::printer::{Orientation, PrintQueue, PrintRequest, PrinterError};
 
 use self::{api::Api, destinations::Destinations, options::Options};
 
@@ -35,7 +32,10 @@ pub(in crate::printer) fn submit(request: &PrintRequest) -> Result<i32, PrinterE
     }
     let folder = tempfile::tempdir().map_err(PrinterError::PrintFile)?;
     let path = folder.path().join("Scanna.pdf");
-    ExportFormat::Pdf.write(&request.pages, &path)?;
+    request
+        .preview()
+        .map_err(|_| PrinterError::EmptyDocument)?
+        .write_pdf(&path, None)?;
     let destination = CString::new(request.printer.as_str())
         .map_err(|error| invalid("read the printer name", error))?;
     let path = CString::new(path.as_os_str().as_bytes())

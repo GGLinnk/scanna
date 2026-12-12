@@ -38,6 +38,7 @@ impl Drop for Job {
 }
 
 pub(in crate::printer) fn submit(request: &PrintRequest) -> Result<i32, PrinterError> {
+    let content = request.preview().map_err(|_| PrinterError::EmptyDocument)?;
     let name: Vec<_> = request.printer.encode_utf16().chain([0]).collect();
     let name = PCWSTR(name.as_ptr());
     let mut mode = settings::configure(name, request.orientation)?;
@@ -78,8 +79,8 @@ pub(in crate::printer) fn submit(request: &PrintRequest) -> Result<i32, PrinterE
     }
     job.pending = true;
     for _ in 0..request.copies.max(1) {
-        for page in request.pages.iter().flat_map(Page::output_views) {
-            draw_page(device, page, [width, height], [dpi_x, dpi_y])?;
+        for view in content.views() {
+            draw_page(device, view.page, [width, height], [dpi_x, dpi_y])?;
         }
     }
     if unsafe { EndDoc(device) } <= 0 {
