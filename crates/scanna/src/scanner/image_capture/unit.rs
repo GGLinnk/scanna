@@ -143,8 +143,8 @@ pub(super) fn configure(
         if let Some(area) = request.area {
             let measurement: usize = msg_send![unit, measurementUnit];
             let resolution: usize = msg_send![unit, resolution];
-            let target = physical_area(area, measurement, resolution)?;
             let physical: NSSize = msg_send![unit, physicalSize];
+            let target = physical_area(area, measurement, resolution, physical)?;
             if (physical.width > 0.
                 && (target.origin.x + target.size.width) > physical.width + 0.0001)
                 || (physical.height > 0.
@@ -180,6 +180,7 @@ fn physical_area(
     area: crate::ScanArea,
     measurement: usize,
     resolution: usize,
+    physical: NSSize,
 ) -> Result<NSRect, ScannerError> {
     // ICScannerMeasurementUnit defines inches, centimeters, picas, points, twips and pixels.
     let units_per_inch = match measurement {
@@ -192,9 +193,23 @@ fn physical_area(
         _ => return Err(ScannerError::Area),
     };
     let convert = |mm| f64::from(mm) * units_per_inch / crate::document::MILLIMETERS_PER_INCH;
+    let origin = NSPoint::new(convert(area.left), convert(area.top));
+    let extent = |length, start, limit| {
+        let value: f64 = if length == crate::ScanArea::TO_EDGE {
+            limit - start
+        } else {
+            convert(length)
+        };
+        (value.is_finite() && value > 0.)
+            .then_some(value)
+            .ok_or(ScannerError::Area)
+    };
     Ok(NSRect::new(
-        NSPoint::new(convert(area.left), convert(area.top)),
-        NSSize::new(convert(area.width), convert(area.height)),
+        origin,
+        NSSize::new(
+            extent(area.width, origin.x, physical.width)?,
+            extent(area.height, origin.y, physical.height)?,
+        ),
     ))
 }
 
