@@ -113,3 +113,30 @@ fn a_stale_duplex_request_cannot_be_replayed_on_a_flatbed() {
     profile.request.as_mut().unwrap().feeder_duplex = Some(true);
     assert!(ScanSeries::begin(&source, profile).is_none());
 }
+
+#[test]
+fn recounting_views_tracks_membership_across_splits_and_source_edits() {
+    let (source, profile) = settings(false, 5);
+    let mut series = ScanSeries::begin(&source, profile.clone()).unwrap();
+    let other = ScanSeries::begin(&source, profile).unwrap();
+    let mut page =
+        scanna::Page::from_image(image::DynamicImage::new_luma8(40, 30), "Book".into()).unwrap();
+    let mut document = vec![page.clone()];
+    other.tag(&mut document);
+    series.tag(std::slice::from_mut(&mut page));
+    series.record(1);
+    assert!(series.finish_capture());
+    document.extend(
+        page.regions(&[[0., 0., 0.5, 1.], [0.5, 0., 1., 1.]])
+            .unwrap(),
+    );
+    for page in &mut document {
+        page.set_group("New group");
+    }
+    series.recount(&document);
+    assert_eq!(series.completed(), 2);
+    series.recount(&document[..1]);
+    assert_eq!(series.completed(), 0);
+    assert_eq!(series.captures(), 1);
+    assert!(other.contains(&document[0]));
+}
