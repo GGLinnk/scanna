@@ -61,9 +61,9 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.11 local runner passed 233 workspace tests on Windows and 220 on Ubuntu under WSL.
-The console configuration passed 47 checks on each host.
-The Windows console also passed all 37 command tests in an unoptimized build.
+The 0.2.12 local runner passed 245 workspace tests on Windows and 232 on Ubuntu under WSL.
+The console configuration passed 48 checks on each host.
+The Windows console also passed all 38 command tests in an unoptimized build.
 The debug build previously exhausted the Windows stack on startup.
 The parser now handles scanning, conversion, reading and model analysis in separate argument types.
 The Windows run also passed the SANE library check.
@@ -105,6 +105,35 @@ The tolerance is one logical point.
 The tests also check compact labels and activate the profile window through the rendered control.
 A long document name must stay between the final menu and the window controls with the modified indicator visible.
 The [profile recovery tests](../apps/scanna/src/desktop/workspace/profiles/removal/tests.rs) undo a deletion after a failed write and preserve a newer profile from a second writer.
+
+## Profile settings
+
+The profile name keeps its [visible label](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html) after typing.
+The compression control identifies lossy export before activation and displays the 8-bit limit when active.
+The [profile panel tests](../apps/scanna/src/desktop/layout/tools/profiles/tests.rs) measure the profile row at 580 by 464 and 500 by 370 in both themes at four scales.
+They check both quality notices at the opening size and compare the centers of the slider label and value.
+Pointer input and `Alt+J` toggle the same setting.
+The shortcut cannot change a disabled control.
+
+## PDF image precision
+
+The [PDF image sample rules](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf#page=212) define high-bit-first samples and byte-aligned rows.
+The [PDF tests](../crates/scanna/tests/pdf_samples.rs) decode the image streams and compare the samples with the visible page.
+They check binary widths of 1, 7, 8, 9 and 17 pixels, including zero padding at the right edge.
+They also cover transparent pixels, neutral RGB, a single color pixel and explicit JPEG recompression.
+A password-protected searchable page excludes the colored margins outside a rotated crop.
+The [precision tests](../crates/scanna/tests/precision.rs) check 16-bit grayscale conversion, reflection, inversion, resizing and blank removal.
+The [command tests](../apps/scanna/tests/commands.rs) reset a saved quality for one job and verify that the stored profile stays byte-identical.
+
+The previous Windows console changed 9,784 of 12,079 pixels in a 257 by 47 grayscale ramp.
+The largest difference was nine levels.
+Both extracted consoles now reproduce every sample of that page.
+A mixed PDF contained a binary page, 8-bit and 16-bit grayscale pages, a 16-bit RGB page and a neutral 8-bit RGB page.
+MuPDF on Windows and a separate zlib decoder using Poppler object IDs on Ubuntu recovered the exact samples on all five pages.
+The mirrored 16-bit grayscale page retained all 24,158 bytes in reversed column order.
+Both consoles also exported a searchable, protected pair with a 241 by 43 crop rotated clockwise.
+MuPDF and Poppler recovered the expected 43 by 241 pixels on each page after decryption.
+A separate export at quality 100 used 8-bit JPEG for all five images.
 
 ## Page selection
 
@@ -188,6 +217,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [Open Scanline processing](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Regions, curves, balance, film, dust, grain, sharpening, descreening, orientation and cleanup | RGB dust filtering needs a physical film comparison. |
 | [Open Scanline scanner profiles](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#pdf-and-scanner-profile-export) | Fit or load an affine RGB transform shared across the desktop, library and CLI | [Calibration tests](../crates/scanna/src/document/processing/calibration/) cover channel mixing, offsets and singular inputs. An executable test verifies pixels and preservation of the destination. A physical reference chart is pending. |
 | [Open Scanline batch output](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Numbered contact sheets, TIFF compression and automatic BigTIFF | [Batch tests](../crates/scanna/tests/workflow.rs) cover group order and collisions. [Sheet tests](../crates/scanna/src/document/contact.rs) exclude hidden crop pixels. [TIFF tests](../crates/scanna/src/document/export/tiff.rs) verify offset selection, page order and resolution. |
+| [Open Scanline PDF compression](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#batch-output) | Automatic lossless grayscale, packed monochrome and 16-bit image streams | [Sample comparisons](#pdf-image-precision) cover automatic selection and an explicit JPEG override. |
 | [Open Scanline export](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Multipage PDF and TIFF, raster formats, batch conversion, piped and file-based PDF passwords | [Protection tests](../crates/scanna/tests/protected.rs) verify decryption, Unicode handling, group limits and rejection of unprotected companion files. |
 | [Open Scanline OCR models](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#ocr) | Install a local OCR pair, inspect it and pin its hashes in a profile | [Command tests](../apps/scanna/tests/commands.rs) cover first use, invalid updates, two-sided PDF export, damage detection and repair. [Profile tests](../crates/scanna/tests/recognition.rs) verify a saved pair after the current selection changes. |
 | [Open Scanline offline OCR](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#ocr) | Separate 5 by 7 capitals and digits, word positions and searchable output | A rotated label reads as two words in JSON and PDF. Fonts outside the [fixed alphabet](../crates/scanna/src/document/glyph.rs) require another reader. |
@@ -252,7 +282,7 @@ It reserves extra space for image directories, strip tables and compression over
 Small documents keep 32-bit offsets.
 Large documents use the [64-bit BigTIFF layout](https://libtiff.gitlab.io/libtiff/specification/bigtiff.html).
 The [large-file test](../crates/scanna/tests/large_tiff.rs) checks that the final directory actually lies above the 32-bit range and compares every decoded byte of the last image with the source.
-Separate Windows and Ubuntu tests each wrote 344 pages in 4,329,413,392 bytes and verified the last directory at byte 4,329,413,096.
+Separate Windows and Ubuntu tests each wrote 344 pages in 4,330,062,861 bytes and verified the last directory at byte 4,330,062,565.
 The file used synthetic noise and was removed when the test finished.
 On Linux, five pages from the virtual SANE feeder produced one TIFF and two contact sheets with a two-by-two grid.
 
