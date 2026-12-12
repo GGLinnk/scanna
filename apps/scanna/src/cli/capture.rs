@@ -24,6 +24,7 @@ pub(super) struct Capture {
     pub source: Option<String>,
     pub dpi: Option<i32>,
     pub area: Option<scanna::ScanArea>,
+    pub page_limit: Option<u32>,
     pub color: Option<String>,
     pub series: u32,
     pub batches: Option<u32>,
@@ -95,6 +96,17 @@ impl Capture {
                 .filter(|r| r.source_id == source.id)
                 .and_then(|r| r.area)
         });
+        request.page_limit = self
+            .page_limit
+            .or_else(|| {
+                saved
+                    .filter(|r| r.source_id == source.id)
+                    .and_then(|r| r.page_limit)
+            })
+            .filter(|&pages| pages != 0);
+        if !request.valid_limit() {
+            return Err(scanna::ScannerError::PageLimit.into());
+        }
         profile.request = Some(request.clone());
         let mut series = ScanSeries::begin(&source, profile.clone());
         if self.series > 1 && series.is_none() {

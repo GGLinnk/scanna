@@ -56,6 +56,31 @@ jobs:
           target/release/scanna scan --device test:0 --color rgb --series 2 --interval 1 --folder target/sane-pages --format png
           target/release/scanna scan --device test:0 --dpi 150 --source "Automatic Document Feeder" --folder target/sane-adf --format png
           test "$(find target/sane-adf -name '*.png' -size +0c | wc -l)" -eq 10
+          target/release/scanna scan --device test:0 --dpi 150 --source "Automatic Document Feeder" --pages 3 -o target/limited.pdf
+          pdfinfo target/limited.pdf | grep -Eq '^Pages:[[:space:]]+3 | grep -q 'RGB'
+          test "$(find target/sane-pages -name '*.png' -size +0c | wc -l)" -eq 2
+      - name: Test searchable output at all four rotations
+        if: runner.os == 'Linux'
+        run: |
+          for angle in 0 90 180 270; do
+            output="target/rotation-$angle.pdf"
+            target/release/scanna convert crates/scanna/assets/sample.png --ocr --tesseract "$(command -v tesseract)" --ocr-lang fra+eng --rotate "$angle" -o "$output"
+            pdftotext -raw "$output" - | tr -s '[:space:]' ' ' | grep -F 'Scanna Library Document number 42871 Paper and light The quick brown fox'
+          done
+      - name: Read the sample with Apple Vision
+        if: runner.os == 'macOS'
+        run: |
+          target/release/scanna read crates/scanna/assets/sample.png --engine system --lang en-US | tee target/vision.txt
+          grep -iq 'Scanna' target/vision.txt
+      - name: Record synthetic frame sizes and checksums
+        shell: pwsh
+        run: |
+          $frames = Get-ChildItem -LiteralPath 'target/native','target/compact' -Filter '*.png' -File
+          if ($frames.Count -lt 38) { throw "Missing native frames" }
+          foreach ($frame in $frames) {
+            $checksum = Get-FileHash -LiteralPath $frame.FullName -Algorithm SHA256
+            Write-Output "$($frame.Directory.Name)/$($frame.Name) $($frame.Length) bytes $($checksum.Hash)"
+          }
           file target/sane-pages/*.png | grep -q 'RGB'
           test "$(find target/sane-pages -name '*.png' -size +0c | wc -l)" -eq 2
       - name: Test searchable output at all four rotations

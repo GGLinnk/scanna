@@ -203,6 +203,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             color,
             series,
             batches,
+            pages,
             repeat,
             interval,
             options,
@@ -222,6 +223,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             }
             let job = capture::Capture {
                 area: scan_area,
+                page_limit: pages,
                 device,
                 source,
                 dpi,

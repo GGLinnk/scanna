@@ -40,7 +40,7 @@ fn configure(
         (WIA_IPS_CONTRAST, request.contrast, "apply contrast"),
         (
             WIA_IPS_PAGES,
-            feeder.then_some(ALL_PAGES as i32),
+            feeder.then_some(request.page_limit.unwrap_or(ALL_PAGES) as i32),
             "enable feeder batch scanning",
         ),
     ] {
@@ -73,6 +73,12 @@ fn configure(
     {
         properties::write_int(storage, WIA_IPA_COMPRESSION, uncompressed)
             .map_err(driver_error("request uncompressed scan rows"))?;
+    }
+    if feeder
+        && let Some(pages) = request.page_limit
+        && properties::integer(storage, WIA_IPS_PAGES).ok() != Some(pages as i32)
+    {
+        return Err(ScannerError::PageLimit);
     }
     Ok(())
 }

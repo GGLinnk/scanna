@@ -50,11 +50,13 @@ fn select(storage: &IWiaPropertyStorage, mode: Mode) -> Result<(), ScannerError>
     } else if mode != Mode::Platen {
         return Err(ScannerError::SourceMissing);
     }
-    if mode != Mode::Platen {
-        // WIA 1 counts sheets. Request only one per call to observe cancellation between sheets.
-        if properties::integer(storage, WIA_DPS_PAGES).ok() != Some(1) {
-            properties::write_int(storage, WIA_DPS_PAGES, 1)
-                .map_err(driver_error("limit the legacy feeder to one sheet"))?;
+    if let Some(sides) = mode.faces_per_sheet()
+        && properties::integer(storage, WIA_DPS_PAGES).ok() != Some(sides)
+    {
+        properties::write_int(storage, WIA_DPS_PAGES, sides)
+            .map_err(driver_error("limit the legacy feeder to one sheet"))?;
+        if properties::integer(storage, WIA_DPS_PAGES).ok() != Some(sides) {
+            return Err(ScannerError::PageLimit);
         }
     }
     Ok(())
@@ -80,6 +82,7 @@ pub(in crate::scanner::wia) fn acquire(
     preview: ScanPreview,
 ) -> Result<Acquisition, ScannerError> {
     let (mode, path) = Mode::parse(&request.source_id).ok_or(ScannerError::SourceMissing)?;
+    request.verify_feed(mode != Mode::Platen, mode == Mode::Duplex)?;
     if request.preview && mode != Mode::Platen {
         return Err(ScannerError::SourceMissing);
     }
@@ -138,7 +141,7 @@ pub(in crate::scanner::wia) fn acquire(
             }
             std::mem::take(&mut bands.finished)
         };
-        let empty = faces.is_empty();
+        let received = faces.len();
         for bytes in faces {
             match decode(&bytes, batch.pages.len() + 1) {
                 Ok(mut page) => {
@@ -165,11 +168,15 @@ pub(in crate::scanner::wia) fn acquire(
             };
             break;
         }
-        if empty {
+        if received == 0 {
             issue = Some(ScannerError::EmptyScan);
             break;
         }
-        if mode == Mode::Platen {
+        if mode == Mode::Duplex && received == 1 {
+            issue = Some(ScannerError::IncompleteDuplex);
+            break;
+        }
+        if mode == Mode::Platen || request.at_limit(batch.pages.len()) {
             break;
         }
     }

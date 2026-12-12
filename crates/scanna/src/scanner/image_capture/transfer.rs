@@ -14,10 +14,16 @@ pub(super) struct Transfer<'a> {
     page: Option<Raster>,
     batch: ImportBatch,
     page_number: usize,
+    limit: Option<u32>,
 }
 
 impl<'a> Transfer<'a> {
-    pub(super) fn new(directory: &'a Path, preview: ScanPreview, use_bands: bool) -> Self {
+    pub(super) fn new(
+        directory: &'a Path,
+        preview: ScanPreview,
+        use_bands: bool,
+        limit: Option<u32>,
+    ) -> Self {
         Self {
             directory,
             preview,
@@ -25,7 +31,13 @@ impl<'a> Transfer<'a> {
             page: None,
             batch: ImportBatch::default(),
             page_number: 0,
+            limit,
         }
+    }
+
+    pub(super) fn at_limit(&self) -> bool {
+        let received = self.batch.pages.len() + self.batch.failures.len();
+        self.limit.is_some_and(|pages| received >= pages as usize)
     }
 
     pub(super) fn receive(
@@ -80,7 +92,7 @@ impl<'a> Transfer<'a> {
 
     pub(super) fn finish(self, issue: Option<ScannerError>, canceled: bool) -> Acquisition {
         let issue = issue.or_else(|| {
-            if canceled {
+            if canceled || self.at_limit() {
                 None
             } else if self.page.is_some() {
                 Some(band_error(

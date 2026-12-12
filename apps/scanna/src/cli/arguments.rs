@@ -102,6 +102,10 @@ pub(crate) enum Command {
         /// Number of flatbed acquisitions. Enter advances between pages by default.
         #[arg(long,default_value_t=1,value_parser=clap::value_parser!(u32).range(1..))]
         series: u32,
+        /// Limit faces per feeder batch before processing. Duplex needs an even count.
+        /// Use zero to clear the profile limit and scan the whole stack.
+        #[arg(long, value_parser = clap::value_parser!(u32).range(0..=2147483647))]
+        pages: Option<u32>,
         /// Wait for paper after each feeder batch until interrupted.
         #[arg(long, conflicts_with_all=["series","output","print_to","batches"])]
         repeat: bool,

@@ -68,9 +68,16 @@ The menu uses [Windows access key guidance](https://learn.microsoft.com/en-us/wi
 Window controls and file actions draw on [GNOME header bars](https://developer.gnome.org/hig/patterns/containers/header-bars.html) and [Apple file management guidance](https://developer.apple.com/design/human-interface-guidelines/file-management).
 File windows use native viewports and asynchronous directory reads to keep other windows usable.
 
-The [Microsoft transfer reference](https://learn.microsoft.com/en-us/windows-hardware/drivers/image/data-transfer-between-windows-vista-application-and-legacy-driver) describes the memory bitmap format and per-sheet feeder calls.
+The [Microsoft transfer reference](https://learn.microsoft.com/en-us/windows-hardware/drivers/image/data-transfer-between-windows-vista-application-and-legacy-driver) describes the memory bitmap format and repeated feeder calls.
+[WIA 1](https://learn.microsoft.com/en-us/windows-hardware/drivers/image/wia-dps-pages) and [WIA 2](https://learn.microsoft.com/en-us/windows-hardware/drivers/image/wia-ips-pages) count each side of a duplex sheet as a page.
+The legacy backend requests one sheet per call, with two faces requested in duplex mode.
+Both Windows backends read back the negotiated limit before transferring a limited batch.
 A native Linux run with the virtual flatbed produced two 944 by 1181 RGB images at the 300 dpi fallback resolution.
 Ten feeder pages were grouped into two PDFs with five pages each.
+An acquisition limited to three faces on the same virtual feeder returned a three-page PDF.
+The [AirScan tests](../crates/scanna/tests/airscan.rs) check that a two-face limit releases the job before the next request and that a missing back side leaves the front available.
+Image Capture requests a stop after receiving the selected count.
+The device may have advanced paper by then.
 The [SANE test backend](https://www.sane-project.org/man/sane-test.5.html) is a software driver.
 Its output exercises the system scanning interface without operating a physical device.
 
@@ -100,7 +107,7 @@ Record the OS, model, driver, source, requested and observed resolution, orienta
 2. Scan three sheets manually, repeat on a timer and cancel during the next transfer.
 3. Reopen the output and verify the completed regions, orientation and physical dimensions.
 4. Feed two sheets marked 1F, 1B, 2F and 2B with blank removal off.
-5. Check every face in order, then switch to simplex and check that back sides disappear.
+5. Check every face in order, repeat with a one-sheet limit, then switch to simplex and check that back sides disappear.
 6. Empty the feeder during repeated acquisition, refill it and confirm exactly one new document.
 7. Test a real AirScan service via discovery and a configured URL.
 8. Interrupt a transfer and verify that the device releases the job and keeps completed pages.

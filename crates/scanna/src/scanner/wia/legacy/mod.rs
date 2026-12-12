@@ -80,6 +80,7 @@ pub(super) fn sources(scanner: &Scanner) -> Result<Vec<Source>, ScannerError> {
                     id: mode.id(&name),
                     label: format!("{} · WIA 1", mode.label()),
                     feeder: mode != Mode::Platen,
+                    duplex: mode == Mode::Duplex,
                     resolution: properties::control(&storage, WIA_IPS_XRES),
                     color: properties::control(&storage, WIA_IPA_DATATYPE),
                     brightness: properties::control(&storage, WIA_IPS_BRIGHTNESS),

@@ -14,10 +14,25 @@ const CAPS: &str = r#"<scan:ScannerCapabilities xmlns:scan="urn:scanner" xmlns:p
 
 #[test]
 fn simulated_duplex_job_preserves_front_and_back_then_releases_device() {
+    simulate(None, 2);
+}
+
+#[test]
+fn duplex_limit_deletes_the_job_without_requesting_another_sheet() {
+    simulate(Some(2), 2);
+}
+
+#[test]
+fn a_missing_back_side_is_reported_without_discarding_the_front() {
+    simulate(None, 1);
+}
+
+fn simulate(limit: Option<u32>, faces: u32) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let device = Scanner::airscan(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
     let server = std::thread::spawn(move || {
-        for step in 0..7 {
+        let delete = 3 + faces + u32::from(limit.is_none());
+        for step in 0..=delete {
             let (mut stream, _) = listener.accept().unwrap();
             let mut request = Vec::new();
             let mut byte = [0];
@@ -54,7 +69,7 @@ fn simulated_duplex_job_preserves_front_and_back_then_releases_device() {
                         vec![],
                     )
                 }
-                3 | 4 => {
+                index if index < 3 + faces => {
                     let mut pixels = std::io::Cursor::new(Vec::new());
                     image::RgbImage::new(step, 10)
                         .write_to(&mut pixels, image::ImageFormat::Png)
@@ -65,7 +80,9 @@ fn simulated_duplex_job_preserves_front_and_back_then_releases_device() {
                         pixels.into_inner(),
                     )
                 }
-                5 => ("get /escl/scanjobs/7/nextdocument", "404 Not Found", vec![]),
+                index if index < delete => {
+                    ("get /escl/scanjobs/7/nextdocument", "404 Not Found", vec![])
+                }
                 _ => ("delete /escl/scanjobs/7", "204 No Content", vec![]),
             };
             assert!(header.starts_with(method), "{header}");
@@ -79,8 +96,9 @@ fn simulated_duplex_job_preserves_front_and_back_then_releases_device() {
         }
     });
     let source = scanner::sources(&device).unwrap().remove(0);
-    assert!(source.feeder);
+    assert!(source.feeder && source.duplex);
     let mut request = source.request(&device, source.defaults(), false).unwrap();
+    request.page_limit = limit;
     request.area = Some(scanna::ScanArea {
         left: 12.7,
         top: 25.4,
@@ -88,7 +106,14 @@ fn simulated_duplex_job_preserves_front_and_back_then_releases_device() {
         height: 25.4,
     });
     let result = scanner::acquire(request, Arc::default(), ScanPreview::new(|_| {})).unwrap();
-    assert!(result.issue.is_none(), "{:?}", result.issue);
+    if faces == 1 {
+        assert!(matches!(
+            result.issue,
+            Some(scanna::ScannerError::IncompleteDuplex)
+        ));
+    } else {
+        assert!(result.issue.is_none(), "{:?}", result.issue);
+    }
     assert_eq!(
         result
             .batch
@@ -96,7 +121,7 @@ fn simulated_duplex_job_preserves_front_and_back_then_releases_device() {
             .iter()
             .map(|p| p.dimensions())
             .collect::<Vec<_>>(),
-        [[3, 10], [4, 10]]
+        &[[3, 10], [4, 10]][..faces as usize]
     );
     server.join().unwrap();
 }

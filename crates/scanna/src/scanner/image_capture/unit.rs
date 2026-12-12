@@ -70,6 +70,7 @@ pub(super) fn describe(unit: &NSObject, kind: usize) -> Result<Vec<Source>, Scan
         id: kind.to_string(),
         label: label.into(),
         feeder: kind == FEEDER,
+        duplex: false,
         resolution,
         color: None,
         brightness: None,
@@ -80,6 +81,7 @@ pub(super) fn describe(unit: &NSObject, kind: usize) -> Result<Vec<Source>, Scan
     }
     let duplex = Source {
         id: DUPLEX_FEEDER_ID.into(),
+        duplex: true,
         label: "Document feeder (two-sided)".into(),
         ..source.clone()
     };
@@ -124,6 +126,7 @@ pub(super) fn configure(
     request: &ScanRequest,
 ) -> Result<(), ScannerError> {
     verify_selected_kind(unit, kind)?;
+    request.verify_feed(kind == FEEDER, duplex)?;
     if request.color.is_some() || request.brightness.is_some() || request.contrast.is_some() {
         return Err(ScannerError::ImageCapture {
             action: "apply the scan settings",

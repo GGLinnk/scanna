@@ -20,6 +20,15 @@ impl Mode {
         }
     }
 
+    /// WIA_DPS_PAGES counts faces, even when both belong to the same sheet.
+    pub(super) fn faces_per_sheet(self) -> Option<i32> {
+        match self {
+            Self::Platen => None,
+            Self::Feeder => Some(1),
+            Self::Duplex => Some(2),
+        }
+    }
+
     pub(super) fn label(self) -> &'static str {
         match self {
             Self::Platen => "Flatbed",
@@ -66,6 +75,13 @@ impl Mode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn legacy_feeder_requests_whole_sheets_in_face_units() {
+        assert_eq!(Mode::Platen.faces_per_sheet(), None);
+        assert_eq!(Mode::Feeder.faces_per_sheet(), Some(1));
+        assert_eq!(Mode::Duplex.faces_per_sheet(), Some(2));
+    }
+
     #[test]
     fn legacy_ids_keep_full_paths_and_require_both_feeder_and_duplex() {
         let path = r"device:2\0001";

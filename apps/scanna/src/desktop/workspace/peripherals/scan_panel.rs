@@ -23,6 +23,7 @@ pub(in crate::desktop) struct ScanPanel {
     pub(in crate::desktop) sources: Vec<Source>,
     pub(in crate::desktop) source: usize,
     pub(in crate::desktop) area: Option<scanna::ScanArea>,
+    pub(in crate::desktop) page_limit: u32,
     pub(in crate::desktop) settings: [Option<i32>; 4],
     pub(in crate::desktop) preview: Option<egui::TextureHandle>,
     pub(in crate::desktop) overview_page: Option<Page>,
@@ -50,6 +51,7 @@ impl Default for ScanPanel {
             sources: Vec::new(),
             source: 0,
             area: None,
+            page_limit: 0,
             settings: [None; 4],
             preview: None,
             overview_page: None,
@@ -190,12 +192,14 @@ impl ScanPanel {
             preview,
         )?;
         request.area = self.area;
+        request.page_limit = (self.page_limit > 0).then_some(self.page_limit);
         Some(request)
     }
 
     pub(in crate::desktop) fn reset_for_source(&mut self, index: usize) {
         self.source = index;
         self.area = None;
+        self.page_limit = 0;
         self.settings = self
             .sources
             .get(index)

@@ -46,6 +46,7 @@ fn series_freezes_two_regions_and_counts_logical_pages() {
         id: "flat".into(),
         label: "Glass".into(),
         feeder: false,
+        duplex: false,
         resolution: None,
         color: None,
         brightness: None,

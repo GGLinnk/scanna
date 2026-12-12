@@ -36,6 +36,15 @@ pub enum ScannerError {
     /// A physical scan rectangle is invalid or cannot be represented by this source.
     #[error("The requested scan area is outside the source or unsupported at this resolution")]
     Area,
+    /// An acquisition limit would split a sheet or target a non-feeder source.
+    #[error("Choose a positive feeder page limit and an even count for duplex")]
+    PageLimit,
+    /// The driver continued feeding after the requested boundary.
+    #[error("The scanner exceeded the page limit. All completed pages were kept")]
+    Overrun,
+    /// A two-sided feeder reported an unmatched side.
+    #[error("A duplex sheet is missing one side. Check page order before continuing")]
+    IncompleteDuplex,
     /// A transfer already owns this device.
     #[error("The scanner is busy")]
     Busy,
@@ -176,6 +185,28 @@ pub fn sources(scanner: &Scanner) -> Result<Vec<Source>, ScannerError> {
 
 /// Transfers images directly from the selected scanner source.
 pub fn acquire(
+    request: ScanRequest,
+    cancel: Arc<AtomicBool>,
+    preview: ScanPreview,
+) -> Result<Acquisition, ScannerError> {
+    if !request.valid_limit() {
+        return Err(ScannerError::PageLimit);
+    }
+    let limit = request.page_limit;
+    let duplex = request.feeder_duplex == Some(true);
+    let mut result = transfer(request, cancel, preview)?;
+    if !result.canceled && result.issue.is_none() && result.batch.failures.is_empty() {
+        let captured = result.batch.pages.len();
+        if limit.is_some_and(|count| captured > count as usize) {
+            result.issue = Some(ScannerError::Overrun);
+        } else if duplex && !captured.is_multiple_of(2) {
+            result.issue = Some(ScannerError::IncompleteDuplex);
+        }
+    }
+    Ok(result)
+}
+
+fn transfer(
     request: ScanRequest,
     cancel: Arc<AtomicBool>,
     preview: ScanPreview,

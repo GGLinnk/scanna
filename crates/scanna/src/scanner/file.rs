@@ -64,6 +64,7 @@ pub(super) fn sources(id: &str) -> Result<Vec<Source>, ScannerError> {
         id: "file".into(),
         label: "All pages in file".into(),
         feeder: false,
+        duplex: false,
         resolution: None,
         color: None,
         brightness: None,
@@ -76,6 +77,7 @@ pub(super) fn acquire(
     cancel: &AtomicBool,
     preview: &ScanPreview,
 ) -> Result<Acquisition, ScannerError> {
+    request.verify_feed(false, false)?;
     if request.source_id != "file"
         || [
             request.resolution,

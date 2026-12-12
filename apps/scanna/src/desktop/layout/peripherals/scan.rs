@@ -94,6 +94,34 @@ fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
             .desired_width(f32::INFINITY),
     );
     if workspace.scanner.can_repeat_feeder() {
+        let scanner = &mut workspace.scanner;
+        let sides = if scanner.sources[scanner.source].duplex {
+            2
+        } else {
+            1
+        };
+        let mut sheets = scanner.page_limit / sides;
+        ui.horizontal(|ui| {
+            let label = ui.label("Sheets per batch");
+            if ui
+                .add(
+                    egui::DragValue::new(&mut sheets)
+                        .range(0..=i32::MAX as u32 / sides)
+                        .custom_formatter(|n, _| {
+                            if n == 0.0 {
+                                "All".into()
+                            } else {
+                                format!("{n:.0}")
+                            }
+                        }),
+                )
+                .labelled_by(label.id)
+                .on_hover_text("Zero scans the whole stack, including blank sheets")
+                .changed()
+            {
+                scanner.page_limit = sheets * sides;
+            }
+        });
         ui.horizontal_wrapped(|ui| {
             ui.label("Batches");
             ui.add(

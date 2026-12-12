@@ -131,3 +131,38 @@ fn file_source_preserves_tiff_pages_and_limits_previews_to_one_sheet() {
         assert!(result.batch.failures.is_empty());
     }
 }
+
+#[test]
+fn acquisition_limits_apply_before_processing_and_stop_page_callbacks() {
+    let device = Scanner::sample();
+    for source in scanner::sources(&device).unwrap() {
+        let mut request = source.request(&device, source.defaults(), false).unwrap();
+        request.page_limit = Some(0);
+        assert!(!request.valid_limit());
+        request.page_limit = Some(1);
+        if !source.feeder || source.duplex {
+            assert!(matches!(
+                scanner::acquire(request.clone(), Arc::default(), ScanPreview::new(|_| {})),
+                Err(scanna::ScannerError::PageLimit)
+            ));
+        }
+        if !source.feeder {
+            continue;
+        }
+        let mut stale = request.clone();
+        stale.feeder_duplex = Some(!source.duplex);
+        stale.page_limit = Some(2);
+        assert!(matches!(
+            scanner::acquire(stale, Arc::default(), ScanPreview::new(|_| {})),
+            Err(scanna::ScannerError::SourceMissing)
+        ));
+        let count = if source.duplex { 2 } else { 1 };
+        request.page_limit = Some(count);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let preview = ScanPreview::new(|_| {}).on_page(move |_| tx.send(()).unwrap());
+        let result = scanner::acquire(request, Arc::default(), preview).unwrap();
+        assert_eq!(rx.try_iter().count(), count as usize);
+        assert_eq!(result.batch.pages.len(), count as usize);
+        assert!(!result.canceled && result.issue.is_none());
+    }
+}

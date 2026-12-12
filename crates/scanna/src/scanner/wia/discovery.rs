@@ -126,6 +126,7 @@ fn modern_sources(scanner: &Scanner) -> Result<Vec<Source>, ScannerError> {
             id: id.display().to_string(),
             label,
             feeder: is_feeder,
+            duplex: false,
             resolution: properties::control(&props, WIA_IPS_XRES),
             color: properties::control(&props, WIA_IPA_DATATYPE),
             brightness: properties::control(&props, WIA_IPS_BRIGHTNESS),
@@ -134,6 +135,7 @@ fn modern_sources(scanner: &Scanner) -> Result<Vec<Source>, ScannerError> {
         let two_sided = if is_feeder && duplex::supported(&props) {
             Some(Source {
                 id: duplex::source_id(&source.id),
+                duplex: true,
                 label: "Document feeder (two-sided)".to_owned(),
                 ..source.clone()
             })

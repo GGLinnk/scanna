@@ -51,7 +51,7 @@ pub(super) fn acquire(
         unit::configure(unit, kind, duplex, &request)?;
         Ok::<_, ScannerError>(unit::supports_bands(unit, kind))
     })?;
-    let mut transfer = transfer::Transfer::new(&directory, preview, use_bands);
+    let mut transfer = transfer::Transfer::new(&directory, preview, use_bands, request.page_limit);
     let issue = session.scan(&mut transfer, cancel);
     Ok(transfer.finish(issue, cancel.load(Ordering::Relaxed)))
 }

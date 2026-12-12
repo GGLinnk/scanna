@@ -168,13 +168,16 @@ impl Session {
             if let Some(status) = completed {
                 return status
                     .err()
-                    .filter(|_| !cancel.load(Ordering::Relaxed))
+                    .filter(|_| {
+                        !cancel.load(Ordering::Relaxed)
+                            && !(cancel_started.is_some() && transfer.at_limit())
+                    })
                     .map(|reason| ScannerError::ImageCapture {
                         action: "complete the scan",
                         reason,
                     });
             }
-            if cancel.load(Ordering::Relaxed) && cancel_started.is_none() {
+            if (cancel.load(Ordering::Relaxed) || transfer.at_limit()) && cancel_started.is_none() {
                 self.cancel_scan();
                 cancel_started = Some(Instant::now());
             }

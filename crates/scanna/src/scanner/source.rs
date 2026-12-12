@@ -9,6 +9,8 @@ pub struct Source {
     pub label: String,
     /// Whether one acquisition can consume a stack of sheets.
     pub feeder: bool,
+    /// Whether this source captures both sides of each fed sheet.
+    pub duplex: bool,
     /// Available resolutions in dots per inch.
     pub resolution: Option<Control>,
     /// Supported color codes.
@@ -58,6 +60,8 @@ impl Source {
             brightness,
             contrast,
             area: None,
+            feeder_duplex: self.feeder.then_some(self.duplex),
+            page_limit: None,
             preview,
         })
     }

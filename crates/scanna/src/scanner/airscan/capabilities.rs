@@ -103,6 +103,7 @@ pub(super) fn parse(xml: &str) -> Result<Vec<Input>, NetworkError> {
                 id: id.into(),
                 label: label.into(),
                 feeder: id != "platen",
+                duplex: id == "duplex",
                 resolution,
                 color,
                 brightness: None,
@@ -165,7 +166,7 @@ impl Input {
         if feeder {
             body.push_str(&format!(
                 "<scan:Duplex>{}</scan:Duplex>",
-                self.source.id == "duplex"
+                self.source.duplex
             ));
         }
         body.push_str("</scan:ScanSettings>");

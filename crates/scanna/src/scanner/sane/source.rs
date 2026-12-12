@@ -53,6 +53,14 @@ pub(super) fn is_feeder(name: &str) -> bool {
     name.contains("feeder") || name.contains("adf")
 }
 
+pub(super) fn is_duplex(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    is_feeder(&name)
+        && ["duplex", "two-sided", "two sided", "2-sided", "2 sided"]
+            .iter()
+            .any(|token| name.contains(token))
+}
+
 pub(super) fn can_choose_sides(name: &str, native: &[String]) -> bool {
     (name.is_empty() || is_feeder(name))
         && !native
@@ -74,6 +82,20 @@ fn has_sides(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_duplex_names_distinguish_sheet_counts_from_face_counts() {
+        for name in [
+            "ADF Duplex",
+            "Automatic Document Feeder (two-sided)",
+            "ADF 2 sided",
+        ] {
+            assert!(is_duplex(name));
+        }
+        for name in ["Flatbed", "ADF (Front)", "ADF Simplex"] {
+            assert!(!is_duplex(name));
+        }
+    }
 
     #[test]
     fn raw_names_take_priority_and_synthetic_choices_stay_distinct() {

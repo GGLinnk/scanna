@@ -89,6 +89,7 @@ Apply them to the selection or the whole document to change existing pages.
 | Series delay | Use zero for manual advance or enter a delay in seconds. |
 | Pause | Stop the countdown and retain the series. |
 | Repeat | Wait for paper between feeder batches. |
+| Sheets per batch | Choose a sheet count or set zero to scan the entire stack. |
 | Batches | Set a limit or use zero to continue until stopped. |
 | Cancel scan | Stop acquisition and keep completed pages. |
 | Group selection | Assign a name to marked pages or the current page. |
@@ -185,6 +186,7 @@ Run `scanna scan --help` or `scanna convert --help` for input ranges and accepte
 | `scanna scan --device sample --scan-area 5,7,50,25 -o label.png` | Read a 50 by 25 mm area starting 5 mm from the left and 7 mm from the top. |
 | `scanna scan --profile Book --full-bed -o sheet.pdf` | Ignore the profile's acquisition rectangle for one job. |
 | `scanna scan --device sample --series 2 --interval 1 -o test.pdf` | Capture two test sheets automatically. |
+| `scanna scan --device sample --source duplex --pages 2 -o pair.pdf` | Acquire both sides of one sheet. |
 | `scanna scan --device sample --source duplex --batches 2 --folder scans` | Save two four-page sample documents. |
 | `scanna scan --profile Feeder --repeat --folder archive` | Keep saving feeder batches until interrupted. |
 | `scanna scan --device https://scanner.local/eSCL --folder scans` | Acquire from an explicit endpoint. |
@@ -211,6 +213,17 @@ A TIFF preview shows its first page and a full scan returns every page in order.
 Saved profiles store the local file URL, including its path.
 
 Use `q` followed by Enter to finish a manual series early.
+
+### Feeder limits
+
+The desktop counts sheets and the CLI counts faces.
+Use `--pages 4` for two duplex sheets or four single-sided sheets in each acquisition.
+The count includes blank sides and precedes any crop, split or cleanup.
+A duplex job requires an even count.
+Use `--pages 0` to clear the limit from a saved profile for one run.
+Use `--batches` to repeat the acquisition and `--max-pages` to split the processed output into files.
+A device may prefeed sheets before it receives a stop request.
+Scanna retains extra completed pages and reports an error if the driver exceeds the requested count or returns an unmatched duplex side.
 Ctrl+C requests cancellation.
 Direct output paths can replace an existing file after successful encoding.
 Folder exports choose a free filename and never replace an existing file.

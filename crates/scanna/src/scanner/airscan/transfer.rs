@@ -50,6 +50,7 @@ pub(in crate::scanner) fn acquire(
         .into_iter()
         .find(|c| c.source.id == request.source_id)
         .ok_or(ScannerError::SourceMissing)?;
+    request.verify_feed(input.source.feeder, input.source.duplex)?;
     let settings = input.settings(request)?;
     if cancel.load(Ordering::Relaxed) {
         result.canceled = true;
@@ -97,7 +98,7 @@ pub(in crate::scanner) fn acquire(
             preview.update(|| Some((page.preview(), page.dimensions())));
             preview.completed(&page);
             result.batch.pages.push(page);
-            if !input.source.feeder {
+            if !input.source.feeder || request.at_limit(result.batch.pages.len()) {
                 break;
             }
             started = Instant::now();

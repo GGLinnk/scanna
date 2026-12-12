@@ -17,6 +17,9 @@ pub(crate) struct Request {
     /// Select the scanner input by ID.
     #[arg(long, requires = "out")]
     source: Option<String>,
+    /// Limit feeder faces per job. Use zero to clear a profile limit.
+    #[arg(long, requires = "out", value_parser = clap::value_parser!(u32).range(0..=2147483647))]
+    pages: Option<u32>,
     /// Select a profile by name instead of the active one.
     #[arg(long, requires = "out")]
     profile: Option<String>,
@@ -99,6 +102,7 @@ impl Request {
             .or_else(|| profile.request.is_none().then(|| "sample".to_owned()));
         let job = Capture {
             area: None,
+            page_limit: self.pages,
             device,
             source: self.source.clone(),
             dpi: None,

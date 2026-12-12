@@ -45,6 +45,7 @@ impl ScanProfile {
             && self.cleanup.valid()
             && self.request.as_ref().is_none_or(|r| {
                 !r.preview
+                    && r.valid_limit()
                     && r.resolution.is_none_or(|dpi| dpi > 0)
                     && r.area.is_none_or(crate::ScanArea::valid)
             })

@@ -33,6 +33,7 @@ pub(super) fn sources() -> Vec<Source> {
         id: id.into(),
         label: label.into(),
         feeder,
+        duplex: id == "duplex",
         resolution: Some(Control {
             current: BASE_DPI as i32,
             values: Values::List(RESOLUTIONS.to_vec()),
@@ -93,6 +94,7 @@ pub(super) fn acquire(
         "duplex" if !request.preview => 4,
         _ => return Err(ScannerError::SourceMissing),
     };
+    request.verify_feed(count > 1, request.source_id == "duplex")?;
     let dpi = request.resolution.unwrap_or(BASE_DPI as i32);
     let color = request.color.unwrap_or(3);
     if !RESOLUTIONS.contains(&dpi) || !matches!(color, 0 | 2 | 3) {
@@ -100,7 +102,7 @@ pub(super) fn acquire(
     }
     let mut batch = ImportBatch::default();
     for index in 0..count {
-        if cancel.load(Ordering::Relaxed) {
+        if request.at_limit(batch.pages.len()) || cancel.load(Ordering::Relaxed) {
             break;
         }
         let mut image = raster(index, dpi as u32, color)?;

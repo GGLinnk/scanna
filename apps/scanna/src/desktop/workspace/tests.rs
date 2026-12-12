@@ -30,6 +30,7 @@ fn flatbed() -> Workspace {
         id: "bed".into(),
         label: "Flatbed".into(),
         feeder: false,
+        duplex: false,
         resolution: Some(Control {
             current: 192,
             values: Values::List(vec![96, 192]),
@@ -262,4 +263,29 @@ fn empty_feeder_retries_without_advancing_or_reexporting_completed_batches() {
     w.cancel_scan();
     assert!(w.scanner.next_at.is_none());
     assert_eq!(w.document.pages().len(), 2);
+}
+
+#[test]
+fn a_saved_duplex_limit_survives_repeated_batches_and_resets_on_the_flatbed() {
+    let mut workspace = Workspace::empty();
+    let sample = Scanner::sample();
+    let sources = crate::scanner::sources(&sample).unwrap();
+    workspace.scanner.devices.push(sample);
+    workspace.found_sources(Ok(sources));
+    workspace.select_source(2);
+    workspace.scanner.page_limit = 2;
+    let profile = workspace.scanner.profile();
+    assert!(profile.valid());
+    workspace.select_source(0);
+    assert_eq!(workspace.scanner.request(false).unwrap().page_limit, None);
+    workspace.preferences.pending = Some(profile);
+    workspace.restore_profile();
+    assert!(workspace.scanner.begin_feeder());
+    assert_eq!(
+        workspace.scanner.request(false).unwrap().page_limit,
+        Some(2)
+    );
+    workspace.scanner.end_series();
+    workspace.select_source(0);
+    assert_eq!(workspace.scanner.request(true).unwrap().page_limit, None);
 }

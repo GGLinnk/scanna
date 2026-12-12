@@ -487,3 +487,28 @@ fn per_job_switches_override_a_saved_profile_and_invalid_crops_do_not_replace_ou
         assert_eq!(fs::read(&file).unwrap(), bytes);
     }
 }
+
+#[test]
+fn feeder_limit_counts_faces_and_rejects_half_a_sheet() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut args = [
+        "scan", "--device", "sample", "--source", "duplex", "--pages", "2", "-o", "pair.pdf",
+    ];
+    success(dir.path(), &args, b"");
+    let pdf = lopdf::Document::load(dir.path().join("pair.pdf")).unwrap();
+    assert_eq!(pdf.get_pages().len(), 2);
+
+    args[6] = "3";
+    args[8] = "never.pdf";
+    assert!(!run(dir.path(), &args, b"").status.success());
+    args[4] = "platen";
+    assert!(!run(dir.path(), &args, b"").status.success());
+    assert!(!dir.path().join("never.pdf").exists());
+
+    args[4] = "duplex";
+    args[6] = "0";
+    args[8] = "whole.pdf";
+    success(dir.path(), &args, b"");
+    let pdf = lopdf::Document::load(dir.path().join("whole.pdf")).unwrap();
+    assert_eq!(pdf.get_pages().len(), 4);
+}

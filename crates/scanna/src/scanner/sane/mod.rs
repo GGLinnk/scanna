@@ -75,7 +75,7 @@ pub(super) fn sources(scanner: &Scanner) -> Result<Vec<Source>, ScannerError> {
             let describe = |duplex| {
                 let id = source::mode_id(name, duplex, &names);
                 let sides = if duplex { "two-sided" } else { "one-sided" };
-                source_controls(&session, id, format!("{label} ({sides})"), true)
+                source_controls(&session, id, format!("{label} ({sides})"), true, duplex)
             };
             let initial = describe(current);
             match session.set_duplex(!current) {
@@ -104,12 +104,19 @@ pub(super) fn sources(scanner: &Scanner) -> Result<Vec<Source>, ScannerError> {
             name.clone(),
             label.to_owned(),
             source::is_feeder(name),
+            source::is_duplex(name),
         ));
     }
     Ok(sources)
 }
 
-fn source_controls(session: &Session<'_>, id: String, label: String, feeder: bool) -> Source {
+fn source_controls(
+    session: &Session<'_>,
+    id: String,
+    label: String,
+    feeder: bool,
+    duplex: bool,
+) -> Source {
     let available: Vec<_> = session
         .strings(MODE)
         .iter()
@@ -127,6 +134,7 @@ fn source_controls(session: &Session<'_>, id: String, label: String, feeder: boo
         id,
         label,
         feeder,
+        duplex,
         resolution: session.number(RESOLUTION),
         color,
         brightness: session.number(BRIGHTNESS),
@@ -173,6 +181,7 @@ pub(super) fn acquire(
         return Err(ScannerError::SourceMissing);
     }
     let feeder = duplex.is_some() || source::is_feeder(name);
+    request.verify_feed(feeder, duplex.unwrap_or_else(|| source::is_duplex(name)))?;
     let mut batch = ImportBatch::default();
     let issue = loop {
         if cancel.load(Ordering::Relaxed) {
@@ -192,7 +201,7 @@ pub(super) fn acquire(
                     }
                     Err(error) => break Some(error.into()),
                 }
-                if !feeder {
+                if !feeder || request.at_limit(batch.pages.len()) {
                     break None;
                 }
             }
