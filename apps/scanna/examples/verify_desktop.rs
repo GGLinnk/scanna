@@ -43,6 +43,74 @@ const PROGRAM: &str = "Choose post-save program";
 const OUTPUT: &str = "Profile output folder";
 type ChildKey = Arc<Mutex<Option<(ViewportId, Event)>>>;
 
+/// Discards host input before egui computes focus, shortcuts and pointer state.
+struct ScriptedChildren(ChildKey);
+
+impl egui::plugin::Plugin for ScriptedChildren {
+    fn debug_name(&self) -> &'static str {
+        "scripted child input"
+    }
+
+    fn input_hook(&mut self, _: &egui::Context, input: &mut egui::RawInput) {
+        if input.viewport_id == ViewportId::ROOT {
+            return;
+        }
+        input.events.clear();
+        input.dropped_files.clear();
+        input.hovered_files.clear();
+        input.focused = true;
+        let mut pending = self.0.lock().unwrap();
+        let Some((_, event)) = pending.take_if(|(id, _)| *id == input.viewport_id) else {
+            return;
+        };
+        if let Event::Key { key, modifiers, .. } = event {
+            input.events.push(Event::ModifiersChanged(modifiers));
+            input.events.push(event);
+            input.events.push(Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed: false,
+                repeat: false,
+                modifiers,
+            });
+            input.events.push(Event::ModifiersChanged(Modifiers::NONE));
+        } else {
+            input.events.push(event);
+        }
+    }
+}
+
+#[test]
+fn child_input_discards_unscripted_edits_without_stealing_another_windows_event() {
+    use egui::plugin::Plugin;
+
+    let ctx = egui::Context::default();
+    let group = ViewportId::from_hash_of(GROUP);
+    let mut script = ScriptedChildren(Arc::new(Mutex::new(Some((
+        group,
+        Event::Text(RECEIPTS.into()),
+    )))));
+    let mut input = egui::RawInput {
+        viewport_id: ViewportId::from_hash_of(SELECT),
+        events: vec![Event::Text("unexpected".into())],
+        ..Default::default()
+    };
+    script.input_hook(&ctx, &mut input);
+    assert!(input.events.is_empty());
+    input.viewport_id = group;
+    input.events.push(Event::Key {
+        key: Key::Backspace,
+        physical_key: None,
+        modifiers: Modifiers::NONE,
+        pressed: true,
+        repeat: false,
+    });
+    script.input_hook(&ctx, &mut input);
+    assert_eq!(input.events, [Event::Text(RECEIPTS.into())]);
+    script.input_hook(&ctx, &mut input);
+    assert!(input.events.is_empty());
+}
+
 #[derive(Parser)]
 struct Arguments {
     /// Output folder for images of the synthetic session.
@@ -700,6 +768,7 @@ impl Scenario {
         // All input belongs to this isolated workspace. Never forward events to other apps.
         input.events.clear();
         input.dropped_files.clear();
+        input.hovered_files.clear();
         input.focused = true;
         if let Some(key) = self.released.take() {
             input.events.push(Event::Key {
@@ -1859,25 +1928,9 @@ fn main() -> Result<()> {
         options,
         Box::new(move |creation| {
             let child_key: ChildKey = Arc::default();
-            let pending = child_key.clone();
-            creation.egui_ctx.on_begin_pass(
-                "scripted child input",
-                Arc::new(move |ui| {
-                    if ui.ctx().viewport_id() != ViewportId::ROOT {
-                        // Test children receive synthetic focus just like the main viewport.
-                        // Leave the system focus and unrelated applications alone.
-                        ui.input_mut(|input| input.focused = true);
-                    }
-                    let mut next = pending.lock().unwrap();
-                    if next
-                        .as_ref()
-                        .is_some_and(|(id, _)| *id == ui.ctx().viewport_id())
-                        && let Some((_, event)) = next.take()
-                    {
-                        ui.input_mut(|i| i.events.push(event));
-                    }
-                }),
-            );
+            creation
+                .egui_ctx
+                .add_plugin(ScriptedChildren(child_key.clone()));
             let mut workspace = Workspace::sample(&creation.egui_ctx);
             workspace.set_file_directory(fixture.path().to_owned());
             Ok(Box::new(Scenario {
