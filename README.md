@@ -144,6 +144,11 @@ Apply them to the selection or the whole document to change existing pages.
 
 Use Ctrl-click to toggle a page and Shift-click to extend a selection.
 Drag thumbnails to reorder pages.
+Choose **Edit > Select pages** to enter numbers or ranges in a separate window.
+For example, `5, 1, 3-5` marks pages 1, 3, 4 and 5 once each.
+The count updates as you type.
+Press Enter to apply the list or Escape to keep the previous selection.
+If you remove a page while the window is open, Scanna checks the numbers against the current document.
 The initial print range and export use the selected pages in document order.
 Without a selection, a single-image export uses the current page and a multipage export uses the whole document.
 An export window keeps a snapshot of the pages that were selected when it opened.
@@ -184,6 +189,7 @@ Use the underlined letters, arrows, Enter and Escape to navigate.
 | `Ctrl+Enter` | Finish a series. |
 | `F5` | Refresh devices. |
 | `Ctrl+A` | Select all pages. |
+| `Ctrl+Shift+A` | Select pages by number, also available through `Alt+E` then `P`. |
 | `Ctrl+D` | Clear the selection. |
 | `Ctrl+G` | Group selected pages. |
 | `Delete` | Remove marked pages or the current page. |
@@ -266,6 +272,8 @@ Keep deployment variables scoped to the process that needs them, especially outp
 | `scanna maintenance --device sample focus` | Exercise one action on the sample scanner. |
 | `scanna convert page.png --crop 10,20,800,400 --width 400 -o detail.png` | Crop the visible area in pixels and fit it to 400 by 200 pixels. |
 | `scanna convert sheet.png --profile Book --skip-blank=false --sharpen=3 -o page.png` | Override selected adjustments for one job. |
+| `scanna convert book.tiff --select-pages "1, 3-5" -o sample.pdf` | Save four pages in document order. |
+| `scanna convert cover.png book.tiff --select-pages 1,3 --print-to Office` | Print the cover and the second page of the TIFF. |
 | `scanna convert a.png b.png --groups A,B --folder out --name "{group}/Scan {counter:02}" --also png` | Write PDFs and individual PNGs in two folders. |
 | `scanna scan --device sample --source duplex --folder scans --contact-sheet=2x2` | Save the PDF and a numbered overview of four faces. |
 | `scanna read scan.png --json` | Print recognized word coordinates and rotation as one JSON record per page. |
@@ -311,6 +319,14 @@ A bounded automatic job or a running feeder loop can continue without input.
 The feeder waits at least one second between requests.
 An unknown command does not advance the scanner.
 Each command accepts up to 256 UTF-8 bytes including its line ending.
+
+For `convert`, `--select-pages` numbers the input pages from 1 across all files.
+Each page in a multipage TIFF counts separately.
+A hyphen includes both endpoints and commas separate entries.
+The list applies before cropping, splitting regions or discarding blank pages.
+Overlaps and repeated numbers keep each page once in document order.
+An empty list, a descending range or a missing page stops the command before writing or printing.
+For `scan`, `--pages` still limits acquisition.
 
 Supply one `--groups` name per output page, in order.
 An early finish uses only the names for completed pages.
@@ -683,6 +699,9 @@ Process separation limits the effect of a model crash and provides no security s
 
 Use [scanna](crates/scanna/src/lib.rs) for acquisition, editing, batch export and printing.
 The library has no dependency on the desktop.
+Parse a page list with `"1,3-5".parse::<scanna::PageSelection>()`.
+Use `PageSelection::indices` for zero-based positions or `PageSelection::retain` to filter a page vector in place.
+Both check the entire list before returning any positions or changing the vector.
 Use `printer::queues` for direct printers, current queue conditions and available job counts.
 Use `QueueState::rejects_jobs` to check for an explicit refusal.
 Use `QueueState::delayed` to distinguish possible output delays.
