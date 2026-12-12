@@ -6,6 +6,8 @@ mod decode;
 mod error;
 mod export;
 mod glyph;
+mod group_target;
+pub use group_target::GroupTarget;
 mod ocr;
 pub(crate) use ocr::ModelPair;
 pub use ocr::{LocalOcr, OcrPack, OcrProvider, Recognition, TextLayer, Word};
