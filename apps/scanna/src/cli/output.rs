@@ -40,7 +40,11 @@ impl Options {
                         "A file blocks the scan output directory at {}",
                         path.display()
                     ),
-                    Err(error) if error.kind() == ErrorKind::NotFound => {}
+                    Err(error)
+                        if matches!(
+                            error.kind(),
+                            ErrorKind::NotFound | ErrorKind::NotADirectory
+                        ) => {}
                     Err(error) => return Err(error).with_context(|| path.display().to_string()),
                 }
             }
