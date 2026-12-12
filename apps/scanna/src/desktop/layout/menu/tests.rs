@@ -100,3 +100,16 @@ fn a_tool_window_does_not_disable_main_window_shortcuts() {
     assert_eq!(w.document.page().unwrap().dimensions(), [24, 12]);
     assert!(w.preferences.visible);
 }
+
+#[test]
+fn keyboard_navigation_skips_unavailable_commands() {
+    let ctx = egui::Context::default();
+    let mut w = Workspace::empty();
+    send(&mut w, &ctx, Modifiers::ALT, Some(Key::F));
+    send(&mut w, &ctx, Modifiers::NONE, Some(Key::ArrowDown));
+    assert_eq!(w.menu.row, 4);
+    send(&mut w, &ctx, Modifiers::NONE, Some(Key::ArrowUp));
+    assert_eq!(w.menu.row, 0);
+    send(&mut w, &ctx, Modifiers::NONE, Some(Key::ArrowUp));
+    assert_eq!(w.menu.row, 5);
+}

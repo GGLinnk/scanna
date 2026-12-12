@@ -13,20 +13,8 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         ui.label(RichText::new("Pages").strong());
         ui.label(theme::muted(count.to_string()));
         if let Some(index) = workspace.document.selection() {
-            ui.add_enabled_ui(active,|ui|{
-                let marked=workspace.edits.marked.len();
-                let label=if marked>0{format!("{marked} selected")}else{"Groups".into()};
-                ui.menu_button(label,|ui|{
-                    if ui.button("Group selection").clicked(){workspace.edits.group_dialog=true;ui.close();}
-                    if ui.button("Ungroup").clicked(){workspace.group_pages("");ui.close();}
-                    if ui.button("Select all").clicked(){workspace.edits.marked=(0..count).collect();ui.close();}
-                    if ui.button("Clear selection").clicked(){workspace.edits.marked.clear();ui.close();}
-                    let names:Vec<_>=workspace.document.groups().into_iter().map(str::to_owned).collect();
-                    if !names.is_empty(){ui.separator();}
-                    for name in names{
-                        if ui.button(&name).clicked(){workspace.select_group(&name,ui.ctx());ui.close();}
-                    }
-                }).response.on_hover_text("Ctrl-click to toggle, Shift-click for a range. Export and print respect the selection.");
+            ui.add_enabled_ui(active, |ui| {
+                groups(workspace, ui, count);
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_enabled_ui(active, |ui| {
@@ -129,6 +117,54 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     if let Some(index) = clicked {
         workspace.mark(index, ui.input(|i| i.modifiers), ui.ctx());
     }
+}
+
+fn groups(workspace: &mut Workspace, ui: &mut egui::Ui, count: usize) {
+    let marked = workspace.edits.marked.len();
+    let label = if marked > 0 {
+        format!("{marked} selected")
+    } else {
+        "Groups".into()
+    };
+    let menu = ui.menu_button(label, |ui| {
+        if ui.button("Group selection").clicked() {
+            workspace.edits.group_dialog = true;
+            ui.close();
+        }
+        if ui.button("Ungroup").clicked() {
+            workspace.group_pages("");
+            ui.close();
+        }
+        if ui.button("Select all").clicked() {
+            workspace.edits.marked = (0..count).collect();
+            ui.close();
+        }
+        if ui.button("Clear selection").clicked() {
+            workspace.edits.marked.clear();
+            ui.close();
+        }
+        let names: Vec<_> = workspace
+            .document
+            .groups()
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        if !names.is_empty() {
+            ui.separator();
+        }
+        for name in names {
+            if ui.button(&name).clicked() {
+                workspace.select_group(&name, ui.ctx());
+                ui.close();
+            }
+        }
+    });
+    let modifier = if cfg!(target_os = "macos") {
+        "Command"
+    } else {
+        "Ctrl"
+    };
+    menu.response.on_hover_text(format!("{modifier}-click to toggle, Shift-click for a range. Export and print respect the selection."));
 }
 
 fn page_actions(

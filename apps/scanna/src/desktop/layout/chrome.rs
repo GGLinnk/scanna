@@ -152,6 +152,9 @@ pub(super) fn dialogs(workspace: &mut Workspace, ui: &mut egui::Ui) {
     {
         workspace.show_details = false;
     }
+    if workspace.document.pages().is_empty() {
+        workspace.close_dialog = false;
+    }
     if workspace.close_dialog
         && super::auxiliary(ui, "Close document", [470., 188.], |ui| {
             ui.heading("Close without exporting?");

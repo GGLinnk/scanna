@@ -143,6 +143,7 @@ pub(in crate::desktop) fn handle_menu(w: &mut Workspace, ctx: &egui::Context) ->
         menu.alt_used = true;
         if let Some(index) = MENUS.iter().position(|(_, letter, _)| *letter == key) {
             menu.show(index);
+            select_enabled(w, false);
             consume(ctx, key);
             return true;
         }
@@ -185,6 +186,21 @@ pub(in crate::desktop) fn handle_menu(w: &mut Workspace, ctx: &egui::Context) ->
             }
         }
         consume(ctx, key);
+        if matches!(
+            key,
+            Key::ArrowUp
+                | Key::ArrowDown
+                | Key::Home
+                | Key::End
+                | Key::ArrowLeft
+                | Key::ArrowRight
+                | Key::Enter
+                | Key::Space
+        ) && command.is_none()
+        {
+            select_enabled(w, matches!(key, Key::ArrowUp | Key::End));
+            return true;
+        }
     } else if !ctx.any_popup_open()
         && (!ctx.egui_wants_keyboard_input()
             || mods.command && !matches!(key, Key::A | Key::Z | Key::ArrowLeft | Key::ArrowRight))
@@ -209,6 +225,19 @@ pub(in crate::desktop) fn handle_menu(w: &mut Workspace, ctx: &egui::Context) ->
         return true;
     }
     was_active || menu.active()
+}
+
+fn select_enabled(w: &mut Workspace, reverse: bool) {
+    if let Some(index) = w.menu.focus {
+        let items = MENUS[index].2;
+        let step = if reverse { items.len() - 1 } else { 1 };
+        for _ in 0..items.len() {
+            if items[w.menu.row].2.enabled(w) {
+                return;
+            }
+            w.menu.row = (w.menu.row + step) % items.len();
+        }
+    }
 }
 
 fn consume(ctx: &egui::Context, key: Key) {
@@ -260,7 +289,7 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
             let name = mnemonic(ui, label, key, w.menu.active() || w.menu.alt_down);
             let anchor = ui.add(
                 egui::Button::new(name)
-                    .frame_when_inactive(false)
+                    .frame_when_inactive(selected)
                     .selected(selected),
             );
             inside |= anchor.contains_pointer();
@@ -269,6 +298,7 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                     w.menu.close();
                 } else {
                     w.menu.show(index);
+                    select_enabled(w, false);
                 }
             } else if anchor.hovered()
                 && w.menu.open
@@ -276,44 +306,48 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                 && ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO)
             {
                 w.menu.show(index);
+                select_enabled(w, false);
             }
             if w.menu.focus != Some(index) || !w.menu.open {
                 continue;
             }
-            if let Some(popup) = egui::Popup::from_response(&anchor)
-                .open(true)
-                .width(298.)
-                .show(|ui| {
-                    ui.set_min_width(286.);
-                    ui.spacing_mut().item_spacing.y = 2.;
-                    for (row, &(title, access, command)) in items.iter().enumerate() {
-                        let enabled = command.enabled(w);
-                        let response = ui
-                            .add_enabled_ui(enabled, |ui| {
-                                let title = mnemonic(ui, title, access, true);
-                                let mut button = egui::Button::new(title)
-                                    .frame_when_inactive(false)
-                                    .selected(w.menu.row == row && enabled)
-                                    .min_size(egui::vec2(ui.available_width(), 28.));
-                                if let Some(shortcut) = command.shortcut() {
-                                    button =
-                                        button.shortcut_text(ui.ctx().format_shortcut(&shortcut));
-                                }
-                                ui.add(button)
-                            })
-                            .inner;
-                        if response.hovered() && ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO)
-                        {
-                            w.menu.row = row;
+            let popup = egui::Area::new(anchor.id.with("pull-down"))
+                .order(egui::Order::Foreground)
+                .fixed_pos(anchor.rect.left_bottom())
+                .movable(false)
+                .fade_in(false)
+                .show(ui.ctx(), |ui| {
+                    egui::Frame::popup(ui.style()).show(ui, |ui| {
+                        ui.set_width(286.);
+                        ui.spacing_mut().item_spacing.y = 2.;
+                        for (row, &(title, access, command)) in items.iter().enumerate() {
+                            let enabled = command.enabled(w);
+                            let response = ui
+                                .add_enabled_ui(enabled, |ui| {
+                                    let title = mnemonic(ui, title, access, true);
+                                    let mut button = egui::Button::new(title)
+                                        .frame_when_inactive(w.menu.row == row && enabled)
+                                        .selected(w.menu.row == row && enabled)
+                                        .min_size(egui::vec2(ui.available_width(), 28.));
+                                    if let Some(shortcut) = command.shortcut() {
+                                        button = button
+                                            .shortcut_text(ui.ctx().format_shortcut(&shortcut));
+                                    }
+                                    ui.add(button)
+                                })
+                                .inner;
+                            if response.hovered()
+                                && ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO)
+                            {
+                                w.menu.row = row;
+                            }
+                            if response.clicked() {
+                                action = Some(command);
+                            }
                         }
-                        if response.clicked() {
-                            action = Some(command);
-                        }
-                    }
-                })
-            {
-                inside |= popup.response.contains_pointer();
-            }
+                    })
+                });
+            inside |= popup.response.contains_pointer();
         }
         let caption = w
             .document
