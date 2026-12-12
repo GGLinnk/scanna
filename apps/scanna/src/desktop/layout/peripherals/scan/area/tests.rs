@@ -193,3 +193,81 @@ fn the_entire_size_list_and_paired_fields_fit_at_each_supported_scale() {
         }
     }
 }
+
+#[test]
+fn edge_controls_preserve_manual_sizes_and_apply_to_the_next_series() {
+    let mut view = harness();
+    view.run();
+    view.get_by_label("A6").click();
+    view.run();
+    view.get_by_label("Landscape").click();
+    view.run();
+    view.get_by_label("Maximum height").click();
+    view.run();
+    view.get_by_label("To bottom edge");
+    view.get_by_label("874 × 820 px at 150 DPI");
+    view.get_by_label("px").click();
+    view.run();
+    view.get_by_label("Maximum width").click();
+    view.run();
+    view.get_by_label("To right edge");
+    view.get_by_label("1320 × 820 px at 150 DPI");
+    view.key_press_modifiers(Modifiers::ALT, Key::W);
+    view.run();
+    view.get_by_label("874 × 820 px at 150 DPI");
+    view.key_press_modifiers(Modifiers::ALT, Key::H);
+    view.run();
+    view.get_by_label("874 × 620 px at 150 DPI");
+    let a6 = ScanArea::from_paper(PaperFormat::A6).unwrap().transposed();
+    assert_eq!(view.state().1.request.area, Some(a6));
+    view.key_press_modifiers(Modifiers::ALT, Key::H);
+    view.run();
+    view.get_by_label("Apply").click();
+    view.run();
+    let (workspace, _, done) = view.state_mut();
+    let expected = Some(ScanArea {
+        height: ScanArea::TO_EDGE,
+        ..a6
+    });
+    assert!(*done);
+    assert_eq!(workspace.scanner.profile().request.unwrap().area, expected);
+    assert_eq!(workspace.scanner.request(true).unwrap().area, expected);
+    workspace.open_scan_area(&egui::Context::default());
+    *done = false;
+    let (workspace, draft, _) = view.state_mut();
+    *draft = workspace.area_draft.take().unwrap();
+    view.run();
+    view.get_by_label("Maximum height").click();
+    view.run();
+    view.get_by_label("874 × 620 px at 150 DPI");
+    assert_eq!(view.state().1.request.area, Some(a6));
+    view.get_by_label("Cancel").click();
+    view.run();
+    let (workspace, _, _) = view.state_mut();
+    assert!(workspace.scanner.begin_series());
+    assert_eq!(
+        workspace.series().unwrap().request().unwrap().area,
+        expected
+    );
+}
+
+#[test]
+fn each_open_end_keeps_its_label_visible_at_the_minimum_height() {
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            let context = egui::Context::default();
+            context.set_theme(appearance);
+            theme::configure(&context);
+            let (mut workspace, mut draft) = setup();
+            draft.request.area = Some(ScanArea::FULL);
+            draft.custom = true;
+            let mut draw = |ui: &mut egui::Ui| assert!(!draft.content(&mut workspace, ui));
+            let size = [AREA_SIZE[0], layout::MIN_TOOL_HEIGHT];
+            tool_labels(&context, scale, size, &mut draw);
+            let labels = tool_labels(&context, scale, size, &mut draw);
+            assert!(labels["To right edge"].right() < labels["To bottom edge"].left());
+            assert!(labels["To bottom edge"].bottom() < labels["Top offset"].top());
+            assert!(labels["1320 × 820 px at 150 DPI"].bottom() < labels["Apply"].top());
+        }
+    }
+}
