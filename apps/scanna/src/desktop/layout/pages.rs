@@ -132,7 +132,10 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
                         }
                     }
                     if tile
-                        .on_hover_text(format!("{label}\n{width} × {height} px"))
+                        .on_hover_text(format!(
+                            "{label}\n{width} × {height} px\n{} bits per channel",
+                            page.bits_per_channel()
+                        ))
                         .clicked()
                     {
                         clicked = Some(index);
