@@ -230,6 +230,8 @@ impl Workspace {
         if let Some(session) = &mut self.scanner.series {
             session.start_transfer();
         }
+        let request = self.scanner.request(preview);
+        let feeder_duplex = request.as_ref().and_then(|scan| scan.feeder_duplex);
         let mut report = match result {
             Ok(report) => report,
             Err(ScannerError::FeederEmpty)
@@ -244,31 +246,27 @@ impl Workspace {
                     let _ = self.scanner.end_series();
                 }
                 self.edits.placement = super::Placement::Append;
-                self.status = Status::failure("Scan failed.", &error);
+                self.status = Status::scan_failure(&error, 0, feeder_duplex);
                 return;
             }
         };
         report.canceled |= cancel_requested;
-        let count = report.batch.pages.len();
-        if self.scanner.feeder_batches().is_some() && !report.canceled {
-            if count == 0
-                && report.batch.failures.is_empty()
-                && matches!(report.issue, None | Some(ScannerError::FeederEmpty))
-            {
-                self.scanner.schedule_next(ctx);
-                self.status = Status::message("Waiting for paper in the feeder.");
-                return;
-            }
-            if report.issue.is_some() || !report.batch.failures.is_empty() {
-                self.scanner.end_series();
-            }
+        if self.scanner.feeder_batches().is_some()
+            && !report.canceled
+            && report.batch.pages.is_empty()
+            && report.batch.failures.is_empty()
+            && matches!(report.issue, None | Some(ScannerError::FeederEmpty))
+        {
+            self.scanner.schedule_next(ctx);
+            self.status = Status::message("Waiting for paper in the feeder.");
+            return;
         }
-        let dpi = self
-            .scanner
-            .request(preview)
-            .and_then(|request| request.resolution)
-            .map(|dpi| dpi as f32);
+        let mut retained = 0;
+        let mut failed = !report.batch.failures.is_empty();
         if preview {
+            let dpi = request
+                .and_then(|scan| scan.resolution)
+                .map(|dpi| dpi as f32);
             if let Some(page) = report
                 .batch
                 .pages
@@ -287,45 +285,46 @@ impl Workspace {
             for (_, error) in report.batch.failures {
                 self.status.details.push(describe_error(&error));
                 self.status.text = "Could not read the scan preview.".into();
+                self.status.success = false;
             }
-        } else if count > 0 || !report.batch.failures.is_empty() {
+        } else if !report.batch.pages.is_empty() || failed {
             let profile = self.scanner.profile();
             match profile.frame_batch(&report.batch.pages) {
                 Ok(pages) => report.batch.pages = pages,
                 Err(error) => report.batch.failures.push(("Scan framing".into(), error)),
             }
-            let complete =
-                !report.canceled && report.issue.is_none() && report.batch.failures.is_empty();
+            retained = report.batch.pages.len();
+            failed = !report.batch.failures.is_empty();
+            let complete = !report.canceled && report.issue.is_none() && !failed;
             self.add_scans(report.batch, complete, ctx);
         }
         self.edits.placement = super::Placement::Append;
-        let canceled_series = if report.canceled {
+        // The last received sheet still needs the series regions and group.
+        let stop_feeder =
+            self.scanner.feeder_batches().is_some() && (report.issue.is_some() || failed);
+        let ended = if report.canceled || stop_feeder {
             self.scanner.end_series()
         } else {
             None
         };
         if let Some(error) = &report.issue {
-            self.status.details.push(describe_error(error));
-            self.status.text = if preview || count == 0 {
-                error.to_string()
-            } else {
-                format!(
-                    "Kept {}. {}",
-                    Status::quantity(count, "scanned page"),
-                    error
-                )
-            };
-            self.status.success = false;
-        } else if report.canceled && self.status.details.is_empty() {
-            self.status = if let Some(kept) = canceled_series {
-                let noun = if kept == 1 { "page" } else { "pages" };
-                Status::message(format!("Series canceled. Kept {kept} completed {noun}."))
-            } else if preview || count == 0 {
+            let mut status = Status::scan_failure(error, retained, feeder_duplex);
+            if failed {
+                status.details.append(&mut self.status.details);
+            }
+            self.status = status;
+        } else if report.canceled && !failed {
+            self.status = if let Some(kept) = ended {
+                Status::message(format!(
+                    "Series canceled. Kept {}.",
+                    Status::quantity(kept, "page")
+                ))
+            } else if retained == 0 {
                 Status::message("Scan canceled.")
             } else {
                 Status::message(format!(
                     "Scan canceled. Kept {}.",
-                    Status::quantity(count, "completed page")
+                    Status::quantity(retained, "page")
                 ))
             };
         }
