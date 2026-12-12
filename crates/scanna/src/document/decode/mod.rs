@@ -6,6 +6,7 @@ mod tiff;
 use std::{
     fs::File,
     io::{BufRead, BufReader, Cursor, Read, Seek},
+    ops::ControlFlow,
     path::Path,
 };
 
@@ -57,7 +58,10 @@ impl Page {
     }
 }
 
-pub(super) fn append(path: &Path, pages: &mut Vec<Page>) -> Result<(), DocumentError> {
+pub(super) fn visit<B>(
+    path: &Path,
+    mut visit: impl FnMut(Page) -> ControlFlow<B>,
+) -> Result<ControlFlow<B>, DocumentError> {
     let reader = open(path)?;
     let name = path
         .file_name()
@@ -66,12 +70,12 @@ pub(super) fn append(path: &Path, pages: &mut Vec<Page>) -> Result<(), DocumentE
 
     let Some(format) = reader.format() else {
         let mut input = reader.into_inner();
-        if is_jxl(input.fill_buf().map_err(DocumentError::Read)?) {
-            pages.push(jxl(input, name)?);
+        let page = if is_jxl(input.fill_buf().map_err(DocumentError::Read)?) {
+            jxl(input, name)?
         } else {
-            pages.push(decode_one(ImageReader::new(input), name, None, None)?);
-        }
-        return Ok(());
+            decode_one(ImageReader::new(input), name, None, None)?
+        };
+        return Ok(visit(page));
     };
     let mut input = reader.into_inner();
     if format == ImageFormat::Jpeg
@@ -88,8 +92,7 @@ pub(super) fn append(path: &Path, pages: &mut Vec<Page>) -> Result<(), DocumentE
             .read_to_end(&mut bytes)
             .map_err(DocumentError::Read)?;
         if bytes.len() as u64 <= JPEG_CACHE_LIMIT {
-            pages.push(Page::from_encoded(&bytes, name)?);
-            return Ok(());
+            return Ok(visit(Page::from_encoded(&bytes, name)?));
         }
         input.rewind().map_err(DocumentError::Read)?;
     }
@@ -97,7 +100,7 @@ pub(super) fn append(path: &Path, pages: &mut Vec<Page>) -> Result<(), DocumentE
         ImageFormat::Tiff => {
             let mut decoder = ::tiff::decoder::Decoder::new(&mut input)?;
             if decoder.more_images() {
-                return tiff::append(decoder, &name, pages);
+                return tiff::visit(decoder, &name, visit);
             }
             density::tiff(&mut decoder)
         }
@@ -106,13 +109,12 @@ pub(super) fn append(path: &Path, pages: &mut Vec<Page>) -> Result<(), DocumentE
         _ => None,
     };
     input.rewind().map_err(DocumentError::Read)?;
-    pages.push(decode_one(
+    Ok(visit(decode_one(
         ImageReader::with_format(input, format),
         name,
         dpi,
         None,
-    )?);
-    Ok(())
+    )?))
 }
 
 fn open(path: &Path) -> Result<ImageReader<BufReader<File>>, DocumentError> {

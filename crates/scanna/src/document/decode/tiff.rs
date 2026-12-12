@@ -1,4 +1,7 @@
-use std::io::{Read, Seek};
+use std::{
+    io::{Read, Seek},
+    ops::ControlFlow,
+};
 
 use image::{DynamicImage, ImageBuffer, Pixel, metadata::Orientation};
 use tiff::{
@@ -9,11 +12,11 @@ use tiff::{
 
 use crate::document::{DocumentError, Page};
 
-pub(super) fn append(
+pub(super) fn visit<B>(
     mut decoder: Decoder<impl Read + Seek>,
     name: &str,
-    pages: &mut Vec<Page>,
-) -> Result<(), DocumentError> {
+    mut visit: impl FnMut(Page) -> ControlFlow<B>,
+) -> Result<ControlFlow<B>, DocumentError> {
     let mut number = 1;
     loop {
         let (width, height) = decoder.dimensions()?;
@@ -28,9 +31,9 @@ pub(super) fn append(
         image.apply_orientation(orientation);
         let mut page = Page::from_image(image, format!("{name} [{number}]"))?;
         page.set_dpi(super::density::oriented(dpi, orientation));
-        pages.push(page);
-        if !decoder.more_images() {
-            return Ok(());
+        let step = visit(page);
+        if step.is_break() || !decoder.more_images() {
+            return Ok(step);
         }
         decoder.next_image()?;
         number += 1;
