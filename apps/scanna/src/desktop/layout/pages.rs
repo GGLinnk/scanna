@@ -1,4 +1,4 @@
-use eframe::egui;
+use eframe::egui::{self, AtomExt};
 
 use crate::desktop::{Workspace, theme};
 
@@ -103,16 +103,23 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
                     let texture = workspace.thumbnails.entry(index).or_insert_with(|| {
                         theme::texture(ui.ctx(), "page-thumbnail", &page.thumbnail())
                     });
-                    let image = egui::Image::new(&*texture)
-                        .max_width(THUMBNAIL_EDGE)
-                        .max_height(THUMBNAIL_EDGE);
+                    let image = egui::Atom::paint(egui::Vec2::splat(THUMBNAIL_EDGE), |ui, slot| {
+                        let pixels = texture.resolution_vec2();
+                        let size = pixels * (THUMBNAIL_EDGE / pixels.max_elem());
+                        let bounds = egui::Rect::from_center_size(slot.rect.center(), size);
+                        egui::Image::new(&*texture).paint_at(ui, bounds);
+                    });
                     let (label, caption) = tile_caption(ui, page, index + 1);
                     let marked = if workspace.edits.marked.is_empty() {
                         selected == Some(index)
                     } else {
                         workspace.edits.marked.contains(&index)
                     };
-                    let tile = egui::Button::image_and_text(image, caption)
+                    let text = caption
+                        .atom_grow(true)
+                        .atom_align(egui::Align2::LEFT_CENTER);
+                    let tile = egui::Button::new((image, text))
+                        .gap(ui.spacing().icon_spacing)
                         .selected(marked)
                         .frame_when_inactive(marked)
                         .sense(egui::Sense::click_and_drag())
@@ -130,20 +137,12 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
                     }
                     let [width, height] = page.dimensions();
                     let depth = page.bits_per_channel();
-                    let side = match page.sheet_side() {
-                        Some(scanna::SheetSide::Front) => "\nFront of sheet",
-                        Some(scanna::SheetSide::Back) => "\nBack of sheet",
-                        None => "",
-                    };
+                    let hint = format!("{label}\n{width} × {height} px\n{depth} bits per channel");
+                    let tile = tile.accessible_name(label);
                     if active && let Some(target) = drag::target(workspace, ui, &tile, index) {
                         drop_at = Some(target);
                     }
-                    if tile
-                        .on_hover_text(format!(
-                            "{label}{side}\n{width} × {height} px\n{depth} bits per channel"
-                        ))
-                        .clicked()
-                    {
+                    if tile.on_hover_text(hint).clicked() {
                         clicked = Some(index);
                     }
                 }
@@ -182,14 +181,31 @@ fn tile_caption(
         1 => Some("1 area".to_owned()),
         _ => Some(format!("{areas} areas")),
     };
-    let lines = if let Some(group) = page.group() {
+    let lines = if let Some(side) = page.sheet_side() {
+        let (face, suffix) = match side {
+            scanna::SheetSide::Front => ("Front", " · Front"),
+            scanna::SheetSide::Back => ("Back", " · Back"),
+        };
+        let short = name.strip_suffix(suffix).unwrap_or(name);
+        let title = page.group().unwrap_or(short);
+        let subtitle = match details {
+            Some(count) => format!("{face} · {count}"),
+            None if page.group().is_some() => format!("{face} · {short}"),
+            None => face.to_owned(),
+        };
+        Some((title, subtitle))
+    } else if let Some(group) = page.group() {
         let subtitle = details.map_or_else(|| name.to_owned(), |count| format!("{count}   {name}"));
         Some((group, subtitle))
     } else {
         details.map(|count| (name, count))
     };
-    let (label, text, rows) = if let Some((title, subtitle)) = lines {
-        // Keep the second line visible even with a long group or file name.
+    let mut job = egui::text::LayoutJob::default();
+    job.wrap.max_width = width;
+    job.wrap.break_anywhere = true;
+    let primary = egui::TextFormat::simple(font.clone(), color);
+    let mut label = if let Some((title, subtitle)) = lines {
+        // Fit the heading independently so a long name cannot push the side out of view.
         let mut heading = egui::text::LayoutJob::simple_singleline(
             format!("{number}   {title}").replace(['\r', '\n'], " "),
             font.clone(),
@@ -198,18 +214,24 @@ fn tile_caption(
         heading.wrap = egui::text::TextWrapping::truncate_at_width(width);
         let line = ui.painter().layout_job(heading);
         let visible = line.rows.first().map(|row| row.text()).unwrap_or_default();
-        (
-            format!("{number}   {title}\n{subtitle}"),
-            format!("{visible}\n{subtitle}"),
-            2,
-        )
+        job.append(&visible, 0., primary);
+        job.append(
+            &format!("\n{}", subtitle.replace(['\r', '\n'], " ")),
+            0.,
+            egui::TextFormat::simple(font, theme::palette(ui.ctx()).muted),
+        );
+        job.wrap.max_rows = 2;
+        format!("{number}   {title}\n{subtitle}")
     } else {
         let label = format!("{number}   {name}");
-        (label.clone(), label, 1)
+        job.append(&label.replace(['\r', '\n'], " "), 0., primary);
+        job.wrap.max_rows = 1;
+        label
     };
-    let mut job = egui::text::LayoutJob::simple(text, font, color, width);
-    job.wrap.max_rows = rows;
-    job.wrap.break_anywhere = true;
+    if page.sheet_side().is_some() && page.group().is_some() && areas > 0 {
+        label.push('\n');
+        label.push_str(name);
+    }
     (label, ui.painter().layout_job(job))
 }
 
