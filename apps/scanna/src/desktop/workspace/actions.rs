@@ -230,7 +230,7 @@ impl Workspace {
         if added > 0 {
             self.checkpoint();
             self.document.append(batch.pages);
-            self.edits.marked.clear();
+            self.clear_selection();
             self.edits.page_regions.clear();
             self.edits.scroll_to_page = true;
             self.dirty = true;
@@ -263,7 +263,7 @@ impl Workspace {
     }
 
     pub(in crate::desktop) fn select(&mut self, index: usize, ctx: &egui::Context) {
-        self.edits.marked.clear();
+        self.clear_selection();
         self.show_scanner_preview(false);
         if self.document.selection() != Some(index) {
             self.document.select(index);

@@ -32,7 +32,7 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         }
         if workspace.document.selection().is_some() {
             ui.add_enabled_ui(active, |ui| {
-                groups(workspace, ui, count);
+                groups(workspace, ui);
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_enabled_ui(active, |ui| {
@@ -156,7 +156,7 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     }
 }
 
-fn groups(workspace: &mut Workspace, ui: &mut egui::Ui, count: usize) {
+fn groups(workspace: &mut Workspace, ui: &mut egui::Ui) {
     let marked = workspace.edits.marked.len();
     let label = if marked > 0 {
         format!("{marked} selected")
@@ -185,7 +185,7 @@ fn groups(workspace: &mut Workspace, ui: &mut egui::Ui, count: usize) {
             ui.close();
         }
         if ui.button("Select all").clicked() {
-            workspace.edits.marked = (0..count).collect();
+            workspace.select_all();
             ui.close();
         }
         if ui.button("Select pages…").clicked() {
@@ -203,7 +203,7 @@ fn groups(workspace: &mut Workspace, ui: &mut egui::Ui, count: usize) {
             ui.close();
         }
         if ui.button("Clear selection").clicked() {
-            workspace.edits.marked.clear();
+            workspace.clear_selection();
             ui.close();
         }
         let names: Vec<_> = workspace

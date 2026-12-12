@@ -19,6 +19,7 @@ pub(in crate::desktop) enum Placement {
 #[derive(Default)]
 pub(in crate::desktop) struct Edits {
     pub marked: BTreeSet<usize>,
+    range_anchor: Option<usize>,
     pub page_list: Option<String>,
     pub group_name: String,
     pub group_target: Option<GroupTarget>,
@@ -40,7 +41,7 @@ pub(in crate::desktop) struct Edits {
 impl Workspace {
     pub(in crate::desktop) fn changed(&mut self, ctx: &egui::Context) {
         self.dirty = true;
-        self.edits.marked.clear();
+        self.clear_selection();
         self.edits.page_regions.clear();
         self.edits.scroll_to_page = true;
         self.thumbnails.clear();
@@ -80,30 +81,48 @@ impl Workspace {
         self.output_selection().cloned().collect()
     }
 
+    pub(in crate::desktop) fn clear_selection(&mut self) {
+        self.edits.range_anchor = None;
+        self.edits.marked.clear();
+    }
+
+    pub(in crate::desktop) fn select_all(&mut self) {
+        self.edits.range_anchor = None;
+        self.edits.marked = (0..self.document.pages().len()).collect();
+    }
+
     pub(in crate::desktop) fn mark(
         &mut self,
         index: usize,
         modifiers: egui::Modifiers,
         ctx: &egui::Context,
     ) {
-        let first = self.document.selection().unwrap_or(index);
-        let mut selected = std::mem::take(&mut self.edits.marked);
-        if modifiers.shift {
-            selected = (index.min(first)..=index.max(first)).collect();
-        } else if modifiers.command {
-            if selected.is_empty() {
-                selected.insert(first);
-            }
-            if !selected.insert(index) {
-                selected.remove(&index);
-            }
-        } else {
-            selected.clear();
+        if index >= self.document.pages().len() {
+            return;
         }
-        let focus = if selected.is_empty() || selected.contains(&index) {
+        let first = self.document.selection().unwrap_or(index);
+        if modifiers.shift {
+            let anchor = self.edits.range_anchor.unwrap_or(first);
+            self.select(index, ctx);
+            self.edits.range_anchor = Some(anchor);
+            self.edits.marked = (anchor.min(index)..=anchor.max(index)).collect();
+            return;
+        }
+        if !modifiers.command {
+            self.select(index, ctx);
+            return;
+        }
+        let mut selected = std::mem::take(&mut self.edits.marked);
+        if selected.is_empty() {
+            selected.insert(first);
+        }
+        if !selected.insert(index) {
+            selected.remove(&index);
+        }
+        let focus = if selected.contains(&index) {
             index
         } else {
-            *selected.first().unwrap_or(&index)
+            selected.first().copied().unwrap_or(index)
         };
         self.select(focus, ctx);
         self.edits.marked = selected;

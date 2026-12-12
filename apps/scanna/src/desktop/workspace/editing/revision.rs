@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 pub(in crate::desktop) struct Revision {
     document: Document,
     marked: BTreeSet<usize>,
+    range_anchor: Option<usize>,
 }
 
 impl Workspace {
@@ -16,6 +17,7 @@ impl Workspace {
         self.edits.history.push(Revision {
             document,
             marked: self.edits.marked.clone(),
+            range_anchor: self.edits.range_anchor,
         });
         self.edits.future.clear();
         self.edits.removed = false;
@@ -26,10 +28,12 @@ impl Workspace {
         let saved = Revision {
             document: std::mem::replace(&mut self.document, revision.document),
             marked: std::mem::take(&mut self.edits.marked),
+            range_anchor: self.edits.range_anchor,
         };
         self.edits.removed = false;
         self.changed(ctx);
         self.edits.marked = revision.marked;
+        self.edits.range_anchor = revision.range_anchor;
         saved
     }
 

@@ -66,6 +66,7 @@ impl Workspace {
             self.dirty = true;
             self.edits.scroll_to_page = true;
         }
+        self.edits.range_anchor = None;
         self.edits.marked = if marked {
             positions
         } else {

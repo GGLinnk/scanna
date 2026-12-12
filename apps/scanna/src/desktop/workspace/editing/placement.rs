@@ -111,9 +111,11 @@ impl Workspace {
         };
         self.remember(previous);
         let marks = std::mem::take(&mut self.edits.marked);
+        let anchor = self.edits.range_anchor;
         self.changed(ctx);
         self.status = if pending.target.is_rescan() {
             self.edits.marked = marks;
+            self.edits.range_anchor = anchor;
             Status::success("Page replaced.")
         } else {
             Status::success(format!(
