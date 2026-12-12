@@ -1,4 +1,4 @@
-use super::super::{Workspace, review::Review};
+use super::super::{Workspace, copies, review::Review};
 use super::{Browser, Conflict, FileMode, Selection};
 use crate::desktop::{layout, theme};
 use eframe::egui::{self, Key, Modifiers, RichText};
@@ -213,7 +213,10 @@ impl Browser {
         theme::separate_sections(ui);
         let groups =
             self.creating.is_none() && review == Review::Current && mode.tiff_pages().is_some();
-        let extra_rows = u8::from(groups) + u8::from(self.conflict.is_some());
+        let copies = self.creating.is_none() && matches!(mode, FileMode::Copies(_));
+        let extra_rows = u8::from(groups)
+            + u8::from(self.conflict.is_some())
+            + u8::from(copies) * copies::OPTION_ROWS;
         let extra_height =
             f32::from(extra_rows) * (theme::CONTROL_HEIGHT + ui.spacing().item_spacing.y);
         let height = (ui.available_height()
@@ -286,9 +289,28 @@ impl Browser {
                         self.selection.len()
                     )));
                 }
-                FileMode::Folder | FileMode::Batch(..) => {
+                FileMode::Folder | FileMode::Copies(_) | FileMode::Batch(..) => {
                     let path = self.folder().unwrap_or_else(|| self.directory.clone());
-                    ui.add(egui::Label::new(theme::muted(path.display().to_string())).truncate());
+                    if let FileMode::Copies(draft) = mode {
+                        ui.horizontal(|ui| {
+                            ui.label("Folder");
+                            let folder = path.display().to_string();
+                            ui.add(egui::Label::new(theme::muted(&folder)).truncate())
+                                .on_hover_text(folder);
+                        });
+                        let popup = layout::popup_open(ui.ctx());
+                        draft.show(ui);
+                        enter = enter
+                            && !popup
+                            && !layout::popup_open(ui.ctx())
+                            && ui.input_mut(|input| {
+                                input.consume_key(Modifiers::COMMAND, Key::Enter)
+                            });
+                    } else {
+                        ui.add(
+                            egui::Label::new(theme::muted(path.display().to_string())).truncate(),
+                        );
+                    }
                 }
             }
         }
@@ -320,7 +342,11 @@ impl Browser {
         }
         let label = if self.creating.is_some() {
             "Create folder"
-        } else if self.folder().is_some() && !matches!(mode, FileMode::Folder | FileMode::Batch(..))
+        } else if self.folder().is_some()
+            && !matches!(
+                mode,
+                FileMode::Folder | FileMode::Copies(_) | FileMode::Batch(..)
+            )
         {
             "Open folder"
         } else {
@@ -333,6 +359,7 @@ impl Browser {
                 | FileMode::Calibration
                 | FileMode::Authorities => "Open",
                 FileMode::Export(..) => "Save",
+                FileMode::Copies(draft) => draft.action(),
                 FileMode::Folder | FileMode::Batch(..) => "Choose folder",
             }
         };
@@ -349,10 +376,21 @@ impl Browser {
             |ui| {
                 ui.set_height(theme::CONTROL_HEIGHT);
                 if review == Review::Changed {
-                    let shortcut = ui.input_mut(|i| i.consume_key(Modifiers::ALT, Key::U));
+                    let shortcut = layout::alt_shortcut(ui, Key::U);
+                    let (action, help) = if copies {
+                        (
+                            "Review settings",
+                            "Use the updated scanner settings (Alt+U)",
+                        )
+                    } else {
+                        (
+                            "Update pages",
+                            "Use the current selection and crops (Alt+U)",
+                        )
+                    };
                     update = ui
-                        .add_enabled(active, theme::primary(ui, "Update pages"))
-                        .on_hover_text("Use the current selection and crops (Alt+U)")
+                        .add_enabled(active, theme::primary(ui, action))
+                        .on_hover_text(help)
                         .clicked()
                         || (active && shortcut);
                 } else if self.conflict.is_some() {
@@ -365,6 +403,11 @@ impl Browser {
                 } else if ui.add_enabled(enabled, theme::primary(ui, label)).clicked() {
                     enter = true;
                 }
+                if copies && review == Review::Current {
+                    let shortcut = egui::KeyboardShortcut::new(Modifiers::COMMAND, Key::Enter);
+                    ui.label(theme::muted(ui.ctx().format_shortcut(&shortcut)));
+                    ui.add_space(theme::SECTION_SPACE);
+                }
                 if ui.add(theme::quiet("Cancel")).clicked() {
                     if self.creating.take().is_none() && self.conflict.take().is_none() {
                         self.cancelled = true;
@@ -375,6 +418,7 @@ impl Browser {
                 }
                 let guidance = match review {
                     Review::Current => None,
+                    Review::Changed if copies => Some("Scanner settings changed. Alt+U"),
                     Review::Changed => Some("Pages changed. Press Alt+U to update."),
                     Review::Empty => Some("Add pages in the main window to save."),
                     Review::NeedsFolder => {

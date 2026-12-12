@@ -40,6 +40,13 @@ impl FileMode {
     }
 
     pub(super) fn review(&self, workspace: &Workspace) -> Review {
+        if let Self::Copies(draft) = self {
+            return if draft.current(workspace) {
+                Review::Current
+            } else {
+                Review::Changed
+            };
+        }
         let Some((saved, whole)) = self.source() else {
             return Review::Current;
         };
@@ -64,6 +71,10 @@ impl FileMode {
     }
 
     pub(super) fn update_pages(&mut self, workspace: &Workspace) {
+        if let Self::Copies(draft) = self {
+            draft.refresh(workspace);
+            return;
+        }
         if let Some((_, whole)) = self.source()
             && self.review(workspace) == Review::Changed
             && let Self::Export(_, pages, ..) | Self::Batch(pages, ..) = self

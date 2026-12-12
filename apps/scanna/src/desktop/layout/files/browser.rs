@@ -188,7 +188,7 @@ impl Browser {
             return true;
         }
         match mode {
-            FileMode::Folder | FileMode::Batch(..) => true,
+            FileMode::Folder | FileMode::Copies(_) | FileMode::Batch(..) => true,
             FileMode::Export(..) => listing::simple_name(self.name.trim()),
             _ => self.selection.iter().any(|&index| {
                 self.entries
@@ -248,7 +248,7 @@ impl Browser {
                     Some((paths, None))
                 }
             }
-            FileMode::Folder | FileMode::Batch(..) => Some((
+            FileMode::Folder | FileMode::Copies(_) | FileMode::Batch(..) => Some((
                 vec![self.folder().unwrap_or_else(|| self.directory.clone())],
                 None,
             )),

@@ -1,6 +1,7 @@
 //! Non-blocking, parent-centered file windows for import, export and output profiles.
 
 mod browser;
+mod copies;
 mod listing;
 mod review;
 
@@ -24,6 +25,7 @@ pub(in crate::desktop) enum FileMode {
     Authorities,
     Model(super::analysis::ModelFile),
     Folder,
+    Copies(Box<copies::CopyDraft>),
     Export(
         ExportFormat,
         Vec<Page>,
@@ -49,6 +51,7 @@ impl FileMode {
             Self::Source => "Choose scanner image",
             Self::Import => "Import images",
             Self::Folder => "Profile output folder",
+            Self::Copies(_) => "Scan with page copies",
             Self::Batch(_, _, _, Some(_)) => super::protection::FOLDER,
             Self::Batch(..) => "Export to folder",
             Self::Export(_, _, Some(_), _) => super::protection::DESTINATION,
@@ -183,8 +186,11 @@ impl Workspace {
                     | FileMode::Reader
                     | FileMode::Program
                     | FileMode::Folder
+                    | FileMode::Copies(_)
             );
             let enabled = self.worker.is_none()
+                && (!matches!(pending.mode, FileMode::Copies(_))
+                    || self.scanner.request(false).is_some())
                 && (!source || (!self.scanner_busy() && self.scanner.series_pages().is_none()));
             let close = owned(
                 parent,
@@ -223,7 +229,7 @@ impl Workspace {
             return;
         };
         self.last_folder = match mode {
-            FileMode::Folder | FileMode::Batch(..) => Some(path.clone()),
+            FileMode::Folder | FileMode::Copies(_) | FileMode::Batch(..) => Some(path.clone()),
             _ => path.parent().map(|dir| dir.to_owned()),
         };
         let operation = match mode {
@@ -258,6 +264,15 @@ impl Workspace {
                 return;
             }
             FileMode::Import => Operation::Import(paths),
+            FileMode::Copies(draft) => {
+                match scanna::PageCopies::new(&path, draft.format) {
+                    Ok(copies) => self.scan_with_copies(copies, draft.series, ctx),
+                    Err(error) => {
+                        self.status = Status::failure("Cannot prepare page copies.", &error)
+                    }
+                }
+                return;
+            }
             FileMode::Folder => {
                 self.scanner.options.output.directory = path;
                 self.preferences.visible = true;

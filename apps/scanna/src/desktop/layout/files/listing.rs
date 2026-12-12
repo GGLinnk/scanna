@@ -61,7 +61,7 @@ impl Entry {
             }
             FileMode::Export(format, ..) => scanna::ExportFormat::from_path(&self.path)
                 .is_ok_and(|f| f.extension() == format.extension()),
-            FileMode::Folder | FileMode::Batch(..) => false,
+            FileMode::Folder | FileMode::Copies(_) | FileMode::Batch(..) => false,
         }
     }
 }

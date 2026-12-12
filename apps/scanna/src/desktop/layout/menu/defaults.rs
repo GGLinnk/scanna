@@ -6,6 +6,7 @@ pub(super) const MENUS: [(&str, Key, &[Entry]); 6] = [
         Key::F,
         &[
             ("Open images…", Key::O, Open),
+            ("Scan with page copies…", Key::C, PageCopies),
             ("Export…", Key::E, Export),
             ("Export searchable PDF…", Key::B, Searchable),
             ("Export text…", Key::T, Text),
