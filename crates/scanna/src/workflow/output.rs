@@ -108,7 +108,7 @@ impl OutputPlan {
             scanner: "Scanna",
             first_page: 1,
         };
-        self.write_parts(fields, format, 0, &ExportSettings::default())
+        self.write_parts(fields, format, 0, &ExportSettings::default(), None)
     }
 
     fn write_parts(
@@ -117,6 +117,7 @@ impl OutputPlan {
         format: ExportFormat,
         limit: usize,
         encoding: &ExportSettings,
+        password: Option<&str>,
     ) -> Result<Vec<PathBuf>, DocumentError> {
         if fields.pages.is_empty() {
             return Err(DocumentError::EmptyExport);
@@ -130,7 +131,7 @@ impl OutputPlan {
             (true, n) => n,
         };
         self.write_chunks(&fields, count, format.extension(), |part, path| {
-            format.write_with(part.pages, path, encoding, false, None)
+            format.write_with(part.pages, path, encoding, false, password)
         })
     }
 
@@ -228,6 +229,46 @@ impl ScanProfile {
         pages: &[Page],
         profile_name: &str,
     ) -> Result<Vec<PathBuf>, DocumentError> {
+        self.save_parts(pages, profile_name, None)
+    }
+
+    /// Checks whether every output in this batch can be password protected.
+    pub fn can_protect_batch(&self) -> bool {
+        matches!(self.format, ExportFormat::Pdf | ExportFormat::SearchablePdf)
+            && self.batch.copies.is_empty()
+            && self.batch.contact_sheet.is_none()
+    }
+
+    /// Writes each group and page range as a separately encrypted PDF.
+    ///
+    /// The password applies to this call only and is never part of a profile.
+    /// Existing documents keep their names and contents.
+    ///
+    /// # Errors
+    ///
+    /// A non-PDF format, extra copies, a contact sheet or an invalid password stops the entire request before any file is created.
+    /// A later failure leaves completed encrypted files intact.
+    pub fn save_batch_protected(
+        &self,
+        pages: &[Page],
+        profile_name: &str,
+        password: &str,
+    ) -> Result<Vec<PathBuf>, DocumentError> {
+        if !self.can_protect_batch() {
+            return Err(DocumentError::UnprotectedCopies);
+        }
+        if !ExportFormat::valid_password(password) {
+            return Err(DocumentError::InvalidPassword);
+        }
+        self.save_parts(pages, profile_name, Some(password))
+    }
+
+    fn save_parts(
+        &self,
+        pages: &[Page],
+        profile_name: &str,
+        password: Option<&str>,
+    ) -> Result<Vec<PathBuf>, DocumentError> {
         if pages.is_empty() {
             return Err(DocumentError::EmptyExport);
         }
@@ -300,6 +341,7 @@ impl ScanProfile {
                     format,
                     self.batch.max_pages,
                     &self.export,
+                    password,
                 )?);
             }
             if let Some(layout) = self.batch.contact_sheet {
