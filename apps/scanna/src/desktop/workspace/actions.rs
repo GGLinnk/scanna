@@ -55,12 +55,12 @@ impl Workspace {
     }
 
     fn mark_exported(&mut self, saved: Option<Vec<scanna::Page>>) {
+        let mut current = self.document.output_views();
         if let Some(pages) = saved
-            && pages.len() == self.document.pages().len()
             && pages
                 .iter()
-                .zip(self.document.pages())
-                .all(|(page, current)| page.same_view(current))
+                .all(|page| current.next().is_some_and(|view| view.same_view(page)))
+            && current.next().is_none()
         {
             self.dirty = false;
             self.close_dialog = false;
@@ -231,8 +231,6 @@ impl Workspace {
             self.checkpoint();
             self.document.append(batch.pages);
             self.clear_selection();
-            self.edits.page_regions.clear();
-            self.edits.page_region = 0;
             self.edits.cropping = false;
             self.edits.scroll_to_page = true;
             self.dirty = true;
@@ -269,8 +267,6 @@ impl Workspace {
         self.show_scanner_preview(false);
         if self.document.selection() != Some(index) {
             self.document.select(index);
-            self.edits.page_regions.clear();
-            self.edits.page_region = 0;
             self.edits.cropping = false;
             self.edits.scroll_to_page = true;
             self.canvas.reset();
