@@ -9,7 +9,9 @@ use super::{Operation, Status, Workspace};
 use crate::desktop::worker::AdjustmentResult;
 use eframe::egui;
 use revision::Revision;
-use scanna::{Cleanup, Document, GroupTarget, ImportBatch, Page, PageNumber, PageSelection};
+use scanna::{
+    Cleanup, Document, GroupTarget, ImportBatch, Page, PageNumber, PageSelection, PageTurn,
+};
 use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -195,17 +197,39 @@ impl Workspace {
     }
 
     pub(in crate::desktop) fn rotate(&mut self, clockwise: bool, ctx: &egui::Context) {
-        let Some(current) = self.document.selection() else {
+        self.turn_pages(
+            if clockwise {
+                PageTurn::Right
+            } else {
+                PageTurn::Left
+            },
+            ctx,
+        );
+    }
+
+    pub(in crate::desktop) fn turn_pages(&mut self, turn: PageTurn, ctx: &egui::Context) {
+        let Some(selection) = self.group_selection() else {
             return;
         };
-        let indices = self.indices();
-        self.checkpoint();
-        for index in indices {
-            self.document.select(index);
-            self.document.rotate(clockwise);
-        }
-        self.document.select(current);
+        let before = self.document.clone();
+        let count = match self.document.rotate_pages(&selection, turn) {
+            Ok(count) => count,
+            Err(error) => {
+                self.status = Status::failure("Could not rotate the selected pages.", &error);
+                return;
+            }
+        };
+        self.remember(before);
         self.rotation_changed(ctx);
+        let direction = match turn {
+            PageTurn::Left => "left",
+            PageTurn::Right => "right",
+            PageTurn::Half => "by 180°",
+        };
+        self.status = Status::success(format!(
+            "Rotated {} {direction}.",
+            Status::quantity(count, "page")
+        ));
     }
 
     pub(in crate::desktop) fn rotate_selected_backs(&mut self, ctx: &egui::Context) {
