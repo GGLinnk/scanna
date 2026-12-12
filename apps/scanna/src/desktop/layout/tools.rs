@@ -47,10 +47,12 @@ pub(super) fn adjustments(w: &mut Workspace, ui: &mut egui::Ui) {
             (&mut cleanup.deskew, "Straighten text"),
             (&mut cleanup.trim, "Trim margins"),
             (&mut cleanup.sharpen, "Sharpen"),
-
             (&mut cleanup.skip_blank, "Remove blank pages"),
         ] {
             ui.checkbox(setting, label);
+        }
+        if cleanup.skip_blank {
+            w.scanner.skip_blank_backs = false;
         }
         theme::separate_sections(ui);
         ui.label(theme::emphasis("Orientation"));

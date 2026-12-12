@@ -81,11 +81,11 @@ pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui:
                 workspace.choose_sample(ui.ctx());
             }
             ui.add_enabled_ui(settings_enabled, |ui| {
-                ui.add_space(if tall {
-                    theme::SECTION_SPACE + theme::ACTION_PADDING
-                } else {
-                    theme::ITEM_SPACE
-                });
+                if tall {
+                    ui.add_space(theme::SECTION_SPACE + theme::ACTION_PADDING);
+                } else if !workspace.scanner.can_edit_duplex() {
+                    ui.add_space(theme::ITEM_SPACE);
+                }
                 settings(workspace, ui);
                 ui.add_space(if tall {
                     theme::SECTION_SPACE * 2.
@@ -291,8 +291,44 @@ fn device(workspace: &mut Workspace, ui: &mut egui::Ui) {
     }
 }
 
+fn source_label(workspace: &mut Workspace, ui: &mut egui::Ui) -> egui::Response {
+    if !workspace.scanner.can_edit_duplex() {
+        return ui.label(theme::emphasis("Source"));
+    }
+    let height = if ui.ctx().viewport_rect().height() < COMPACT_HEIGHT {
+        COMPACT_SOURCE_HEIGHT
+    } else {
+        theme::FIELD_HEIGHT
+    };
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), height),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.spacing_mut().interact_size.y = height;
+            let label = ui.label(theme::emphasis("Source"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if workspace.scanner.options.cleanup.skip_blank {
+                    ui.label(theme::muted("All blanks skipped"))
+                        .on_hover_text(super::super::ALL_BLANKS_HINT);
+                } else {
+                    let mut skip = workspace.skips_blank_backs();
+                    if ui
+                        .checkbox(&mut skip, "Skip blank backs")
+                        .on_hover_text(super::super::SKIP_BACKS_HINT)
+                        .changed()
+                    {
+                        workspace.set_skip_blank_backs(skip);
+                    }
+                }
+            });
+            label
+        },
+    )
+    .inner
+}
+
 fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
-    let label = ui.label(theme::emphasis("Source"));
+    let label = source_label(workspace, ui);
     let mut selected = workspace.scanner.source;
     let source = workspace.scanner.sources.get(selected);
     ui.add_enabled_ui(source.is_some(), |ui| {
@@ -382,7 +418,7 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
                 "Set a physical rectangle before scanning. Page crops are relative to this rectangle."
             ).changed()
         };
-        let area_changed = if workspace.scanner.can_rotate_backs() {
+        let area_changed = if workspace.scanner.can_edit_duplex() {
             ui.columns(COMPACT_COLUMNS, |columns| {
                 let area_changed = limit(&mut columns[0], "Limit area");
                 let mut turn = workspace.duplex_back() == scanna::DuplexBack::Rotate180;

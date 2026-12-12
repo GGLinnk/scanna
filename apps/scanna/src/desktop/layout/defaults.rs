@@ -1,5 +1,9 @@
 use crate::document::ExportFormat;
 
+pub(super) const SKIP_BACKS_HINT: &str =
+    "Skip blank backs before cropping. Keep every front. Switching sources resets this choice.";
+pub(super) const ALL_BLANKS_HINT: &str =
+    "Turn off Remove blank pages in Adjust to skip only blank backs.";
 pub(super) const BACK_SIDE_HINT: &str =
     "Turn each back 180° before cropping. Switching sources resets this choice.";
 pub(super) const SCANNER_WIDTH: f32 = 320.0;

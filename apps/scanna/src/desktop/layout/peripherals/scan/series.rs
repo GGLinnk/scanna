@@ -63,10 +63,18 @@ pub(super) fn summary(workspace: &Workspace, ui: &mut egui::Ui, session: &ScanSe
     theme::separate_sections(ui);
     ui.label(theme::emphasis("Series settings"));
     let paper = profile.paper.label();
-    let frame = match profile.regions.len() {
-        0 => format!("{paper} paper size"),
-        1 => "One crop per page".to_owned(),
-        count => format!("{count} crops per page"),
+    let frame = if workspace.skips_blank_backs() {
+        let areas = match profile.regions.len() {
+            0 => paper.to_owned(),
+            count => Status::quantity(count, "crop"),
+        };
+        format!("{areas}  ·  Skip blank backs")
+    } else {
+        match profile.regions.len() {
+            0 => format!("{paper} paper size"),
+            1 => "One crop per page".to_owned(),
+            count => format!("{count} crops per page"),
+        }
     };
     ui.label(frame);
     if let Some(area) = request.area {

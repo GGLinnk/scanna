@@ -1,6 +1,7 @@
 pub(super) const SERIES_TIME_WIDTH: f32 = 72.;
 pub(super) const CAPTURE_LIMIT_WIDTH: f32 = 60.;
 pub(super) const MINIMUM_GROUP_WIDTH: f32 = 72.;
+pub(super) const COMPACT_SOURCE_HEIGHT: f32 = 24.;
 pub(super) const COMPACT_HEIGHT: f32 = 720.;
 pub(super) const FULL_CONTROL_WIDTH: f32 = 144.;
 pub(super) const PROFILE_WIDTH: f32 = 86.;
