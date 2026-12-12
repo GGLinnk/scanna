@@ -317,3 +317,39 @@ fn the_move_window_accepts_the_shortcut_and_page_menu_mnemonic() {
     workspace.edits.marked = [0, 1].into();
     assert!(!Place.enabled(&workspace));
 }
+
+#[test]
+fn the_current_area_and_one_sided_feeder_are_available_for_rescans() {
+    let ctx = egui::Context::default();
+    let mut workspace = Workspace::empty();
+    let device = scanna::Scanner::sample();
+    workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
+    workspace.scanner.devices.push(device);
+    workspace.scanner.reset_for_source(0);
+    workspace.receive_test_scan(&ctx);
+    workspace
+        .scanner
+        .use_regions(vec![[0., 0., 0.25, 1.], [0.25, 0., 1., 1.]], 1);
+    let command = Modifiers::COMMAND | Modifiers::CTRL;
+    assert!(Rescan.enabled(&workspace));
+    send(
+        &mut workspace,
+        &ctx,
+        command | Modifiers::SHIFT,
+        Some(Key::K),
+    );
+    assert!(workspace.busy());
+    workspace.finish_pending_for_test(&ctx);
+    assert_eq!(workspace.document.pages().len(), 1);
+    assert_eq!(workspace.document.page().unwrap().dimensions(), [990, 820]);
+    assert_eq!(workspace.scanner.options.regions.len(), 2);
+    assert_eq!(workspace.scanner.region, 1);
+    for index in 0..workspace.scanner.sources.len() {
+        workspace.scanner.reset_for_source(index);
+        assert!(Insert.enabled(&workspace));
+        assert_eq!(
+            Rescan.enabled(&workspace),
+            !workspace.scanner.sources[index].duplex
+        );
+    }
+}
