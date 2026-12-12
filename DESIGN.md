@@ -174,6 +174,18 @@ Reserve the row height from the file list so the save and cancel actions stay in
 
 Clear consent after a change to the reviewed pages and cancel any pending replacement when consent changes.
 
+Keep a [replacement decision](https://learn.microsoft.com/en-us/windows/win32/uxguide/mess-confirm) next to the file name in the independent export window.
+
+Reserve one control row for the existing file notice and the effect of keeping both files.
+
+Keep **Keep both** available during the file check and give it the primary style.
+
+Enable **Replace file** only after reading the destination successfully.
+
+Keep the two [keyboard choices](apps/scanna/src/desktop/layout/files/browser/conflict.rs) distinct from **Save** so repeated Enter cannot confirm replacement.
+
+Align the shortcut hints with the action labels and leave a section gap between choices.
+
 Open **Scan area** at 500 by 430 points.
 Use a 144 point list of sizes and leave 20 points before the dimensions.
 Make each choice at least 30 points high and keep the selected size visible while editing the right column.
