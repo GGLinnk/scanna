@@ -54,13 +54,27 @@ impl Document {
 
     /// Lists group names in order of first appearance.
     pub fn groups(&self) -> Vec<&str> {
-        let mut names = Vec::new();
+        self.group_counts()
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect()
+    }
+
+    /// Lists named groups and their page counts in order of first appearance.
+    ///
+    /// Ungrouped pages do not appear in the result.
+    /// Use [`PageSelection::for_group`] to locate a group's pages.
+    pub fn group_counts(&self) -> Vec<(&str, usize)> {
+        let mut positions = std::collections::HashMap::new();
+        let mut groups = Vec::new();
         for name in self.pages.iter().filter_map(Page::group) {
-            if !names.contains(&name) {
-                names.push(name);
-            }
+            let index = positions.entry(name).or_insert_with(|| {
+                groups.push((name, 0));
+                groups.len() - 1
+            });
+            groups[*index].1 += 1;
         }
-        names
+        groups
     }
 
     /// Assigns existing pages to a group independently of the visible selection.

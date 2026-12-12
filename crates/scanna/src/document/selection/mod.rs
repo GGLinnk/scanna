@@ -93,6 +93,21 @@ impl PageSelection {
         Ok(Self::merge(spans))
     }
 
+    /// Selects every page with the given group name, in document order.
+    ///
+    /// Names are case-sensitive.
+    /// Empty and missing names return `None` so clients can keep the previous selection.
+    pub fn for_group(pages: &[Page], name: &str) -> Option<Self> {
+        let name = name.trim();
+        Self::from_indices(
+            pages
+                .iter()
+                .enumerate()
+                .filter_map(|(index, page)| (page.group() == Some(name)).then_some(index)),
+        )
+        .ok()
+    }
+
     fn merge(mut spans: Vec<Range<usize>>) -> Self {
         spans.sort_unstable_by_key(|span| span.start);
         // Keep the earlier interval and merge both overlaps and adjacent pages.
