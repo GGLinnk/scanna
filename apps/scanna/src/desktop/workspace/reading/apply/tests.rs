@@ -7,7 +7,9 @@ fn sample(ctx: &egui::Context) -> Workspace {
         "/../../crates/scanna/assets/sample.png"
     )))
     .unwrap();
-    let page = Page::from_image(source, "Letter".into()).unwrap();
+    // Keep the number line on the left and a blank area on the right.
+    let number = source.crop_imm(80, 270, 1152, 112);
+    let page = Page::from_image(number, "Letter".into()).unwrap();
     let mut spread = page.clone();
     spread.set_areas(&Page::BOOK_SPREAD, AreaIndex(1)).unwrap();
     let mut workspace = Workspace::empty();
@@ -18,8 +20,8 @@ fn sample(ctx: &egui::Context) -> Workspace {
     workspace.finish_pending_for_test(ctx);
     let reading = workspace.edits.reading.as_mut().unwrap();
     assert_eq!(reading.text.len(), 3);
-    assert!(reading.text[0].contains("42871"));
-    assert!(reading.text[1].contains("42871"));
+    assert_eq!(reading.text[0], "Document number 42871");
+    assert_eq!(reading.text[1], reading.text[0]);
     assert!(reading.text[2].is_empty());
     reading.text[0] = reading.text[0].replace("42871", "90210");
     reading.text[1] = reading.text[1].replace("42871", "31415");
