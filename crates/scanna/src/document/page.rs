@@ -112,6 +112,14 @@ impl Page {
         self.side
     }
 
+    // A scanner response can carry old document tags. The transfer owns the physical order
+    // and only the active job may assign groups that affect subsequent filing.
+    pub(crate) fn begin_capture(&mut self, number: usize) {
+        self.name = format!("Scan {number:03}");
+        self.side = None;
+        self.set_group("");
+    }
+
     pub(crate) fn set_sheet_side(&mut self, side: SheetSide) {
         self.side = Some(side);
         for view in self.area_views_mut() {

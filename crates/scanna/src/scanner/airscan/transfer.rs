@@ -3,7 +3,8 @@ use super::{
     defaults::{CANCEL_POLL, MAX_PAGE_BYTES},
     retry::PageWait,
 };
-use crate::{Acquisition, ImportBatch, Page, ScanPreview, ScanRequest, ScannerError};
+use crate::{Acquisition, ImportBatch, ScanPreview, ScanRequest, ScannerError};
+use std::ops::ControlFlow;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     mpsc,
@@ -99,7 +100,14 @@ pub(in crate::scanner) fn acquire(
     let client = agent(base)?;
     let input = capabilities(&client, base)?
         .into_iter()
-        .find(|c| c.source.id == request.source_id)
+        .find(|c| {
+            super::matches(
+                &c.source,
+                &request.source_id,
+                request.resolution,
+                request.color,
+            )
+        })
         .ok_or(ScannerError::SourceMissing)?;
     request.verify_feed(input.source.feeder, input.source.duplex)?;
     let settings = input.settings(request)?;
@@ -150,16 +158,23 @@ pub(in crate::scanner) fn acquire(
                 .with_config()
                 .limit(MAX_PAGE_BYTES)
                 .read_to_vec()?;
-            let mut page = Page::from_encoded(
-                &bytes,
-                format!("Scan {:03}", preview.received(&result.batch) + 1),
-            )?;
-            if let Some(dpi) = request.resolution {
-                page.set_dpi(Some([dpi as f32; 2]));
-            }
-            preview.update(|| Some((page.preview(), page.dimensions())));
-            preview.accept(&mut result.batch, page);
-            if !input.source.feeder || request.at_limit(preview.received(&result.batch)) {
+            let outcome = ImportBatch::visit_encoded(&bytes, "Scan", |mut page| {
+                page.begin_capture(preview.received(&result.batch) + 1);
+                if let Some(dpi) = request.resolution {
+                    page.set_dpi(Some([dpi as f32; 2]));
+                }
+                preview.update(|| Some((page.preview(), page.dimensions())));
+                preview.accept(&mut result.batch, page);
+                if !input.source.feeder
+                    || request.at_limit(preview.received(&result.batch))
+                    || cancel.load(Ordering::Relaxed)
+                {
+                    ControlFlow::Break(())
+                } else {
+                    ControlFlow::Continue(())
+                }
+            })?;
+            if outcome.is_break() {
                 break;
             }
             wait = PageWait::new();
