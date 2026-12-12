@@ -117,7 +117,7 @@ impl Command {
             Apply => (shift, Key::Enter),
             Read => (shift, Key::T),
             Analyze => (shift, Key::I),
-            Details => (shift, Key::D),
+            Details => return Some(super::super::defaults::details_shortcut()),
             Fit => (command, Key::Num0),
             Bed => (command, Key::B),
             Page => (command, Key::L),
@@ -181,7 +181,9 @@ impl Command {
             Timer => scanner.countdown().is_some() && scanner.group_draft.is_none(),
             Finish => series,
             Cancel => false,
-            Details => w.operation_details.is_some() || !w.status.details.is_empty(),
+            Details => {
+                w.operation_details.is_some() || w.status.has_report() || w.last_export.is_some()
+            }
             Refresh | Network | Sample | ImageSource | Profiles => !series && !w.scanner_busy(),
             Insert | Rescan => {
                 has && !series

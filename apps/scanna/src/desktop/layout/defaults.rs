@@ -26,6 +26,13 @@ pub(super) const STATUS_MARGIN: i8 = 4;
 pub(in crate::desktop) const READING_WINDOW: &str = "Recognized text";
 pub(super) const READING_SIZE: [f32; 2] = [580., 460.];
 pub(super) const DETAILS_TITLE: &str = "Operation details";
+pub(super) const FILE_REPORT_SIZE: [f32; 2] = [640., 480.];
+pub(super) const FILE_REPORT_ROWS: f32 = 5.;
+pub(super) const REPORT_FOLDER_SHARE: f32 = 0.4;
+pub(super) fn details_shortcut() -> eframe::egui::KeyboardShortcut {
+    use eframe::egui::{Key, KeyboardShortcut, Modifiers};
+    KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::D)
+}
 pub(super) const DETAILS_SIZE: [f32; 2] = [540., 360.];
 pub(super) const MIN_TOOL_WIDTH: f32 = 500.;
 pub(super) const MIN_TOOL_HEIGHT: f32 = 370.;

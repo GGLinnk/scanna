@@ -37,7 +37,7 @@ fn instructions_precede_wrapped_diagnostics_at_every_scale() {
         text: "Export failed. 2 pages still open.".into(),
         guidance: "Check the selected folder and file permissions.",
         details: vec![format!("{}.png", "WideFilename".repeat(10))],
-        success: false,
+        ..Status::default()
     });
 }
 
@@ -77,7 +77,7 @@ fn check_report(report: &Status) {
             context.set_theme(theme);
             theme::configure(&context);
             for size in [DETAILS_SIZE, [MIN_TOOL_WIDTH, DETAILS_SIZE[1]]] {
-                let draw = |ui: &mut egui::Ui| details(ui, report);
+                let draw = |ui: &mut egui::Ui| details(ui, report, &mut 0);
                 tool_labels(&context, scale, size, draw);
                 let labels = tool_labels(&context, scale, size, draw);
                 let names = [
@@ -220,4 +220,88 @@ fn a_bed_preview_does_not_contribute_a_physical_side() {
     workspace.finish_pending_for_test(&context);
     assert!(workspace.document().pages().is_empty());
     assert!(workspace.scanner.preview.is_some());
+}
+
+#[test]
+fn edits_keep_the_last_report_and_a_new_export_does_not_replace_an_open_one() {
+    let context = egui::Context::default();
+    let mut workspace = Workspace::empty();
+    let first = Status {
+        files: vec!["North/Sheet.pdf".into(), "West/Sheet.pdf".into()].into(),
+        success: true,
+        ..Status::message("Saved 2 files.")
+    };
+    workspace.last_export = Some(first);
+    workspace.status = Status::message("Rotated one page");
+    open_details(&mut workspace, &context);
+    workspace.selected_export = 1;
+    workspace.status = Status {
+        files: vec!["South/Sheet.pdf".into()].into(),
+        success: true,
+        ..Status::message("Saved South/Sheet.pdf")
+    };
+    assert_eq!(
+        workspace.operation_details.as_ref().unwrap().text,
+        "Saved 2 files."
+    );
+    open_details(&mut workspace, &context);
+    assert_eq!(workspace.selected_export, 0);
+    assert_eq!(
+        workspace.operation_details.as_ref().unwrap().files,
+        workspace.status.files
+    );
+}
+
+#[test]
+fn a_long_file_list_accepts_pointer_and_keyboard_and_copies_only_committed_paths() {
+    use egui::{Key, Modifiers, OutputCommand};
+    use egui_kittest::kittest::Queryable;
+    let files = (1..=240)
+        .map(|id| format!("Group {id}/Scan {id:02}.pdf"))
+        .collect::<Vec<_>>();
+    let report = Status {
+        files: files.iter().map(std::path::PathBuf::from).collect(),
+        destination: Some("Blocked/Scan 01.pdf".into()),
+        ..Status::failure("Batch stopped.", &scanna::DocumentError::InvalidDestination)
+    };
+    let mut view = egui_kittest::Harness::builder()
+        .with_size([MIN_TOOL_WIDTH, FILE_REPORT_SIZE[1]])
+        .with_context_setup(theme::configure)
+        .with_pixels_per_point(1.5)
+        .build_ui_state(|ui, selected| details(ui, &report, selected), 0);
+    view.run();
+    view.get_by_label("Blocked/Scan 01.pdf");
+    view.get_by_label_contains("Scan 02.pdf").click();
+    view.run();
+    assert_eq!(*view.state(), 1);
+    for (key, index) in [
+        (Key::End, 239),
+        (Key::ArrowDown, 239),
+        (Key::ArrowUp, 238),
+        (Key::Home, 0),
+        (Key::ArrowUp, 0),
+        (Key::ArrowDown, 1),
+    ] {
+        view.key_press(key);
+        view.run();
+        assert_eq!(*view.state(), index);
+        view.get_by_label(&files[index]);
+    }
+    for (key, expected) in [(Key::P, files[1].clone()), (Key::C, files.join("\n"))] {
+        view.event(egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::ALT,
+        });
+        view.step();
+        assert!(
+            view.output()
+                .platform_output
+                .commands
+                .iter()
+                .any(|cmd| matches!(cmd, OutputCommand::CopyText(text) if text == &expected))
+        );
+    }
 }

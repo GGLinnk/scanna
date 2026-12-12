@@ -1,3 +1,4 @@
+mod saved;
 #[cfg(test)]
 mod tests;
 
@@ -10,7 +11,9 @@ use crate::{
     printer,
 };
 
-use super::defaults::{COMPACT_WINDOW_WIDTH, DETAILS_SIZE, DETAILS_TITLE, QUICK_FORMATS};
+use super::defaults::{
+    COMPACT_WINDOW_WIDTH, DETAILS_SIZE, DETAILS_TITLE, FILE_REPORT_SIZE, QUICK_FORMATS,
+};
 
 pub(super) fn toolbar(w: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     theme::action_row(ui, |ui| {
@@ -148,10 +151,18 @@ pub(super) fn status(workspace: &mut Workspace, ui: &mut egui::Ui) {
             );
             return;
         }
-        if !workspace.status.details.is_empty()
+        if workspace.status.has_report()
             && ui
-                .link("Details")
-                .on_hover_text("View operation details")
+                .link(if workspace.status.success {
+                    "Saved files"
+                } else {
+                    "Details"
+                })
+                .on_hover_text(format!(
+                    "View operation details ({})",
+                    ui.ctx()
+                        .format_shortcut(&super::defaults::details_shortcut())
+                ))
                 .clicked()
         {
             open_details(workspace, ui.ctx());
@@ -207,31 +218,69 @@ pub(super) fn open_details(workspace: &mut Workspace, ctx: &egui::Context) {
     if workspace.operation_details.is_some() {
         super::focus(ctx, DETAILS_TITLE);
     }
-    if !workspace.status.details.is_empty() {
-        workspace.operation_details = Some(workspace.status.clone());
+    let report = if workspace.status.has_report() {
+        Some(&workspace.status)
+    } else if workspace.operation_details.is_none() {
+        workspace.last_export.as_ref()
+    } else {
+        None
+    };
+    if let Some(report) = report {
+        if workspace
+            .operation_details
+            .as_ref()
+            .is_none_or(|old| !std::sync::Arc::ptr_eq(&old.files, &report.files))
+        {
+            workspace.selected_export = 0;
+        }
+        workspace.operation_details = Some(report.clone());
     }
 }
 
-fn details(ui: &mut egui::Ui, status: &Status) {
+fn details(ui: &mut egui::Ui, status: &Status, selected: &mut usize) {
     egui::ScrollArea::vertical()
-        .id_salt(&status.text)
+        .id_salt((&status.text, status.files.first(), status.files.last()))
         .show(ui, |ui| {
-            ui.heading(&status.text);
+            if status.success {
+                ui.heading("Export complete");
+            } else {
+                ui.heading(&status.text);
+            }
             if !status.guidance.is_empty() {
                 ui.add(egui::Label::new(status.guidance).wrap().selectable(true));
             }
-            theme::separate_sections(ui);
-            ui.label(theme::emphasis("Technical details"));
-            for detail in &status.details {
-                ui.add(egui::Label::new(detail).selectable(true).wrap());
+            if let Some(path) = &status.destination {
                 theme::separate_sections(ui);
+                ui.label(theme::emphasis("Not saved").color(theme::palette(ui.ctx()).error));
+                saved::path_label(ui, path);
+            }
+            if !status.files.is_empty() {
+                theme::separate_sections(ui);
+                saved::show(ui, &status.files, selected);
+            }
+            if !status.details.is_empty() {
+                theme::separate_sections(ui);
+                ui.label(theme::emphasis("Technical details"));
+                for detail in &status.details {
+                    ui.add(egui::Label::new(detail).selectable(true).wrap());
+                    theme::separate_sections(ui);
+                }
             }
         });
 }
 
 pub(super) fn dialogs(workspace: &mut Workspace, ui: &mut egui::Ui) {
     if let Some(report) = &workspace.operation_details
-        && super::auxiliary(ui, DETAILS_TITLE, DETAILS_SIZE, |ui| details(ui, report))
+        && super::auxiliary(
+            ui,
+            DETAILS_TITLE,
+            if report.files.len() <= 1 {
+                DETAILS_SIZE
+            } else {
+                FILE_REPORT_SIZE
+            },
+            |ui| details(ui, report, &mut workspace.selected_export),
+        )
     {
         workspace.operation_details = None;
     }
