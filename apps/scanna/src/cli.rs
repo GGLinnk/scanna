@@ -463,7 +463,9 @@ impl Options {
         if let Some(group) = &self.group {
             profile.group.clone_from(group);
         }
-        if !self.region.is_empty() {
+        if self.book_spread {
+            profile.regions = Page::BOOK_SPREAD.to_vec();
+        } else if !self.region.is_empty() {
             profile.regions.clone_from(&self.region);
         }
         self.adjustments.configure(&mut profile.cleanup);

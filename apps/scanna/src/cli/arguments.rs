@@ -379,6 +379,14 @@ pub(crate) struct Options {
     /// Normalized left,top,right,bottom. Repeat for multiple crops per sheet.
     #[arg(env = "SCANNA_REGION", hide_env_values = true, long,value_parser=region)]
     pub region: Vec<[f32; 4]>,
+    /// Split each spread into left and right pages before cleanup and rotation.
+    #[arg(
+        long,
+        env = "SCANNA_BOOK_SPREAD",
+        hide_env_values = true,
+        conflicts_with = "region"
+    )]
+    pub book_spread: bool,
     /// Produce a searchable PDF with local text recognition.
     #[arg(
         env = "SCANNA_OCR",
