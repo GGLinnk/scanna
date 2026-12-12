@@ -272,3 +272,97 @@ fn book_spread_uses_each_page_number_once_in_a_manual_series() {
         );
     }
 }
+
+#[test]
+fn page_regions_use_original_input_numbers_across_group_filters_and_moves() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    inputs(root);
+    let source = fs::read(root.join("book.tiff")).unwrap();
+    success(
+        root,
+        &[
+            "convert",
+            "book.tiff",
+            "4.png",
+            "--input-group",
+            "Book",
+            "--input-group",
+            "Skip",
+            "--input-group",
+            "Book",
+            "--input-group",
+            "Book",
+            "--book-spread",
+            "--page-region",
+            "3=0.75,0,1,1",
+            "--page-region",
+            "1=0,0,1,1",
+            "--page-region",
+            "3=0,0,0.5,1",
+            "--select-group",
+            "Book",
+            "--move-pages",
+            "2",
+            "--move-to",
+            "earlier",
+            "--rotate",
+            "90",
+            "-o",
+            "framed.tiff",
+        ],
+        b"",
+    );
+    let path = root.join("framed.tiff");
+    assert_eq!(
+        sizes(&path),
+        [[16, 6], [16, 12], [16, 21], [16, 12], [16, 12]]
+    );
+    let output = ImportBatch::from_paths(vec![path]);
+    for (view, input) in output.pages.iter().zip([3, 3, 1, 4, 4]) {
+        assert!(
+            view.render()
+                .unwrap()
+                .into_luma8()
+                .pixels()
+                .all(|pixel| pixel[0] == input)
+        );
+    }
+    assert_eq!(fs::read(root.join("book.tiff")).unwrap(), source);
+}
+
+#[test]
+fn invalid_page_regions_cannot_replace_the_destination_or_leave_partial_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    inputs(root);
+    fs::write(root.join("kept.tiff"), b"keep").unwrap();
+    for invalid in [
+        "4=0,0,1,1",
+        "3=0,0,2,1",
+        "2=0,0,0,1",
+        "0=0,0,1,1",
+        "2",
+        "1=0,0,NaN,1",
+    ] {
+        let result = run(
+            root,
+            &[
+                "convert",
+                "book.tiff",
+                "--select-pages",
+                "1",
+                "--page-region",
+                "1=0,0,0.5,1",
+                "--page-region",
+                invalid,
+                "-o",
+                "kept.tiff",
+            ],
+            b"",
+        );
+        assert!(!result.status.success(), "{invalid}");
+        assert_eq!(fs::read(root.join("kept.tiff")).unwrap(), b"keep");
+        assert_eq!(root.read_dir().unwrap().count(), 6);
+    }
+}
