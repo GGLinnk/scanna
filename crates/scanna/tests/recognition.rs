@@ -91,3 +91,31 @@ fn saved_profiles_keep_their_verified_pair_when_the_active_record_changes() {
     assert_eq!(page.cached_text(settings).unwrap().text(), layer.text());
     assert!(page.cached_text(&Default::default()).is_none());
 }
+
+#[test]
+fn reading_output_views_preserves_blank_areas_and_crop_specific_text() {
+    let source = image::load_from_memory(SAMPLE).unwrap();
+    let mut page = Page::from_image(source, "Letter".into()).unwrap();
+    page.set_areas(
+        &[[0.75, 0., 1., 1.], [0., 0., 0.5, 1.]],
+        scanna::AreaIndex(0),
+    )
+    .unwrap();
+    page.rotate(true);
+    let engine = LocalOcr::new().unwrap();
+    let settings = scanna::Recognition::default();
+    let layers = engine
+        .read_views(std::slice::from_ref(&page))
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(layers.len(), 2);
+    assert!(layers[0].text().is_empty());
+    assert!(layers[1].text().contains("42871"));
+    assert_eq!(layers[1].turns, 3);
+    assert!(page.cached_text(&settings).unwrap().text().is_empty());
+    page.select_area(scanna::AreaIndex(1));
+    assert_eq!(
+        page.cached_text(&settings).unwrap().text(),
+        layers[1].text()
+    );
+}
