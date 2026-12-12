@@ -50,7 +50,7 @@ fn run() -> anyhow::Result<()> {
             )
             .exit();
     }
-    if arguments.command.is_some() || arguments.export.is_some() {
+    if !arguments.requests_desktop() {
         return cli::run(arguments);
     }
     #[cfg(not(feature = "desktop"))]
@@ -109,11 +109,22 @@ mod tests {
     #[test]
     fn opening_images_still_defaults_to_the_desktop() {
         let options = Arguments::try_parse_from(["scanna", "a.png", "b.jpg"]).unwrap();
-        assert!(options.export.is_none());
+        assert!(options.requests_desktop());
         assert_eq!(
             options.images,
             vec![PathBuf::from("a.png"), PathBuf::from("b.jpg")]
         );
+    }
+
+    #[test]
+    fn headless_input_cannot_fall_back_to_the_desktop() {
+        for input in [None, Some("scan.png")] {
+            let args = ["scanna", "--headless"].into_iter().chain(input);
+            let options = Arguments::try_parse_from(args).unwrap();
+            assert!(!options.requests_desktop());
+            let error = cli::run(options).unwrap_err();
+            assert!(error.to_string().contains("requires a command or --export"));
+        }
     }
 
     #[test]

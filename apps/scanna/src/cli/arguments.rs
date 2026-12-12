@@ -24,6 +24,9 @@ use std::path::PathBuf;
     subcommand_precedence_over_arg = true
 )]
 pub(crate) struct Arguments {
+    /// Require a command or --export to prevent desktop startup.
+    #[arg(long, global = true, env = "SCANNA_HEADLESS", hide_env_values = true)]
+    pub headless: bool,
     /// Use a specific profile store in the desktop or a command.
     #[arg(
         env = "SCANNA_CONFIG",

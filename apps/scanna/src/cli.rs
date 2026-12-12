@@ -25,6 +25,10 @@ pub(crate) fn diagnostic(message: impl std::fmt::Display) {
 }
 
 impl Arguments {
+    pub(crate) fn requests_desktop(&self) -> bool {
+        !self.headless && self.command.is_none() && self.export.is_none()
+    }
+
     pub(crate) fn configure_scanner(&self) -> Result<()> {
         if let Some(path) = &self.airscan_trust {
             scanna::Scanner::set_airscan_trust(path)?;
@@ -88,7 +92,12 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&store)?);
             Ok(())
         }
-        None => export_images(args.images, &args.export.context("Missing export path")?),
+        None => {
+            let path = args
+                .export
+                .context("Headless mode requires a command or --export with input images")?;
+            export_images(args.images, &path)
+        }
         Some(Command::Printers { status }) => {
             for queue in scanna::printer::queues()? {
                 let name = &queue.printer.name;
