@@ -293,6 +293,8 @@ Keep deployment variables scoped to the process that needs them, especially outp
 | `scanna read label.png --engine block` | Read a label in separated 5 by 7 capitals and digits. |
 | `scanna read scan.png --engine auto --lang fr-FR` | Try a system language before falling back to bundled models. |
 | `scanna convert scan.png --ocr --ocr-engine auto --ocr-lang fr-FR --quality 90 -o book.pdf` | Recompress a searchable document at the selected JPEG quality. |
+| `scanna convert pages.tiff --profile Book --quality auto -o copy.pdf` | Restore per-page compression without changing the saved profile. |
+| `scanna convert paper.png --tone document --quality auto -o ink.pdf` | Convert the scan to black and white and store one bit per pixel. |
 | `scanna read scan.png --tesseract /usr/bin/tesseract --lang fra+eng` | Read French and English using a separate installation. |
 | `scanna convert scan.png --tesseract /usr/bin/tesseract --ocr-lang fra+eng --ocr -o archive.pdf` | Create a searchable PDF with that reader. |
 | `scanna read scan.png --detection detect.onnx --recognition read.onnx` | Use a compatible local pair of OCR models. |
@@ -650,7 +652,7 @@ Scanna keeps page snapshots in temporary files during editing.
 Treat these snapshots as sensitive even when the final PDF is protected.
 Passwords apply only to the current export and are excluded from profiles.
 Profiles contain device addresses, folder names and settings.
-Choose **Text recognition and JPEG quality** under **Profiles and devices > Recognition** to change the reading engine for text, filing, rotation and searchable output.
+Choose **Profiles and devices > Recognition > Text recognition** to change the reader for text, filing, rotation and searchable output.
 The built-in recognition models work best on printed English.
 Automatic mode tries the system first and uses the bundled models if the system fails or finds no text.
 For searchable output, plain text or automatic orientation, the reader can start while the feeder transfers the next sheet.
@@ -665,10 +667,36 @@ The standalone Windows executable can use bundled and automatic modes.
 [Apple Vision](https://developer.apple.com/documentation/vision/vnrecognizetextrequest) takes a language tag such as `fr-FR`.
 Scanna uses line proportions if Vision cannot locate an individual word.
 Linux uses bundled recognition in automatic mode.
-Keep recompression disabled to preserve eligible JPEGs.
-An explicit quality from 1 through 100 replaces the original JPEG data in PDF and JPEG exports.
 Review names, numbers, accented characters and reading order before filing.
 Dust reduction works on visible pixels and does not require an infrared channel.
+
+### PDF and JPEG quality
+
+Open **Profiles and devices > Recognition** and leave **Recompress every page as lossy JPEG** clear for automatic compression.
+Use `Alt+J` in that panel to toggle recompression.
+Use `--quality auto` with `scan` or `convert` to override a saved quality for one job.
+Library callers can leave [`ExportSettings::jpeg_quality`](crates/scanna/src/document/export/settings.rs) unset.
+
+Scanna selects the PDF encoding for each page after applying the crop, rotation and edits.
+The same rules apply to searchable and protected PDFs.
+
+| Page | Automatic PDF encoding |
+| --- | --- |
+| Eligible unedited JPEG | Original compressed bytes |
+| Pure black and white from an 8-bit image | Lossless, one bit per pixel |
+| Grayscale, including equal visible red, green and blue values | Lossless, 8 bits per pixel |
+| 16-bit grayscale or color | Lossless, 16 bits per channel |
+| Other 8-bit color | JPEG at quality 94 |
+
+PDF output composites transparency over white.
+The encoder can preserve only the precision left by earlier edits.
+Cropping, quarter turns, mirroring, flipping, trimming, resizing, grayscale conversion and inversion support 16-bit input.
+Color corrections such as levels and white balance currently use 8-bit channels.
+**Paper** deliberately reduces the image to black and white.
+
+Enable recompression or set `--quality` from 1 through 100 to force lossy 8-bit JPEG across every PDF page and JPEG export.
+Even 100 can change the pixels.
+For lossless 8-bit color, use PNG or TIFF.
 
 ### Block labels
 
