@@ -245,3 +245,44 @@ fn shift_selection_after_undo_uses_the_restored_start_page() {
     w.mark(5, shift, &ctx);
     assert_eq!(w.indices(), [0, 1, 2, 3]);
 }
+
+#[test]
+fn long_group_captions_keep_the_page_name_on_the_second_line() {
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            let ctx = Context::default();
+            ctx.set_theme(appearance);
+            theme::configure(&ctx);
+            let mut workspace = document(&ctx);
+            workspace.document.assign_group(
+                &[0],
+                "Invoices for the northern district, October and November",
+            );
+            let mut input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(580., 132.))),
+                ..Default::default()
+            };
+            input
+                .viewports
+                .get_mut(&egui::ViewportId::ROOT)
+                .unwrap()
+                .native_pixels_per_point = Some(scale);
+            let result = ctx.run_ui(input, |ui| draw(&mut workspace, ui, true));
+            let caption = result
+                .shapes
+                .iter()
+                .find_map(|clipped| match &clipped.shape {
+                    egui::Shape::Text(text) if text.galley.text().starts_with("1   Invoices") => {
+                        Some(&text.galley)
+                    }
+                    _ => None,
+                })
+                .unwrap();
+            assert_eq!(caption.rows.len(), 2);
+            assert_eq!(caption.rows[1].text(), "North");
+            assert!(caption.rows[0].text().ends_with('…'));
+            assert!(caption.size().y <= TILE_HEIGHT);
+            result.drop_without_applying_deltas();
+        }
+    }
+}
