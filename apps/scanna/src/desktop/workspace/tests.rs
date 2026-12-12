@@ -20,6 +20,12 @@ fn scan_result(width: u32, height: u32) -> Acquisition {
     }
 }
 
+impl Workspace {
+    pub(in crate::desktop) fn receive_test_scan(&mut self, ctx: &egui::Context) {
+        self.finished_scan(false, Ok(scan_result(80, 60)), ctx);
+    }
+}
+
 fn flatbed() -> Workspace {
     let mut workspace = Workspace::empty();
     workspace.scanner.devices.push(Scanner {
@@ -232,7 +238,7 @@ fn a_timed_series_exports_the_final_order_without_removed_or_unrelated_pages() {
     assert!(w.scanner.begin_series());
     for width in [24, 28, 32] {
         w.finished_scan(false, Ok(scan_result(width, 40)), &ctx);
-        assert!(w.scanner.next_at.is_some());
+        assert!(w.scanner.countdown().is_some());
     }
     w.select(2, &ctx);
     w.remove(&ctx);
@@ -240,7 +246,7 @@ fn a_timed_series_exports_the_final_order_without_removed_or_unrelated_pages() {
     w.rotate(true, &ctx);
     w.move_page(-1);
     w.end_series(&ctx);
-    assert!(w.scanner.next_at.is_none());
+    assert!(w.scanner.countdown().is_none());
     let worker = w.worker.take().unwrap();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
     loop {
@@ -258,6 +264,47 @@ fn a_timed_series_exports_the_final_order_without_removed_or_unrelated_pages() {
 }
 
 #[test]
+fn the_flatbed_stops_after_two_spreads_and_files_all_four_pages() {
+    let ctx = egui::Context::default();
+    let mut w = flatbed();
+    let dir = tempfile::tempdir().unwrap();
+    w.finished_scan(false, Ok(scan_result(12, 12)), &ctx);
+    w.scanner.options.output = scanna::OutputPlan {
+        directory: dir.path().to_owned(),
+        template: "Spreads".into(),
+        automatic: true,
+    };
+    w.scanner.options.format = ExportFormat::Tiff;
+    w.scanner.options.regions = vec![[0., 0., 0.5, 1.], [0.5, 0., 1., 1.]];
+    assert!(w.configure_flatbed_series(5, std::num::NonZeroU32::new(2)));
+    assert!(w.scanner.begin_series());
+    assert!(!w.configure_flatbed_series(0, None));
+    w.finished_scan(false, Ok(scan_result(80, 60)), &ctx);
+    assert_eq!(w.series().unwrap().captures(), 1);
+    assert_eq!(w.series_pages(), Some(2));
+    assert!(w.worker.is_none());
+    w.scanner.toggle_timer(&ctx);
+    assert!(w.scanner.timer_paused());
+    w.finished_scan(false, Ok(scan_result(100, 60)), &ctx);
+    assert!(w.series().is_none());
+    assert_eq!(w.document.pages().len(), 5);
+    let worker = w.worker.take().unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
+    loop {
+        if let Some(result) = worker.poll() {
+            w.finish(result, &ctx);
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(w.status.success, "{:?}", w.status.details);
+    let output = ImportBatch::from_paths(vec![dir.path().join("Spreads.tiff")]);
+    let sizes: Vec<_> = output.pages.iter().map(Page::dimensions).collect();
+    assert_eq!(sizes, [[40, 60], [40, 60], [50, 60], [50, 60]]);
+}
+
+#[test]
 fn empty_feeder_retries_without_advancing_or_reexporting_completed_batches() {
     let ctx = egui::Context::default();
     let mut w = flatbed();
@@ -266,9 +313,16 @@ fn empty_feeder_retries_without_advancing_or_reexporting_completed_batches() {
     assert!(w.scanner.begin_feeder());
     w.finished_scan(false, Err(scanna::ScannerError::FeederEmpty), &ctx);
     assert_eq!(w.scanner.feeder_batches(), Some(0));
-    assert!(w.scanner.next_at.is_some());
+    assert!(w.scanner.countdown().is_some());
     w.finished_scan(false, Ok(scan_result(12, 10)), &ctx);
     assert_eq!(w.scanner.feeder_batches(), Some(1));
+    let mut empty = scan_result(12, 10);
+    empty.batch.pages.clear();
+    w.scanner.toggle_timer(&ctx);
+    w.finished_scan(false, Ok(empty), &ctx);
+    assert_eq!(w.scanner.feeder_batches(), Some(1));
+    assert!(w.scanner.timer_paused());
+    w.scanner.toggle_timer(&ctx);
     let mut empty = scan_result(12, 10);
     empty.batch.pages.clear();
     empty.issue = Some(scanna::ScannerError::FeederEmpty);
@@ -276,12 +330,12 @@ fn empty_feeder_retries_without_advancing_or_reexporting_completed_batches() {
     assert_eq!(w.scanner.feeder_batches(), Some(1));
     w.finished_scan(false, Ok(scan_result(20, 30)), &ctx);
     assert!(w.scanner.feeder_batches().is_none());
-    assert!(w.scanner.next_at.is_none());
+    assert!(w.scanner.countdown().is_none());
     assert_eq!(w.document.pages().len(), 2);
     assert!(w.scanner.begin_feeder());
     w.finished_scan(false, Err(scanna::ScannerError::FeederEmpty), &ctx);
     w.cancel_scan();
-    assert!(w.scanner.next_at.is_none());
+    assert!(w.scanner.countdown().is_none());
     assert_eq!(w.document.pages().len(), 2);
 }
 

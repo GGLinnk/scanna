@@ -112,7 +112,29 @@ impl Workspace {
         self.scanner_busy()
     }
 
-    /// Returns the number of captured pages in the active flatbed series.
+    /// Sets the interval and optional scan count for the next flatbed series.
+    ///
+    /// A zero interval waits for manual advancement.
+    /// Returns false if the source is unavailable, busy or locked by another session.
+    pub fn configure_flatbed_series(
+        &mut self,
+        interval_seconds: u32,
+        limit: Option<std::num::NonZeroU32>,
+    ) -> bool {
+        if self.scanner_busy() || !self.scanner.can_start_series() {
+            return false;
+        }
+        self.scanner.options.interval_seconds = interval_seconds;
+        self.scanner.capture_limit = limit.map_or(0, std::num::NonZeroU32::get);
+        true
+    }
+
+    /// Returns the active flatbed or feeder session, including its timer and progress.
+    pub fn series(&self) -> Option<&scanna::ScanSeries> {
+        self.scanner.series.as_ref()
+    }
+
+    /// Returns the number of captured pages in the active series.
     pub fn series_pages(&self) -> Option<usize> {
         self.scanner.series_pages()
     }
@@ -197,19 +219,6 @@ impl eframe::App for Workspace {
                 ctx.request_repaint_after(WORKER_REFRESH);
             }
         }
-        if !self.scanner_busy()
-            && !self.close_dialog
-            && !self.menu.active()
-            && let Some(due) = self.scanner.next_at
-        {
-            let remaining = due.saturating_duration_since(Instant::now());
-            if remaining.is_zero() {
-                self.scanner.next_at = None;
-                self.run_scan(false, ctx);
-            } else {
-                ctx.request_repaint_after(WORKER_REFRESH);
-            }
-        }
         if self.worker.is_none()
             && !self.close_dialog
             && !self.menu.active()
@@ -239,6 +248,28 @@ impl eframe::App for Workspace {
             }
         } else {
             self.menu = layout::MenuState::default();
+        }
+        // Give keyboard and pointer commands priority over a timer expiring in the same frame.
+        if !self.scanner_busy()
+            && !self.close_dialog
+            && !self.menu.active()
+            && !self.scanner.timer_paused()
+            && let Some(remaining) = self.scanner.countdown()
+        {
+            if remaining.is_zero() {
+                if ctx.input(|i| i.pointer.any_down() || i.pointer.any_released()) {
+                    ctx.request_repaint_after(WORKER_REFRESH);
+                } else {
+                    self.run_scan(false, ctx);
+                }
+            } else {
+                let fraction = Duration::from_nanos(remaining.subsec_nanos().into());
+                ctx.request_repaint_after(if fraction.is_zero() {
+                    Duration::from_secs(1)
+                } else {
+                    fraction
+                });
+            }
         }
     }
 

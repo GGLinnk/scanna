@@ -1,6 +1,6 @@
 use std::{
     sync::{Arc, atomic::AtomicBool},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use eframe::egui;
@@ -17,7 +17,7 @@ pub(in crate::desktop) struct ScanPanel {
     pub(in crate::desktop::workspace) series: Option<ScanSeries>,
     pub(in crate::desktop) options: ScanProfile,
     pub(in crate::desktop) region: usize,
-    pub(in crate::desktop) next_at: Option<Instant>,
+    pub(in crate::desktop) capture_limit: u32,
     pub(in crate::desktop) devices: Vec<Scanner>,
     pub(in crate::desktop) device: usize,
     pub(in crate::desktop) sources: Vec<Source>,
@@ -45,7 +45,7 @@ impl Default for ScanPanel {
             series: None,
             options: ScanProfile::default(),
             region: 0,
-            next_at: None,
+            capture_limit: 0,
             devices: Vec::new(),
             device: 0,
             sources: Vec::new(),
@@ -89,13 +89,30 @@ impl ScanPanel {
         self.series.as_ref().and_then(ScanSeries::batches)
     }
 
-    pub(in crate::desktop::workspace) fn wait_for_feeder(&mut self, ctx: &egui::Context) {
-        if let Some(session) = &self.series
-            && session.batches().is_some()
-        {
-            let delay = session.feeder_delay();
-            self.next_at = Instant::now().checked_add(delay);
-            ctx.request_repaint_after(delay);
+    pub(in crate::desktop::workspace) fn schedule_next(&mut self, ctx: &egui::Context) {
+        if let Some(session) = &mut self.series {
+            session.schedule_next(Instant::now());
+            ctx.request_repaint();
+        }
+    }
+
+    pub(in crate::desktop) fn countdown(&self) -> Option<Duration> {
+        self.series.as_ref()?.remaining(Instant::now())
+    }
+
+    pub(in crate::desktop) fn timer_paused(&self) -> bool {
+        self.series.as_ref().is_some_and(ScanSeries::paused)
+    }
+
+    pub(in crate::desktop) fn toggle_timer(&mut self, ctx: &egui::Context) {
+        if let Some(session) = &mut self.series {
+            let now = Instant::now();
+            if session.paused() {
+                session.resume(now);
+            } else {
+                session.pause(now);
+            }
+            ctx.request_repaint();
         }
     }
 
@@ -103,7 +120,11 @@ impl ScanPanel {
         if !self.can_start_series() {
             return false;
         }
-        self.series = ScanSeries::begin(&self.sources[self.source], self.profile());
+        self.series = ScanSeries::begin_flatbed(
+            &self.sources[self.source],
+            self.profile(),
+            std::num::NonZeroU32::new(self.capture_limit),
+        );
         self.refresh_at = None;
         self.series.is_some()
     }
@@ -128,7 +149,6 @@ impl ScanPanel {
     }
 
     pub(in crate::desktop) fn end_series(&mut self) -> Option<usize> {
-        self.next_at = None;
         self.series.take().map(|series| series.completed())
     }
 

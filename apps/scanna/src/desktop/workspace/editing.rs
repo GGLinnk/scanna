@@ -2,10 +2,7 @@ use super::{Operation, Status, Workspace};
 use crate::desktop::worker::AdjustmentResult;
 use eframe::egui;
 use scanna::{Cleanup, Document, ImportBatch, Page};
-use std::{
-    collections::BTreeSet,
-    time::{Duration, Instant},
-};
+use std::collections::BTreeSet;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub(in crate::desktop) enum Placement {
@@ -321,24 +318,18 @@ impl Workspace {
     fn completed_pages(&mut self, pages: Vec<Page>, ctx: &egui::Context) {
         let profile = self.scanner.profile();
         self.scanner.record_series_pages(pages.len());
-        if self.scanner.feeder_batches().is_some() {
-            if self
-                .scanner
-                .series
-                .as_mut()
-                .is_some_and(scanna::ScanSeries::finish_batch)
-            {
-                self.scanner.wait_for_feeder(ctx);
-            } else {
+        if let Some(session) = &mut self.scanner.series {
+            let feeder = session.batches().is_some();
+            if session.finish_capture() {
+                self.scanner.schedule_next(ctx);
+            } else if feeder {
                 self.finish_series();
+            } else {
+                self.end_series(ctx);
             }
-        } else if self.scanner.series_pages().is_some() {
-            if profile.interval_seconds > 0 {
-                self.scanner.next_at = Instant::now()
-                    .checked_add(Duration::from_secs(profile.interval_seconds.into()));
-                ctx.request_repaint();
+            if !feeder {
+                return;
             }
-            return;
         }
         if profile.output.automatic && !pages.is_empty() {
             self.start(

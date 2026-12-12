@@ -131,7 +131,9 @@ impl Workspace {
             let cancel = Arc::new(AtomicBool::new(false));
             self.show_scanner_preview(true);
             self.scanner.live_preview = None;
-            self.scanner.next_at = None;
+            if let Some(session) = &mut self.scanner.series {
+                session.start_transfer();
+            }
             self.scanner.refresh_at = None;
             self.start(
                 Operation::Scan {
@@ -225,13 +227,15 @@ impl Workspace {
             .take()
             .is_some_and(|cancel| cancel.load(Ordering::Relaxed));
         self.scanner.live_preview = None;
-        self.scanner.next_at = None;
+        if let Some(session) = &mut self.scanner.series {
+            session.start_transfer();
+        }
         let mut report = match result {
             Ok(report) => report,
             Err(ScannerError::FeederEmpty)
                 if !cancel_requested && self.scanner.feeder_batches().is_some() =>
             {
-                self.scanner.wait_for_feeder(ctx);
+                self.scanner.schedule_next(ctx);
                 self.status = Status::message("Waiting for paper in the feeder.");
                 return;
             }
@@ -249,9 +253,9 @@ impl Workspace {
         if self.scanner.feeder_batches().is_some() && !report.canceled {
             if count == 0
                 && report.batch.failures.is_empty()
-                && matches!(report.issue, Some(ScannerError::FeederEmpty))
+                && matches!(report.issue, None | Some(ScannerError::FeederEmpty))
             {
-                self.scanner.wait_for_feeder(ctx);
+                self.scanner.schedule_next(ctx);
                 self.status = Status::message("Waiting for paper in the feeder.");
                 return;
             }
