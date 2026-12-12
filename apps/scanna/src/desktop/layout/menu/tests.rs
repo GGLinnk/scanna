@@ -261,6 +261,69 @@ fn save_to_profile_uses_the_marked_pages_and_never_opens_a_picker() {
 }
 
 #[test]
+fn turning_selected_backs_is_one_reversible_edit_in_document_order() {
+    for shortcut in [false, true] {
+        let ctx = egui::Context::default();
+        let mut workspace = Workspace::empty();
+        assert!(!SelectedBacks.enabled(&workspace));
+        for _ in 0..6 {
+            workspace.receive_test_scan(&ctx);
+        }
+        let command = Modifiers::COMMAND | Modifiers::CTRL;
+        workspace.document.assign_group(&[1, 3, 4], "Invoices");
+        workspace.select_indices([1, 3, 4].into(), &ctx);
+        workspace.document.select(3);
+        workspace
+            .document
+            .page_mut()
+            .unwrap()
+            .set_areas(&scanna::Page::BOOK_SPREAD, scanna::AreaIndex(1))
+            .unwrap();
+        let origin = workspace.document.clone();
+        let history = workspace.edits.history.len();
+        assert!(SelectedBacks.enabled(&workspace));
+        if shortcut {
+            send(&mut workspace, &ctx, command, Some(Key::U));
+        } else {
+            send(&mut workspace, &ctx, Modifiers::ALT, Some(Key::P));
+            send(&mut workspace, &ctx, Modifiers::NONE, Some(Key::K));
+        }
+        assert_eq!(workspace.edits.history.len(), history + 1);
+        assert_eq!(workspace.document.selection(), Some(3));
+        assert_eq!(workspace.edits.marked, [1, 3, 4].into());
+        let mut turned = origin.pages()[3].clone();
+        turned.rotate(true);
+        turned.rotate(true);
+        for (index, page) in workspace.document.pages().iter().enumerate() {
+            assert!(page.same_view(if index == 3 {
+                &turned
+            } else {
+                &origin.pages()[index]
+            }));
+        }
+        assert_eq!(workspace.page_areas().1, 1);
+        assert_eq!(workspace.status.text, "Turned 1 back by 180°.");
+        send(&mut workspace, &ctx, command, Some(Key::Z));
+        assert!(
+            workspace
+                .document
+                .pages()
+                .iter()
+                .zip(origin.pages())
+                .all(|(page, original)| page.same_view(original))
+        );
+        assert_eq!(workspace.edits.marked, [1, 3, 4].into());
+        send(
+            &mut workspace,
+            &ctx,
+            command | Modifiers::SHIFT,
+            Some(Key::Z),
+        );
+        assert!(workspace.document.pages()[3].same_view(&turned));
+    }
+}
+
+#[test]
 fn the_back_setting_locks_during_a_series_and_resets_on_a_source_change() {
     use scanna::DuplexBack::{AsScanned, Rotate180};
     let context = egui::Context::default();
