@@ -285,8 +285,11 @@ impl Scenario {
                 println!(
                     "Verified book areas through rotation, splitting, undo and a second split"
                 );
-                return Ok(true);
+                self.send_main(input, Modifiers::ALT, Key::T);
             }
+            24 => self.capture(ctx, "tools-menu", ViewportId::ROOT),
+            25 => self.send_main(input, Modifiers::NONE, Key::Escape),
+            26 => return Ok(true),
             _ => anyhow::bail!("Unexpected book step"),
         }
         self.book_step += 1;
@@ -585,6 +588,13 @@ impl Scenario {
     ) -> Result<bool> {
         let window = ViewportId::from_hash_of(PRINT);
         let count = self.workspace.print_page_count();
+        if count.is_some_and(|count| count > 0) && !self.workspace.print_preview_ready() {
+            return Ok(false);
+        }
+        let source = self
+            .workspace
+            .print_preview_page()
+            .map(|view| view.source.index());
         match self.print_step {
             0 => {
                 check_center(input, PRINT)?;
@@ -594,7 +604,10 @@ impl Scenario {
             1 => self.send_to(PRINT, Modifiers::ALT, Key::R),
             2 => self.enter_text(PRINT, "1, 6"),
             3 => {
-                ensure!(count == Some(0), "An invalid range selected pages");
+                ensure!(
+                    count == Some(0) && source.is_none() && !self.workspace.print_preview_ready(),
+                    "An invalid range kept the previous preview"
+                );
                 self.capture(ctx, "print-range-error", window);
             }
             4 => self.send_to(PRINT, command, Key::A),
@@ -603,15 +616,69 @@ impl Scenario {
                 ensure!(count == Some(4), "Wrong print range count {count:?}");
                 self.capture(ctx, "print-range", window);
             }
-            7 => self.send_to(PRINT, Modifiers::ALT, Key::G),
+            7 => self.send_to(PRINT, Modifiers::ALT, Key::ArrowRight),
             8 => {
+                let page = self
+                    .workspace
+                    .print_preview_page()
+                    .context("Range preview unavailable")?;
+                ensure!(
+                    page.source.index() == 2,
+                    "Range preview included the omitted second page"
+                );
+                self.capture(ctx, "print-next", window);
+            }
+            9 => self.send_to(PRINT, Modifiers::ALT, Key::V),
+            10 => {
+                ensure!(
+                    source == Some(2),
+                    "Enlarging the preview changed its source"
+                );
+                self.capture(ctx, "print-enlarged", window);
+            }
+            11 => self.send_to(PRINT, Modifiers::NONE, Key::PageDown),
+            12 => self.capture(ctx, "print-scrolled", window),
+            13 => self.send_to(PRINT, Modifiers::NONE, Key::PageUp),
+            14 => self.send_to(PRINT, Modifiers::ALT, Key::ArrowLeft),
+            15 => {
+                ensure!(
+                    source == Some(0),
+                    "Previous page did not return to the first source"
+                );
+                self.send_to(PRINT, Modifiers::ALT, Key::C);
+            }
+            16 => {
+                ensure!(
+                    count == Some(1) && source == self.workspace.document().selection(),
+                    "Current page preview differs from the main page"
+                );
+                self.capture(ctx, "print-current", window);
+            }
+            17 => self.send_to(PRINT, Modifiers::ALT, Key::A),
+            18 => {
+                ensure!(
+                    count == Some(5) && source == Some(0),
+                    "All did not restore the full document"
+                );
+                self.send_to(PRINT, Modifiers::ALT, Key::G);
+            }
+            19 => {
                 ensure!(count == Some(2), "Wrong Book print count {count:?}");
+                ensure!(
+                    self.workspace
+                        .print_preview_page()
+                        .is_some_and(|view| view.page.group() == Some("Book")),
+                    "Group preview included another group"
+                );
                 self.capture(ctx, "print-group", window);
             }
-            9 => {
+            20 => {
                 ensure!(
                     self.workspace.document().pages().len() == 5,
                     "Print changed the document"
+                );
+                println!(
+                    "Verified live print preview, range navigation, enlargement and current source"
                 );
                 println!(
                     "Verified print ranges, invalid input and a two-page group without submission"
@@ -1796,6 +1863,11 @@ fn main() -> Result<()> {
             creation.egui_ctx.on_begin_pass(
                 "scripted child input",
                 Arc::new(move |ui| {
+                    if ui.ctx().viewport_id() != ViewportId::ROOT {
+                        // Test children receive synthetic focus just like the main viewport.
+                        // Leave the system focus and unrelated applications alone.
+                        ui.input_mut(|input| input.focused = true);
+                    }
                     let mut next = pending.lock().unwrap();
                     if next
                         .as_ref()
