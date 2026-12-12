@@ -17,6 +17,7 @@ Scanna's source code is available under the [MIT License](LICENSE).
 - Save multipage TIFF, text, PNG, JPEG, WebP, BMP, GIF and JPEG XL files.
 - Run trusted local ONNX image models and inspect their numeric output.
 - Organize output by group, page count, document date and sender.
+- Create numbered contact sheets for each group.
 - Send the current selection to a print queue.
 
 ## Start
@@ -54,6 +55,8 @@ Run `scanna package -o Scanna.zip` to package the running build.
 Include the other executable with `--companion` when you have built and retained both variants.
 Supply the same version for the same operating system and architecture.
 The packager copies this file without executing it or checking its build metadata.
+It records the byte length and SHA-256 digest of each executable in `Scanna/build.json`.
+It reopens the ZIP and compares both values before publishing it.
 Use a fresh destination for each archive.
 
 The ZIP contains a `Scanna` folder with the executable, manual, build information, code license and model notice.
@@ -198,6 +201,7 @@ Run `scanna scan --help` or `scanna convert --help` for input ranges and accepte
 | `scanna convert page.png --crop 10,20,800,400 --width 400 -o detail.png` | Crop the visible area in pixels and fit it to 400 by 200 pixels. |
 | `scanna convert sheet.png --profile Book --skip-blank=false --sharpen=3 -o page.png` | Override selected adjustments for one job. |
 | `scanna convert a.png b.png --groups A,B --folder out --name "{group}/Scan {counter:02}" --also png` | Write PDFs and individual PNGs in two folders. |
+| `scanna scan --device sample --source duplex --folder scans --contact-sheet=2x2` | Save the PDF and a numbered overview of four faces. |
 | `scanna read scan.png --json` | Print recognized word coordinates and rotation as one JSON record per page. |
 | `scanna read scan.png --engine auto --lang fr-FR` | Try a system language before falling back to bundled models. |
 | `scanna convert scan.png --ocr --ocr-engine auto --ocr-lang fr-FR --quality 90 -o book.pdf` | Recompress a searchable document at the selected JPEG quality. |
@@ -278,6 +282,26 @@ When a source resolution is known, Scanna updates it to retain the physical dime
 | `--deskew=false`, `--auto-orient=false`, `--trim=false` | Disable saved geometry corrections for one job. |
 | `--skip-blank=false`, `--white-balance=false`, `--auto-levels=false` | Disable saved filtering or automatic corrections. |
 | `--mirror=false`, `--flip=false` | Disable saved reflections. |
+
+## Contact sheets and large TIFFs
+
+Open **Profiles and devices > Output > Folders and batch formats**.
+Choose **Add a numbered PNG contact sheet** and set the grid.
+Enable **Separate document for each group** to start numbering again for each group.
+The thumbnails follow the document order and show only the edited, visible pixels.
+Each overview ends in `.contact.png` and uses a free filename in the output folder.
+Extra pages continue on another sheet.
+The grid is independent of the page limit for PDF and TIFF files.
+
+Use `--contact-sheet` with `--folder` for four columns and five rows.
+Choose `--contact-sheet=3x4` for three columns and four rows or `--contact-sheet=off` to skip a saved setting.
+Scanna allows up to ten columns and twelve rows.
+In Rust, use `ContactSheet::render` for one sheet or set `ScanProfile::batch.contact_sheet` for folder exports.
+
+TIFF output uses Deflate compression.
+Scanna estimates the uncompressed size with space for directories and compression overhead.
+When the estimate exceeds the classic TIFF offset range, it writes [BigTIFF](https://libtiff.gitlab.io/libtiff/specification/bigtiff.html).
+For older readers, split a batch into smaller files with `--max-pages`.
 
 ## Folder naming
 

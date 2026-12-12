@@ -15,6 +15,7 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` | Check every target on the host. |
 | `cargo test --locked --workspace --release` | Exercise library, CLI, GUI state and documentation examples. |
 | `cargo test --locked --release -p scanna-app --no-default-features` | Run console tests without linking the desktop. |
+| `cargo test --locked --release -p scanna --test large_tiff -- --ignored --nocapture` | Write and reopen a real BigTIFF with a directory beyond 4 GiB. Keep at least 5 GiB free in the local temporary directory. |
 | `cargo test --locked --release -p scanna-app --no-default-features --test cups -- --ignored` | Exercise an isolated print queue as an unprivileged user on Linux with cups-daemon and cups-client. |
 | `cargo doc --locked --workspace --no-deps --document-private-items` | Build the workspace reference. |
 | `cargo run --locked --release -p scanna-app --example verify_desktop -- target/native-wide` | Exercise native windows at 1220 by 780 in dark mode. |
@@ -44,13 +45,14 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.3 local runner passed 138 workspace tests on Windows and 122 on Ubuntu under WSL.
-The console configuration passed 22 checks on Windows and 21 on Ubuntu.
+The 0.2.4 local runner passed 144 workspace tests on Windows and 128 on Ubuntu under WSL.
+The console configuration passed 23 checks on Windows and 22 on Ubuntu.
 The Windows run also passed the SANE library check.
 The Linux run included separate successful SANE and CUPS checks.
 Both systems measured 36 identical window centers and reopened four five-page PDFs across the two window sizes.
 The local macOS ARM64 check was a cross-target Clippy pass.
 The Windows and Linux ZIP archives were extracted and checked against both executables and the MIT license.
+Separate SHA-256 calculations matched both executable entries in each archive's build record.
 The extracted console builds produced two searchable pages from one sample duplex sheet.
 
 | Target | Evidence | Still needed |
@@ -76,11 +78,12 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [ScanPro naming](https://github.com/mica-alex/ScanPro#scanpro) | Per-group text, rendered image or both through a loopback service | [Protocol tests](../crates/scanna/tests/models.rs) cover Ollama and LM Studio listing and loading, compatible chat, filtering, redirect rejection and filename isolation. A local Ollama model produced the same name for all three input modes. LM Studio and the compatible service still need a live check. |
 | [Open Scanline sources](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | WIA on Windows, Image Capture on macOS and SANE on all three systems | [Backend tests](../crates/scanna/src/scanner/mod.rs) check distinct device IDs and discovery after one driver fails. Linux exercised image transfer. Windows exercised SANE initialization and enumeration. |
 | [Open Scanline file sources](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#scan-area) | Reopen a local image or a TIFF for each acquisition | [Source tests](../crates/scanna/tests/sample.rs) cover TIFF preview, multiple pages and paths containing reserved characters. |
-| [Open Scanline portable packaging](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#portable-package) | Native ZIP containing one or both builds, the manual and notices | [Command tests](../apps/scanna/tests/commands.rs) check archive entries, executable length and refusal to replace existing output. |
+| [Open Scanline portable packaging](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#portable-package) | Native ZIP containing one or both builds, the manual and notices | [Command tests](../apps/scanna/tests/commands.rs) check the MIT text, binary length, SHA-256 digest and refusal to replace existing output. |
 | [Open Scanline host integration](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#desktop-and-host-modes) | Versioned JSON status and single-job acquisition for a local host | [Command tests](../apps/scanna/tests/commands.rs) cover isolated settings, invalid input, capture, quiet mode and collisions. A TWAIN-capable host remains external. |
 | [Open Scanline maintenance](https://github.com/sebastianspicker/open-scanline#what-you-can-do) | Inspect device actions, calibrate and focus when advertised by SANE | Library and CLI tests cover simulated actions, invalid requests and devices with no reported support. Real cycles are pending. |
 | [Open Scanline processing](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Regions, curves, balance, film, dust, grain, sharpening, descreening, orientation and cleanup | RGB dust filtering needs a physical film comparison. |
 | [Open Scanline scanner profiles](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#pdf-and-scanner-profile-export) | Fit or load an affine RGB transform shared across the desktop, library and CLI | [Calibration tests](../crates/scanna/src/document/processing/calibration/) cover channel mixing, offsets and singular inputs. An executable test verifies pixels and preservation of the destination. A physical reference chart is pending. |
+| [Open Scanline batch output](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Numbered contact sheets, TIFF compression and automatic BigTIFF | [Batch tests](../crates/scanna/tests/workflow.rs) cover group order and collisions. [Sheet tests](../crates/scanna/src/document/contact.rs) exclude hidden crop pixels. [TIFF tests](../crates/scanna/src/document/export/tiff.rs) verify offset selection, page order and resolution. |
 | [Open Scanline export](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Multipage PDF and TIFF, raster formats, batch conversion and password protection | [Protection tests](../crates/scanna/tests/protected.rs) verify decryption and invalid passwords. |
 | [Open Scanline OCR models](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#ocr) | Install a local OCR pair, inspect it and pin its hashes in a profile | [Command tests](../apps/scanna/tests/commands.rs) cover first use, invalid updates, two-sided PDF export, damage detection and repair. [Profile tests](../crates/scanna/tests/recognition.rs) verify a saved pair after the current selection changes. |
 | [Open Scanline extensions](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Local printed-text recognition with bundled ONNX models | [Inference tests](../crates/scanna/tests/inference.rs) cover user-selected models and numeric samples. JPEG XL round trips through a separate decoder. The optional Tesseract interface read the sample on Ubuntu with French and English data. |
@@ -114,6 +117,21 @@ Its output exercises the system scanning interface without operating a physical 
 | [WIA](https://learn.microsoft.com/en-us/windows-hardware/drivers/image/wia-ips-xextent) | Origin and size in pixels at the two negotiated resolutions | Settings are read back before transfer. Hardware verification is pending. |
 | [Image Capture](https://developer.apple.com/documentation/imagecapturecore/icscannerfunctionalunit/scanarea) | Rectangle converted to the current measurement unit | Target checks pass. An actual device is needed to verify the accepted rectangle. |
 | [AirScan](https://mopria.org/mopria-escl-specification) | Offsets and size in units of one three-hundredth of an inch | The local server checks all four coordinates. |
+
+## Large image sets
+
+The [contact sheet renderer](../crates/scanna/src/document/contact.rs) processes one cropped page at a time.
+Each row adapts to the tallest thumbnail and keeps numbering within the current group.
+A separate grid limit allows several overviews for a single multipage document.
+
+The [TIFF encoder](../crates/scanna/src/document/export/tiff.rs) estimates the data size from the visible dimensions, number of channels and bit depth.
+It reserves extra space for image directories, strip tables and compression overhead.
+Small documents keep 32-bit offsets.
+Large documents use the [64-bit BigTIFF layout](https://libtiff.gitlab.io/libtiff/specification/bigtiff.html).
+The [large-file test](../crates/scanna/tests/large_tiff.rs) checks that the final directory actually lies above the 32-bit range and compares every decoded byte of the last image with the source.
+The separate Windows test wrote 344 pages in 4,329,413,392 bytes and verified the last directory at byte 4,329,413,096.
+The file used synthetic noise and was removed when the test finished.
+On Linux, five pages from the virtual SANE feeder produced one TIFF and two contact sheets with a two-by-two grid.
 
 ## Windows SANE
 
