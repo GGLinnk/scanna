@@ -89,3 +89,34 @@ fn preview_and_cancellation_stop_before_a_damaged_next_directory() {
         );
     }
 }
+
+#[cfg(panic = "unwind")]
+#[test]
+fn an_unwinding_observer_cannot_discard_confirmed_pages_or_replay_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let device = input(&dir.path().join("Book.tiff"));
+    let (tx, rx) = mpsc::channel();
+    let observer = ScanPreview::new(|_| {}).on_page(move |page| {
+        tx.send(page.clone()).unwrap();
+        if page.dimensions()[0] == 110 {
+            panic!("Simulated loss of the transfer thread on the second page");
+        }
+    });
+    let mut task = scanna::ScanTask::start(request(&device, false), observer).unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
+    let result = loop {
+        if let Some(result) = task.poll() {
+            break result.unwrap();
+        }
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    assert!(matches!(result.issue, Some(ScannerError::Interrupted)));
+    let received: Vec<_> = rx.try_iter().collect();
+    assert_eq!(received.len(), 2);
+    assert_eq!(result.batch.pages.len(), 2);
+    for (page, original) in result.batch.pages.iter().zip(received) {
+        assert!(page.same_view(&original));
+    }
+    assert!(task.finished() && task.poll().is_none());
+}
