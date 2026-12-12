@@ -1,5 +1,7 @@
 mod area;
 pub use area::ScanArea;
+mod handle;
+pub use handle::ScanHandle;
 pub(super) mod preview;
 mod request;
 mod task;

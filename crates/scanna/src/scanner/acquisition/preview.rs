@@ -45,6 +45,16 @@ impl ScanPreview {
         self
     }
 
+    pub(super) fn guarded(mut self, scan: super::ScanHandle) -> Self {
+        let frames = scan.clone();
+        let publish = self.publish;
+        self.publish = Arc::new(move |frame| frames.notify(|| publish(frame)));
+        if let Some(callback) = self.page.take() {
+            self.page = Some(Arc::new(move |page| scan.notify(|| callback(page))));
+        }
+        self
+    }
+
     pub(crate) fn observe(mut self, observer: impl Fn(&Page) + Send + Sync + 'static) -> Self {
         let previous = self.page.take();
         self.on_page(move |page| {

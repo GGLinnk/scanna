@@ -5,7 +5,7 @@ mod controls;
 mod defaults;
 mod device;
 mod error;
-pub use error::ScannerError;
+pub use error::{ScanWaitError, ScannerError};
 mod file;
 mod maintenance;
 pub use maintenance::Maintenance;
@@ -23,7 +23,9 @@ mod wia;
 
 use std::sync::{Arc, atomic::AtomicBool};
 
-pub use acquisition::{Acquisition, ScanArea, ScanFrame, ScanPreview, ScanRequest, ScanTask};
+pub use acquisition::{
+    Acquisition, ScanArea, ScanFrame, ScanHandle, ScanPreview, ScanRequest, ScanTask,
+};
 pub use controls::{Control, Values, color_label};
 pub use device::Scanner;
 pub use source::Source;
