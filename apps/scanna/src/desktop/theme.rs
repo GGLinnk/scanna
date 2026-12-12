@@ -40,6 +40,9 @@ pub(super) fn configure(ctx: &egui::Context) {
         ctx.style_mut_of(theme, |style| {
             let visuals = &mut style.visuals;
             visuals.weak_text_color = Some(colors.muted);
+            visuals.hyperlink_color = colors.accent;
+            visuals.indent_has_left_vline = false;
+            style.spacing.indent_ends_with_horizontal_line = false;
             visuals.disabled_alpha = DISABLED_OPACITY;
             visuals.panel_fill = colors.background;
             visuals.widgets.noninteractive.bg_stroke = Stroke::new(LINE_WEIGHT, colors.divider);
@@ -194,6 +197,24 @@ mod tests {
         let text = luminance(foreground);
         let surface = luminance(background);
         (text.max(surface) + 0.05) / (text.min(surface) + 0.05)
+    }
+
+    #[test]
+    fn inline_actions_meet_the_text_threshold_without_section_rules() {
+        let ctx = egui::Context::default();
+        configure(&ctx);
+        for mode in [egui::Theme::Light, egui::Theme::Dark] {
+            ctx.set_theme(mode);
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                let colors = palette(&ctx);
+                assert!(!ui.visuals().indent_has_left_vline);
+                assert!(!ui.spacing().indent_ends_with_horizontal_line);
+                for surface in [colors.panel, colors.background, colors.surface] {
+                    assert!(contrast(ui.visuals().hyperlink_color, surface) >= 4.5);
+                }
+            })
+            .drop_without_applying_deltas();
+        }
     }
 
     #[test]
