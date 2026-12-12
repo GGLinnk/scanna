@@ -49,6 +49,16 @@ pub(crate) struct ConvertArgs {
         value_name = "LIST"
     )]
     pub select_pages: Option<scanna::PageSelection>,
+    /// Turn every second page of this front-first list before any filtering or crops.
+    /// Keep other pages unchanged. The numbers refer to the original input.
+    #[arg(
+        long,
+        env = "SCANNA_ROTATE_SELECTED_BACKS",
+        hide_env_values = true,
+        conflicts_with = "rotate_backs",
+        value_name = "LIST"
+    )]
+    pub rotate_selected_backs: Option<scanna::PageSelection>,
     /// Move pages by their position after page and group selection, for example 1,3-5.
     #[arg(
         long,

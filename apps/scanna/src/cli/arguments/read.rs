@@ -14,6 +14,16 @@ pub(crate) struct ReadArgs {
         value_name = "LIST"
     )]
     pub select_pages: Option<scanna::PageSelection>,
+    /// Turn every second page of this front-first list before any filtering or crops.
+    /// Keep other pages unchanged. The numbers refer to the original input.
+    #[arg(
+        long,
+        env = "SCANNA_READ_ROTATE_SELECTED_BACKS",
+        hide_env_values = true,
+        conflicts_with = "rotate_backs",
+        value_name = "LIST"
+    )]
+    pub rotate_selected_backs: Option<scanna::PageSelection>,
     /// Read each rectangle in order on every input page.
     #[arg(long, env = "SCANNA_READ_REGION", hide_env_values = true, value_parser = super::region)]
     pub region: Vec<[f32; 4]>,

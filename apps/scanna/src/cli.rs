@@ -194,6 +194,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
         Some(Command::Read(arguments::ReadArgs {
             images,
             select_pages,
+            rotate_selected_backs,
             region,
             book_spread,
             page_region,
@@ -207,9 +208,8 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             review,
             json,
         })) => {
-            let mut pages = import(images)?;
-            back_side(rotate_backs).apply(&mut pages);
-            arguments::PageRegion::apply(&page_region, &mut pages)?;
+            let mut pages =
+                import_views(images, rotate_backs, rotate_selected_backs, &page_region)?;
             if let Some(selection) = select_pages {
                 selection.retain(&mut pages)?;
             }
@@ -305,14 +305,18 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             input_group,
             select_group,
             select_pages,
+            rotate_selected_backs,
             move_pages,
             move_to,
             options,
         })) => {
             let mut profile = options.profile(false, config)?;
-            let mut pages = import(images)?;
-            back_side(options.rotate_backs).apply(&mut pages);
-            arguments::PageRegion::apply(&page_region, &mut pages)?;
+            let mut pages = import_views(
+                images,
+                options.rotate_backs,
+                rotate_selected_backs,
+                &page_region,
+            )?;
             if !input_group.is_empty() {
                 if input_group.len() != pages.len() {
                     bail!("Supply one --input-group per imported page");
@@ -471,6 +475,22 @@ fn import(images: Vec<PathBuf>) -> Result<Vec<Page>> {
         );
     }
     Ok(batch.pages)
+}
+
+fn import_views(
+    images: Vec<PathBuf>,
+    rotate_backs: bool,
+    selection: Option<scanna::PageSelection>,
+    regions: &[arguments::PageRegion],
+) -> Result<Vec<Page>> {
+    let mut pages = import(images)?;
+    if let Some(pairs) = selection {
+        pairs.rotate_backs(&mut pages)?;
+    } else if rotate_backs {
+        scanna::DuplexBack::Rotate180.apply(&mut pages);
+    }
+    arguments::PageRegion::apply(regions, &mut pages)?;
+    Ok(pages)
 }
 
 fn export_images(images: Vec<PathBuf>, destination: &Path) -> Result<()> {
