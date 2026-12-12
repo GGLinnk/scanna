@@ -1,4 +1,4 @@
-use scanna::{ScanProfile, ScanSeries, Scanner, Source, scanner};
+use scanna::{GroupName, Page, ScanProfile, ScanSeries, Scanner, Source, scanner};
 use std::{
     num::NonZeroU32,
     time::{Duration, Instant},
@@ -87,6 +87,90 @@ fn polling_an_empty_tray_cannot_exhaust_the_batch_limit() {
     assert!(!series.finish_batch());
     assert_eq!(series.batches(), Some(1));
     assert_eq!(series.remaining(now), None);
+}
+
+#[test]
+fn group_changes_keep_the_profile_timer_and_completed_regions_intact() {
+    let (source, mut profile) = settings(false, 10);
+    profile.group = "First".into();
+    profile.regions = Page::BOOK_SPREAD.to_vec();
+    let mut series = ScanSeries::begin(&source, profile.clone()).unwrap();
+    let page = Page::from_image(image::DynamicImage::new_luma8(80, 60), "Book".into()).unwrap();
+    let mut pages = series.profile().process(vec![page.clone()]).unwrap();
+    series.tag(&mut pages);
+    series.record(pages.len());
+    assert!(series.finish_capture());
+    let now = Instant::now();
+    series.schedule_next(now);
+    series.pause(now + Duration::from_secs(3));
+    series.set_group(GroupName::new("   Café au lait  "));
+    assert_eq!(series.group(), GroupName::new("Café au lait"));
+    assert_eq!(series.captures(), 1);
+    assert_eq!(series.completed(), 2);
+    assert_eq!(series.remaining(now), Some(Duration::from_secs(7)));
+    assert!(series.paused());
+    let mut expected = profile.clone();
+    expected.group = "Café au lait".into();
+    assert_eq!(series.profile(), &expected);
+    series
+        .profile()
+        .process_into(vec![page.clone()], &mut pages)
+        .unwrap();
+    series.set_group(None);
+    series
+        .profile()
+        .process_into(vec![page], &mut pages)
+        .unwrap();
+    assert_eq!(profile.group, "First");
+    assert_eq!(
+        pages.iter().map(Page::group).collect::<Vec<_>>(),
+        [
+            Some("First"),
+            Some("First"),
+            Some("Café au lait"),
+            Some("Café au lait"),
+            None,
+            None
+        ]
+    );
+    assert!(pages.iter().all(|page| page.dimensions() == [40, 60]));
+}
+
+#[test]
+fn a_new_group_survives_an_empty_feeder_poll_and_applies_to_both_faces() {
+    let device = Scanner::sample();
+    let source = scanner::sources(&device)
+        .unwrap()
+        .into_iter()
+        .find(|source| source.duplex)
+        .unwrap();
+    let mut request = source.request(&device, source.defaults(), false).unwrap();
+    request.page_limit = Some(2);
+    let mut profile = ScanProfile {
+        request: Some(request),
+        interval_seconds: 5,
+        ..Default::default()
+    };
+    profile.batch.feeder_limit = 2;
+    let mut series = ScanSeries::begin_feeder(&source, profile).unwrap();
+    assert!(series.finish_batch());
+    let now = Instant::now();
+    series.schedule_next(now);
+    series.set_group(GroupName::new("Second batch"));
+    assert!(!series.paused());
+    series.start_transfer();
+    series.schedule_next(now);
+    assert_eq!(series.batches(), Some(1));
+    let report = series
+        .profile()
+        .acquire(Default::default(), scanna::ScanPreview::new(|_| {}))
+        .unwrap();
+    let pages = series.profile().process(report.batch.pages).unwrap();
+    assert_eq!(pages.len(), 2);
+    assert_eq!(pages[0].name(), "Sheet 1 · Front");
+    assert_eq!(pages[1].name(), "Sheet 1 · Back");
+    assert!(pages.iter().all(|p| p.group() == Some("Second batch")));
+    assert!(!series.finish_batch());
 }
 
 #[test]
