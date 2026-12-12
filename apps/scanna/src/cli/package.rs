@@ -1,5 +1,8 @@
 //! Package an existing native executable without running external archive tools.
 
+#[cfg(windows)]
+mod msix;
+
 use anyhow::{Context, Result, ensure};
 use sha2::{Digest, Sha256};
 use std::{
@@ -31,21 +34,55 @@ const LICENSE: &[u8] = include_bytes!("../../../../LICENSE");
 const TYPEFACE: &[u8] = include_bytes!("../../assets/inter/LICENSE.txt");
 const MODELS: &[u8] = include_bytes!("../../../../crates/scanna/assets/ocr/NOTICE");
 
-pub(super) fn write(output: &Path, companion: Option<&Path>) -> Result<()> {
+pub(super) fn write(
+    output: &Path,
+    companion: Option<&Path>,
+    publisher: Option<&str>,
+) -> Result<()> {
+    let extension = output
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default();
+    let msix = extension.eq_ignore_ascii_case("msix");
     ensure!(
-        output
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("zip")),
-        "Choose a ZIP destination"
+        msix || extension.eq_ignore_ascii_case("zip"),
+        "Choose a ZIP or MSIX destination"
+    );
+    ensure!(!msix || cfg!(windows), "Build MSIX packages on Windows");
+    ensure!(
+        msix || publisher.is_none(),
+        "Use --publisher only for an MSIX package"
+    );
+    ensure!(
+        !msix || publisher.is_some_and(|p| !p.trim().is_empty()),
+        "Supply --publisher for an MSIX package"
     );
     ensure!(!output.try_exists()?, "The destination already exists");
-    let executable = std::env::current_exe()?;
     let directory = output
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let mut temporary = tempfile::NamedTempFile::new_in(directory)?;
-    let mut archive = ZipWriter::new(temporary.as_file_mut());
+    #[cfg(windows)]
+    if let Some(subject) = publisher {
+        let mut portable = tempfile::tempfile_in(directory)?;
+        write_zip(&mut portable, companion)?;
+        msix::write(temporary.as_file_mut(), portable, subject)?;
+    } else {
+        write_zip(temporary.as_file_mut(), companion)?;
+    }
+    #[cfg(not(windows))]
+    write_zip(temporary.as_file_mut(), companion)?;
+    temporary
+        .persist_noclobber(output)
+        .map_err(|error| error.error)?;
+    println!("{}", output.display());
+    Ok(())
+}
+
+fn write_zip(destination: &mut File, companion: Option<&Path>) -> Result<()> {
+    let executable = std::env::current_exe()?;
+    let mut archive = ZipWriter::new(&mut *destination);
     let desktop = cfg!(feature = "desktop");
     let mut entries = vec![(&*executable, desktop)];
     if let Some(other) = companion {
@@ -98,9 +135,9 @@ pub(super) fn write(output: &Path, companion: Option<&Path>) -> Result<()> {
         archive.write_all(data)?;
     }
     archive.finish()?.sync_all()?;
-    temporary.as_file_mut().rewind()?;
+    destination.rewind()?;
     {
-        let mut archive = ZipArchive::new(temporary.as_file_mut())?;
+        let mut archive = ZipArchive::new(destination)?;
         for (entry, expected) in &binaries {
             let (bytes, sha256) = copy_and_hash(archive.by_name(entry)?, std::io::sink())?;
             ensure!(
@@ -109,9 +146,5 @@ pub(super) fn write(output: &Path, companion: Option<&Path>) -> Result<()> {
             );
         }
     }
-    temporary
-        .persist_noclobber(output)
-        .map_err(|error| error.error)?;
-    println!("{}", output.display());
     Ok(())
 }
