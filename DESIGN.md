@@ -76,6 +76,17 @@ Use one physical pixel for an inset separator between distinct command groups.
 
 Keep horizontal rules out of reading lines, images and adjacent panes.
 
+## Text recognition
+
+Use one [reader list](apps/scanna/src/desktop/layout/tools/profiles/recognition.rs) for the six mutually exclusive options.
+Keep each label and its shortcut on one line in the [combo box](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/combo-box).
+Leave space before the two entries that load external files.
+Align the reader and language fields on the same left edge.
+Keep the selected tag editable beside the list of system languages.
+State which reader will run when the system has no usable languages.
+Show the reason and a recovery option in place when **System only** cannot run.
+Let the open list handle Escape before the surrounding tool window or a document shortcut.
+
 ## Scanner controls
 
 Show **Skip blank backs** opposite **Source** only for a duplex feeder.
