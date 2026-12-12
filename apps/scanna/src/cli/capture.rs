@@ -170,11 +170,11 @@ fn collect(
             Ok(report) => {
                 empty = report.batch.pages.is_empty();
                 if !empty {
-                    let batch = profile.process(report.batch.pages)?;
+                    let before = pages.len();
+                    profile.process_into(report.batch.pages, pages)?;
                     if let Some(session) = &mut series {
-                        session.record(batch.len());
+                        session.record(pages.len() - before);
                     }
-                    pages.extend(batch);
                 }
                 if report.canceled || cancel.load(Ordering::Relaxed) {
                     return Err(Interrupted.into());
