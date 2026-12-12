@@ -68,6 +68,7 @@ struct Scenario {
     started: Instant,
     step: usize,
     print_step: usize,
+    book_step: usize,
     protection_parent: Option<egui::Pos2>,
     original: Option<PathBuf>,
     ordered_pages: Vec<PathBuf>,
@@ -167,6 +168,69 @@ impl Scenario {
                 let _ = sender.send(saved);
             })),
         );
+    }
+
+    fn send_main(&mut self, input: &mut egui::RawInput, modifiers: Modifiers, key: Key) {
+        input.events.push(Event::ModifiersChanged(modifiers));
+        input.events.push(Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed: true,
+            repeat: false,
+            modifiers,
+        });
+        self.released = Some(key);
+    }
+
+    fn check_book(
+        &mut self,
+        ctx: &egui::Context,
+        input: &mut egui::RawInput,
+        command: Modifiers,
+    ) -> Result<bool> {
+        let pages = self.workspace.document().pages();
+        match self.book_step {
+            0 => self.send_main(input, command | Modifiers::SHIFT, Key::B),
+            1 => self.capture(ctx, "book-areas", ViewportId::ROOT),
+            2 => self.send_main(input, Modifiers::ALT, Key::P),
+            3 => self.send_main(input, Modifiers::NONE, Key::N),
+            4 => self.send_main(input, command, Key::R),
+            5 => {
+                ensure!(pages[1].dimensions() == [820, 1320], "Book turn failed");
+                self.capture(ctx, "book-turned", ViewportId::ROOT);
+            }
+            6 | 9 => {
+                ensure!(pages.len() == 2, "Wrong page count before splitting");
+                self.send_main(input, command | Modifiers::SHIFT, Key::X);
+            }
+            7 | 10 => {
+                ensure!(pages.len() == 3, "The numbered crops were lost");
+                ensure!(pages[0].dimensions() == [1320, 820], "Another page changed");
+                ensure!(
+                    pages[1..].iter().all(|p| p.dimensions() == [820, 660]),
+                    "Incorrect book areas"
+                );
+                if self.book_step == 7 {
+                    self.capture(ctx, "book-split", ViewportId::ROOT);
+                } else {
+                    self.send_main(input, command, Key::Z);
+                }
+            }
+            8 | 11 | 12 => self.send_main(input, command, Key::Z),
+            13 => {
+                ensure!(
+                    pages.len() == 2 && pages.iter().all(|p| p.dimensions() == [1320, 820]),
+                    "Book undo failed"
+                );
+                println!(
+                    "Verified book areas through rotation, splitting, undo and a second split"
+                );
+                return Ok(true);
+            }
+            _ => anyhow::bail!("Unexpected book step"),
+        }
+        self.book_step += 1;
+        Ok(false)
     }
 
     fn check_print(
@@ -290,7 +354,12 @@ impl Scenario {
                 self.capture(ctx, "workspace", root);
                 None
             }
-            7 => Some((Modifiers::ALT, Key::P)),
+            7 => {
+                if !self.check_book(ctx, input, command)? {
+                    return Ok(false);
+                }
+                Some((Modifiers::ALT, Key::P))
+            }
             8 => {
                 self.capture(ctx, "page-menu", root);
                 None
@@ -1289,15 +1358,7 @@ impl Scenario {
             _ => anyhow::bail!("Unexpected desktop step"),
         };
         if let Some((modifiers, key)) = action {
-            input.events.push(Event::ModifiersChanged(modifiers));
-            input.events.push(Event::Key {
-                key,
-                physical_key: Some(key),
-                pressed: true,
-                repeat: false,
-                modifiers,
-            });
-            self.released = Some(key);
+            self.send_main(input, modifiers, key);
         }
         self.started = Instant::now();
         self.step += 1;
@@ -1393,6 +1454,7 @@ fn main() -> Result<()> {
                 started: Instant::now(),
                 step: 0,
                 print_step: 0,
+                book_step: 0,
                 protection_parent: None,
                 original: None,
                 ordered_pages: Vec::new(),
