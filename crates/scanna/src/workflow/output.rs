@@ -1,11 +1,15 @@
 mod batch;
 mod defaults;
+mod error;
 mod naming;
 mod recovery;
+mod writer;
 
 pub use batch::BatchOptions;
 #[cfg(windows)]
 use defaults::REPARSE_POINT;
+pub use error::BatchFailure;
+use writer::BatchWriter;
 
 use super::ScanProfile;
 use crate::ExportSettings;
@@ -85,6 +89,21 @@ impl OutputPlan {
         format: ExportFormat,
         title: &str,
     ) -> Result<Vec<PathBuf>, DocumentError> {
+        self.save_report(pages, format, title)
+            .map_err(|failure| failure.reason)
+    }
+
+    /// Saves files in order and reports completed paths even when a later file fails.
+    ///
+    /// # Errors
+    ///
+    /// Returns the original export failure and only the paths committed by this call.
+    pub fn save_report(
+        &self,
+        pages: &[Page],
+        format: ExportFormat,
+        title: &str,
+    ) -> Result<Vec<PathBuf>, BatchFailure> {
         let views = Page::for_output(pages);
         let pages = views.as_ref();
         let fields = Fields {
@@ -96,75 +115,9 @@ impl OutputPlan {
             scanner: "Scanna",
             first_page: 1,
         };
-        self.write_parts(pages, fields, format, 0, &ExportSettings::default(), None)
-    }
-
-    fn write_parts(
-        &self,
-        pages: &[Page],
-        fields: Fields<'_>,
-        format: ExportFormat,
-        limit: usize,
-        encoding: &ExportSettings,
-        password: Option<&str>,
-    ) -> Result<Vec<PathBuf>, DocumentError> {
-        if pages.is_empty() {
-            return Err(DocumentError::EmptyExport);
-        }
-        if !self.can_save() {
-            return Err(DocumentError::InvalidDestination);
-        }
-        let count = chunk_size(format, limit);
-        self.write_chunks(
-            pages,
-            &fields,
-            count,
-            format.extension(),
-            |chunk, _, path| format.write_with(chunk, path, encoding, false, password),
-        )
-    }
-
-    fn write_chunks(
-        &self,
-        pages: &[Page],
-        fields: &Fields<'_>,
-        count: usize,
-        extension: &str,
-        write: impl Fn(&[Page], usize, &Path) -> Result<(), DocumentError>,
-    ) -> Result<Vec<PathBuf>, DocumentError> {
-        std::fs::create_dir_all(&self.directory).map_err(DocumentError::Write)?;
-        let mut paths = Vec::new();
-        let mut counter = 1usize;
-        for (index, chunk) in pages.chunks(count).enumerate() {
-            let part = Fields {
-                group: chunk.first().and_then(Page::group),
-                page_count: chunk.len(),
-                first_page: index * count + 1,
-                ..*fields
-            };
-            loop {
-                let path = self.resolve(&part, counter, extension)?;
-                counter = counter
-                    .checked_add(1)
-                    .ok_or(DocumentError::InvalidDestination)?;
-                if Path::try_exists(&path).map_err(DocumentError::Read)? {
-                    continue;
-                }
-                match write(chunk, part.first_page, &path) {
-                    Err(DocumentError::Write(e))
-                        if e.kind() == std::io::ErrorKind::AlreadyExists =>
-                    {
-                        continue;
-                    }
-                    Err(e) => return Err(e),
-                    Ok(()) => {
-                        paths.push(path);
-                        break;
-                    }
-                }
-            }
-        }
-        Ok(paths)
+        BatchWriter::record(self, |writer| {
+            writer.write_parts(pages, fields, format, 0, &ExportSettings::default(), None)
+        })
     }
 
     fn relative_path(
@@ -186,13 +139,7 @@ impl OutputPlan {
         Ok(path)
     }
 
-    fn resolve(
-        &self,
-        fields: &Fields<'_>,
-        counter: usize,
-        extension: &str,
-    ) -> Result<PathBuf, DocumentError> {
-        let relative = self.relative_path(fields, counter, extension)?;
+    fn create_folders(&self, relative: &Path) -> Result<(), DocumentError> {
         let mut path = self.directory.clone();
         let folders = relative.parent().ok_or(DocumentError::InvalidDestination)?;
         for segment in folders {
@@ -216,7 +163,7 @@ impl OutputPlan {
                 }
             }
         }
-        Ok(self.directory.join(relative))
+        Ok(())
     }
 }
 
@@ -283,7 +230,8 @@ impl ScanProfile {
         pages: &[Page],
         profile_name: &str,
     ) -> Result<Vec<PathBuf>, DocumentError> {
-        self.save_parts(pages, profile_name, None)
+        self.save_batch_report(pages, profile_name, None)
+            .map_err(|failure| failure.reason)
     }
 
     /// Recovers a scan in page order when group names cannot be assigned.
@@ -330,13 +278,29 @@ impl ScanProfile {
         profile_name: &str,
         password: &str,
     ) -> Result<Vec<PathBuf>, DocumentError> {
-        if !self.can_protect_batch() {
-            return Err(DocumentError::UnprotectedCopies);
-        }
-        if !ExportFormat::valid_password(password) {
-            return Err(DocumentError::InvalidPassword);
-        }
-        self.save_parts(pages, profile_name, Some(password))
+        self.save_batch_report(pages, profile_name, Some(password))
+            .map_err(|failure| failure.reason)
+    }
+
+    /// Exports a batch and retains the actual paths in the order each file was committed.
+    ///
+    /// The report includes primary files, extra formats and contact sheets.
+    /// A password protects every PDF and excludes all other output.
+    /// No password is retained in the report.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`BatchFailure`] with the original error and any files already saved.
+    /// Validation errors before the first write produce an empty path list.
+    pub fn save_batch_report(
+        &self,
+        pages: &[Page],
+        profile_name: &str,
+        password: Option<&str>,
+    ) -> Result<Vec<PathBuf>, BatchFailure> {
+        BatchWriter::record(&self.output, |writer| {
+            self.save_parts(pages, profile_name, password, writer)
+        })
     }
 
     fn save_parts(
@@ -344,7 +308,16 @@ impl ScanProfile {
         pages: &[Page],
         profile_name: &str,
         password: Option<&str>,
-    ) -> Result<Vec<PathBuf>, DocumentError> {
+        writer: &mut BatchWriter<'_>,
+    ) -> Result<(), DocumentError> {
+        if let Some(password) = password {
+            if !self.can_protect_batch() {
+                return Err(DocumentError::UnprotectedCopies);
+            }
+            if !ExportFormat::valid_password(password) {
+                return Err(DocumentError::InvalidPassword);
+            }
+        }
         if pages.is_empty() {
             return Err(DocumentError::EmptyExport);
         }
@@ -384,7 +357,6 @@ impl ScanProfile {
             }
         }
         let time = now();
-        let mut paths = Vec::new();
         for group in groups {
             let text = match &ocr {
                 Some(engine) => engine.read(&group[0])?.text(),
@@ -410,17 +382,17 @@ impl ScanProfile {
                 first_page: 1,
             };
             for &format in &formats {
-                paths.extend(self.output.write_parts(
+                writer.write_parts(
                     &group,
                     fields,
                     format,
                     self.batch.max_pages,
                     &self.export,
                     password,
-                )?);
+                )?;
             }
             if let Some(layout) = self.batch.contact_sheet {
-                paths.extend(self.output.write_chunks(
+                writer.write_chunks(
                     &group,
                     &fields,
                     layout.capacity(),
@@ -429,9 +401,9 @@ impl ScanProfile {
                         let sheet = layout.render(chunk, first_page)?;
                         ExportFormat::Png.write_with(&[sheet], path, &self.export, false, None)
                     },
-                )?);
+                )?;
             }
         }
-        Ok(paths)
+        Ok(())
     }
 }
