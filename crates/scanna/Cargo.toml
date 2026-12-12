@@ -9,6 +9,7 @@ description = "Native scanner acquisition, local OCR and document processing"
 [dependencies]
 base64.workspace = true
 directories.workspace = true
+flate2.workspace = true
 image.workspace = true
 imageproc.workspace = true
 getrandom.workspace = true
