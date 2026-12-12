@@ -8,6 +8,8 @@ mod depth;
 mod group_selection;
 #[path = "commands/placement.rs"]
 mod placement;
+#[path = "commands/print_preview.rs"]
+mod print_preview;
 #[path = "commands/progress.rs"]
 mod progress;
 #[path = "commands/recovery.rs"]
