@@ -135,7 +135,7 @@ impl Workspace {
         self.scanner.series.as_ref()
     }
 
-    /// Returns the number of captured pages in the active series.
+    /// Returns the number of active series pages still in the document.
     pub fn series_pages(&self) -> Option<usize> {
         self.scanner.series_pages()
     }

@@ -142,12 +142,6 @@ impl ScanPanel {
         self.series.as_ref().map(ScanSeries::completed)
     }
 
-    pub(in crate::desktop) fn record_series_pages(&mut self, count: usize) {
-        if let Some(series) = &mut self.series {
-            series.record(count);
-        }
-    }
-
     pub(in crate::desktop) fn end_series(&mut self) -> Option<usize> {
         self.series.take().map(|series| series.completed())
     }

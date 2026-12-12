@@ -41,6 +41,9 @@ pub(in crate::desktop) struct Edits {
 
 impl Workspace {
     pub(in crate::desktop) fn changed(&mut self, ctx: &egui::Context) {
+        if let Some(series) = &mut self.scanner.series {
+            series.recount(self.document.pages());
+        }
         self.dirty = true;
         self.clear_selection();
         self.edits.page_regions.clear();
@@ -251,7 +254,7 @@ impl Workspace {
         let after_scan = std::mem::take(&mut self.edits.after_scan);
         match result {
             Err(error) => {
-                if after_scan && self.scanner.feeder_batches().is_some() {
+                if after_scan {
                     self.scanner.end_series();
                 }
                 self.status = Status::failure("Processing failed. Originals kept.", &error)
@@ -294,27 +297,27 @@ impl Workspace {
             return;
         }
         let profile = self.scanner.profile();
-        if let Some(series) = &self.scanner.series {
+        if let Some(series) = &mut self.scanner.series {
             series.tag(&mut batch.pages);
+            series.record(batch.pages.len());
         }
-        let pages = batch.pages.clone();
-        let added = pages.len();
+        let added = batch.pages.len();
         let at = self.document.pages().len();
         self.add_batch(batch, ctx);
         if complete && profile.cleanup != Cleanup::default() {
             let indices: Vec<_> = (at..at + added).collect();
             self.adjust_indices(indices, ctx);
             self.edits.after_scan = self.worker.is_some();
+            if !self.edits.after_scan {
+                self.scanner.end_series();
+            }
         } else if complete {
-            self.completed_pages(pages, ctx);
-        } else {
-            self.scanner.record_series_pages(added);
+            self.completed_pages(self.document.pages()[at..].to_vec(), ctx);
         }
     }
 
     fn completed_pages(&mut self, pages: Vec<Page>, ctx: &egui::Context) {
         let profile = self.scanner.profile();
-        self.scanner.record_series_pages(pages.len());
         if let Some(session) = &mut self.scanner.series {
             let feeder = session.batches().is_some();
             if session.finish_capture() {
