@@ -1,3 +1,6 @@
+mod length;
+mod pixels;
+
 use super::ScannerError;
 use serde::{Deserialize, Serialize};
 
@@ -13,13 +16,46 @@ pub struct ScanArea {
     pub left: f32,
     /// Distance from the top edge.
     pub top: f32,
-    /// Horizontal extent.
+    /// Horizontal extent in millimeters or [ScanArea::TO_EDGE] for the remaining width.
+    #[serde(with = "length")]
     pub width: f32,
-    /// Vertical extent.
+    /// Vertical extent in millimeters or [ScanArea::TO_EDGE] for the remaining height.
+    #[serde(with = "length")]
     pub height: f32,
 }
 
 impl ScanArea {
+    /// An extent from the requested offset to the far edge of the current source.
+    ///
+    /// Use only as a width or height. Profiles encode it as `"max"` to distinguish it
+    /// from a measured distance. Never add it to an offset or convert it to pixels directly.
+    pub const TO_EDGE: f32 = f32::MAX;
+
+    /// A rectangle starting at the origin with both ends determined by the source.
+    ///
+    /// Override either dimension to limit the scan on just that axis.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use scanna::ScanArea;
+    ///
+    /// let strip = ScanArea { left: 12.7, height: 25.4, ..ScanArea::FULL };
+    /// assert_eq!(strip.pixels_within([900, 600], [200., 100.])?, [100, 0, 800, 100]);
+    /// # Ok::<(), scanna::ScannerError>(())
+    /// ```
+    pub const FULL: Self = Self {
+        left: 0.,
+        top: 0.,
+        width: Self::TO_EDGE,
+        height: Self::TO_EDGE,
+    };
+
+    /// Returns true if either dimension depends on the active source.
+    pub fn uses_edge(self) -> bool {
+        self.width == Self::TO_EDGE || self.height == Self::TO_EDGE
+    }
+
     /// Starts a physical scan at the top left of a sheet, in portrait for a named size.
     ///
     /// [crate::PaperFormat::Original] has no physical dimensions.
@@ -46,14 +82,20 @@ impl ScanArea {
             width,
             height,
         };
-        area.valid().then_some(area).ok_or(ScannerError::Area)
+        (area.valid() && !area.uses_edge())
+            .then_some(area)
+            .ok_or(ScannerError::Area)
     }
 
     /// Identifies a standard sheet in either orientation, ignoring the upper-left offset.
     ///
-    /// Other sizes keep their exact dimensions as a custom format.
+    /// An open dimension uses [crate::PaperFormat::Original] until the source resolves it.
+    /// Other fixed sizes keep their exact dimensions as a custom format.
     pub fn paper_format(self) -> crate::PaperFormat {
         use crate::PaperFormat;
+        if self.uses_edge() {
+            return PaperFormat::Original;
+        }
         PaperFormat::PRESETS
             .into_iter()
             .find(|paper| {
@@ -87,142 +129,28 @@ impl ScanArea {
     pub fn from_pixels(bounds: [u32; 4], dpi: [f32; 2]) -> Result<Self, ScannerError> {
         let [left, top, width, height] = bounds;
         let [x, y] = dpi;
-        let mm = |pixels, resolution| {
-            (f64::from(pixels) * MILLIMETERS_PER_INCH / f64::from(resolution)) as f32
-        };
+        use pixels::millimeters;
         let area = Self {
-            left: mm(left, x),
-            top: mm(top, y),
-            width: mm(width, x),
-            height: mm(height, y),
+            left: millimeters(left, x),
+            top: millimeters(top, y),
+            width: millimeters(width, x),
+            height: millimeters(height, y),
         };
         (area.pixels(dpi)? == bounds)
             .then_some(area)
             .ok_or(ScannerError::Area)
     }
 
-    /// Checks that every edge is finite and that the rectangle has positive area.
+    /// Checks for valid offsets and positive extents before resolving the far edges.
     pub fn valid(self) -> bool {
-        self.left >= 0.
-            && self.top >= 0.
-            && self.width > 0.
-            && self.height > 0.
-            && (self.left + self.width).is_finite()
-            && (self.top + self.height).is_finite()
-    }
-
-    /// Converts the origin and size to integer device units at the specified resolution.
-    ///
-    /// # Errors
-    ///
-    /// Invalid dimensions, invalid resolutions and empty or oversized raster windows fail.
-    pub fn pixels(self, [x, y]: [f32; 2]) -> Result<[u32; 4], ScannerError> {
-        if !self.valid() || ![x, y].iter().all(|dpi| dpi.is_finite() && *dpi > 0.) {
-            return Err(ScannerError::Area);
-        }
-        let edge = |mm: f32, dpi: f32| -> Result<u32, ScannerError> {
-            let value = (f64::from(mm) * f64::from(dpi) / MILLIMETERS_PER_INCH).round();
-            if value > f64::from(i32::MAX) {
-                return Err(ScannerError::Area);
-            }
-            Ok(value as u32)
+        let axis = |start: f32, size: f32| {
+            (0.0..Self::TO_EDGE).contains(&start)
+                && size > 0.
+                && (size == Self::TO_EDGE || (start + size).is_finite())
         };
-        let left = edge(self.left, x)?;
-        let top = edge(self.top, y)?;
-        let width = edge(self.left + self.width, x)? - left;
-        let height = edge(self.top + self.height, y)? - top;
-        if width == 0 || height == 0 {
-            return Err(ScannerError::Area);
-        }
-        Ok([left, top, width, height])
-    }
-
-    pub(in crate::scanner) fn within(
-        self,
-        size: [u32; 2],
-        dpi: [f32; 2],
-    ) -> Result<[u32; 4], ScannerError> {
-        let [x, y, w, h] = self.pixels(dpi)?;
-        if x + w > size[0] || y + h > size[1] {
-            return Err(ScannerError::Area);
-        }
-        Ok([x, y, w, h])
+        axis(self.left, self.width) && axis(self.top, self.height)
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::PaperFormat;
-
-    #[test]
-    fn standard_sheets_survive_rotation_and_offsets() {
-        for paper in PaperFormat::PRESETS {
-            let Some([width, height]) = paper.millimeters() else {
-                assert!(ScanArea::from_paper(paper).is_err());
-                continue;
-            };
-            let mut area = ScanArea::from_paper(paper).unwrap();
-            assert_eq!([area.width, area.height], [width, height]);
-            area.left = 4.;
-            area.top = 9.;
-            let wide = area.transposed();
-            assert_eq!(
-                [wide.left, wide.top, wide.width, wide.height],
-                [4., 9., height, width]
-            );
-            assert_eq!(wide.paper_format(), paper);
-            assert_eq!(wide.transposed(), area);
-        }
-        let custom = |width_mm| PaperFormat::Custom {
-            width_mm,
-            height_mm: 100.,
-        };
-        assert_eq!(
-            ScanArea::from_paper(custom(91.)).unwrap().paper_format(),
-            custom(91.)
-        );
-        for width in [0., -1., f32::NAN, f32::INFINITY] {
-            assert!(ScanArea::from_paper(custom(width)).is_err());
-        }
-    }
-
-    #[test]
-    fn the_pixel_window_round_trips_at_scan_and_preview_resolutions() {
-        for dpi in [[96., 96.], [150., 300.], [600., 1200.], [203., 101.]] {
-            let bounds = [731, 48, 427, 169];
-            let area = ScanArea::from_pixels(bounds, dpi).unwrap();
-            assert_eq!(area.pixels(dpi).unwrap(), bounds);
-            assert_eq!(
-                area.pixels(dpi.map(|axis| axis * 2.)).unwrap(),
-                bounds.map(|n| n * 2)
-            );
-        }
-        for dpi in [0., -1., f32::INFINITY, f32::NAN] {
-            assert!(ScanArea::from_pixels([0, 0, 1, 1], [dpi, 300.]).is_err());
-        }
-        for bounds in [[0, 0, 1, 0], [u32::MAX, 0, 10, 4], [1 << 29, 0, 1, 42]] {
-            assert!(ScanArea::from_pixels(bounds, [300., 600.]).is_err());
-        }
-    }
-
-    #[test]
-    fn edges_scale_independently_for_non_square_pixels() {
-        let area = ScanArea {
-            left: 25.4,
-            top: 12.7,
-            width: 50.8,
-            height: 25.4,
-        };
-        assert_eq!(area.pixels([300., 600.]).unwrap(), [300, 300, 600, 600]);
-        assert!(area.within([899, 900], [300., 600.]).is_err());
-        assert!(area.pixels([0., 300.]).is_err());
-        assert!(
-            !ScanArea {
-                width: f32::INFINITY,
-                ..area
-            }
-            .valid()
-        );
-    }
-}
+mod tests;
