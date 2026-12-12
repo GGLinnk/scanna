@@ -1,3 +1,4 @@
+use super::TITLE_HEIGHT;
 use std::collections::BTreeMap;
 
 use eframe::egui::{self, Event, Pos2, Rect};
@@ -6,6 +7,45 @@ use crate::{
     desktop::{MIN_WINDOW_SIZE, Workspace, theme},
     document::{ExportFormat, Page, PaperFormat},
 };
+
+pub(super) fn tool_labels(
+    context: &egui::Context,
+    scale: f32,
+    size: [f32; 2],
+    content: impl FnMut(&mut egui::Ui),
+) -> BTreeMap<String, egui::Rect> {
+    let margin = 2. * f32::from(theme::PADDING);
+    let extent = egui::vec2(size[0] - margin, size[1] - margin - TITLE_HEIGHT);
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, extent);
+    let mut input = egui::RawInput {
+        screen_rect: Some(screen),
+        ..Default::default()
+    };
+    input
+        .viewports
+        .get_mut(&egui::ViewportId::ROOT)
+        .unwrap()
+        .native_pixels_per_point = Some(scale);
+    let frame = context.run_ui(input, content);
+    let labels = frame
+        .shapes
+        .iter()
+        .filter_map(|clipped| {
+            let egui::Shape::Text(text) = &clipped.shape else {
+                return None;
+            };
+            let visible = screen.intersect(clipped.clip_rect).expand(1.);
+            visible.contains_rect(text.visual_bounding_rect()).then(|| {
+                (
+                    text.galley.text().to_owned(),
+                    text.galley.rect.translate(text.pos.to_vec2()),
+                )
+            })
+        })
+        .collect();
+    frame.drop_without_applying_deltas();
+    labels
+}
 
 fn render(
     workspace: &mut Workspace,
