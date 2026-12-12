@@ -181,6 +181,26 @@ fn an_export_snapshot_cannot_clear_newer_unsaved_edits() {
 }
 
 #[test]
+fn filing_a_subset_preserves_the_close_guard_until_the_whole_document_is_saved() {
+    use crate::desktop::worker::Outcome;
+    let context = egui::Context::default();
+    let mut workspace = flatbed();
+    workspace.finished_scan(false, Ok(scan_result(64, 64)), &context);
+    workspace.finished_scan(false, Ok(scan_result(72, 64)), &context);
+    let initial = workspace.output_pages();
+    let complete = |pages| Outcome::BatchExport(Ok((vec!["archive.pdf".into()], Some(pages))));
+    workspace.finish(complete(vec![initial[0].clone()]), &context);
+    assert!(workspace.dirty);
+    workspace.rotate(true, &context);
+    workspace.finish(complete(initial), &context);
+    assert!(workspace.dirty);
+    workspace.finish(complete(workspace.output_pages()), &context);
+    assert!(!workspace.dirty);
+    workspace.rotate(true, &context);
+    assert!(workspace.dirty);
+}
+
+#[test]
 fn interrupted_rescan_does_not_replace_the_next_page() {
     let ctx = egui::Context::default();
     let mut w = flatbed();

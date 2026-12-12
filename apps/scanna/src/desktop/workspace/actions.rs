@@ -54,6 +54,19 @@ impl Workspace {
         }
     }
 
+    fn mark_exported(&mut self, saved: Option<Vec<scanna::Page>>) {
+        if let Some(pages) = saved
+            && pages.len() == self.document.pages().len()
+            && pages
+                .iter()
+                .zip(self.document.pages())
+                .all(|(page, current)| page.same_view(current))
+        {
+            self.dirty = false;
+            self.close_dialog = false;
+        }
+    }
+
     pub(super) fn finish(&mut self, outcome: Outcome, ctx: &egui::Context) {
         match outcome {
             Outcome::OcrPack(result, installing) => {
@@ -148,7 +161,12 @@ impl Workspace {
             },
             Outcome::Network(result) => self.found_network(result),
             Outcome::BatchExport(result) => match result {
-                Ok(paths) => {
+                Ok((paths, saved)) => {
+                    self.mark_exported(saved);
+                    if let [path] = paths.as_slice() {
+                        self.status = Status::success(format!("Saved {}", path.display()));
+                        return;
+                    }
                     self.status = Status::success(format!(
                         "Saved {} in {}",
                         Status::quantity(paths.len(), "file"),
@@ -180,16 +198,7 @@ impl Workspace {
             Outcome::Printers(result) => self.found_printers(result),
             Outcome::Printed(result) => self.finished_print(result),
             Outcome::Exported(Ok((path, saved))) => {
-                if let Some(pages) = saved
-                    && pages.len() == self.document.pages().len()
-                    && pages
-                        .iter()
-                        .zip(self.document.pages())
-                        .all(|(a, b)| a.same_view(b))
-                {
-                    self.dirty = false;
-                    self.close_dialog = false;
-                }
+                self.mark_exported(saved);
                 self.status = Status::success(format!("Saved {}", path.display()));
             }
             Outcome::Exported(Err(error)) => {

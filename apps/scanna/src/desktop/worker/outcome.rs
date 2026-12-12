@@ -9,7 +9,7 @@ use crate::{
 pub(in crate::desktop) type AdjustmentResult =
     Result<Vec<(usize, Option<crate::document::Page>)>, DocumentError>;
 
-type Exported = (PathBuf, Option<Vec<crate::document::Page>>);
+type Exported<Destination = PathBuf> = (Destination, Option<Vec<crate::document::Page>>);
 
 pub(in crate::desktop) enum Outcome {
     OcrPack(anyhow::Result<scanna::OcrPack>, bool),
@@ -28,7 +28,7 @@ pub(in crate::desktop) enum Outcome {
     Analyzed(anyhow::Result<String>),
     Recognized(Result<String, DocumentError>),
     Network(Result<Vec<Scanner>, ScannerError>),
-    BatchExport(Result<Vec<PathBuf>, DocumentError>),
+    BatchExport(Result<Exported<Vec<PathBuf>>, DocumentError>),
     Imported(ImportBatch),
     Scanners(Result<Vec<Scanner>, ScannerError>),
     Sources(Result<Vec<Source>, ScannerError>),

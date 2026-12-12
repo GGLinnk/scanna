@@ -128,10 +128,16 @@ impl Operation {
                 profile,
                 name,
                 password,
-            } => Outcome::BatchExport(match password {
-                Some(password) => profile.save_batch_protected(&pages, &name, &password),
-                None => profile.save_batch(&pages, &name),
-            }),
+            } => {
+                let exported = match password {
+                    Some(password) => profile.save_batch_protected(&pages, &name, &password),
+                    None => profile.save_batch(&pages, &name),
+                };
+                Outcome::BatchExport(exported.map(|paths| {
+                    let single_document = paths.len() == 1 && profile.format != ExportFormat::Text;
+                    (paths, single_document.then_some(pages))
+                }))
+            }
             Self::OcrPack { config, install } => {
                 let load = || -> anyhow::Result<scanna::OcrPack> {
                     let path = config.map_or_else(scanna::ProfileStore::path, Ok)?;
