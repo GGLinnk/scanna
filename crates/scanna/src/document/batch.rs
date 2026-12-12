@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use super::{DocumentError, Page, decode};
 
+/// Successfully decoded pages and individual input failures in source order.
 #[derive(Default)]
 pub struct ImportBatch {
     pub pages: Vec<Page>,

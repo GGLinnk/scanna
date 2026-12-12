@@ -6,24 +6,67 @@ use std::{
 use image::{DynamicImage, ImageFormat, codecs::jpeg::JpegEncoder};
 
 use super::{pdf, tiff};
-use crate::document::{DocumentError, Page, over_white};
+use crate::document::{DocumentError, LocalOcr, Page, processing::flatten};
 
 const JPEG_QUALITY: u8 = 94;
 
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
+/// Destination encoder and text recognition policy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum ExportFormat {
     #[default]
     Pdf,
     Tiff,
     Png,
     Jpeg,
+    SearchablePdf,
+    Text,
+    WebP,
+    Bmp,
+    Gif,
 }
 
 impl ExportFormat {
-    pub const ALL: [Self; 4] = [Self::Pdf, Self::Tiff, Self::Png, Self::Jpeg];
+    /// Formats available to the desktop and command line.
+    pub const ALL: [Self; 9] = [
+        Self::Pdf,
+        Self::SearchablePdf,
+        Self::Tiff,
+        Self::Png,
+        Self::Jpeg,
+        Self::Text,
+        Self::WebP,
+        Self::Bmp,
+        Self::Gif,
+    ];
+
+    /// Maps the destination suffix to an encoder.
+    pub fn from_path(path: &Path) -> Result<Self, DocumentError> {
+        match path
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "pdf" => Ok(Self::Pdf),
+            "jpg" | "jpeg" => Ok(Self::Jpeg),
+            "tif" | "tiff" => Ok(Self::Tiff),
+            "txt" => Ok(Self::Text),
+            "png" => Ok(Self::Png),
+            "webp" => Ok(Self::WebP),
+            "bmp" => Ok(Self::Bmp),
+            "gif" => Ok(Self::Gif),
+            _ => Err(DocumentError::UnsupportedExtension),
+        }
+    }
+
+    /// Whether one file can hold the entire selection.
 
     pub fn is_multipage(self) -> bool {
-        matches!(self, Self::Pdf | Self::Tiff)
+        matches!(
+            self,
+            Self::Pdf | Self::Tiff | Self::Text | Self::SearchablePdf
+        )
     }
 
     /// Returns the format label for the interface.
@@ -33,6 +76,11 @@ impl ExportFormat {
             Self::Tiff => "TIFF",
             Self::Png => "PNG",
             Self::Jpeg => "JPEG",
+            Self::SearchablePdf => "PDF + OCR",
+            Self::Text => "Text",
+            Self::WebP => "WebP",
+            Self::Bmp => "BMP",
+            Self::Gif => "GIF",
         }
     }
 
@@ -43,11 +91,30 @@ impl ExportFormat {
             Self::Tiff => "tiff",
             Self::Png => "png",
             Self::Jpeg => "jpg",
+            Self::SearchablePdf => "pdf",
+            Self::Text => "txt",
+            Self::WebP => "webp",
+            Self::Bmp => "bmp",
+            Self::Gif => "gif",
         }
     }
 
     /// Writes a complete export before replacing the destination.
     pub fn write(self, pages: &[Page], destination: &Path) -> Result<(), DocumentError> {
+        self.persist(pages, destination, true)
+    }
+
+    /// Refuses to replace an existing file even when another process wins a save race.
+    pub fn write_new(self, pages: &[Page], destination: &Path) -> Result<(), DocumentError> {
+        self.persist(pages, destination, false)
+    }
+
+    fn persist(
+        self,
+        pages: &[Page],
+        destination: &Path,
+        replace: bool,
+    ) -> Result<(), DocumentError> {
         let Some(page) = pages.first() else {
             return Err(DocumentError::EmptyExport);
         };
@@ -64,13 +131,33 @@ impl ExportFormat {
         {
             let mut writer = BufWriter::new(temporary.as_file());
             match self {
-                Self::Pdf => writer
-                    .write_all(&pdf::render(pages)?)
+                Self::Text => {
+                    let engine = LocalOcr::new()?;
+                    for (index, page) in pages.iter().enumerate() {
+                        if index != 0 {
+                            writer.write_all(b"\x0c\n").map_err(DocumentError::Write)?;
+                        }
+                        writeln!(writer, "{}", engine.read(page)?.text())
+                            .map_err(DocumentError::Write)?;
+                    }
+                }
+                Self::Pdf | Self::SearchablePdf => writer
+                    .write_all(&pdf::render(
+                        pages,
+                        (self == Self::SearchablePdf)
+                            .then(LocalOcr::new)
+                            .transpose()?
+                            .as_ref(),
+                    )?)
                     .map_err(DocumentError::Write)?,
                 Self::Tiff => tiff::write(pages, &mut writer)?,
-                Self::Png => page
+                Self::Png | Self::WebP | Self::Bmp | Self::Gif => page
                     .render()?
-                    .write_to(&mut writer, ImageFormat::Png)
+                    .write_to(
+                        &mut writer,
+                        ImageFormat::from_extension(self.extension())
+                            .ok_or(DocumentError::UnsupportedExtension)?,
+                    )
                     .map_err(DocumentError::Encode)?,
                 Self::Jpeg => encode_jpeg(&page.render()?, &mut writer)?,
             }
@@ -80,18 +167,18 @@ impl ExportFormat {
             .as_file()
             .sync_all()
             .map_err(DocumentError::Write)?;
-        temporary
-            .persist(destination)
-            .map_err(|error| DocumentError::Write(error.error))?;
+        if replace {
+            temporary.persist(destination)
+        } else {
+            temporary.persist_noclobber(destination)
+        }
+        .map_err(|error| DocumentError::Write(error.error))?;
         Ok(())
     }
 }
 
 pub(super) fn encode_jpeg(image: &DynamicImage, writer: impl Write) -> Result<(), DocumentError> {
-    let rgb = image.to_rgba8();
-    let flattened = image::RgbImage::from_fn(rgb.width(), rgb.height(), |x, y| {
-        image::Rgb(over_white(rgb.get_pixel(x, y).0))
-    });
+    let flattened = flatten(image.clone());
     JpegEncoder::new_with_quality(writer, JPEG_QUALITY)
         .encode_image(&flattened)
         .map_err(DocumentError::Encode)

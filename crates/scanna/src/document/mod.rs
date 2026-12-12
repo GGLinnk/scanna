@@ -3,9 +3,13 @@ mod crop;
 mod decode;
 mod error;
 mod export;
+mod ocr;
+pub use ocr::{LocalOcr, TextLayer, Word};
 mod page;
 mod paper;
 mod pixels;
+mod processing;
+pub use processing::{Cleanup, Tone};
 mod session;
 #[cfg(test)]
 mod tests;

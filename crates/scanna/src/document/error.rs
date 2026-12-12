@@ -2,6 +2,18 @@ use std::io;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DocumentError {
+    #[error("Could not load a local text recognition model")]
+    Model(#[from] rten::LoadError),
+    #[error("Could not prepare image pixels for recognition")]
+    RecognitionInput(#[from] ocrs::ImageSourceError),
+    #[error("Text recognition failed")]
+    Recognition(#[from] ocrs::OcrError),
+    #[error("Choose a destination directory and a valid filename template")]
+    InvalidDestination,
+    #[error("Unsupported export extension")]
+    UnsupportedExtension,
+    #[error("Processing settings are outside their supported range")]
+    InvalidProcessing,
     #[error("Could not read the image")]
     Read(#[source] io::Error),
     #[error("Could not decode the image")]

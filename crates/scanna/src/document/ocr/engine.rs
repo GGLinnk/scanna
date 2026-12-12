@@ -1,0 +1,93 @@
+use super::{TextLayer, Word};
+use crate::document::{DocumentError, Page, processing::flatten};
+use image::DynamicImage;
+use ocrs::{ImageSource, OcrEngine, OcrEngineParams, TextItem};
+use rten::Model;
+
+const DETECTOR: &[u8] = include_bytes!("../../../assets/ocr/text-detection.onnx");
+const RECOGNIZER: &[u8] = include_bytes!("../../../assets/ocr/text-recognition.onnx");
+const FULL_TURN: u8 = 4;
+const RECOGNITION_EDGE: u32 = 2600;
+
+/// Offline recognition for printed Latin text using OCRS and RTen.
+pub struct LocalOcr(OcrEngine);
+
+impl LocalOcr {
+    /// Loads the bundled models once for a complete document.
+    ///
+    /// # Errors
+    ///
+    /// Model decoding or incompatible inference operators prevent initialization.
+    pub fn new() -> Result<Self, DocumentError> {
+        Self::from_models(
+            Model::load_static_slice(DETECTOR)?,
+            Model::load_static_slice(RECOGNIZER)?,
+        )
+    }
+
+    /// Uses an alternative pair of compatible detection and recognition models.
+    pub fn from_models(detector: Model, recognizer: Model) -> Result<Self, DocumentError> {
+        Ok(Self(OcrEngine::new(OcrEngineParams {
+            detection_model: Some(detector),
+            recognition_model: Some(recognizer),
+            ..Default::default()
+        })?))
+    }
+
+    /// Recognizes the visible crop, including its current rotation.
+    pub fn read(&self, page: &Page) -> Result<TextLayer, DocumentError> {
+        self.read_image(page.render()?)
+    }
+
+    /// Compares the four reading directions without rotating the displayed page.
+    pub fn read_image(&self, image: DynamicImage) -> Result<TextLayer, DocumentError> {
+        let image = if image.width().max(image.height()) > RECOGNITION_EDGE {
+            image.thumbnail(RECOGNITION_EDGE, RECOGNITION_EDGE)
+        } else {
+            image
+        };
+        let mut pixels = flatten(image);
+        let mut best = TextLayer::default();
+        for turns in 0..FULL_TURN {
+            if turns != 0 {
+                pixels = image::imageops::rotate90(&pixels);
+            }
+            let (width, height) = pixels.dimensions();
+            if width == 0 || height == 0 {
+                return Err(DocumentError::InvalidPreviewRegion);
+            }
+            let source = ImageSource::from_bytes(pixels.as_raw(), (width, height))?;
+            let input = self.0.prepare_input(source)?;
+            let detected = self.0.detect_words(&input)?;
+            let lines = self.0.find_text_lines(&input, &detected);
+            let recognized = self.0.recognize_text(&input, &lines)?;
+            let lines: Vec<Vec<_>> = recognized
+                .iter()
+                .flatten()
+                .map(|line| {
+                    line.words()
+                        .map(|word| {
+                            let rect = word.bounding_rect();
+                            let x = |p: i32| (p as f32 / width as f32).clamp(0., 1.);
+                            let y = |p: i32| (p as f32 / height as f32).clamp(0., 1.);
+                            Word {
+                                text: word.to_string(),
+                                bounds: [
+                                    x(rect.left()),
+                                    y(rect.top()),
+                                    x(rect.right()),
+                                    y(rect.bottom()),
+                                ],
+                            }
+                        })
+                        .collect()
+                })
+                .collect();
+            let candidate = TextLayer { turns, lines };
+            if turns == 0 || candidate.score() > best.score() {
+                best = candidate;
+            }
+        }
+        Ok(best)
+    }
+}

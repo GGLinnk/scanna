@@ -9,10 +9,12 @@ const PREVIEW_EDGE: u32 = 960;
 const THUMBNAIL_EDGE: u32 = 72;
 const MAX_QUARTER_TURNS: u8 = 4;
 
+/// A shared source snapshot with independent crop, orientation and group metadata.
 #[derive(Clone)]
 pub struct Page {
     source: Arc<NamedTempFile>,
     name: String,
+    group: Option<String>,
     dimensions: [u32; 2],
     preview: Arc<RgbaImage>,
     quarter_turns: u8,
@@ -24,6 +26,9 @@ pub struct Page {
 impl Page {
     /// Creates a page snapshot from a decoded image.
     pub fn from_image(image: DynamicImage, name: String) -> Result<Self, DocumentError> {
+        if image.width() == 0 || image.height() == 0 {
+            return Err(DocumentError::InvalidPreviewRegion);
+        }
         let source = NamedTempFile::with_suffix(".png").map_err(DocumentError::TemporaryFile)?;
         let mut writer = BufWriter::new(source.as_file());
         image
@@ -36,6 +41,7 @@ impl Page {
         Ok(Self {
             source: Arc::new(source),
             name,
+            group: None,
             dimensions,
             preview: Arc::new(if image.width().max(image.height()) > PREVIEW_EDGE {
                 image.thumbnail(PREVIEW_EDGE, PREVIEW_EDGE).into_rgba8()
@@ -47,6 +53,45 @@ impl Page {
             paper_format: PaperFormat::default(),
             dpi: None,
         })
+    }
+
+    /// Returns the optional document group used for batch operations.
+    pub fn group(&self) -> Option<&str> {
+        self.group.as_deref()
+    }
+
+    /// Assigns a trimmed group name, clearing membership for a blank name.
+    pub fn set_group(&mut self, name: &str) {
+        let name = name.trim();
+        self.group = (!name.is_empty()).then(|| name.to_owned());
+    }
+
+    /// Splits the oriented full image into independent views in the supplied order.
+    ///
+    /// # Errors
+    ///
+    /// A region outside the unit square or without positive area rejects the whole split.
+    pub fn regions(&self, bounds: &[[f32; 4]]) -> Result<Vec<Self>, DocumentError> {
+        if bounds.is_empty() {
+            return Err(DocumentError::InvalidPreviewRegion);
+        }
+        bounds
+            .iter()
+            .enumerate()
+            .map(|(index, &edges)| {
+                if !edges.iter().all(|edge| (0.0..=1.0).contains(edge)) {
+                    return Err(DocumentError::InvalidPreviewRegion);
+                }
+                let mut view = self.clone();
+                view.crop = self
+                    .source_region(edges)
+                    .ok_or(DocumentError::InvalidPreviewRegion)?;
+                if bounds.len() > 1 {
+                    view.name = format!("{} · {}", self.name, index + 1);
+                }
+                Ok(view)
+            })
+            .collect()
     }
 
     /// Returns the original file name.

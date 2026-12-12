@@ -11,7 +11,7 @@ const LETTER_MM: [f32; 2] = [215.9, 279.4];
 const LEGAL_MM: [f32; 2] = [215.9, 355.6];
 
 /// The physical format of a page and the starting frame for its crop.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum PaperFormat {
     #[default]
     Original,
@@ -33,6 +33,21 @@ impl PaperFormat {
     /// Largest sheet side in millimeters for an ordinary PDF page.
     pub const MAX_CUSTOM_MM: f32 =
         (Self::MAX_PDF_POINTS as f64 * MILLIMETERS_PER_INCH / PDF_POINTS_PER_INCH) as f32;
+
+    /// Centers a physical paper frame in an oriented raster.
+    pub fn centered_crop(self, dimensions: [u32; 2], dpi: Option<[f32; 2]>) -> [f32; 4] {
+        if dimensions.contains(&0) {
+            return [0., 0., 1., 1.];
+        }
+        let fractions = self.frame_fraction(dimensions, dpi);
+        let [width, height] = std::array::from_fn(|axis| {
+            let pixel = (1.0 / dimensions[axis] as f32).max(f32::EPSILON);
+            fractions[axis].clamp(pixel, 1.0)
+        });
+        let left = (1.0 - width) * 0.5;
+        let top = (1.0 - height) * 0.5;
+        [left, top, left + width, top + height]
+    }
 
     /// Choices that do not require entering custom sheet dimensions.
     pub const PRESETS: [Self; 7] = [
