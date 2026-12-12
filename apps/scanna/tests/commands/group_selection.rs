@@ -142,3 +142,52 @@ fn invalid_input_groups_never_expand_a_selection_or_replace_the_original() {
         assert_eq!(fs::read(root.join("book.tiff")).unwrap(), original);
     }
 }
+
+#[test]
+fn duplex_groups_keep_face_order_after_removing_each_blank_region() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    success(
+        root,
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--source",
+            "duplex",
+            "--dpi",
+            "150",
+            "--region",
+            "0,0,0.5,1",
+            "--region",
+            "0.75,0.75,1,1",
+            "--skip-blank=true",
+            "--groups",
+            "Front,Back,Front,Back",
+            "--folder",
+            "out",
+            "--format",
+            "tiff",
+            "--name",
+            "{group}",
+        ],
+        b"",
+    );
+    for (group, indices) in [("Front", [1, 3]), ("Back", [2, 4])] {
+        let batch = ImportBatch::from_paths(vec![root.join(format!("out/{group}.tiff"))]);
+        assert!(batch.failures.is_empty());
+        assert_eq!(batch.pages.len(), 2);
+        for (page, index) in batch.pages.iter().zip(indices) {
+            let image = page.render().unwrap().into_rgb8();
+            assert_eq!(image.dimensions(), (660, 820));
+            for stripe in 0..4 {
+                let mark = image.get_pixel(130 + stripe * 96, 662);
+                assert_eq!(
+                    mark.0 == [22, 102, 168],
+                    stripe < index,
+                    "{group} face {index}"
+                );
+            }
+        }
+    }
+}
