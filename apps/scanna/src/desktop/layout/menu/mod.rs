@@ -1,4 +1,6 @@
 mod command;
+#[cfg(test)]
+mod interaction;
 pub(super) mod window;
 
 use crate::desktop::{Workspace, theme};
