@@ -191,6 +191,11 @@ Tool windows and file windows are independent.
 Different file operations can remain open together.
 Repeating a command brings its existing window to the front.
 Enter moves from the opening password to confirmation and then to a separate destination window.
+In **Password-protected PDF**, press `Alt+G` to toggle **Split by group** or set **Pages per PDF** to limit the size of each file.
+Leave the limit at zero for all pages in a group.
+When splitting, Scanna opens a separate folder window and protects every PDF with the same opening password.
+The desktop excludes companion formats and contact sheets from that export.
+File and directory names remain visible.
 A new window opens centered on the window that launched it when the desktop provides position information.
 Moving a window after opening it overrides that initial position.
 Some compositors, including Wayland, control placement themselves.
@@ -254,6 +259,7 @@ Keep deployment variables scoped to the process that needs them, especially outp
 | `scanna onnx scan.png --model classifier.onnx --width 224 --height 224 --limit 8` | Return tensor names, shapes, counts and numeric samples as JSON. |
 | `scanna convert scan.png --deskew --trim --ocr -o text.pdf` | Straighten, trim and recognize a page. |
 | `scanna convert scan.png --password-stdin -o locked.pdf` | Read a password from the first line of piped input. |
+| `scanna scan --device sample --source duplex --batches 2 --folder private --max-pages 2 --ocr --password-file -` | Split two sample batches into four separate searchable PDFs protected by the piped password. |
 | `scanna printers` | List direct print queues and mark the default. |
 | `scanna convert page.png --print-to Office` | Submit a job to the named queue. |
 | `scanna scan --profile Book --print-to Office --copies 2 --orientation landscape` | Print two copies of the scan in landscape orientation. |
@@ -264,6 +270,22 @@ A TIFF preview shows its first page and a full scan returns every page in order.
 Saved profiles store the local file URL, including its path.
 
 Use `q` followed by Enter to finish a manual series early.
+
+### Protected PDF batches
+
+Use `--password-stdin` or `--password-file -` to read one UTF-8 line from a pipe.
+Subsequent lines remain available to a manual scan series.
+For unattended use, `--password-file` also accepts the path to a private, single-line UTF-8 file.
+Keep that file outside the project and limit its permissions to your account.
+The `SCANNA_PASSWORD_FILE` environment variable holds only the path.
+Never put a password on the command line.
+
+Password input is limited to 4096 bytes including an optional trailing LF or CRLF.
+Scanna checks the length after [SASLprep](https://www.rfc-editor.org/rfc/rfc4013.html) and rejects blank passwords, control characters and normalized values over 127 UTF-8 bytes.
+Choose a single PDF destination or a PDF folder job.
+The command line rejects protected folder jobs that also request other formats or contact sheets, including those inherited from a profile.
+Each group, page range and repeated feeder batch gets its own encrypted file.
+The password remains scoped to the current invocation.
 
 ### Printing
 
@@ -575,6 +597,7 @@ Inspect the partial result before calling `ScanProfile::process` to prepare logi
 Use `Page::cached_text` for a nonblocking lookup of a recognized crop.
 Call `ModelWorker::enable` once with an absolute path to the matching Scanna executable to run file-based OCR and `ImageModel::analyze_file` in a separate process.
 Use `ImageModel::open` to reuse a model in the calling application.
+Use `ScanProfile::save_batch_protected` for grouped PDFs with a password supplied at export time.
 A local image conversion needs no scanner.
 
 ```rust

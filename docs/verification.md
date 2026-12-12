@@ -35,23 +35,28 @@ The [desktop scenario](../apps/scanna/examples/verify_desktop.rs) sends input to
 It uses sample sheets, synthetic files and a disposable output directory.
 Frame requests capture application surfaces only.
 The script verifies series advancement, menu mnemonics, page rotation, a local image source, simultaneous windows, three imported images and a five-page PDF reopened with an independent parser.
-It checks nineteen window centers with a tolerance of two physical pixels when the host exposes bounds.
+It checks twenty-one window centers with a tolerance of two physical pixels when the host exposes bounds.
 The folder, post-save program, color profile, private HTTPS authority and OCR program windows use a deliberately moved profile window as their parent.
 The model chooser uses a separately moved analysis window as its parent.
 The protected destination uses the last center of the password window after a deliberate move.
 The ordinary and encrypted save windows remain open together, and both files reopen with five pages each.
+The script assigns two pages to a group with Enter and adds three ungrouped pages.
+It reopens the password window, selects group splitting with `Alt+G`, opens a separate folder window and verifies two encrypted PDFs containing two and three pages.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.5 local runner passed 161 workspace tests on Windows and 145 on Ubuntu under WSL.
-The console configuration passed 30 checks on Windows and 29 on Ubuntu.
+The 0.2.6 local runner passed 166 workspace tests on Windows and 150 on Ubuntu under WSL.
+The console configuration passed 33 checks on Windows and 32 on Ubuntu.
 The Windows run also passed the SANE library check.
 The Linux run included separate successful SANE and CUPS checks.
-Windows and X11 each measured 38 identical window centers and reopened four five-page PDFs across the two window sizes.
-A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 40 application frames and reopened all four five-page PDFs.
-The Wayland backend provided no window positions for the 38 comparisons.
+Windows and X11 each measured 42 identical window centers and reopened four five-page PDFs across the two window sizes.
+Each host also reopened two pairs of encrypted group PDFs.
+With X11 at 150 percent scale, each axis of all 42 comparisons differed by at most half a physical pixel.
+The scaled workspace frames measured 1830 by 1170 and 1320 by 870 pixels.
+A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 44 application frames and reopened the same eight documents.
+The Wayland backend provided no window positions for the 42 comparisons.
 The compositor controls placement on that backend.
 The local macOS ARM64 check was a cross-target Clippy pass.
 The Windows and Linux ZIP archives were extracted and checked against both executables and the MIT license.
@@ -87,7 +92,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [Open Scanline processing](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Regions, curves, balance, film, dust, grain, sharpening, descreening, orientation and cleanup | RGB dust filtering needs a physical film comparison. |
 | [Open Scanline scanner profiles](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#pdf-and-scanner-profile-export) | Fit or load an affine RGB transform shared across the desktop, library and CLI | [Calibration tests](../crates/scanna/src/document/processing/calibration/) cover channel mixing, offsets and singular inputs. An executable test verifies pixels and preservation of the destination. A physical reference chart is pending. |
 | [Open Scanline batch output](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Numbered contact sheets, TIFF compression and automatic BigTIFF | [Batch tests](../crates/scanna/tests/workflow.rs) cover group order and collisions. [Sheet tests](../crates/scanna/src/document/contact.rs) exclude hidden crop pixels. [TIFF tests](../crates/scanna/src/document/export/tiff.rs) verify offset selection, page order and resolution. |
-| [Open Scanline export](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Multipage PDF and TIFF, raster formats, batch conversion and password protection | [Protection tests](../crates/scanna/tests/protected.rs) verify decryption and invalid passwords. |
+| [Open Scanline export](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Multipage PDF and TIFF, raster formats, batch conversion, piped and file-based PDF passwords | [Protection tests](../crates/scanna/tests/protected.rs) verify decryption, Unicode handling, group limits and rejection of unprotected companion files. |
 | [Open Scanline OCR models](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#ocr) | Install a local OCR pair, inspect it and pin its hashes in a profile | [Command tests](../apps/scanna/tests/commands.rs) cover first use, invalid updates, two-sided PDF export, damage detection and repair. [Profile tests](../crates/scanna/tests/recognition.rs) verify a saved pair after the current selection changes. |
 | [Open Scanline offline OCR](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#ocr) | Separate 5 by 7 capitals and digits, word positions and searchable output | A rotated label reads as two words in JSON and PDF. Fonts outside the [fixed alphabet](../crates/scanna/src/document/glyph.rs) require another reader. |
 | [Open Scanline network scanning](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | eSCL status polling, cancellation during a blocked transfer and a private CA list | HTTP tests exercise delays and interrupted duplex capture. HTTPS tests use a private authority for a single origin. Pinning a device certificate with an invalid hostname is unsupported. |
@@ -208,6 +213,16 @@ MuPDF found the full document number and extracted the same four lines at each a
 Poppler preserved all words in content order with `pdftotext -raw`.
 Its default geometric sorting reverses the order of the four lines at 270 degrees.
 Use the reading order in the PDF stream for automated extraction when the displayed page is sideways.
+
+## Protected batches
+
+The [command tests](../apps/scanna/tests/commands.rs) run two duplex sample batches with a two-page file limit.
+Every file requires the supplied password and all eight faces retain searchable text.
+The manual series test sends a password, a page advance and a stop request through one pipe.
+It reopens the resulting two-page PDF.
+Malformed password files, a password file used as its own destination, contact sheets and extra formats fail before publication.
+The [library tests](../crates/scanna/tests/protected.rs) cover input that becomes empty or expands beyond 127 bytes under [SASLprep](https://docs.rs/stringprep/latest/stringprep/fn.saslprep.html).
+They also reopen a PDF with the normalized form of its password.
 
 ## Hardware acceptance
 
