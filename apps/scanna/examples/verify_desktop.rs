@@ -1,9 +1,13 @@
 //! Exercises real native viewports with scripted, process-local egui events.
 #![forbid(unsafe_code)]
 
+#[path = "verify_desktop/airscan.rs"]
+mod airscan;
 #[cfg(target_os = "linux")]
 #[path = "verify_desktop/linux.rs"]
 mod linux;
+#[path = "../tests/fixtures/airscan.rs"]
+mod service;
 #[path = "verify_desktop/tiff_groups.rs"]
 mod tiff_groups;
 #[cfg(windows)]
@@ -131,6 +135,9 @@ struct Arguments {
     /// Limit verification to the series and TIFF group sharing workflow.
     #[arg(long)]
     tiff_groups: bool,
+    /// Check only a private loopback AirScan feeder and its two setting profiles.
+    #[arg(long, conflicts_with = "tiff_groups")]
+    airscan: bool,
     /// Use the smallest supported window.
     #[arg(long)]
     compact: bool,
@@ -173,6 +180,7 @@ struct Scenario {
     ordered_pages: Vec<PathBuf>,
     compact: bool,
     tiff_groups: bool,
+    airscan: bool,
     child_key: ChildKey,
     idle: usize,
     released: Option<Key>,
@@ -884,6 +892,9 @@ impl Scenario {
             } else {
                 Modifiers::CTRL
             };
+        if self.airscan && self.step >= 3 {
+            return self.check_airscan(ctx, input, command);
+        }
         if self.tiff_groups && self.step >= 7 {
             return self.check_tiff_groups(ctx, input, command);
         }
@@ -2537,6 +2548,12 @@ fn main() -> Result<()> {
         persist_window: false,
         ..Default::default()
     };
+    let (scanner, server) = if args.airscan {
+        let (endpoint, server) = service::start(false);
+        (scanna::Scanner::airscan(&endpoint)?, Some(server))
+    } else {
+        (scanna::Scanner::sample(), None)
+    };
     eframe::run_native(
         "Scanna verification",
         options,
@@ -2548,7 +2565,7 @@ fn main() -> Result<()> {
             if args.tiff_groups {
                 creation.egui_ctx.add_plugin(tiff_groups::Tab);
             }
-            let mut workspace = Workspace::sample(&creation.egui_ctx);
+            let mut workspace = Workspace::for_scanner(&creation.egui_ctx, scanner);
             workspace.set_file_directory(fixture.path().to_owned());
             Ok(Box::new(Scenario {
                 workspace,
@@ -2568,6 +2585,7 @@ fn main() -> Result<()> {
                 ordered_pages: Vec::new(),
                 compact: args.compact,
                 tiff_groups: args.tiff_groups,
+                airscan: args.airscan,
                 idle: 0,
                 released: None,
                 captures: Vec::new(),
@@ -2579,5 +2597,11 @@ fn main() -> Result<()> {
     .map_err(|error| anyhow::anyhow!("{error}"))?;
     result
         .recv()
-        .context("Scanna closed before completing the desktop check")?
+        .context("Scanna closed before completing the desktop check")??;
+    if let Some(server) = server {
+        server
+            .join()
+            .map_err(|_| anyhow::anyhow!("The loopback scanner rejected the request"))?;
+    }
+    Ok(())
 }
