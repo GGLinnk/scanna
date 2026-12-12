@@ -57,9 +57,7 @@ pub(super) fn show(w: &mut Workspace, ui: &mut egui::Ui) {
                     ProfileSection::Filing => output(w, ui),
                     ProfileSection::Recognition => {
                         ui.strong("Text recognition and JPEG quality");
-                        if recognition(ui, &mut w.scanner.options.export) {
-                            w.open_files(FileMode::Reader, ui.ctx());
-                        }
+                        recognition(w, ui);
                     }
                     ProfileSection::Automation => automation(w, ui),
                     ProfileSection::Devices => devices(w, ui),
@@ -320,10 +318,12 @@ fn devices(w: &mut Workspace, ui: &mut egui::Ui) {
     }
 }
 
-fn recognition(ui: &mut egui::Ui, settings: &mut scanna::ExportSettings) -> bool {
+fn recognition(w: &mut Workspace, ui: &mut egui::Ui) {
     use scanna::OcrProvider;
 
+    let settings = &mut w.scanner.options.export;
     let reader = &mut settings.recognition;
+    let mut use_pack = false;
     let previous = reader.provider;
     ui.horizontal_wrapped(|ui| {
         ui.label("Reader");
@@ -332,9 +332,15 @@ fn recognition(ui: &mut egui::Ui, settings: &mut scanna::ExportSettings) -> bool
         ui.add_enabled_ui(cfg!(any(windows, target_os = "macos")), |ui| {
             ui.selectable_value(&mut reader.provider, OcrProvider::System, "System only");
         });
+        use_pack = ui
+            .selectable_label(reader.provider == OcrProvider::Pack, "Installed pair")
+            .on_hover_text("Check and use the latest installed models (Alt+I)")
+            .clicked()
+            || ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::I));
     });
     let tesseract = reader.provider == OcrProvider::Tesseract;
-    if previous != reader.provider && previous == OcrProvider::Tesseract {
+    if previous != reader.provider && matches!(previous, OcrProvider::Pack | OcrProvider::Tesseract)
+    {
         reader.language.clear();
     }
     let choose = ui
@@ -360,11 +366,24 @@ fn recognition(ui: &mut egui::Ui, settings: &mut scanna::ExportSettings) -> bool
     let help = match reader.provider {
         OcrProvider::Tesseract => "The selected program reads the visible image locally.",
         OcrProvider::Bundled => "Offline models work best with printed English.",
+        OcrProvider::Pack => "Scanna verifies both local models before use.",
         OcrProvider::Automatic => "Try the system reader first, then use the bundled models.",
         OcrProvider::System => "Stop if the system reader or language is unavailable.",
     };
     ui.label(theme::muted(help));
-    if reader.provider != OcrProvider::Bundled {
+    if reader.provider == OcrProvider::Pack
+        && let Some(pack) = &reader.pack
+    {
+        let [detector, recognizer] = pack.digests();
+        ui.label(theme::muted(format!(
+            "Detector {:.10} · Recognizer {:.10}",
+            detector, recognizer
+        )))
+        .on_hover_text(format!(
+            "Detector SHA-256 {detector}\nRecognizer SHA-256 {recognizer}"
+        ));
+    }
+    if !matches!(reader.provider, OcrProvider::Bundled | OcrProvider::Pack) {
         ui.horizontal(|ui| {
             ui.label("Language");
             ui.add(
@@ -406,5 +425,15 @@ fn recognition(ui: &mut egui::Ui, settings: &mut scanna::ExportSettings) -> bool
     } else {
         ui.label(theme::muted("Keep original JPEG data when possible."));
     }
-    choose
+    if choose {
+        w.open_files(FileMode::Reader, ui.ctx());
+    } else if use_pack {
+        w.start(
+            Operation::OcrPack {
+                config: w.preferences.config.clone(),
+                install: None,
+            },
+            ui.ctx(),
+        );
+    }
 }

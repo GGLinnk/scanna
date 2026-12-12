@@ -12,6 +12,10 @@ use crate::{
 use super::Outcome;
 
 pub(in crate::desktop) enum Operation {
+    OcrPack {
+        config: Option<PathBuf>,
+        install: Option<[PathBuf; 2]>,
+    },
     ColorProfile(PathBuf),
     Import(Vec<PathBuf>),
     DiscoverNetwork,
@@ -59,6 +63,10 @@ impl Operation {
             Self::ListModels(_, None) => "Reading model list",
             Self::DiscoverNetwork => "Finding AirScan devices",
             Self::BatchExport { .. } => "Saving files",
+            Self::OcrPack {
+                install: Some(_), ..
+            } => "Installing recognition models",
+            Self::OcrPack { .. } => "Checking installed recognition models",
             Self::ColorProfile(_) => "Loading scanner color profile",
             Self::Import(_) => "Importing images",
             Self::DiscoverScanners => "Finding scanners",
@@ -117,6 +125,19 @@ impl Operation {
                 profile,
                 name,
             } => Outcome::BatchExport(profile.save_batch(&pages, &name)),
+            Self::OcrPack { config, install } => {
+                let load = || -> anyhow::Result<scanna::OcrPack> {
+                    let path = config.map_or_else(scanna::ProfileStore::path, Ok)?;
+                    let directory = scanna::OcrPack::directory_for(&path);
+                    Ok(match &install {
+                        Some([detector, recognizer]) => {
+                            scanna::OcrPack::install(&directory, detector, recognizer)?
+                        }
+                        None => scanna::OcrPack::open(&directory)?,
+                    })
+                };
+                Outcome::OcrPack(load(), install.is_some())
+            }
             Self::ColorProfile(path) => Outcome::ColorProfile(scanna::ColorProfile::load(&path)),
             Self::Import(paths) => Outcome::Imported(ImportBatch::from_paths(paths)),
             Self::DiscoverScanners => Outcome::Scanners(scanner::discover()),

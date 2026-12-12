@@ -186,6 +186,27 @@ pub(super) fn draw(w: &mut Workspace, parent: &egui::Ui) {
                     ui.ctx(),
                 );
             }
+            if models.ocr && ready && !models.detector.as_os_str().is_empty() {
+                let enabled =
+                    !w.scanner_busy() && w.scanner.series_pages().is_none() && w.worker.is_none();
+                let install = ui
+                    .add_enabled(enabled, theme::quiet("Install and use pair"))
+                    .on_hover_text(
+                        "Verify these models and use them for capture and export (Alt+I)",
+                    )
+                    .clicked()
+                    || ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::I));
+                if enabled && install {
+                    form.result.clear();
+                    w.start(
+                        Operation::OcrPack {
+                            config: w.preferences.config.clone(),
+                            install: Some([models.detector.clone(), models.recognizer.clone()]),
+                        },
+                        ui.ctx(),
+                    );
+                }
+            }
             if !form.result.is_empty() && ui.add(theme::quiet("Copy result")).clicked() {
                 ui.ctx().copy_text(form.result.clone());
             }

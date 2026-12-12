@@ -289,3 +289,53 @@ fn a_saved_duplex_limit_survives_repeated_batches_and_resets_on_the_flatbed() {
     workspace.select_source(0);
     assert_eq!(workspace.scanner.request(true).unwrap().page_limit, None);
 }
+
+#[test]
+fn the_profile_worker_selects_only_verified_ocr_models() {
+    use std::time::{Duration, Instant};
+
+    let mut workspace = flatbed();
+    let ctx = egui::Context::default();
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("test.json");
+    let assets =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/scanna/assets/ocr");
+    let load = |workspace: &mut Workspace, install| {
+        workspace.start(
+            super::Operation::OcrPack {
+                config: Some(config.clone()),
+                install,
+            },
+            &ctx,
+        );
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let worker = workspace.worker.take().unwrap();
+        loop {
+            if let Some(result) = worker.poll() {
+                workspace.finish(result, &ctx);
+                break;
+            }
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    load(
+        &mut workspace,
+        Some([
+            assets.join("text-detection.onnx"),
+            assets.join("text-recognition.onnx"),
+        ]),
+    );
+    let selected = workspace.scanner.options.export.recognition.clone();
+    assert_eq!(selected.provider, scanna::OcrProvider::Pack);
+    assert!(workspace.status.success);
+    assert!(workspace.analysis.result.contains("verified"));
+    workspace.scanner.options.export.recognition = Default::default();
+    load(&mut workspace, None);
+    assert_eq!(workspace.scanner.options.export.recognition, selected);
+    let active = scanna::OcrPack::directory_for(&config).join("current.json");
+    std::fs::write(active, b"not JSON").unwrap();
+    load(&mut workspace, None);
+    assert!(!workspace.status.success);
+    assert_eq!(workspace.scanner.options.export.recognition, selected);
+}

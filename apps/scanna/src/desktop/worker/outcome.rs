@@ -12,6 +12,7 @@ pub(in crate::desktop) type AdjustmentResult =
 type Exported = (PathBuf, Option<Vec<crate::document::Page>>);
 
 pub(in crate::desktop) enum Outcome {
+    OcrPack(anyhow::Result<scanna::OcrPack>, bool),
     ColorProfile(Result<scanna::ColorProfile, DocumentError>),
     Adjusted(AdjustmentResult),
     Maintenance(

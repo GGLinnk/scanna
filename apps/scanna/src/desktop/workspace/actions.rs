@@ -56,6 +56,25 @@ impl Workspace {
 
     pub(super) fn finish(&mut self, outcome: Outcome, ctx: &egui::Context) {
         match outcome {
+            Outcome::OcrPack(result, installing) => {
+                match result {
+                    Ok(pack) => {
+                        self.scanner.options.export.recognition = pack.settings();
+                        self.preferences.message =
+                            "Recognition models verified. Save the profile to retain this pair."
+                                .into();
+                        self.status = Status::success("Recognition models ready.");
+                    }
+                    Err(error) => {
+                        self.preferences.message = format!("{error:#}");
+                        self.status =
+                            Status::failure("Cannot use these recognition models.", error.as_ref());
+                    }
+                }
+                if installing {
+                    self.analysis.result = self.preferences.message.clone();
+                }
+            }
             Outcome::ColorProfile(result) => match result {
                 Ok(transform) => {
                     self.scanner.options.cleanup.color_profile = Some(transform);
