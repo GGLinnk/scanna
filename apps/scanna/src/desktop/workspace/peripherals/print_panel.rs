@@ -1,3 +1,4 @@
+use super::PrintScope;
 use crate::printer::{Orientation, Printer};
 
 pub(in crate::desktop) struct PrintPanel {
@@ -6,7 +7,7 @@ pub(in crate::desktop) struct PrintPanel {
     pub(in crate::desktop) device: usize,
     pub(in crate::desktop) orientation: Orientation,
     pub(in crate::desktop) copies: u16,
-    pub(in crate::desktop) selected_only: bool,
+    pub(in crate::desktop) scope: PrintScope,
 }
 
 impl Default for PrintPanel {
@@ -17,7 +18,7 @@ impl Default for PrintPanel {
             device: 0,
             orientation: Orientation::default(),
             copies: 1,
-            selected_only: false,
+            scope: PrintScope::All,
         }
     }
 }

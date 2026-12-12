@@ -12,6 +12,7 @@ mod menu;
 mod pages;
 pub(in crate::desktop) use menu::{MenuState, handle_menu};
 mod peripherals;
+pub(in crate::desktop) use peripherals::PRINT_WINDOW;
 mod preview;
 #[cfg(test)]
 mod tests;

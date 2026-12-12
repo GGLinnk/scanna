@@ -1,35 +1,47 @@
-use eframe::egui;
+mod defaults;
 
 use crate::{
-    desktop::{Workspace, theme},
+    desktop::{Workspace, theme, workspace::PrintScope},
     printer::Orientation,
 };
-
-const MAX_COPIES: u16 = 999;
+pub(in crate::desktop) use defaults::PRINT_WINDOW;
+use defaults::*;
+use eframe::egui;
 
 pub(super) fn draw(workspace: &mut Workspace, parent: &mut egui::Ui) {
     let active = workspace.worker.is_none();
-    let close = super::super::auxiliary(parent, "Print document", [502., 410.], |ui| {
-        ui.heading("Print document");
-        ui.add_space(8.0);
-        ui.add_enabled_ui(active, |ui| settings(workspace, ui));
-        super::status(workspace, ui);
-        ui.separator();
-        ui.horizontal(|ui| {
-            if ui
-                .add_enabled(
-                    active
-                        && !workspace.printer.devices.is_empty()
-                        && workspace.document.page().is_some(),
-                    theme::primary(ui, "Print"),
-                )
-                .clicked()
-            {
-                workspace.run_print(ui.ctx());
+    let close = super::super::auxiliary(parent, PRINT_WINDOW, WINDOW_SIZE, |ui| {
+        let controls = theme::CONTROL_HEIGHT + theme::SECTION_SPACE;
+        egui::ScrollArea::vertical()
+            .max_height((ui.available_height() - controls).max(theme::FIELD_HEIGHT))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.add_enabled_ui(active, |ui| settings(workspace, ui));
+                theme::separate_sections(ui);
+                super::status(workspace, ui);
+            });
+        let count = workspace.printer.scope.count(workspace);
+        let ready = active && !workspace.printer.devices.is_empty() && count > 0;
+        theme::action_row(ui, |ui| {
+            if count == 0 {
+                ui.colored_label(
+                    theme::palette(ui.ctx()).error,
+                    "Select pages or change the range.",
+                );
+            } else {
+                let pages = if count == 1 { "page" } else { "pages" };
+                let copies = workspace.printer.copies;
+                let unit = if copies == 1 { "copy" } else { "copies" };
+                ui.label(theme::muted(format!("{count} {pages} × {copies} {unit}")));
             }
-            if ui.add_enabled(active, theme::button("Close")).clicked() {
-                workspace.printer.visible = false;
-            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.add_enabled(ready, theme::primary(ui, "Print")).clicked() {
+                    workspace.run_print(ui.ctx());
+                }
+                if ui.add(theme::quiet("Close")).clicked() {
+                    workspace.printer.visible = false;
+                }
+            });
         });
     });
     if close {
@@ -38,50 +50,72 @@ pub(super) fn draw(workspace: &mut Workspace, parent: &mut egui::Ui) {
 }
 
 fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
-    ui.label("Printer");
+    let label = ui.label(theme::emphasis("Printer"));
     ui.horizontal(|ui| {
-        let label = workspace
-            .printer
+        let printer = &mut workspace.printer;
+        let name = printer
             .devices
-            .get(workspace.printer.device)
-            .map_or("Select a printer", |printer| printer.name.as_str());
+            .get(printer.device)
+            .map_or("Select a printer", |device| device.name.as_str());
+        let width = (ui.available_width() - theme::button_width(ui, "Refresh")).max(MINIMUM_COLUMN);
         egui::ComboBox::from_id_salt("print-device")
-            .width(310.0)
-            .selected_text(label)
+            .width(width)
+            .selected_text(name)
+            .truncate()
             .show_ui(ui, |ui| {
-                for (index, printer) in workspace.printer.devices.iter().enumerate() {
-                    ui.selectable_value(&mut workspace.printer.device, index, &printer.name);
+                for (index, device) in printer.devices.iter().enumerate() {
+                    ui.selectable_value(&mut printer.device, index, &device.name);
                 }
-            });
-        if ui.button("Refresh").clicked() {
+            })
+            .response
+            .labelled_by(label.id)
+            .on_hover_text(name);
+        if ui.add(theme::quiet("Refresh")).clicked() {
             workspace.refresh_printers(ui.ctx());
         }
     });
-    ui.horizontal(|ui| {
-        ui.label("Pages");
-        ui.selectable_value(
-            &mut workspace.printer.selected_only,
-            false,
-            if workspace.edits.marked.is_empty() {
-                format!("All ({})", workspace.document.pages().len())
-            } else {
-                format!("Selection ({})", workspace.edits.marked.len())
-            },
-        );
-        ui.selectable_value(&mut workspace.printer.selected_only, true, "Current page");
-    });
-    ui.horizontal(|ui| {
-        ui.label("Orientation");
-        egui::ComboBox::from_id_salt("print-orientation")
-            .selected_text(workspace.printer.orientation.label())
-            .show_ui(ui, |ui| {
-                for choice in Orientation::ALL {
-                    ui.selectable_value(&mut workspace.printer.orientation, choice, choice.label());
-                }
+    theme::separate_sections(ui);
+    egui::Grid::new("print-settings")
+        .num_columns(LABEL_COLUMNS)
+        .min_col_width(MINIMUM_COLUMN)
+        .spacing([theme::SECTION_SPACE, theme::SECTION_SPACE])
+        .show(ui, |ui| {
+            ui.label(theme::emphasis("Pages"));
+            let count = workspace.document.pages().len();
+            let marked = workspace.edits.marked.len();
+            ui.horizontal(|ui| {
+                let scope = &mut workspace.printer.scope;
+                ui.selectable_value(scope, PrintScope::All, format!("All ({count})"));
+                ui.add_enabled_ui(marked > 0, |ui| {
+                    ui.selectable_value(
+                        scope,
+                        PrintScope::Selection,
+                        format!("Selection ({marked})"),
+                    );
+                })
+                .response
+                .on_disabled_hover_text("Mark pages in the main window.");
+                ui.selectable_value(scope, PrintScope::Current, "Current page");
             });
-    });
-    ui.horizontal(|ui| {
-        ui.label("Copies");
-        ui.add(egui::DragValue::new(&mut workspace.printer.copies).range(1..=MAX_COPIES));
-    });
+            ui.end_row();
+            let orientation = ui.label(theme::emphasis("Orientation"));
+            egui::ComboBox::from_id_salt("print-orientation")
+                .selected_text(workspace.printer.orientation.label())
+                .show_ui(ui, |ui| {
+                    for choice in Orientation::ALL {
+                        ui.selectable_value(
+                            &mut workspace.printer.orientation,
+                            choice,
+                            choice.label(),
+                        );
+                    }
+                })
+                .response
+                .labelled_by(orientation.id);
+            ui.end_row();
+            let copies = ui.label(theme::emphasis("Copies"));
+            ui.add(egui::DragValue::new(&mut workspace.printer.copies).range(1..=MAX_COPIES))
+                .labelled_by(copies.id);
+            ui.end_row();
+        });
 }

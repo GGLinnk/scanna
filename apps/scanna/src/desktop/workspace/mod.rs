@@ -27,7 +27,7 @@ use super::{
     worker::{Operation, Worker},
 };
 
-pub(super) use peripherals::{PrintPanel, ScanPanel};
+pub(super) use peripherals::{PrintPanel, PrintScope, ScanPanel};
 pub(super) use status::Status;
 
 const WORKER_REFRESH: Duration = Duration::from_millis(100);

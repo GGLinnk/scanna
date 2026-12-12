@@ -1,4 +1,5 @@
 mod print;
+pub(in crate::desktop) use print::PRINT_WINDOW;
 pub(super) mod scan;
 
 use eframe::egui;

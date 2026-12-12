@@ -329,6 +329,11 @@ impl Workspace {
 
     pub(in crate::desktop) fn open_printer(&mut self, ctx: &egui::Context) {
         if printer::AVAILABLE && self.worker.is_none() && !self.document.pages().is_empty() {
+            if self.printer.visible {
+                crate::desktop::layout::focus(ctx, crate::desktop::layout::PRINT_WINDOW);
+                return;
+            }
+            self.printer.scope = super::PrintScope::initial(self);
             self.printer.visible = true;
             self.refresh_printers(ctx);
         }
@@ -369,11 +374,11 @@ impl Workspace {
         let Some(printer) = self.printer.devices.get(self.printer.device) else {
             return;
         };
-        let pages = if self.printer.selected_only {
-            self.document.page().cloned().into_iter().collect()
-        } else {
-            self.output_pages()
-        };
+        let pages = self.printer.scope.pages(self);
+        if pages.is_empty() {
+            self.status = Status::message("Select pages or change the print range.");
+            return;
+        }
         self.start(
             Operation::Print(PrintRequest {
                 printer: printer.name.clone(),
