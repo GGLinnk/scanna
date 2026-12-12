@@ -132,6 +132,27 @@ Extract the entire folder before running the application.
 Scanner drivers and platform services still come from the target system.
 To keep settings alongside a portable build, run it with `--config` pointing to a writable profile file.
 
+## Windows package identity
+
+Build the release desktop and console on Windows and keep both executables.
+Use a certificate subject that matches the intended signing identity.
+
+```powershell
+.\scanna-cli.exe --headless package --companion .\scanna.exe --publisher "CN=Example" -o Scanna.msix
+```
+
+The [Windows packager](crates/scanna/src/package/mod.rs) creates an unsigned MSIX for the current processor.
+It checks the Windows architecture and subsystem of each executable.
+The console entry supplies the [application execution alias](https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/uapmanifestschema/element-uap5-appexecutionalias) `scanna-cli.exe`.
+Only the desktop entry appears in the application list.
+Omit `--companion` to include only the running build.
+The [package writer](crates/scanna/src/package/writer.rs) uses the Windows packaging API and a SHA-256 block map.
+The command compares every portable file with its packaged bytes before publishing the archive.
+It never signs, installs or registers the package.
+An ordinary installation needs [a trusted signature](https://learn.microsoft.com/en-us/windows/msix/package/sign-app-package-using-signtool).
+Starting a copy extracted from the archive does not give the process package identity.
+Use `scanna-cli.exe --headless ocr-languages` from the installed alias to check the running process.
+
 ## First document
 
 1. Choose **Scan > Use sample scanner**.
@@ -1337,7 +1358,15 @@ Scanna keeps page snapshots in temporary files during editing.
 Treat these snapshots as sensitive even when the final PDF is protected.
 Passwords apply only to the current export and are excluded from profiles.
 Profiles contain device addresses, folder names and settings.
-Choose **Profiles and devices > Recognition > Text recognition** to change the reader for text, filing, rotation and searchable output.
+Choose **Profiles and devices > Recognition > Reader** to change the reader for text, filing, rotation and searchable output.
+Press `Ctrl+,`, then `Alt+R` to focus the reader list.
+Press Space to open it.
+Escape closes the list before closing the profile window.
+Use `Alt+A` for **Automatic** or `Alt+B` for **Bundled** while the Recognition tab is active.
+Press `Alt+L` to edit the language when the reader accepts one.
+Select **Use language** to copy an installed tag or restore **System default**.
+A tag entered by hand stays editable even if the current machine does not list it.
+Close and reopen the profile window to refresh the list after installing a language.
 The built-in recognition models work best on printed English.
 Automatic mode tries the system first and uses the bundled models if the system fails or finds no text.
 For searchable output, plain text or automatic orientation, the reader can start while the feeder transfers the next sheet.
@@ -1349,6 +1378,19 @@ Installed pairs reuse text only for the same verified models and the same visibl
 System only mode requires an available operating system reader.
 [Windows OCR](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr) requires package identity and an installed language.
 The standalone Windows executable can use bundled and automatic modes.
+The [system reader query](crates/scanna/src/document/ocr/system.rs) runs on a worker and never starts a scan.
+Use `scanna::SystemOcr::discover()` from Rust or `scanna-cli --headless ocr-languages` from a shell.
+
+| JSON status | Meaning |
+| --- | --- |
+| `available` | Read the tags in `languages`. An empty list means no installed languages. |
+| `package_required` | Run an installed Windows package or choose **Bundled** or **Automatic**. |
+| `manual_language` | The system reader accepts tags but cannot list them on this system version. |
+| `unsupported` | Scanna has no integrated reader on this platform. |
+
+Use `scanna-cli --headless read page.png --engine system --lang fr-FR --json` to require French recognition.
+Use `scanna-cli --headless convert page.png --ocr --ocr-engine system --ocr-lang fr-FR -o page.pdf` to produce searchable output.
+
 [Apple Vision](https://developer.apple.com/documentation/vision/vnrecognizetextrequest) takes a language tag such as `fr-FR`.
 Scanna uses line proportions if Vision cannot locate an individual word.
 Linux uses bundled recognition in automatic mode.
@@ -1460,7 +1502,7 @@ For lossless 8-bit color, use PNG or TIFF.
 
 ### Block labels
 
-Choose **Profiles and devices > Recognition > 5×7** for dark block labels on a light background.
+Choose **Profiles and devices > Recognition > Reader > 5×7 capitals** for dark block labels on a light background.
 Use `--engine block` with `read` or `--ocr --ocr-engine block` with `scan` and `convert`.
 The reader matches [36 fixed patterns](crates/scanna/src/document/glyph.rs) for letters A through Z and digits 0 through 9 without loading a model.
 Separate characters and lines with clear space.
@@ -1471,7 +1513,7 @@ Use the bundled reader for ordinary printed text.
 
 Open **Page > Analyze page > Text and coordinates** and select a trusted detector and recognizer.
 Choose **Install and use pair** or press `Alt+I`.
-Use **Profiles and devices > Recognition > Installed pair** to check and select the latest installation.
+Use **Profiles and devices > Recognition > Reader > Installed pair** to check and select the latest installation.
 Save the profile to retain that exact pair for capture, rotation, text export and searchable PDFs.
 Select **Bundled** to return to the original models.
 
@@ -1494,7 +1536,7 @@ The hashes detect changes but cannot identify a trustworthy publisher.
 
 The default reader runs in Rust and needs no external program.
 For other languages, install [Tesseract and language data](https://tesseract-ocr.github.io/tessdoc/Command-Line-Usage.html) separately.
-Open **Profiles and devices > Recognition**, select **Choose Tesseract** or press `Alt+T`, then choose the trusted executable.
+Open **Profiles and devices > Recognition > Reader**, select **Choose Tesseract** or press `Alt+T`, then choose the trusted executable.
 Use a language such as `fra` or `fra+eng` matching the installed data.
 Only the rendered area is sent to that program.
 Scanna uses anonymous temporary files for input and output and allows up to one minute per orientation.
