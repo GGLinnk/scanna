@@ -1,0 +1,74 @@
+# Verification
+
+The matrix distinguishes automated behavior, native execution and physical evidence.
+A sample source cannot establish driver behavior.
+Use the revision in each [native run](https://github.com/GGLinnk/scanna/actions/workflows/native.yml) to identify exactly what was exercised.
+
+## Reproduce
+
+| Command | Check |
+| --- | --- |
+| `cargo fmt --all --check` | Verify Rust formatting. |
+| `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` | Check every target on the host. |
+| `cargo test --locked --workspace --release` | Exercise library, CLI, GUI state and documentation examples. |
+| `cargo test --locked --release -p scanna-app --no-default-features` | Run console tests without linking the desktop. |
+| `cargo doc --locked --workspace --no-deps --document-private-items` | Build the workspace reference. |
+| `cargo run --locked --release -p scanna-app --example verify_desktop -- target/native-wide` | Exercise native windows at 1220 by 780 in dark mode. |
+| `cargo run --locked --release -p scanna-app --example verify_desktop -- target/native-compact --compact` | Exercise the minimum size of 880 by 580 in light mode. |
+| `gh workflow run native.yml --ref dev --repo GGLinnk/scanna` | Request native builds and a scripted desktop run on the three hosted systems. |
+
+The [desktop scenario](../apps/scanna/examples/verify_desktop.rs) sends input to its own event loop.
+It uses sample sheets, synthetic files and a disposable output directory.
+Frame requests capture application surfaces only.
+The script verifies series advancement, menu mnemonics, page rotation, simultaneous windows, three imported images and a five-page PDF reopened with an independent parser.
+It checks seven window centers with a tolerance of two physical pixels when the host exposes bounds.
+The folder window uses a deliberately moved profile window as its parent.
+The script also checks that a window stays where the operator moved it.
+A missing position is reported separately on desktops that restrict positioning.
+
+## Native evidence
+
+| Target | Evidence | Still needed |
+| --- | --- | --- |
+| Windows x64 | Local native runs at both sizes, WIA callback and cancellation tests, PDF reopening and text extraction | Physical WIA flatbed and duplex order, printer output, mixed-scale monitors |
+| Linux x64 | [X11 run](https://github.com/GGLinnk/scanna/actions/runs/48914211235/job/150436987033) with Xvfb, software graphics and seven measured centers | Physical SANE devices, CUPS output and a Wayland session |
+| macOS ARM64 | [Native run](https://github.com/GGLinnk/scanna/actions/runs/48914211235/job/150436987124) with seven measured centers and a five-page export | Physical Image Capture devices, driver capabilities and CUPS output |
+| AirScan | [Loopback test](../crates/scanna/tests/airscan.rs) for a duplex job and endpoint checks | Network discovery, TLS and cancellation on real devices |
+
+## Functional comparison
+
+These references describe the public feature sets used for assessment.
+Coverage is tracked per behavior and does not imply compatibility with another application's settings files.
+
+| Reference | Scanna behavior | Verification or gap |
+| --- | --- | --- |
+| [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs | [Sample tests](../crates/scanna/tests/sample.rs) and CLI runs cover ordering, polling and cancellation with synthetic data. |
+| [ScanPro editing](https://github.com/mica-alex/ScanPro#scanpro) | Insert, rescan, rotate, group, rearrange, remove, undo and redo | [Workspace tests](../apps/scanna/src/desktop/workspace/tests.rs) and the desktop scenario exercise edits and retained pages. |
+| [ScanPro output](https://github.com/mica-alex/ScanPro#scanpro) | Profiles, folder templates, suggested names, group limits and extra formats | [Workflow tests](../crates/scanna/tests/workflow.rs) cover traversal, collisions, grouping and numeric date extraction. |
+| [ScanPro PDF](https://github.com/mica-alex/ScanPro#scanpro) | Searchable PDF and original JPEG reuse for eligible unedited pages | [JPEG tests](../crates/scanna/tests/jpeg.rs) verify byte identity and cropped image replacement. |
+| [ScanPro integrations](https://github.com/mica-alex/ScanPro#scanpro) | Local OCR and deterministic document naming | OS-specific OCR, optional local model services, post-save commands and a macOS SANE fallback remain gaps. |
+| [Open Scanline processing](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Regions, curves, balance, film, dust, grain, sharpening, descreening, orientation and cleanup | RGB dust filtering needs a physical film comparison. |
+| [Open Scanline export](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Multipage PDF and TIFF, raster formats, batch conversion and password protection | [Protection tests](../crates/scanna/tests/protected.rs) verify decryption and invalid passwords. |
+| [Open Scanline extensions](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Local printed-text recognition with bundled ONNX models | User-supplied inference, external recognition engines and JPEG XL require separate coverage. |
+| [pagescan acquisition](https://docs.rs/pagescan/latest/pagescan/) | Discovery, capability checks, synchronous acquisition, background task, cancellation and device reservations | Driver testing is pending and legacy WIA 1.0 is unsupported. |
+| [pagescan output](https://docs.rs/pagescan/latest/pagescan/output/) | Ordered snapshots, folder output and multipage PDF | [Executable tests](../apps/scanna/tests/commands.rs) run the compiled binary on synthetic images. |
+
+The custom title bar keeps acquisition in the main window.
+The menu uses [Windows access key guidance](https://learn.microsoft.com/en-us/windows/apps/design/input/access-keys).
+Window controls and file actions draw on [GNOME header bars](https://developer.gnome.org/hig/patterns/containers/header-bars.html) and [Apple file management guidance](https://developer.apple.com/design/human-interface-guidelines/file-management).
+File windows use native viewports and asynchronous directory reads to keep other windows usable.
+
+## Hardware acceptance
+
+Record the OS, model, driver, source, requested and observed resolution, orientation and resulting page count for each run.
+
+1. Preview a numbered sheet on the flatbed and set two crop regions.
+2. Scan three sheets manually, repeat on a timer and cancel during the next transfer.
+3. Reopen the output and verify the completed regions, orientation and physical dimensions.
+4. Feed two sheets marked 1F, 1B, 2F and 2B with blank removal off.
+5. Check every face in order, then switch to simplex and check that back sides disappear.
+6. Empty the feeder during repeated acquisition, refill it and confirm exactly one new document.
+7. Test a real AirScan service via discovery and a configured URL.
+8. Interrupt a transfer and verify that the device releases the job and keeps completed pages.
+9. Crop and rotate a printed text sheet, then search for and select a known line in an independent PDF viewer.
+10. Print a selected group, check page order and measure the output against the requested paper size.

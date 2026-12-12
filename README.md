@@ -1,0 +1,227 @@
+# Scanna
+
+Scanna turns paper and local images into ordered, searchable documents on Windows, Linux and macOS.
+Use the desktop, the command line or the Rust library.
+
+- Scan a flatbed, a feeder or both sides of a sheet on supported devices.
+- Discover network scanners or connect directly to an AirScan service.
+- Capture a book with one key per page or a timed delay.
+- Wait for another stack after a feeder batch.
+- Split one scan into several crop areas.
+- Group, insert, replace, rotate, reorder and remove pages.
+- Save device settings, adjustments and output rules in named profiles.
+- Correct levels, curves, color, skew, grain, dust and film negatives.
+- Recognize printed text locally and export a searchable or password-protected PDF.
+- Save multipage TIFF, text, PNG, JPEG, WebP, BMP and GIF files.
+- Organize output by group, page count, document date and sender.
+- Send the current selection to a print queue.
+
+## Start
+
+Use [rustup](https://rustup.rs/) to install the toolchain selected by [rust-toolchain.toml](rust-toolchain.toml).
+Run commands from the workspace root.
+
+| Command | Result |
+| --- | --- |
+| `cargo run --locked --release -p scanna-app` | Open the desktop. |
+| `cargo build --locked --release -p scanna-app` | Build the desktop and command line together. |
+| `cargo build --locked --release -p scanna-app --no-default-features` | Build a console executable without the desktop. |
+| `cargo doc --locked --no-deps -p scanna` | Generate the library reference. |
+
+Both application builds write to `target/release/scanna` or `target/release/scanna.exe`.
+Keep a copy under a different name if you need both.
+On Windows, use the console build for interactive terminal sessions.
+
+| Platform | Local scans | Printing | Desktop |
+| --- | --- | --- | --- |
+| Windows | WIA 2.0 driver | Windows print queue | DirectX-capable graphics driver |
+| Linux | SANE shared library and a configured backend | CUPS | Wayland or X11 with XKB and a graphics driver |
+| macOS | Image Capture device | CUPS | Metal |
+
+AirScan uses the scanner's HTTP or HTTPS service on all three systems.
+Discovery sends local multicast queries when requested.
+An explicit URL can be used without discovery.
+The sample scanner runs offline without a scanner driver.
+
+## First document
+
+1. Choose **Scan > Use sample scanner**.
+2. Select **Flatbed** and start **Scan series**.
+3. Press **Enter** for each additional page.
+4. Choose **Finish series**.
+5. Select **More > PDF + OCR** and choose **Export**.
+6. Open the saved file in a PDF reader and search for `Scanna`.
+
+For a real scanner, select the device and source on the left.
+A preview of the scanner bed sets the frame for the next scan.
+Use **Areas** to set multiple regions in reading order.
+Adjustments on the current page affect future scans when retained in the profile.
+Apply them to the selection or the whole document to change existing pages.
+
+| Action | Behavior |
+| --- | --- |
+| Scan series | Keep the flatbed settings and crop areas fixed until the series ends. |
+| Series delay | Use zero for manual advance or enter a delay in seconds. |
+| Pause | Stop the countdown and retain the series. |
+| Repeat | Wait for paper between feeder batches. |
+| Batches | Set a limit or use zero to continue until stopped. |
+| Cancel scan | Stop acquisition and keep completed pages. |
+| Group selection | Assign a name to marked pages or the current page. |
+| Export by group | Save each group separately, retaining the relative order of its pages. |
+| Password-protected PDF | Enter a password twice and optionally include searchable text. |
+
+Use Ctrl-click to toggle a page and Shift-click to extend a selection.
+Drag thumbnails to reorder pages.
+Printing and export use the selected pages in document order.
+Without a selection, a single-image export uses the current page and a multipage export uses the whole document.
+An export window keeps a snapshot of the pages that were selected when it opened.
+
+## Keyboard
+
+Use Command in place of Ctrl on macOS.
+Alt or F10 activates the menu bar.
+Use the underlined letters, arrows, Enter and Escape to navigate.
+
+| Keys | Action |
+| --- | --- |
+| `Alt+F`, `Alt+E`, `Alt+S`, `Alt+P`, `Alt+V` | Open File, Edit, Scan, Page or View. |
+| `Ctrl+O` | Import local images. |
+| `Ctrl+S` | Export. |
+| `Ctrl+Shift+S` | Protect a PDF. |
+| `Ctrl+Shift+G` | Export by group. |
+| `Ctrl+P` | Print. |
+| `Ctrl+,` | Open profiles and devices. |
+| `Ctrl+N` | Start a scan. |
+| `Ctrl+Shift+P` | Preview the flatbed. |
+| `Ctrl+Shift+N` | Start a series or repeat feeder batches. |
+| `Enter` | Advance the series once. |
+| `Ctrl+Enter` | Finish a series. |
+| `F5` | Refresh devices. |
+| `Ctrl+A` | Select all pages. |
+| `Ctrl+D` | Clear the selection. |
+| `Ctrl+G` | Group selected pages. |
+| `Delete` | Remove marked pages or the current page. |
+| `Ctrl+Z` | Undo. |
+| `Ctrl+Shift+Z` | Redo. |
+| `Ctrl+R` | Rotate right. |
+| `Ctrl+Shift+R` | Rotate left. |
+| `Ctrl+Left`, `Ctrl+Right` | Move the current page earlier or later. |
+| `Page Up`, `Page Down` | Navigate the document. |
+| `Ctrl+E` | Switch between capture and adjustments. |
+| `Ctrl+Shift+T` | Read text from the selection. |
+| `Ctrl+0` | Fit to view. |
+| `Ctrl+B` | Show the scanner bed. |
+| `Ctrl+L` | Show the current page. |
+| `Escape` | Dismiss a menu, close a tool or cancel an acquisition. |
+| `Ctrl+Q` | Request to quit. |
+
+Use **View** to follow the system appearance or choose a light or dark theme.
+Tool windows and file windows are independent.
+A new window opens centered on the window that launched it when the desktop provides position information.
+Moving a window after opening it overrides that initial position.
+Some compositors, including Wayland, control placement themselves.
+
+| In a file window | Action |
+| --- | --- |
+| `Ctrl+L` | Focus the folder path. |
+| `Ctrl+F` | Filter items by name. |
+| `Alt+Up` | Navigate to the parent folder. |
+| `F5` | Reload the directory. |
+| `Ctrl+A` | Select all visible images during import. |
+| `Ctrl+W` | Close this window. |
+
+## Command line
+
+The examples use `scanna` for the executable.
+Run `scanna scan --help` or `scanna convert --help` for input ranges and accepted values.
+
+| Command | Result |
+| --- | --- |
+| `scanna front.png back.jpg` | Open images in the desktop. |
+| `scanna --export book.tif front.png back.jpg` | Write one TIFF in input order. |
+| `scanna devices` | List local IDs, sources and resolutions. |
+| `scanna devices --network` | Include discovered AirScan services. |
+| `scanna config-path` | Show the per-user settings path. |
+| `scanna profiles` | List saved profiles. |
+| `scanna profiles --show Book` | Print one profile as JSON. |
+| `scanna scan --profile Book --series 10 -o chapter.pdf` | Capture up to ten flatbed pages with the saved settings. |
+| `scanna scan --device sample --series 2 --interval 1 -o test.pdf` | Capture two test sheets automatically. |
+| `scanna scan --device sample --source duplex --batches 2 --folder scans` | Save two four-page sample documents. |
+| `scanna scan --profile Feeder --repeat --folder archive` | Keep saving feeder batches until interrupted. |
+| `scanna scan --device https://scanner.local/eSCL --folder scans` | Acquire from an explicit endpoint. |
+| `scanna convert sheet.png --region 0,0,0.5,1 --region 0.5,0,1,1 -o spread.pdf` | Split one sheet into left and right pages. |
+| `scanna convert a.png b.png --groups A,B --folder out --name "{group}/Scan {counter:02}" --also png` | Write PDFs and individual PNGs in two folders. |
+| `scanna convert scan.png --deskew --trim --ocr -o text.pdf` | Straighten, trim and recognize a page. |
+| `scanna convert scan.png --password-stdin -o locked.pdf` | Read a password from the first line of piped input. |
+| `scanna convert page.png --print-to Office` | Submit a job to the named queue. |
+
+Use `q` followed by Enter to finish a manual series early.
+Ctrl+C requests cancellation.
+Direct output paths can replace an existing file after successful encoding.
+Folder exports choose a free filename and never replace an existing file.
+Treat the printed output paths as the record of completed folder exports.
+
+## Folder naming
+
+Set a template in **Profiles and devices** or pass `--name` with `--folder`.
+Use a slash between folders, as in `{type}/{doc_date} {sender} {counter:03}`.
+Use `--max-pages` to split long documents and repeat `--also` for additional formats.
+OCR-based fields read the first page of each group.
+Check inferred names before relying on them for filing.
+
+| Field | Value |
+| --- | --- |
+| `{date}` | Local export date. |
+| `{year}` | Year. |
+| `{month}` | Two-digit month. |
+| `{day}` | Two-digit day. |
+| `{time}` | Local hour, minute and second. |
+| `{counter}` | Four-digit counter. |
+| `{counter:03}` | Counter padded to a chosen width from one to twelve. |
+| `{group}` | Group name. |
+| `{profile}` | Profile name. |
+| `{scanner}` | Device identifier. |
+| `{page}` | First page number of this file within the group. |
+| `{pages}` | Page count of this file. |
+| `{title}` | First nonempty line of text. |
+| `{sender}` | Likely sender. |
+| `{type}` | Inferred document category. |
+| `{doc_date}` | First recognized ISO or day-first date, falling back to the current date. |
+| `{suggested}` | Available date, sender and document category. |
+
+## Data and recognition
+
+Scanna keeps page snapshots in temporary files during editing.
+Treat these snapshots as sensitive even when the final PDF is protected.
+Passwords apply only to the current export and are excluded from profiles.
+Profiles contain device addresses, folder names and settings.
+The built-in recognition models work best on printed English.
+Review names, numbers, accented characters and reading order before filing.
+Dust reduction works on visible pixels and does not require an infrared channel.
+
+## Rust library
+
+Use [scanna](crates/scanna/src/lib.rs) for acquisition, editing, batch export and printing.
+The library has no dependency on the desktop.
+A local image conversion needs no scanner.
+
+```rust
+use scanna::{ExportFormat, ImportBatch};
+use std::path::Path;
+
+fn convert() -> Result<(), scanna::DocumentError> {
+    let batch = ImportBatch::from_paths(vec!["front.png".into(), "back.png".into()]);
+    if let Some((_, error)) = batch.failures.into_iter().next() {
+        return Err(error);
+    }
+    ExportFormat::SearchablePdf.write_new(&batch.pages, Path::new("book.pdf"))
+}
+```
+
+Use [the verification guide](docs/verification.md) for native scenarios, hardware checks and current test coverage.
+
+## Credits
+
+The source code is licensed under MIT.
+The [OCR models by Robert Knight](https://huggingface.co/robertknight/ocrs) are distributed unchanged under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+The [model notice](crates/scanna/assets/ocr/NOTICE) records their origins and hashes.
