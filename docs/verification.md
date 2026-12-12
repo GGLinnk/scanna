@@ -15,6 +15,8 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` | Check every target on the host. |
 | `cargo test --locked --workspace --release` | Exercise library, CLI, GUI state and documentation examples. |
 | `cargo test --locked --release -p scanna-app --no-default-features` | Run console tests without linking the desktop. |
+| `cargo test --manifest-path Cargo.toml --release --locked -p scanna --test duplex_back` | Check physical pairing, page callbacks, cropping and interruption. |
+| `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --test commands -- duplex_back::` | Compare selected pairs, feeder groups, host output and recognition. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna --test corrections` | Check text revisions, isolation, word positions and Unicode extraction. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --no-default-features --test commands -- corrections::` | Apply valid revisions and verify preservation after a late failure. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --lib -- reading::apply::tests` | Exercise correction history, selection changes and unsaved content. |
@@ -84,18 +86,18 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.28 local runner completed the following checks.
+The 0.2.29 local runner completed the following checks.
 
 | Configuration | Windows x64 | Ubuntu x64 under WSL |
 | --- | ---: | ---: |
-| Workspace with all features | 472 | 459 |
-| Console | 93 | 93 |
+| Workspace with all features | 490 | 476 |
+| Console | 99 | 99 |
 | Driver checks | 1 | 8 |
-| Total | 566 | 560 |
+| Total | 590 | 583 |
 
 The separate child input isolation test passed on both hosts.
 
-The Windows console also passed all 83 command tests in an unoptimized build.
+The Windows console also passed all 89 command tests in an unoptimized build.
 
 The debug build previously exhausted the Windows stack on startup.
 The parser now handles scanning, conversion, reading and model analysis in separate argument types.
@@ -106,7 +108,7 @@ Each run reopened two three-page PDFs, six five-page PDFs and two six-page PDFs 
 Each host also reopened two pairs of encrypted group PDFs.
 With X11 at 150 percent scale, each axis of all 68 comparisons differed by at most half a physical pixel.
 The scaled workspace frames measured 1830 by 1170 and 1320 by 870 pixels.
-A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 168 application frames and reopened the same fourteen PDFs and two text files.
+A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 176 application frames and reopened the same fourteen PDFs and two text files.
 The Wayland backend provided no window positions for the 68 comparisons.
 The compositor controls placement on that backend.
 The local macOS ARM64 check was a cross-target Clippy pass.
@@ -552,7 +554,7 @@ All eight runs used the sample scanner.
 
 At 880 by 580 the original instruction below the series settings was clipped.
 The [compact tests](../apps/scanna/src/desktop/layout/tests.rs) check its replacement, the group action, the timer controls and the feeder settings.
-The eight layouts produced 672 frames in total.
+The eight 0.2.28 layouts produced 672 frames in total.
 In the group and feeder views, sampled capitals in paired labels had identical vertical centers.
 The lowest sampled foreground contrast on these controls was 6.99 to 1 in the light theme and 8.66 to 1 in the dark theme.
 
@@ -562,6 +564,40 @@ The [console tests](../apps/scanna/tests/commands/series_groups.rs) include a gr
 Both programs from each ZIP produced three encrypted documents with four, two and two crops after an early stop.
 MuPDF on Windows and Poppler on Linux rejected a wrong password and recovered eight images of 660 by 820 pixels with the correct password.
 Each program also produced two separately named duplex batches and left the settings file unchanged.
+
+### Turning duplex backs
+
+The [GNOME checkbox guidelines](https://developer.gnome.org/hig/patterns/controls/checkboxes.html) and [Windows checkbox guidance](https://learn.microsoft.com/en-us/windows/apps/design/controls/checkbox) informed the independent **Turn backs** option.
+Changing it leaves **Limit area** unchanged.
+The [interaction test](../apps/scanna/src/desktop/layout/menu/interaction.rs) clicks the checkbox and both Scan menu actions at 150 percent scale.
+Switching to a one-sided feeder clears the option.
+The [Page menu tests](../apps/scanna/src/desktop/layout/menu/tests.rs) mark pages 2, 4 and 5 and check the two areas of page 4 through undo and redo.
+
+The eight 0.2.29 layouts produced 704 frames.
+The [desktop scenario](../apps/scanna/examples/verify_desktop.rs) enabled correction before two sample feeder batches and changed groups between them.
+It checked the position and number of colored stripes on all eight faces.
+Changing the feeder setting afterwards left the document unchanged.
+The script marked all eight pages and turned the four backs from the Page menu.
+It undid the edit and repeated it with the keyboard shortcut.
+The sampled capitals in each new menu command and its shortcut shared the same vertical center.
+Their lowest measured contrast was 8.38 to 1 in the light theme and 9.59 to 1 in the dark theme.
+
+The [Windows transfer test](../crates/scanna/src/scanner/wia/transfer/callback.rs) kept the third of four synthetic streams locked through the fourth callback.
+The callback delivered the first pair immediately and the last pair in order after the lock was released.
+The [AirScan loopback test](../crates/scanna/tests/airscan.rs) checked the second and fourth faces of one job.
+The [library tests](../crates/scanna/tests/duplex_back.rs) cover blank fronts, unmatched fronts, multiple areas and interruption after a completed pair.
+These checks use controlled inputs.
+Physical feeder order remains unverified.
+
+The [CLI tests](../apps/scanna/tests/commands/duplex_back.rs) check grouped TIFF output, the host command, page movement, recognition and invalid requests.
+Each of the four extracted executables produced searchable color and grayscale PDFs from the same four sample faces.
+MuPDF and Poppler recovered the number 42871 from all 96 pages across the original, corrected and selected outputs.
+Whole-stack correction turned pages 2 and 4.
+Selecting pages 2 through 4 turned only page 3.
+The lossless grayscale samples matched the exact reversed sequence on each turned face.
+For color, rotating before JPEG encoding can change the decoded samples.
+The decoded RGB values matched independently exported references in the same orientation.
+The colored markers also moved to the opposite corners on exactly the expected pages.
 
 ## Interrupted scans and retained pages
 
@@ -616,7 +652,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 
 | Reference | Scanna behavior | Verification or gap |
 | --- | --- | --- |
-| [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) cover order and polling. [Group changes](#changing-the-next-group) cover future scans. [Duplex groups](#duplex-groups) verify face order after blank removal. [Interruption checks](#interrupted-scan-feedback) verify the last received regions. |
+| [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) cover order and polling. [Group changes](#changing-the-next-group) cover future scans. [Duplex groups](#duplex-groups) verify face order after blank removal. [Back rotation](#turning-duplex-backs) covers separate feeder batches and marked pages. [Interruption checks](#interrupted-scan-feedback) verify the last received regions. |
 | [ScanPro editing](https://github.com/mica-alex/ScanPro#scanpro) | Insert, rescan, rotate, group, rearrange, remove, undo and redo | [Book spreads](#book-spreads-and-numbered-crops), [scan placement](#scan-insertion-and-replacement) and [selection moves](#moving-pages) exercise edits and retained pages. |
 | [ScanPro output](https://github.com/mica-alex/ScanPro#scanpro) | Direct and automatic filing, filename preview, formatted dates, group limits and extra formats | [Workflow tests](../crates/scanna/tests/workflow.rs) check traversal, collisions, grouping, date extraction and preview accuracy. [Command tests](../apps/scanna/tests/commands.rs) verify refusal to overwrite before acquisition. |
 | [ScanPro PDF](https://github.com/mica-alex/ScanPro#scanpro) | Searchable PDF and original JPEG reuse for eligible unedited pages | [JPEG tests](../crates/scanna/tests/jpeg.rs) verify byte identity and cropped image replacement. |
