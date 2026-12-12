@@ -1,3 +1,5 @@
+mod areas;
+pub use areas::AreaIndex;
 mod defaults;
 mod text;
 
@@ -28,6 +30,7 @@ pub struct Page {
     quarter_turns: u8,
     pub(super) rotation_locked: bool,
     crop: PixelRegion,
+    areas: Option<Arc<areas::Areas>>,
     paper_format: PaperFormat,
     dpi: Option<[f32; 2]>,
 }
@@ -76,6 +79,7 @@ impl Page {
             quarter_turns: 0,
             rotation_locked: false,
             crop: PixelRegion::entire(dimensions),
+            areas: None,
             paper_format: PaperFormat::default(),
             dpi: None,
         })
@@ -90,6 +94,9 @@ impl Page {
     pub fn set_group(&mut self, name: &str) {
         let name = name.trim();
         self.group = (!name.is_empty()).then(|| name.to_owned());
+        for view in self.area_views_mut() {
+            view.group = (!name.is_empty()).then(|| name.to_owned());
+        }
     }
 
     /// Splits the oriented full image into independent views in the supplied order.
@@ -106,6 +113,7 @@ impl Page {
             .enumerate()
             .map(|(index, &edges)| {
                 let mut view = self.clone();
+                view.areas = None;
                 view.crop = self.to_source(self.region_pixels(edges)?);
                 if bounds.len() > 1 {
                     view.name = format!("{} · {}", self.name, index + 1);
@@ -174,6 +182,7 @@ impl Page {
             && self.paper_format == other.paper_format
             && self.dpi == other.dpi
             && self.group == other.group
+            && self.same_areas(other)
     }
 
     /// Returns the original file name.
@@ -278,11 +287,14 @@ impl Page {
             width,
             height,
         };
+        page.areas = None;
         page.crop = self.to_source(region);
         Ok(page)
     }
 
-    /// Sets the normalized oriented crop and reports whether any source pixel edge changed.
+    /// Sets the underlying single crop and reports whether any source pixel edge changed.
+    ///
+    /// Numbered areas take precedence until cleared with [Self::set_areas].
     pub fn set_crop(&mut self, bounds: [f32; 4]) -> bool {
         if let Some(region) = self.source_region(bounds)
             && self.crop != region
@@ -311,6 +323,9 @@ impl Page {
     /// Changes the paper size used for output.
     pub fn set_paper_format(&mut self, format: PaperFormat) {
         self.paper_format = format;
+        for view in self.area_views_mut() {
+            view.paper_format = format;
+        }
     }
 
     /// Returns horizontal and vertical pixels per inch in the displayed orientation.
@@ -320,11 +335,16 @@ impl Page {
 
     /// Records a known positive source resolution.
     pub fn set_dpi(&mut self, dpi: Option<[f32; 2]>) {
-        self.dpi = dpi.filter(|axes| axes.iter().all(|value| value.is_finite() && *value > 0.0));
+        let dpi = dpi.filter(|axes| axes.iter().all(|value| value.is_finite() && *value > 0.0));
+        self.dpi = dpi;
+        for view in self.area_views_mut() {
+            view.dpi = dpi;
+        }
     }
 
     /// Applies a clockwise or counterclockwise quarter-turn.
     pub fn rotate(&mut self, clockwise: bool) {
+        self.rotate_areas(clockwise);
         self.rotation_locked = true;
         let step = if clockwise { 1 } else { MAX_QUARTER_TURNS - 1 };
         self.quarter_turns = (self.quarter_turns + step) % MAX_QUARTER_TURNS;
@@ -389,7 +409,9 @@ impl Page {
         Ok(image.into_rgba8())
     }
 
-    /// Loads the full-resolution crop in its current orientation for output.
+    /// Loads the underlying single crop at full resolution in its current orientation.
+    ///
+    /// Use [Self::output_views] to render every numbered area separately.
     pub fn render(&self) -> Result<DynamicImage, DocumentError> {
         self.render_region(self.crop)
     }
