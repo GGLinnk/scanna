@@ -48,6 +48,43 @@ Discovery sends local multicast queries when requested.
 An explicit URL can be used without discovery.
 The sample scanner runs offline without a scanner driver.
 
+### AirScan and private HTTPS authorities
+
+Open **Profiles and devices > Devices** and enter a service URL or choose **Discover**.
+The default path is `/eSCL`.
+When a scanner asks for more time, Scanna respects its [Retry-After](https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3) delay within a one-minute wait for the next page.
+Canceling a job sends a release request even during a stalled page transfer.
+Already received pages stay available.
+
+For a scanner with a private certificate authority, obtain its PEM certificate and confirm the SHA-256 fingerprint with the administrator.
+Place the PEM file beside a JSON file such as `scanners.json`.
+Replace the example fingerprint with the digest of the authority certificate in DER form.
+
+```json
+[
+  {
+    "origin": "https://scanner.local:8443",
+    "certificate": "office-ca.pem",
+    "sha256": "<64 hexadecimal digits>"
+  }
+]
+```
+
+Choose **Load HTTPS authorities** in the devices tab or press `Alt+H` in the profile window.
+The independent file window accepts a JSON list for this session.
+Use **Clear** to restore the usual trust settings.
+For unattended use, supply the absolute path with `--airscan-trust` or `SCANNA_AIRSCAN_TRUST` at startup.
+The library provides `Scanner::set_airscan_trust` and `Scanner::clear_airscan_trust`.
+
+The list accepts up to 64 distinct HTTPS origins without a service path.
+Each PEM filename can contain letters, digits, dots, underscores and hyphens and must end in `.pem`.
+Scanna loads the first certificate from each file and checks every digest before replacing the list.
+Reload the list to apply file changes.
+Each private root applies only to its exact HTTPS host and port.
+Other hosts keep the default roots.
+The [TLS verifier](https://docs.rs/rustls/latest/rustls/client/struct.WebPkiServerVerifier.html) still checks the device name and certificate validity.
+Scanna does not override invalid certificates or pin individual server certificates.
+
 ## Portable build
 
 Build the release executable on the target operating system.
@@ -171,6 +208,11 @@ Some compositors, including Wayland, control placement themselves.
 
 The examples use `scanna` for the executable.
 Run `scanna scan --help` or `scanna convert --help` for input ranges and accepted values.
+Each client option lists its `SCANNA_` environment variable in the help text.
+Explicit command-line values take priority over environment values.
+For example, set `SCANNA_DEVICE` to `sample`, `SCANNA_SOURCE` to `duplex` and `SCANNA_PAGES` to `2` for a test session.
+Run `scanna scan --ocr -o test.pdf` in that session to create a two-page searchable document.
+Keep deployment variables scoped to the process that needs them, especially output folders, programs and model services.
 
 | Command | Result |
 | --- | --- |
@@ -203,6 +245,7 @@ Run `scanna scan --help` or `scanna convert --help` for input ranges and accepte
 | `scanna convert a.png b.png --groups A,B --folder out --name "{group}/Scan {counter:02}" --also png` | Write PDFs and individual PNGs in two folders. |
 | `scanna scan --device sample --source duplex --folder scans --contact-sheet=2x2` | Save the PDF and a numbered overview of four faces. |
 | `scanna read scan.png --json` | Print recognized word coordinates and rotation as one JSON record per page. |
+| `scanna read label.png --engine block` | Read a label in separated 5 by 7 capitals and digits. |
 | `scanna read scan.png --engine auto --lang fr-FR` | Try a system language before falling back to bundled models. |
 | `scanna convert scan.png --ocr --ocr-engine auto --ocr-lang fr-FR --quality 90 -o book.pdf` | Recompress a searchable document at the selected JPEG quality. |
 | `scanna read scan.png --tesseract /usr/bin/tesseract --lang fra+eng` | Read French and English using a separate installation. |
@@ -381,7 +424,8 @@ Legacy sources carry a WIA 1 label.
 For an older feeder, the application asks for one sheet at a time and publishes each completed face.
 A failed transfer never triggers another scan on a different interface.
 
-To enable [SANE on Windows](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-sane), set `SCANNA_SANE_LIBRARY` before starting Scanna.
+To enable [SANE on Windows](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-sane), pass `--sane-library` or set `SCANNA_SANE_LIBRARY` before starting Scanna.
+Library callers can use `Scanner::set_sane_library` before discovery.
 Choose the absolute drive path to a trusted DLL that matches the application architecture.
 For an MSYS2 UCRT64 installation, select `ucrt64/bin/libsane-1.dll` with its dependencies in the same directory.
 Leave the variable unset to use WIA alone for local hardware.
@@ -454,6 +498,15 @@ An explicit quality from 1 through 100 replaces the original JPEG data in PDF an
 Review names, numbers, accented characters and reading order before filing.
 Dust reduction works on visible pixels and does not require an infrared channel.
 
+### Block labels
+
+Choose **Profiles and devices > Recognition > 5×7** for dark block labels on a light background.
+Use `--engine block` with `read` or `--ocr --ocr-engine block` with `scan` and `convert`.
+The reader matches [36 fixed patterns](crates/scanna/src/document/glyph.rs) for letters A through Z and digits 0 through 9 without loading a model.
+Separate characters and lines with clear space.
+Ambiguous shapes may be omitted and symmetric labels may have more than one plausible orientation.
+Use the bundled reader for ordinary printed text.
+
 ### Install a local OCR pair
 
 Open **Page > Analyze page > Text and coordinates** and select a trusted detector and recognizer.
@@ -495,6 +548,11 @@ Select a trusted model and choose the expected input layout and pixel scale.
 A fixed input dimension from the model takes precedence over a requested size.
 The image analysis window displays up to 32 values per output.
 Only use trusted models whose memory and compute requirements fit this computer.
+The desktop and CLI run user-selected ONNX files, including installed OCR pairs, in a separate local Scanna process.
+The worker receives the rendered crop in an anonymous temporary file.
+Each request has a two-minute deadline, a 512 MiB image transfer limit and an 8 MiB result limit.
+The child process runs under your account with access to the same files.
+Process separation limits the effect of a model crash and provides no security sandbox.
 
 | Option | Meaning |
 | --- | --- |
@@ -515,6 +573,8 @@ Attach a `ScanPreview::on_page` callback to receive completed physical pages bef
 Use `ScanProfile::acquire` on a worker thread for overlapping feeder acquisition and recognition.
 Inspect the partial result before calling `ScanProfile::process` to prepare logical pages.
 Use `Page::cached_text` for a nonblocking lookup of a recognized crop.
+Call `ModelWorker::enable` once with an absolute path to the matching Scanna executable to run file-based OCR and `ImageModel::analyze_file` in a separate process.
+Use `ImageModel::open` to reuse a model in the calling application.
 A local image conversion needs no scanner.
 
 ```rust

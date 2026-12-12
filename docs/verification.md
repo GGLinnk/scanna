@@ -35,8 +35,8 @@ The [desktop scenario](../apps/scanna/examples/verify_desktop.rs) sends input to
 It uses sample sheets, synthetic files and a disposable output directory.
 Frame requests capture application surfaces only.
 The script verifies series advancement, menu mnemonics, page rotation, a local image source, simultaneous windows, three imported images and a five-page PDF reopened with an independent parser.
-It checks eighteen window centers with a tolerance of two physical pixels when the host exposes bounds.
-The folder, post-save program, color profile and OCR program windows use a deliberately moved profile window as their parent.
+It checks nineteen window centers with a tolerance of two physical pixels when the host exposes bounds.
+The folder, post-save program, color profile, private HTTPS authority and OCR program windows use a deliberately moved profile window as their parent.
 The model chooser uses a separately moved analysis window as its parent.
 The protected destination uses the last center of the password window after a deliberate move.
 The ordinary and encrypted save windows remain open together, and both files reopen with five pages each.
@@ -45,11 +45,14 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.4 local runner passed 144 workspace tests on Windows and 128 on Ubuntu under WSL.
-The console configuration passed 23 checks on Windows and 22 on Ubuntu.
+The 0.2.5 local runner passed 161 workspace tests on Windows and 145 on Ubuntu under WSL.
+The console configuration passed 30 checks on Windows and 29 on Ubuntu.
 The Windows run also passed the SANE library check.
 The Linux run included separate successful SANE and CUPS checks.
-Both systems measured 36 identical window centers and reopened four five-page PDFs across the two window sizes.
+Windows and X11 each measured 38 identical window centers and reopened four five-page PDFs across the two window sizes.
+A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 40 application frames and reopened all four five-page PDFs.
+The Wayland backend provided no window positions for the 38 comparisons.
+The compositor controls placement on that backend.
 The local macOS ARM64 check was a cross-target Clippy pass.
 The Windows and Linux ZIP archives were extracted and checked against both executables and the MIT license.
 Separate SHA-256 calculations matched both executable entries in each archive's build record.
@@ -58,7 +61,7 @@ The extracted console builds produced two searchable pages from one sample duple
 | Target | Evidence | Still needed |
 | --- | --- | --- |
 | Windows x64 | WIA callback and cancellation tests, PDF reopening and text extraction, [historical run](https://github.com/GGLinnk/scanna/actions/runs/48922918443/job/150466249108) with 32 matching centers | Physical WIA flatbed and duplex order, printer output, mixed-scale monitors |
-| Linux x64 | [Historical X11 run](https://github.com/GGLinnk/scanna/actions/runs/48922918443/job/150466249375) with 32 matching centers, two five-page exports, four Tesseract rotations and SANE test driver acquisition | Physical SANE devices, printed output and a Wayland session |
+| Linux x64 | Local X11 and headless Weston sessions, four Tesseract rotations, SANE test driver acquisition and isolated CUPS submission | Physical SANE devices, printed output and placement in desktop compositors |
 | macOS ARM64 | [Historical native run](https://github.com/GGLinnk/scanna/actions/runs/48922918443/job/150466249384) with 32 matching centers, two five-page exports and Apple Vision text recognition | Physical Image Capture devices, driver capabilities and CUPS output |
 | AirScan | [Loopback test](../crates/scanna/tests/airscan.rs) for a duplex job and endpoint checks | Network discovery, TLS and cancellation on real devices |
 
@@ -86,6 +89,9 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [Open Scanline batch output](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Numbered contact sheets, TIFF compression and automatic BigTIFF | [Batch tests](../crates/scanna/tests/workflow.rs) cover group order and collisions. [Sheet tests](../crates/scanna/src/document/contact.rs) exclude hidden crop pixels. [TIFF tests](../crates/scanna/src/document/export/tiff.rs) verify offset selection, page order and resolution. |
 | [Open Scanline export](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Multipage PDF and TIFF, raster formats, batch conversion and password protection | [Protection tests](../crates/scanna/tests/protected.rs) verify decryption and invalid passwords. |
 | [Open Scanline OCR models](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#ocr) | Install a local OCR pair, inspect it and pin its hashes in a profile | [Command tests](../apps/scanna/tests/commands.rs) cover first use, invalid updates, two-sided PDF export, damage detection and repair. [Profile tests](../crates/scanna/tests/recognition.rs) verify a saved pair after the current selection changes. |
+| [Open Scanline offline OCR](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#ocr) | Separate 5 by 7 capitals and digits, word positions and searchable output | A rotated label reads as two words in JSON and PDF. Fonts outside the [fixed alphabet](../crates/scanna/src/document/glyph.rs) require another reader. |
+| [Open Scanline network scanning](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | eSCL status polling, cancellation during a blocked transfer and a private CA list | HTTP tests exercise delays and interrupted duplex capture. HTTPS tests use a private authority for a single origin. Pinning a device certificate with an invalid hostname is unsupported. |
+| [Open Scanline model workers](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Application-managed child processes for local ONNX files, OCR pair installation and recognition | [Worker tests](../apps/scanna/tests/worker.rs) check crop isolation, text direction, malformed requests, model rejection and recovery. The worker runs with the operator's permissions. |
 | [Open Scanline extensions](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Local printed-text recognition with bundled ONNX models | [Inference tests](../crates/scanna/tests/inference.rs) cover user-selected models and numeric samples. JPEG XL round trips through a separate decoder. The optional Tesseract interface read the sample on Ubuntu with French and English data. |
 | [pagescan acquisition](https://docs.rs/pagescan/latest/pagescan/) | Discovery, capability checks, synchronous acquisition, background task, cancellation and device reservations | [Legacy WIA](../crates/scanna/src/scanner/wia/legacy/) tests cover source capabilities, memory bitmaps, rewritten bands and cancellation. Physical drivers still need testing. |
 | [pagescan output](https://docs.rs/pagescan/latest/pagescan/output/) | Ordered snapshots, folder output and multipage PDF | [Executable tests](../apps/scanna/tests/commands.rs) run the compiled binary on synthetic images. |
@@ -108,6 +114,22 @@ Image Capture requests a stop after receiving the selected count.
 The device may have advanced paper by then.
 The [SANE test backend](https://www.sane-project.org/man/sane-test.5.html) is a software driver.
 Its output exercises the system scanning interface without operating a physical device.
+
+### AirScan connection tests
+
+The [loopback scanner](../crates/scanna/tests/airscan.rs) accepts one job and controls when each page becomes available.
+The client handles status 202, 429 and 503 with [Retry-After](https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3) in seconds or HTTP date form.
+Without a valid header the delay grows from 250 milliseconds to two seconds.
+The one-minute readiness budget resets on each page.
+The server can withhold the second side until it receives a cancellation.
+The test checks that the release request arrives once and the first side survives.
+
+An independent loopback HTTPS fixture created a temporary issuer and a server certificate for the IPv4 loopback address.
+The CLI rejected an unknown issuer, a mismatched port, a modified authority fingerprint and the wrong server name before any HTTP request reached the scanner.
+With the expected authority the fixture recorded capabilities, creation, transfer and release and checked the exported image dimensions.
+The [authority loader](../crates/scanna/src/scanner/airscan/trust.rs) checks the PEM digest before selecting a [custom root](https://docs.rs/ureq/latest/ureq/tls/enum.RootCerts.html).
+The provider is `rustls-rustcrypto 0.1.0-pre.0`, a prerelease dependency.
+Physical HTTPS devices and multicast discovery still need a live network test.
 
 ### Physical scan bounds
 
@@ -155,6 +177,11 @@ This covers submission through libcups.
 It leaves the physical page, printer driver and Windows spooler for separate verification.
 
 ## Local model checks
+
+The [model protocol tests](../crates/scanna/src/inference/worker/protocol.rs) reject oversized or malformed headers and verify that the transmitted image excludes hidden pixels and the page name.
+An independent client process compares a rotated crop against a direct inference result.
+The test rejects a non-model before running the valid detector and checks that the OCR result excludes the cropped document number.
+The [client settings tests](../apps/scanna/tests/settings.rs) check environment defaults, explicit command-line overrides, hidden values in help and rejection of a relative authority path.
 
 An isolated [Ollama server](https://docs.ollama.com/faq) ran on loopback with cloud access disabled.
 The console listed an installed vision model, loaded it and confirmed the change in status.
