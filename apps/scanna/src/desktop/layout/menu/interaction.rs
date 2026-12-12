@@ -47,6 +47,44 @@ fn the_duplex_checkbox_and_scan_menu_control_the_same_setting() {
 }
 
 #[test]
+fn skipping_blank_backs_matches_the_menu_and_never_overrides_full_cleanup() {
+    let mut w = Workspace::empty();
+    let device = scanna::Scanner::sample();
+    w.scanner.sources = scanna::scanner::sources(&device).unwrap();
+    w.scanner.devices.push(device);
+    w.scanner.reset_for_source(0);
+    assert!(!SkipBlankBacks.enabled(&w));
+    assert!(w.configure_feeder_series("duplex-mixed", 0, None));
+    let mut view = menu_harness(MIN_WINDOW_SIZE, 1.5, w);
+    view.run();
+    view.get_by_label("Skip blank backs").click();
+    view.run();
+    assert!(view.state().skips_blank_backs());
+    view.key_press_modifiers(Modifiers::ALT, Key::S);
+    view.run();
+    view.get_by_label_contains("Keep blank backs").click();
+    view.run();
+    assert!(!view.state().skips_blank_backs());
+    view.get_by_label("Skip blank backs").click();
+    view.run();
+    assert!(view.state_mut().configure_feeder_series("adf", 0, None));
+    view.run();
+    assert!(!view.state().skips_blank_backs());
+    assert!(view.query_by_label("Skip blank backs").is_none());
+    assert!(view.state_mut().configure_feeder_series("duplex", 0, None));
+    assert!(view.state_mut().set_skip_blank_backs(true));
+    view.state_mut().scanner.options.cleanup.skip_blank = true;
+    view.get_by_label("Adjust").click();
+    view.run();
+    assert!(!view.state().scanner.skip_blank_backs);
+    view.get_by_label("Capture").click();
+    view.run();
+    view.get_by_label("All blanks skipped");
+    assert!(!SkipBlankBacks.enabled(view.state()));
+    assert!(!view.state_mut().set_skip_blank_backs(true));
+}
+
+#[test]
 fn the_tools_menu_opens_by_click_and_by_alt_in_both_layouts() {
     for size in [MIN_WINDOW_SIZE, WINDOW_SIZE] {
         let mut harness = menu_harness(size, 1., Workspace::empty());

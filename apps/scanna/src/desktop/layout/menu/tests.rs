@@ -261,6 +261,38 @@ fn save_to_profile_uses_the_marked_pages_and_never_opens_a_picker() {
 }
 
 #[test]
+fn reviewing_blank_backs_uses_whole_or_marked_pairs_without_mutating_the_document() {
+    let ctx = egui::Context::default();
+    let mut w = Workspace::empty();
+    assert!(!SelectBlankBacks.enabled(&w));
+    w.receive_mixed_stack(&ctx);
+    let history = w.edits.history.len();
+    let command = Modifiers::COMMAND | Modifiers::CTRL;
+    send(&mut w, &ctx, Modifiers::ALT, Some(Key::T));
+    send(&mut w, &ctx, Modifiers::NONE, Some(Key::K));
+    assert_eq!(w.edits.marked, [1, 5].into());
+    assert_eq!(w.document.selection(), Some(1));
+    assert_eq!(w.edits.history.len(), history);
+    send(&mut w, &ctx, Modifiers::NONE, Some(Key::Delete));
+    assert_eq!(w.document.pages().len(), 6);
+    send(&mut w, &ctx, command, Some(Key::Z));
+    assert_eq!(w.edits.marked, [1, 5].into());
+    assert_eq!(w.document.pages().len(), 8);
+    w.document.assign_group(&[1, 2, 4, 7], "Receipts");
+    assert!(w.select_group("Receipts", &ctx));
+    send(&mut w, &ctx, command, Some(Key::K));
+    assert_eq!(w.edits.marked, [2].into());
+    assert_eq!(w.document.selection(), Some(2));
+    assert!(!SelectBlankBacks.enabled(&w));
+    w.select_indices([1, 3, 5].into(), &ctx);
+    send(&mut w, &ctx, command, Some(Key::K));
+    assert_eq!(w.edits.marked, [1, 3, 5].into());
+    assert!(w.status.text.contains("No blank backs"));
+    w.edits.marked.insert(8);
+    assert!(!SelectBlankBacks.enabled(&w));
+}
+
+#[test]
 fn turning_selected_backs_is_one_reversible_edit_in_document_order() {
     for shortcut in [false, true] {
         let ctx = egui::Context::default();
