@@ -175,6 +175,42 @@ fn duplex_capture_submits_two_pages_with_the_requested_queue_options() {
     let pdf = lopdf::Document::load(root.join("spool/d00001-001")).unwrap();
     assert_eq!(pdf.get_pages().len(), 2);
 
+    // The second job must include only the selected source page.
+    run(command(APP, root).args([
+        "--config",
+        "home/isolated.json",
+        "scan",
+        "--device",
+        "sample",
+        "--source",
+        "duplex",
+        "--pages",
+        "2",
+        "-o",
+        "input.tiff",
+    ]));
+    let convert = |list: &str| {
+        let mut job = command(APP, root);
+        job.args([
+            "--config",
+            "home/isolated.json",
+            "convert",
+            "input.tiff",
+            "--select-pages",
+            list,
+            "--print-to",
+            &queue,
+        ]);
+        job
+    };
+    let invalid = convert("1,3").output().unwrap();
+    assert!(!invalid.status.success());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("from 1 to 2"));
+    assert_eq!(run(admin("lpstat").args(["-o", &queue])).lines().count(), 1);
+    assert_eq!(run(&mut convert("2,2")).trim(), "Print job 2");
+    let selected = lopdf::Document::load(root.join("spool/d00002-001")).unwrap();
+    assert_eq!(selected.get_pages().len(), 1);
+
     // Check the saved IPP job attributes, including each binary length and value.
     let control = root.join("spool/c00001");
     wait_until(|| control.metadata().is_ok_and(|info| info.len() > 0));
