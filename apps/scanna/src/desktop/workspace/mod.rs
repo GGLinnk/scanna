@@ -88,10 +88,19 @@ impl Workspace {
 
     /// Starts an isolated sample workspace without driver discovery or saved settings.
     pub fn sample(ctx: &egui::Context) -> Self {
+        Self::for_scanner(ctx, scanna::Scanner::sample())
+    }
+
+    /// Starts with one selected scanner and no device discovery or stored preferences.
+    ///
+    /// The workspace loads the scanner's sources asynchronously.
+    /// Keep processing frames while [Self::busy] is true.
+    /// The operator can still choose another scanner in the main window.
+    pub fn for_scanner(ctx: &egui::Context, scanner: scanna::Scanner) -> Self {
         theme::configure(ctx);
         let mut workspace = Self::empty();
         workspace.preferences.read_only = true;
-        workspace.choose_sample(ctx);
+        workspace.choose_virtual(scanner, ctx);
         workspace
     }
 
