@@ -299,6 +299,21 @@ fn duplex_capture_submits_two_pages_with_the_requested_queue_options() {
     check_partial_scan(root, &queue);
     check_late_print_failure(root, &queue, true);
     check_late_print_failure(root, &queue, false);
+    run(command(APP, root).args([
+        "--config",
+        "home/isolated.json",
+        "scan",
+        "--device",
+        "sample",
+        "--source",
+        "duplex",
+        "--pages",
+        "2",
+        "--print-preview",
+        "-o",
+        "preview.pdf",
+    ]));
+    assert!(run(admin("lpstat").args(["-o", &queue])).trim().is_empty());
     let output = run(command(APP, root).args([
         "--config",
         "home/isolated.json",
@@ -318,7 +333,12 @@ fn duplex_capture_submits_two_pages_with_the_requested_queue_options() {
     ]));
     assert_eq!(output.trim(), "Print job 1");
     assert!(run(admin("lpstat").args(["-o", &queue])).contains(&format!("{queue}-1")));
-    let pdf = lopdf::Document::load(root.join("spool/d00001-001")).unwrap();
+    let spool = fs::read(root.join("spool/d00001-001")).unwrap();
+    assert!(
+        fs::read(root.join("preview.pdf")).unwrap() == spool,
+        "Preview differs from the spool file"
+    );
+    let pdf = lopdf::Document::load_mem(&spool).unwrap();
     assert_eq!(pdf.get_pages().len(), 2);
 
     // The second job must include only the selected source page.
