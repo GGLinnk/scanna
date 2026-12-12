@@ -125,3 +125,72 @@ fn history_actions_announce_their_names_and_change_the_document() {
     harness.run();
     assert_eq!(harness.state().document.pages().len(), 1);
 }
+
+#[test]
+fn the_half_turn_works_from_a_menu_a_mnemonic_and_an_accelerator() {
+    use scanna::Page;
+
+    for size in [MIN_WINDOW_SIZE, WINDOW_SIZE] {
+        let mut workspace = Workspace::empty();
+        assert!(!HalfTurn.enabled(&workspace));
+        let pages = ["North", "South", "East", "West"].map(|name| {
+            Page::from_image(image::DynamicImage::new_luma8(48, 36), name.into()).unwrap()
+        });
+        workspace.document.append(pages.into());
+        workspace
+            .document
+            .record_sides(&"1-4".parse().unwrap())
+            .unwrap();
+        workspace.document.assign_group(&[0, 2], "Receipts");
+        let mut view = menu_harness(size, 1.5, workspace);
+        let ctx = view.ctx.clone();
+        view.state_mut().select_group("Receipts", &ctx);
+        view.run();
+        view.get_by_label_contains("2   South\nBack");
+        let original = view.state().document.clone();
+        let command = Modifiers::COMMAND | Modifiers::CTRL;
+        for route in 0..3 {
+            if route == 0 {
+                view.get_by_label("Page").click();
+                view.run();
+                view.get_by_label_contains("Rotate 180°").click();
+            } else if route == 1 {
+                view.key_press_modifiers(Modifiers::ALT, Key::P);
+                view.run();
+                view.key_press(Key::O);
+            } else {
+                view.key_press_modifiers(command, Key::Num2);
+            }
+            view.run();
+            assert_eq!(view.state().status.text, "Rotated 2 pages by 180°.");
+            assert_eq!(view.state().edits.history.len(), 1);
+            assert_eq!(view.state().indices(), [0, 2]);
+            assert_eq!(view.state().document.selection(), Some(0));
+            for (i, page) in view.state().document.pages().iter().enumerate() {
+                let mut expected = original.pages()[i].clone();
+                if i == 0 || i == 2 {
+                    expected.rotate_half_turn();
+                }
+                assert!(expected.same_view(page));
+            }
+            view.key_press_modifiers(command, Key::Z);
+            view.run();
+            assert!(
+                view.state()
+                    .document
+                    .pages()
+                    .iter()
+                    .zip(original.pages())
+                    .all(|(p, q)| p.same_view(q))
+            );
+            assert_eq!(view.state().indices(), [0, 2]);
+        }
+        view.get_by_label_contains("2   South").click();
+        view.run();
+        assert_eq!(view.state().indices(), [1]);
+        view.key_press_modifiers(command, Key::Num2);
+        view.run();
+        assert_eq!(view.state().status.text, "Rotated 1 page by 180°.");
+        assert_eq!(view.state().document.selection(), Some(1));
+    }
+}

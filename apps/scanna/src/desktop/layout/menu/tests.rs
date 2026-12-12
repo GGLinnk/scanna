@@ -791,6 +791,17 @@ fn every_menu_keeps_groups_and_accelerators_apart_at_the_smallest_window() {
                         .next()
                         .unwrap_or_else(|| panic!("Missing {label} in {name} at {scale}"))
                 };
+                let inset = f32::from(MENU_INSET) + theme::CONTROL_HEIGHT * 0.5;
+                let top = bounds(entries.first().unwrap().0).center().y - inset;
+                let bottom = bounds(entries.last().unwrap().0).center().y + inset;
+                assert!(
+                    top >= super::super::TITLE_HEIGHT - theme::ACTION_PADDING - 1.,
+                    "{name} at {scale}: {top}"
+                );
+                assert!(
+                    screen.bottom() - bottom >= theme::ACTION_PADDING,
+                    "{name} at {scale}: {bottom}"
+                );
                 let mut previous = 0.;
                 for &(label, _, action) in entries {
                     let item = bounds(label);
