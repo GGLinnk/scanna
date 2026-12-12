@@ -325,6 +325,8 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                     let area_label;
                                     let title = if command == Timer && w.scanner.timer_paused() {
                                         "Resume timer"
+                                    } else if command == RotateBacks && w.duplex_back() == scanna::DuplexBack::Rotate180 {
+                                        "Keep original backs"
                                     } else if command == Rescan && w.scanner.options.regions.len() > 1 {
                                         area_label = format!("Rescan area {}", w.scanner.region + 1);
                                         &area_label
@@ -356,6 +358,9 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                     let response = ui.add(button);
                                     if command == SaveToProfile && !w.scanner.options.output.can_save() {
                                         response.on_disabled_hover_text("In Profiles and devices, choose an output folder and a valid filename.")
+                                    } else if command == RotateBacks {
+                                        response.on_hover_text(super::BACK_SIDE_HINT)
+                                            .on_disabled_hover_text("Choose a duplex feeder before starting the scan or series.")
                                     } else if command == Rescan {
                                         response.on_hover_text("Replace the current page with one scan. Keep its group.")
                                             .on_disabled_hover_text("Select a page and a flatbed or one-sided feeder outside a series.")

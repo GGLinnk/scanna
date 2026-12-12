@@ -23,7 +23,21 @@ pub(super) fn summary(workspace: &Workspace, ui: &mut egui::Ui, session: &ScanSe
         settings.push(format!("{dpi} DPI"));
     }
     if let Some(mode) = request.color {
-        settings.push(color_label(mode).to_owned());
+        let label = color_label(mode);
+        settings.push(
+            if workspace.duplex_back() == scanna::DuplexBack::Rotate180 {
+                label
+                    .strip_prefix("Color (")
+                    .and_then(|s| s.strip_suffix(')'))
+                    .unwrap_or(label)
+            } else {
+                label
+            }
+            .to_owned(),
+        );
+    }
+    if workspace.duplex_back() == scanna::DuplexBack::Rotate180 {
+        settings.push("Backs 180°".to_owned());
     }
     if !settings.is_empty() {
         ui.label(settings.join("  ·  "));

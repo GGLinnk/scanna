@@ -45,6 +45,7 @@ pub(super) const MENUS: [(&str, Key, &[Entry]); 6] = [
             ("Pause timer", Key::T, Timer),
             ("Finish series", Key::F, Finish),
             ("Cancel scan", Key::C, Cancel),
+            ("Turn backs 180°", Key::B, RotateBacks),
             ("Refresh scanners", Key::R, Refresh),
             ("Find AirScan devices", Key::A, Network),
             ("Use image as scanner…", Key::I, ImageSource),

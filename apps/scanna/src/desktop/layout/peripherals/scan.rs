@@ -377,11 +377,33 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
         }
         let before = workspace.scanner.area;
         let mut enabled = before.is_some();
-        if ui.checkbox(&mut enabled, "Limit scan area").on_hover_text(
-            "Set a physical rectangle before scanning. Page crops are relative to this rectangle."
-        ).changed() {
+        let mut limit = |ui: &mut egui::Ui, label| {
+            ui.checkbox(&mut enabled, label).on_hover_text(
+                "Set a physical rectangle before scanning. Page crops are relative to this rectangle."
+            ).changed()
+        };
+        let area_changed = if workspace.scanner.can_rotate_backs() {
+            ui.columns(COMPACT_COLUMNS, |columns| {
+                let area_changed = limit(&mut columns[0], "Limit area");
+                let mut turn = workspace.duplex_back() == scanna::DuplexBack::Rotate180;
+                if columns[1]
+                    .checkbox(&mut turn, "Turn backs")
+                    .on_hover_text(super::super::BACK_SIDE_HINT)
+                    .changed()
+                {
+                    workspace.scanner.toggle_backs();
+                }
+                area_changed
+            })
+        } else {
+            limit(ui, "Limit scan area")
+        };
+        if area_changed {
             workspace.scanner.area = enabled.then_some(scanna::ScanArea {
-                left: 0., top: 0., width: 100., height: 75.,
+                left: 0.,
+                top: 0.,
+                width: 100.,
+                height: 75.,
             });
         }
         if let Some(area) = &mut workspace.scanner.area {

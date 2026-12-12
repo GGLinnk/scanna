@@ -26,6 +26,7 @@ pub(super) enum Command {
     Remove,
     Scan,
     Preview,
+    RotateBacks,
     Series,
     NextGroup,
     Timer,
@@ -87,6 +88,7 @@ impl Command {
             Remove => (plain, Key::Delete),
             Scan => (command, Key::N),
             Preview => (shift, Key::P),
+            RotateBacks => (shift, Key::U),
             Series => (shift, Key::N),
             NextGroup => (shift, Key::J),
             Timer => (shift, Key::L),
@@ -157,6 +159,7 @@ impl Command {
             Clear => !w.edits.marked.is_empty(),
             Scan => !w.scanner_busy() && scanner.request(false).is_some(),
             Preview => !w.scanner_busy() && scanner.request(true).is_some(),
+            RotateBacks => !w.scanner_busy() && scanner.can_rotate_backs(),
             Series => {
                 !w.scanner_busy() && (scanner.can_start_series() || scanner.can_repeat_feeder())
             }
@@ -212,6 +215,7 @@ impl Command {
             Remove => w.remove(ctx),
             Scan => w.run_scan(false, ctx),
             Preview => w.run_scan(true, ctx),
+            RotateBacks => w.scanner.toggle_backs(),
             Series => w.start_series(ctx),
             NextGroup => w.open_next_group(ctx),
             Timer => w.scanner.toggle_timer(ctx),

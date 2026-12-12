@@ -1,5 +1,7 @@
 use crate::document::ExportFormat;
 
+pub(super) const BACK_SIDE_HINT: &str =
+    "Turn each back 180° before cropping. Switching sources resets this choice.";
 pub(super) const SCANNER_WIDTH: f32 = 320.0;
 pub(super) const NARROW_SCANNER_WIDTH: f32 = 280.;
 pub(super) const WORKSPACE_GUTTER: i8 = 20;
