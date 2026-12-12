@@ -250,6 +250,123 @@ fn a_completed_series_still_requires_exactly_one_group_per_page() {
     assert!(!result.status.success());
     assert!(String::from_utf8_lossy(&result.stderr).contains("one group name"));
     assert!(!dir.path().join("out/A.pdf").exists());
+    let saved = lopdf::Document::load(dir.path().join("out/Recovered 0001.pdf")).unwrap();
+    assert_eq!(saved.get_pages().len(), 1);
+}
+
+#[test]
+fn grouping_an_interrupted_scan_preserves_the_password_and_the_previous_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir(root.join("out")).unwrap();
+    let previous = root.join("out/Recovered 0001.pdf");
+    fs::write(&previous, b"earlier").unwrap();
+    let result = run(
+        root,
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--series",
+            "5",
+            "--groups",
+            "A",
+            "--region",
+            "0,0,0.5,1",
+            "--region",
+            "0.5,0,1,1",
+            "--folder",
+            "out",
+            "--name",
+            "{group}/Part",
+            "--password-stdin",
+        ],
+        b"synthetic\n\xff\n",
+    );
+    let log = String::from_utf8_lossy(&result.stderr);
+    assert!(!result.status.success());
+    assert!(
+        log.contains("Scan incomplete") && log.contains("Recovered 0002.pdf"),
+        "{log}"
+    );
+    assert!(
+        log.contains("one group name") && !log.contains("synthetic"),
+        "{log}"
+    );
+    assert!(result.stdout.is_empty());
+    assert_eq!(fs::read(previous).unwrap(), b"earlier");
+    assert_eq!(root.join("out").read_dir().unwrap().count(), 2);
+    let bytes = fs::read(root.join("out/Recovered 0002.pdf")).unwrap();
+    assert!(
+        lopdf::Document::load_mem_with_options(&bytes, lopdf::LoadOptions::with_password("wrong"))
+            .is_err()
+    );
+    let pdf = lopdf::Document::load_mem_with_options(
+        &bytes,
+        lopdf::LoadOptions::with_password("synthetic"),
+    )
+    .unwrap();
+    assert_eq!(pdf.get_pages().len(), 2);
+}
+
+#[test]
+fn a_group_count_error_in_a_conversion_creates_no_recovery_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    image::RgbImage::new(44, 16)
+        .save(root.join("source.png"))
+        .unwrap();
+    let result = run(
+        root,
+        &[
+            "convert",
+            "source.png",
+            "--groups",
+            "A,B",
+            "--folder",
+            "out",
+            "--name",
+            "{group}",
+        ],
+        b"",
+    );
+    assert!(!result.status.success());
+    let log = String::from_utf8_lossy(&result.stderr);
+    assert!(log.contains("one group name") && !log.contains("Recovered"));
+    assert!(!root.join("out").exists());
+}
+
+#[test]
+fn a_bad_group_count_stops_repeated_feeding_after_the_first_batch() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let result = run(
+        root,
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--source",
+            "duplex",
+            "--batches",
+            "2",
+            "--groups",
+            "Left,Right",
+            "--folder",
+            "out",
+            "--name",
+            "{group}",
+            "--max-pages",
+            "3",
+        ],
+        b"\n",
+    );
+    assert!(!result.status.success());
+    assert_eq!(root.join("out").read_dir().unwrap().count(), 2);
+    for (file, pages) in [("Recovered 0001.pdf", 3), ("Recovered 0002.pdf", 1)] {
+        let pdf = lopdf::Document::load(root.join("out").join(file)).unwrap();
+        assert_eq!(pdf.get_pages().len(), pages);
+    }
 }
 
 #[test]
@@ -418,16 +535,10 @@ fn stopping_at_end_of_input_preserves_all_regions_and_the_existing_document() {
 #[test]
 fn a_console_interrupt_exits_with_130_and_keeps_each_finished_job() {
     use std::io::{BufRead, BufReader};
-    for feeder in [false, true] {
-        let dir = tempfile::tempdir().unwrap();
-        let mut job = Command::new(env!("CARGO_BIN_EXE_scanna"));
-        job.current_dir(dir.path())
-            .args(["scan", "--device", "sample", "--interval", "5"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        if feeder {
-            job.args([
+    for (arguments, path, count) in [
+        (&["--series", "2", "-o", "one.pdf"][..], "one.pdf", 1),
+        (
+            &[
                 "--source",
                 "duplex",
                 "--batches",
@@ -436,10 +547,35 @@ fn a_console_interrupt_exits_with_130_and_keeps_each_finished_job() {
                 "out",
                 "--name",
                 "Batch {counter:02}",
-            ]);
-        } else {
-            job.args(["--series", "2", "-o", "one.pdf"]);
-        }
+            ],
+            "out/Batch 01.pdf",
+            4,
+        ),
+        (
+            &[
+                "--series",
+                "2",
+                "--region",
+                "0,0,0.5,1",
+                "--region",
+                "0.5,0,1,1",
+                "--groups",
+                "A",
+                "--folder",
+                "out",
+            ],
+            "out/Recovered 0001.pdf",
+            2,
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut job = Command::new(env!("CARGO_BIN_EXE_scanna"));
+        job.current_dir(dir.path())
+            .args(["scan", "--device", "sample", "--interval", "5"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        job.args(arguments);
         let mut child = job.spawn().unwrap();
         let mut diagnostics = BufReader::new(child.stderr.take().unwrap());
         let mut line = String::new();
@@ -453,13 +589,8 @@ fn a_console_interrupt_exits_with_130_and_keeps_each_finished_job() {
                 .success()
         );
         assert_eq!(child.wait().unwrap().code(), Some(130));
-        let path = if feeder {
-            "out/Batch 01.pdf"
-        } else {
-            "one.pdf"
-        };
         let pdf = lopdf::Document::load(dir.path().join(path)).unwrap();
-        assert_eq!(pdf.get_pages().len(), if feeder { 4 } else { 1 });
+        assert_eq!(pdf.get_pages().len(), count);
         assert!(!dir.path().join("out/Batch 02.pdf").exists());
     }
 }
