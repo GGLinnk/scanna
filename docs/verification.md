@@ -41,12 +41,16 @@ The script opens the Scan menu, resumes with `T` and waits for automatic complet
 It checks the final page count and the release of the series settings.
 It opens **Select pages** with `Ctrl+Shift+A` and submits a page beyond the end of the document.
 The window stays open until a corrected list is submitted.
-It opens the window again through `Alt+E` and `P`, cancels a different list and removes the two original marks.
+The script moves pages 1 and 3 with `Ctrl+Right` and verifies the order 2, 1, 3 against the three original snapshots.
+Undo restores the original order and focus.
+The script opens **Move pages** with `Ctrl+Shift+M`, enters 2 and chooses **After** with `Alt+A`.
+It verifies the same order and undoes the move.
+It reopens **Select pages** through `Alt+E` and `P`, cancels a different list and removes the two original marks.
 Undo restores the three pages.
 The script enters a group name, changes the selection in the main window and tries Enter again.
 It checks that no page was changed and that the draft remains open.
 It then adopts the new selection with `Alt+U`, groups all three pages and undoes that single edit.
-It checks twenty-four window centers with a tolerance of two physical pixels when the host exposes bounds.
+It checks twenty-five window centers with a tolerance of two physical pixels when the host exposes bounds.
 The folder, post-save program, color profile, private HTTPS authority and OCR program windows use a deliberately moved profile window as their parent.
 The model chooser uses a separately moved analysis window as its parent.
 The protected destination uses the last center of the password window after a deliberate move.
@@ -61,19 +65,19 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.15 local runner passed 291 workspace tests on Windows and 278 on Ubuntu under WSL.
-The console configuration passed 57 checks on each host.
-The Windows console also passed all 47 command tests in an unoptimized build.
+The 0.2.16 local runner passed 306 workspace tests on Windows and 293 on Ubuntu under WSL.
+The console configuration passed 59 checks on each host.
+The Windows console also passed all 49 command tests in an unoptimized build.
 The debug build previously exhausted the Windows stack on startup.
 The parser now handles scanning, conversion, reading and model analysis in separate argument types.
 The Windows run also passed the SANE library check.
 The Linux runner passed three SANE checks and one CUPS check in each build.
-Windows and X11 each measured 48 identical window centers and reopened six five-page PDFs across the two window sizes.
+Windows and X11 each measured 50 identical window centers and reopened six five-page PDFs across the two window sizes.
 Each host also reopened two pairs of encrypted group PDFs.
-With X11 at 150 percent scale, each axis of all 48 comparisons differed by at most half a physical pixel.
+With X11 at 150 percent scale, each axis of all 50 comparisons differed by at most half a physical pixel.
 The scaled workspace frames measured 1830 by 1170 and 1320 by 870 pixels.
-A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 76 application frames and reopened the same ten documents.
-The Wayland backend provided no window positions for the 48 comparisons.
+A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 82 application frames and reopened the same ten documents.
+The Wayland backend provided no window positions for the 50 comparisons.
 The compositor controls placement on that backend.
 The local macOS ARM64 check was a cross-target Clippy pass.
 The Windows and Linux ZIP archives were extracted and checked against both executables, the manual, the MIT license and the Inter license.
@@ -186,6 +190,33 @@ Both extracted consoles converted `3,2-3,2` from a three-page TIFF to an encrypt
 MuPDF on Windows and Poppler on Ubuntu found one portrait page followed by one landscape page and extracted `42871` from both.
 An out-of-range request left the original PDF digest intact.
 
+## Moving pages
+
+The [dragging guidance](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html) calls for an alternative that works with individual clicks.
+The [rearrangeable list example](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/examples/listbox-rearrangeable/) keeps focus on a moved item.
+Scanna supports pointer drops, one-step moves and a numbered destination with a position preview.
+The [library test](../crates/scanna/tests/reordering.rs) compares 63 nonempty selections, 14 destinations and six focus positions against an independent ordering algorithm.
+It checks both partitions, the predicted positions, group membership and page identity.
+The [menu tests](../apps/scanna/src/desktop/layout/menu/tests.rs) move a selection whose focused page is already at the boundary.
+The [pointer tests](../apps/scanna/src/desktop/layout/pages/tests.rs) drop on both sides of a thumbnail in two themes at four scales.
+They also scroll through ten thumbnails, cancel with Escape and check that invalid drops add no undo step.
+The [destination tests](../apps/scanna/src/desktop/layout/pages/placement/tests.rs) reorder two unmarked pages while the window is open.
+The old target cannot be submitted.
+Updating the draft clears the page number and keeps the selected side.
+In both themes at 100, 125, 150 and 200 percent, the number and radio labels shared a vertical center within one logical point.
+Eight native frames covered Windows, X11, X11 at 150 percent and Wayland in both layouts.
+The vertical centers of the visible text in **Before**, **After**, the page field and the page count differed by at most half a physical pixel.
+The measurement uses the first and last rows of dark text in the light theme and light text in the dark theme.
+The [command tests](../apps/scanna/tests/commands/reordering.rs) check both step directions and both drop sides after filtering a multipage input.
+Eleven incomplete, malformed or out-of-range commands preserve the bytes of an existing document.
+
+Both extracted consoles built a six-page TIFF from images 201 through 206 pixels wide.
+The command `convert book.tiff --move-pages "3-4,1,3" --move-to after:5 --rotate 90 --password-stdin -o order.pdf` produced an encrypted PDF.
+MuPDF on Windows and Poppler on Ubuntu found heights of 202, 205, 201, 203, 204 and 206 pixels in order.
+Repeating the move with `--groups A,B,A,B,A,B --folder groups --name "{group}"` in place of `-o order.pdf` produced two encrypted groups.
+The readers confirmed original pages 2, 1, 4 in A and 5, 3, 6 in B.
+A subsequent move to `before:7` failed and left the SHA-256 digest of the first PDF unchanged.
+
 ## Group assignment
 
 The [group window](../apps/scanna/src/desktop/layout/pages/grouping.rs) keeps the field label and original page numbers visible while typing.
@@ -267,7 +298,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | Reference | Scanna behavior | Verification or gap |
 | --- | --- | --- |
 | [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) cover order and polling. [Interruption checks](#interrupted-scan-feedback) verify the last received regions. |
-| [ScanPro editing](https://github.com/mica-alex/ScanPro#scanpro) | Insert, rescan, rotate, group, rearrange, remove, undo and redo | [Workspace tests](../apps/scanna/src/desktop/workspace/tests.rs) and the desktop scenario exercise edits and retained pages. |
+| [ScanPro editing](https://github.com/mica-alex/ScanPro#scanpro) | Insert, rescan, rotate, group, rearrange, remove, undo and redo | [Workspace tests](../apps/scanna/src/desktop/workspace/tests.rs), [selection moves](#moving-pages) and the desktop scenario exercise edits and retained pages. |
 | [ScanPro output](https://github.com/mica-alex/ScanPro#scanpro) | Direct and automatic filing, filename preview, formatted dates, group limits and extra formats | [Workflow tests](../crates/scanna/tests/workflow.rs) check traversal, collisions, grouping, date extraction and preview accuracy. [Command tests](../apps/scanna/tests/commands.rs) verify refusal to overwrite before acquisition. |
 | [ScanPro PDF](https://github.com/mica-alex/ScanPro#scanpro) | Searchable PDF and original JPEG reuse for eligible unedited pages | [JPEG tests](../crates/scanna/tests/jpeg.rs) verify byte identity and cropped image replacement. |
 | [ScanPro integrations](https://github.com/mica-alex/ScanPro#scanpro) | Bundled recognition, Windows OCR, Apple Vision and deterministic document naming | Automatic fallback passed on unpackaged Windows. Native Apple Vision read the sample on macOS. Packaged Windows recognition still needs verification. The macOS SANE path needs hardware validation. |
