@@ -78,7 +78,7 @@ pub(in crate::printer) fn submit(request: &PrintRequest) -> Result<i32, PrinterE
     }
     job.pending = true;
     for _ in 0..request.copies.max(1) {
-        for page in &request.pages {
+        for page in request.pages.iter().flat_map(Page::output_views) {
             draw_page(device, page, [width, height], [dpi_x, dpi_y])?;
         }
     }
