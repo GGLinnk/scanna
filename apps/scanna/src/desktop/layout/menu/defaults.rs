@@ -55,6 +55,8 @@ pub(super) const MENUS: [(&str, Key, &[Entry]); 5] = [
             ("Insert scan after", Key::I, Insert),
             ("Rescan page", Key::S, Rescan),
             ("Adjustments", Key::A, Process),
+            ("Tone curve", Key::C, Curve),
+            ("Apply selection", Key::Y, Apply),
             ("Read text", Key::T, Read),
             ("Analyze page", Key::Z, Analyze),
         ],

@@ -35,6 +35,8 @@ pub(super) enum Command {
     Earlier,
     Later,
     Process,
+    Curve,
+    Apply,
     Read,
     Analyze,
     Details,
@@ -81,6 +83,8 @@ impl Command {
             Earlier => (command, Key::ArrowLeft),
             Later => (command, Key::ArrowRight),
             Process => (command, Key::E),
+            Curve => (shift, Key::E),
+            Apply => (shift, Key::Enter),
             Read => (shift, Key::T),
             Analyze => (shift, Key::I),
             Details => (shift, Key::D),
@@ -136,6 +140,8 @@ impl Command {
                     && scanner.can_start_series()
                     && (self != Rescan || scanner.options.regions.len() <= 1)
             }
+            Curve => !series,
+            Apply => w.can_adjust(),
             Open | Quit | Process | Fit | Bed | Appearance(_) => true,
         }
     }
@@ -188,7 +194,15 @@ impl Command {
             Left | Right => w.rotate(self == Right, ctx),
             Earlier => w.move_page(-1),
             Later => w.move_page(1),
-            Process => w.edits.adjusting = !w.edits.adjusting,
+            Process => {
+                w.edits.focus_curve = false;
+                w.edits.adjusting = !w.edits.adjusting;
+            }
+            Curve => {
+                w.edits.adjusting = true;
+                w.edits.focus_curve = true;
+            }
+            Apply => w.adjust(ctx, false),
             Read => w.recognize(ctx),
             Analyze => w.analyze(ctx),
             Details => super::super::chrome::open_details(w, ctx),
