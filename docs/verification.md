@@ -49,7 +49,10 @@ It reopens **Select pages** through `Alt+E` and `P`, cancels a different list an
 Undo restores the three pages.
 The script enters a group name, changes the selection in the main window and tries Enter again.
 It checks that no page was changed and that the draft remains open.
-It then adopts the new selection with `Alt+U`, groups all three pages and undoes that single edit.
+It then adopts the new selection with `Alt+U` and groups all three pages.
+The script rescans the first page with `Ctrl+Shift+K` and checks the new snapshot, its group and the two untouched neighbors.
+It undoes the replacement and uses `Alt+P` followed by `I` to insert a scan after the first page.
+Two separate undo steps restore the original three pages and remove the group.
 It checks twenty-five window centers with a tolerance of two physical pixels when the host exposes bounds.
 The folder, post-save program, color profile, private HTTPS authority and OCR program windows use a deliberately moved profile window as their parent.
 The model chooser uses a separately moved analysis window as its parent.
@@ -65,9 +68,9 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.16 local runner passed 306 workspace tests on Windows and 293 on Ubuntu under WSL.
-The console configuration passed 59 checks on each host.
-The Windows console also passed all 49 command tests in an unoptimized build.
+The 0.2.17 local runner passed 324 workspace tests on Windows and 311 on Ubuntu under WSL.
+The console configuration passed 64 checks on each host.
+The Windows console also passed all 54 command tests in an unoptimized build.
 The debug build previously exhausted the Windows stack on startup.
 The parser now handles scanning, conversion, reading and model analysis in separate argument types.
 The Windows run also passed the SANE library check.
@@ -76,7 +79,7 @@ Windows and X11 each measured 50 identical window centers and reopened six five-
 Each host also reopened two pairs of encrypted group PDFs.
 With X11 at 150 percent scale, each axis of all 50 comparisons differed by at most half a physical pixel.
 The scaled workspace frames measured 1830 by 1170 and 1320 by 870 pixels.
-A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 82 application frames and reopened the same ten documents.
+A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 88 application frames and reopened the same ten documents.
 The Wayland backend provided no window positions for the 50 comparisons.
 The compositor controls placement on that backend.
 The local macOS ARM64 check was a cross-target Clippy pass.
@@ -190,6 +193,40 @@ Both extracted consoles converted `3,2-3,2` from a three-page TIFF to an encrypt
 MuPDF on Windows and Poppler on Ubuntu found one portrait page followed by one landscape page and extracted `42871` from both.
 An out-of-range request left the original PDF digest intact.
 
+## Scan insertion and replacement
+
+The [scan target](../crates/scanna/src/document/scan_target/mod.rs) retains the page view and one-based position before the device starts.
+The [profile preparation](../crates/scanna/src/workflow/placement.rs) chooses one area and limits a one-sided feeder to one face for replacement.
+The [library tests](../crates/scanna/tests/placement.rs) change the focus, group and destination and exercise all three sample sources.
+A new scan can replace the original only after framing and cleanup succeed.
+
+The [workspace tests](../apps/scanna/src/desktop/workspace/tests/placement.rs) reproduce two failures from 0.2.16.
+Blank removal reduced a three-page document to two during a rescan.
+Automatic filing used the incoming group even though the document showed the original group.
+The corrected paths retain all three pages on a blank rescan and reopen the replacement under its original group.
+The tests also recover the visible crop after failed cleanup, interrupt the worker and insert four regions from two faces with a single undo step.
+The [menu checks](../apps/scanna/src/desktop/layout/menu/tests.rs) select the second of two areas and verify both stored regions after a rescan.
+The [accelerators](https://learn.microsoft.com/en-us/windows/apps/develop/input/keyboard-accelerators) appear beside the menu items.
+Eight menu frames covered both themes on Windows, X11, X11 at 150 percent and Wayland.
+The vertical centers of the first word of each new command and its shortcut differed by at most half a physical pixel, excluding the mnemonic underline.
+The replacement shortcut leaves the system [VoiceOver shortcut](https://support.apple.com/en-mide/guide/voiceover/vo2682/mac) available.
+
+The [console tests](../apps/scanna/tests/commands/placement.rs) reopen files from flatbed, simplex and duplex jobs.
+They check early termination and two feeder batches that each start from the same input document.
+A multipage file used for a single rescan cannot replace a page.
+The test reopens all three candidates in a password-protected recovery PDF and compares the original TIFF byte for byte.
+
+The extracted consoles on Windows and Linux each opened a six-page TIFF with widths from 201 through 206 pixels.
+They replaced page 3 with the second of two areas and rotated only the replacement.
+MuPDF and Poppler found a single 820 by 990 pixel replacement and the original widths on the other five pages in the encrypted PDF.
+A separate duplex insertion after page 2 added four images with widths of 330, 990, 330 and 990 pixels in that order.
+Both consoles refused to overwrite the input TIFF and its SHA-256 digest stayed unchanged.
+
+Both extracted Linux programs also scanned with the SANE test driver.
+They replaced the last page of a two-page TIFF with one 472 by 590 pixel image.
+A separate insertion placed three images of that size between the two originals.
+Poppler confirmed both results and the source digest stayed unchanged.
+
 ## Moving pages
 
 The [dragging guidance](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html) calls for an alternative that works with individual clicks.
@@ -298,7 +335,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | Reference | Scanna behavior | Verification or gap |
 | --- | --- | --- |
 | [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) cover order and polling. [Interruption checks](#interrupted-scan-feedback) verify the last received regions. |
-| [ScanPro editing](https://github.com/mica-alex/ScanPro#scanpro) | Insert, rescan, rotate, group, rearrange, remove, undo and redo | [Workspace tests](../apps/scanna/src/desktop/workspace/tests.rs), [selection moves](#moving-pages) and the desktop scenario exercise edits and retained pages. |
+| [ScanPro editing](https://github.com/mica-alex/ScanPro#scanpro) | Insert, rescan, rotate, group, rearrange, remove, undo and redo | [Scan placement](#scan-insertion-and-replacement), [selection moves](#moving-pages) and the desktop scenario exercise edits and retained pages. |
 | [ScanPro output](https://github.com/mica-alex/ScanPro#scanpro) | Direct and automatic filing, filename preview, formatted dates, group limits and extra formats | [Workflow tests](../crates/scanna/tests/workflow.rs) check traversal, collisions, grouping, date extraction and preview accuracy. [Command tests](../apps/scanna/tests/commands.rs) verify refusal to overwrite before acquisition. |
 | [ScanPro PDF](https://github.com/mica-alex/ScanPro#scanpro) | Searchable PDF and original JPEG reuse for eligible unedited pages | [JPEG tests](../crates/scanna/tests/jpeg.rs) verify byte identity and cropped image replacement. |
 | [ScanPro integrations](https://github.com/mica-alex/ScanPro#scanpro) | Bundled recognition, Windows OCR, Apple Vision and deterministic document naming | Automatic fallback passed on unpackaged Windows. Native Apple Vision read the sample on macOS. Packaged Windows recognition still needs verification. The macOS SANE path needs hardware validation. |
