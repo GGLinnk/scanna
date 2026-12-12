@@ -138,9 +138,7 @@ fn transfer(
     cancel: Arc<AtomicBool>,
     preview: ScanPreview,
 ) -> Result<Acquisition, ScannerError> {
-    if request.area.is_some_and(|area| !area.valid()) {
-        return Err(ScannerError::Area);
-    }
+    request.area_pixels()?;
     if request.scanner_id.starts_with(file::PREFIX) {
         return file::acquire(&request, &cancel, &preview);
     }

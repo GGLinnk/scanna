@@ -66,6 +66,28 @@ pub(super) fn sources() -> Vec<Source> {
     .collect()
 }
 
+fn scaled([width, height]: [u32; 2], dpi: u32) -> [u32; 2] {
+    [width * dpi / BASE_DPI, height * dpi / BASE_DPI]
+}
+
+pub(super) fn dimensions(dpi: i32) -> Result<[u32; 2], ScannerError> {
+    use std::{io::Cursor, sync::OnceLock};
+    static SIZE: OnceLock<[u32; 2]> = OnceLock::new();
+    if !RESOLUTIONS.contains(&dpi) {
+        return Err(ScannerError::SourceMissing);
+    }
+    let size = if let Some(size) = SIZE.get() {
+        *size
+    } else {
+        let (width, height) =
+            image::ImageReader::with_format(Cursor::new(SAMPLE), image::ImageFormat::Png)
+                .into_dimensions()
+                .map_err(DocumentError::Decode)?;
+        *SIZE.get_or_init(|| [width, height])
+    };
+    Ok(scaled(size, dpi as u32))
+}
+
 fn raster(index: Option<usize>, dpi: u32, color: i32) -> Result<DynamicImage, DocumentError> {
     let mut image = image::load_from_memory(SAMPLE)
         .map_err(DocumentError::Decode)?
@@ -85,11 +107,8 @@ fn raster(index: Option<usize>, dpi: u32, color: i32) -> Result<DynamicImage, Do
     }
     let mut image = DynamicImage::ImageRgb8(image);
     if dpi != BASE_DPI {
-        image = image.resize_exact(
-            image.width() * dpi / BASE_DPI,
-            image.height() * dpi / BASE_DPI,
-            FilterType::Triangle,
-        );
+        let [width, height] = scaled([image.width(), image.height()], dpi);
+        image = image.resize_exact(width, height, FilterType::Triangle);
     }
     Ok(match color {
         GRAY => image.grayscale(),

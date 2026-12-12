@@ -28,6 +28,33 @@ pub struct ScanRequest {
 }
 
 impl ScanRequest {
+    /// Estimates the scan rectangle in pixels at the chosen device resolution.
+    ///
+    /// The order is left, top, width, height. A full bed or unknown DPI returns `None`.
+    /// This does not open the driver. Physical devices check their own limits during setup.
+    ///
+    /// # Errors
+    ///
+    /// Rejects invalid or unrepresentable rectangles, including ones outside the sample image.
+    pub fn area_pixels(&self) -> Result<Option<[u32; 4]>, crate::ScannerError> {
+        use crate::scanner::sample;
+        let Some(area) = self.area else {
+            return Ok(None);
+        };
+        if !area.valid() {
+            return Err(crate::ScannerError::Area);
+        }
+        let Some(dpi) = self.resolution else {
+            return Ok(None);
+        };
+        let axes = [dpi as f32; 2];
+        if self.scanner_id == sample::ID {
+            area.within(sample::dimensions(dpi)?, axes).map(Some)
+        } else {
+            area.pixels(axes).map(Some)
+        }
+    }
+
     /// Checks that a feeder can stop at the requested sheet boundary.
     /// WIA represents the page count with a signed 32-bit property.
     pub fn valid_limit(&self) -> bool {
