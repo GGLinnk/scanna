@@ -1,4 +1,5 @@
 mod acquire;
+mod copies;
 mod models;
 mod output;
 mod placement;
@@ -6,6 +7,7 @@ mod profile;
 mod series;
 mod store;
 
+pub use copies::{PageCopies, PageCopyTask};
 pub use models::{ModelError, ModelInfo, ModelInput, ModelServer, ModelService, NamingModel};
 pub use output::{BatchFailure, BatchOptions, OutputPlan, Suggestion};
 pub use profile::ScanProfile;
