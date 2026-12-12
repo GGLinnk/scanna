@@ -71,10 +71,9 @@ impl Acquisition {
         preview: &ScanPreview,
     ) -> ControlFlow<()> {
         match page {
-            Ok(mut page) => {
+            Ok(page) => {
                 preview.update(|| Some((page.preview(), page.dimensions())));
-                preview.completed(self.batch.pages.len(), &mut page);
-                self.batch.pages.push(page);
+                preview.accept(&mut self.batch, page);
                 ControlFlow::Continue(())
             }
             Err(error) => {
@@ -84,8 +83,12 @@ impl Acquisition {
         }
     }
 
-    pub(in crate::scanner) fn finish_local(mut self, canceled: bool) -> Result<Self, ScannerError> {
-        if self.batch.pages.is_empty()
+    pub(in crate::scanner) fn finish_local(
+        mut self,
+        canceled: bool,
+        preview: &ScanPreview,
+    ) -> Result<Self, ScannerError> {
+        if preview.received(&self.batch) == 0
             && let Some(error) = self.issue.take()
         {
             return Err(error);

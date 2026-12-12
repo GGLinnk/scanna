@@ -124,7 +124,7 @@ pub(super) fn acquire(
     }
     let mut result = Acquisition::default();
     for index in 0..count {
-        if request.at_limit(result.batch.pages.len()) || cancel.load(Ordering::Relaxed) {
+        if request.at_limit(preview.received(&result.batch)) || cancel.load(Ordering::Relaxed) {
             break;
         }
         let page = capture(request, index, dpi as u32, color);
@@ -132,7 +132,7 @@ pub(super) fn acquire(
             break;
         }
     }
-    result.finish_local(cancel.load(Ordering::Relaxed))
+    result.finish_local(cancel.load(Ordering::Relaxed), preview)
 }
 
 fn capture(

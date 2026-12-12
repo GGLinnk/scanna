@@ -150,15 +150,16 @@ pub(in crate::scanner) fn acquire(
                 .with_config()
                 .limit(MAX_PAGE_BYTES)
                 .read_to_vec()?;
-            let mut page =
-                Page::from_encoded(&bytes, format!("Scan {:03}", result.batch.pages.len() + 1))?;
+            let mut page = Page::from_encoded(
+                &bytes,
+                format!("Scan {:03}", preview.received(&result.batch) + 1),
+            )?;
             if let Some(dpi) = request.resolution {
                 page.set_dpi(Some([dpi as f32; 2]));
             }
             preview.update(|| Some((page.preview(), page.dimensions())));
-            preview.completed(result.batch.pages.len(), &mut page);
-            result.batch.pages.push(page);
-            if !input.source.feeder || request.at_limit(result.batch.pages.len()) {
+            preview.accept(&mut result.batch, page);
+            if !input.source.feeder || request.at_limit(preview.received(&result.batch)) {
                 break;
             }
             wait = PageWait::new();
@@ -167,7 +168,7 @@ pub(in crate::scanner) fn acquire(
     });
     result.canceled = cancel.load(Ordering::Relaxed);
     result.issue = transfer.err().map(ScannerError::from);
-    if !result.canceled && result.issue.is_none() && result.batch.pages.is_empty() {
+    if !result.canceled && result.issue.is_none() && preview.received(&result.batch) == 0 {
         result.issue = Some(if input.source.feeder {
             ScannerError::FeederEmpty
         } else {

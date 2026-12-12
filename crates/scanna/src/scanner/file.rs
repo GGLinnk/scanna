@@ -108,7 +108,7 @@ pub(super) fn acquire(
             result.batch.failures.push((path, error));
         }
     }
-    result.finish_local(cancel.load(Ordering::Relaxed))
+    result.finish_local(cancel.load(Ordering::Relaxed), preview)
 }
 
 fn crop(page: Page, area: Option<ScanArea>) -> Result<Page, ScannerError> {
