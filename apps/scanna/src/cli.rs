@@ -238,7 +238,12 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             let profile = options.profile(false, config)?;
             let password = options.password(&profile)?;
             let pages = profile.process(import(images)?)?;
-            options.save(pages, &profile, password.as_ref().map(|p| p.as_str()))
+            options.save(
+                pages,
+                &profile,
+                password.as_ref().map(|p| p.as_str()),
+                &capture::Completion::Complete,
+            )
         }
         Some(Command::Scan {
             device,
@@ -277,24 +282,39 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 series,
                 batches: if repeat { Some(0) } else { batches },
             };
-            let (pages, issue) = job.run(&mut profile, |pages, profile| {
-                options.save(pages, profile, password.as_ref().map(|p| p.as_str()))
+            let (pages, completion) = job.run(&mut profile, |pages, profile| {
+                options.save(
+                    pages,
+                    profile,
+                    password.as_ref().map(|p| p.as_str()),
+                    &capture::Completion::Complete,
+                )
             })?;
-            if job.batches.is_some() && pages.is_empty() && issue.is_none() {
-                return Ok(());
+            if job.batches.is_some() && pages.is_empty() {
+                return match completion {
+                    capture::Completion::Failed(error) => Err(error),
+                    _ => Ok(()),
+                };
             }
-            if let Some(error) = issue {
-                if pages.is_empty() {
-                    return Err(error);
-                }
-                let count = pages.len();
-                options.save(pages, &profile, password.as_ref().map(|p| p.as_str()))?;
+            if pages.is_empty()
+                && let capture::Completion::Failed(error) = completion
+            {
+                return Err(error);
+            }
+            let count = pages.len();
+            options.save(
+                pages,
+                &profile,
+                password.as_ref().map(|p| p.as_str()),
+                &completion,
+            )?;
+            if let capture::Completion::Failed(error) = completion {
                 return Err(error.context(format!(
                     "Scan incomplete. Recovered {count} {}",
                     if count == 1 { "page" } else { "pages" }
                 )));
             }
-            options.save(pages, &profile, password.as_ref().map(|p| p.as_str()))
+            Ok(())
         }
     }
 }
@@ -447,7 +467,9 @@ impl Options {
         mut pages: Vec<Page>,
         profile: &ScanProfile,
         password: Option<&str>,
+        completion: &capture::Completion,
     ) -> Result<()> {
+        let partial = !matches!(completion, capture::Completion::Complete);
         if pages.is_empty() {
             bail!("No pages remain after processing");
         }
@@ -469,13 +491,27 @@ impl Options {
             })?;
             println!("Print job {job}");
         } else if let Some(path) = &self.output {
-            profile
-                .format
-                .write_with(&pages, path, &profile.export, !self.no_clobber, password)
-                .with_context(|| path.display().to_string())?;
+            if partial {
+                let saved = profile
+                    .format
+                    .write_recovered(&pages, path, &profile.export, password)
+                    .with_context(|| path.display().to_string())?;
+                if saved != *path {
+                    eprintln!(
+                        "Kept the original. Saved completed pages to {}",
+                        saved.display()
+                    );
+                }
+            } else {
+                profile
+                    .format
+                    .write_with(&pages, path, &profile.export, !self.no_clobber, password)
+                    .with_context(|| path.display().to_string())?;
+            }
         } else {
             if !self.groups.is_empty() {
-                if self.groups.len() != pages.len() {
+                if self.groups.len() < pages.len() || (!partial && self.groups.len() != pages.len())
+                {
                     bail!("Supply one group name per output page");
                 }
                 for (page, name) in pages.iter_mut().zip(&self.groups) {

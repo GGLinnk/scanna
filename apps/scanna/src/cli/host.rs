@@ -132,7 +132,7 @@ impl Request {
             series: 1,
             batches: None,
         };
-        let (pages, issue) = job.run(&mut profile, |_, _| Ok(()))?;
+        let (pages, completion) = job.run(&mut profile, |_, _| Ok(()))?;
         let request = profile.request.context("Missing acquisition settings")?;
         report["device"] = json!(request.scanner_id);
         report["source"] = json!(request.source_id);
@@ -144,7 +144,7 @@ impl Request {
             report["output"] = json!(out);
             report["bytes"] = json!(out.metadata()?.len());
         }
-        if let Some(error) = issue {
+        if let super::capture::Completion::Failed(error) = completion {
             return Err(error);
         }
         ensure!(!pages.is_empty(), "No pages to export");

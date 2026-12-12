@@ -161,8 +161,14 @@ pub(crate) enum Command {
         dpi: Option<i32>,
         #[arg(env = "SCANNA_COLOR", hide_env_values = true, long,value_parser=["mono","gray","rgb"])]
         color: Option<String>,
-        /// Number of flatbed acquisitions. Enter advances between pages by default.
-        #[arg(env = "SCANNA_SERIES", hide_env_values = true, long,default_value_t=1,value_parser=clap::value_parser!(u32).range(1..))]
+        /// Number of flatbed scans. Zero continues until q or end of input.
+        /// Press Enter to advance once. Use p and r to pause and resume the timer.
+        #[arg(
+            env = "SCANNA_SERIES",
+            hide_env_values = true,
+            long,
+            default_value_t = 1
+        )]
         series: u32,
         /// Limit faces per feeder batch before processing. Duplex needs an even count.
         /// Use zero to clear the profile limit and scan the whole stack.

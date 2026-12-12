@@ -14,7 +14,10 @@ use scanna_app::desktop;
 fn main() -> std::process::ExitCode {
     match run() {
         Ok(()) => std::process::ExitCode::SUCCESS,
-        Err(error) if error.is::<cli::capture::Interrupted>() => std::process::ExitCode::from(130),
+        Err(error) if error.is::<cli::capture::Interrupted>() => {
+            eprintln!("Scanna: {error:#}");
+            std::process::ExitCode::from(130)
+        }
         Err(error) => {
             eprintln!("Scanna: {error:#}");
             std::process::ExitCode::FAILURE

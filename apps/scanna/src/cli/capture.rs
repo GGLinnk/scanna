@@ -1,11 +1,17 @@
+mod completion;
+mod controls;
+mod defaults;
+
 use anyhow::{Context, Result, bail};
+pub(super) use completion::Completion;
+use controls::Controls;
 use scanna::{Page, ScanPreview, ScanProfile, ScanSeries, Scanner, scanner};
 use std::{
+    num::NonZeroU32,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
 };
 
 #[derive(Debug)]
@@ -34,8 +40,36 @@ impl Capture {
     pub fn run(
         &self,
         profile: &mut ScanProfile,
-        mut save: impl FnMut(Vec<Page>, &ScanProfile) -> Result<()>,
-    ) -> Result<(Vec<Page>, Option<anyhow::Error>)> {
+        save: impl FnMut(Vec<Page>, &ScanProfile) -> Result<()>,
+    ) -> Result<(Vec<Page>, Completion)> {
+        let source = self.prepare(profile)?;
+        let series = if let Some(limit) = self.batches {
+            profile.batch.feeder_limit = limit;
+            Some(
+                ScanSeries::begin_feeder(&source, profile.clone())
+                    .context("Repeated batches require a feeder source")?,
+            )
+        } else if source.feeder {
+            if self.series != 1 {
+                bail!("A feeder transfers a full batch. Use --series with a flatbed.");
+            }
+            None
+        } else {
+            Some(
+                ScanSeries::begin_flatbed(&source, profile.clone(), NonZeroU32::new(self.series))
+                    .context("Invalid flatbed series settings")?,
+            )
+        };
+        let cancel = Arc::<AtomicBool>::default();
+        let signal = Arc::clone(&cancel);
+        ctrlc::set_handler(move || signal.store(true, Ordering::Relaxed))?;
+        let mut pages = Vec::new();
+        let completion =
+            collect(series, profile, &cancel, &mut pages, save).unwrap_or_else(Completion::Failed);
+        Ok((pages, completion))
+    }
+
+    fn prepare(&self, profile: &mut ScanProfile) -> Result<scanna::Source> {
         let saved = profile.request.as_ref();
         let id = self
             .device
@@ -108,131 +142,67 @@ impl Capture {
             return Err(scanna::ScannerError::PageLimit.into());
         }
         profile.request = Some(request);
-        let mut series = ScanSeries::begin(&source, profile.clone());
-        if self.series > 1 && series.is_none() {
-            bail!("A feeder transfers a full batch. Use --series with a flatbed.");
-        }
-        let cancel = Arc::<AtomicBool>::default();
-        let signal = cancel.clone();
-        ctrlc::set_handler(move || signal.store(true, Ordering::Relaxed))?;
-        if let Some(limit) = self.batches {
-            profile.batch.feeder_limit = limit;
-            let mut session = ScanSeries::begin_feeder(&source, profile.clone())
-                .context("Repeated batches require a feeder source")?;
-            while !cancel.load(Ordering::Relaxed) {
-                let report = profile.acquire(cancel.clone(), ScanPreview::new(|_| {}));
-                match report {
-                    Err(scanna::ScannerError::FeederEmpty) => (),
-                    Err(error) => return Err(error.into()),
-                    Ok(report) => {
-                        let empty = report.batch.pages.is_empty();
-                        if !empty {
-                            let pages = profile.process(report.batch.pages)?;
-                            session.record(pages.len());
-                            if !pages.is_empty() {
-                                save(pages, profile)?;
-                            }
-                        }
-                        if let Some((path, error)) = report.batch.failures.into_iter().next() {
-                            return Err(error).with_context(|| path.display().to_string());
-                        }
-                        if report.canceled {
-                            break;
-                        }
-                        if let Some(error) = report.issue
-                            && !(empty && matches!(error, scanna::ScannerError::FeederEmpty))
-                        {
-                            return Err(error.into());
-                        }
-                        if !empty && !session.finish_batch() {
-                            break;
-                        }
-                    }
-                }
-                let delay = session.feeder_delay();
-                let start = std::time::Instant::now();
-                while start.elapsed() < delay && !cancel.load(Ordering::Relaxed) {
-                    std::thread::sleep(Duration::from_millis(100));
-                }
-            }
-            return Ok((Vec::new(), None));
-        }
-        let mut pages = Vec::new();
-        for index in 0..self.series {
-            if index > 0 {
-                if profile.interval_seconds == 0 {
-                    eprintln!("Replace the page and press Enter to scan, or type q to finish.");
-                    if !advance(&cancel)? {
-                        break;
-                    }
-                } else {
-                    for _ in 0..profile.interval_seconds {
-                        if cancel.load(Ordering::Relaxed) {
-                            break;
-                        }
-                        std::thread::sleep(Duration::from_secs(1));
-                    }
-                }
-            }
-            if cancel.load(Ordering::Relaxed) {
-                break;
-            }
-            let scan = profile.acquire(cancel.clone(), ScanPreview::new(|_| {}));
-            let result = match scan {
-                Ok(result) => result,
-                Err(error) if !pages.is_empty() => {
-                    return Ok((pages, Some(error.into())));
-                }
-                Err(error) => return Err(error.into()),
-            };
-            let batch = match profile.process(result.batch.pages) {
-                Ok(batch) => batch,
-                Err(error) if !pages.is_empty() => return Ok((pages, Some(error.into()))),
-                Err(error) => return Err(error.into()),
-            };
-            if let Some(series) = &mut series {
-                series.record(batch.len());
-            }
-            pages.extend(batch);
-            if let Some(issue) = result.issue {
-                return Ok((pages, Some(issue.into())));
-            }
-            if let Some((file, error)) = result.batch.failures.into_iter().next() {
-                return Ok((
-                    pages,
-                    Some(anyhow::Error::new(error).context(file.display().to_string())),
-                ));
-            }
-            if result.canceled {
-                return Ok((pages, Some(anyhow::Error::new(Interrupted))));
-            }
-        }
-        let issue = cancel
-            .load(Ordering::Relaxed)
-            .then(|| anyhow::Error::new(Interrupted));
-        Ok((pages, issue))
+        Ok(source)
     }
 }
 
-fn advance(cancel: &AtomicBool) -> Result<bool> {
-    use std::sync::mpsc::{self, RecvTimeoutError};
-    let (sender, receiver) = mpsc::sync_channel(1);
-    // Keep signal handling responsive while a console read is blocked.
-    std::thread::Builder::new()
-        .name("scanna-stdin".into())
-        .spawn(move || {
-            let mut line = String::new();
-            let reply = std::io::stdin()
-                .read_line(&mut line)
-                .map(|n| n > 0 && !line.trim().eq_ignore_ascii_case("q"));
-            let _ = sender.send(reply);
-        })?;
-    while !cancel.load(Ordering::Relaxed) {
-        match receiver.recv_timeout(Duration::from_millis(100)) {
-            Ok(reply) => return Ok(reply?),
-            Err(RecvTimeoutError::Disconnected) => bail!("The console input thread stopped"),
-            Err(RecvTimeoutError::Timeout) => {}
+fn collect(
+    mut series: Option<ScanSeries>,
+    profile: &ScanProfile,
+    cancel: &Arc<AtomicBool>,
+    pages: &mut Vec<Page>,
+    mut save: impl FnMut(Vec<Page>, &ScanProfile) -> Result<()>,
+) -> Result<Completion> {
+    let repeated = series.as_ref().and_then(ScanSeries::batches).is_some();
+    let mut controls = Controls::default();
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(Interrupted.into());
+        }
+        if let Some(session) = &mut series {
+            session.start_transfer();
+        }
+        let mut empty = true;
+        match profile.acquire(Arc::clone(cancel), ScanPreview::new(|_| {})) {
+            Err(scanna::ScannerError::FeederEmpty) if repeated => {}
+            Err(_) if cancel.load(Ordering::Relaxed) => return Err(Interrupted.into()),
+            Err(error) => return Err(error.into()),
+            Ok(report) => {
+                empty = report.batch.pages.is_empty();
+                if !empty {
+                    let batch = profile.process(report.batch.pages)?;
+                    if let Some(session) = &mut series {
+                        session.record(batch.len());
+                    }
+                    pages.extend(batch);
+                }
+                if report.canceled || cancel.load(Ordering::Relaxed) {
+                    return Err(Interrupted.into());
+                }
+                if let Some((path, error)) = report.batch.failures.into_iter().next() {
+                    return Err(error).with_context(|| path.display().to_string());
+                }
+                if let Some(error) = report.issue
+                    && !(repeated && empty && matches!(error, scanna::ScannerError::FeederEmpty))
+                {
+                    return Err(error.into());
+                }
+                if empty && !repeated {
+                    bail!("The scanner returned no pages");
+                }
+            }
+        }
+        if repeated && !pages.is_empty() {
+            save(std::mem::take(pages), profile)?;
+        }
+        let Some(session) = &mut series else {
+            return Ok(Completion::Complete);
+        };
+        if !empty && !session.finish_capture() {
+            return Ok(Completion::Complete);
+        }
+        if !controls.advance(session, cancel)? {
+            return Ok(Completion::Stopped);
         }
     }
-    Ok(false)
 }
