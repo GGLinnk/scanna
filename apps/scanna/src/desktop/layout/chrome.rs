@@ -42,12 +42,21 @@ pub(super) fn toolbar(w: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         if action(
             ui,
             active && !w.edits.history.is_empty(),
-            "↶",
-            &format!("Undo ({})", shortcut(egui::Key::Z)),
+            "Undo",
+            &shortcut(egui::Key::Z),
         ) {
             w.undo(ui.ctx());
         }
-        if action(ui, active && !w.edits.future.is_empty(), "↷", "Redo") {
+        let redo = egui::KeyboardShortcut::new(
+            egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+            egui::Key::Z,
+        );
+        if action(
+            ui,
+            active && !w.edits.future.is_empty(),
+            "Redo",
+            &ui.ctx().format_shortcut(&redo),
+        ) {
             w.redo(ui.ctx());
         }
         if wide {
