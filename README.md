@@ -258,6 +258,33 @@ An export window keeps a snapshot of the pages that were selected when it opened
 A thumbnail shows the group or page name above its recorded side and crop count.
 Hover over a shortened title or thumbnail to read the full text.
 
+### Save images during a scan
+
+Choose **File > Scan with page copies** or press `Ctrl+Shift+Y`.
+The folder window opens independently so you can still adjust the scanner.
+
+1. Choose a folder you can write to.
+2. Select an image format or press `Alt+I` to cycle through the list.
+3. For more than one capture, check **Scan series** on the flatbed or **Repeat batches** on the feeder with `Alt+S`.
+4. Check the destination and press `Ctrl+Enter` to start.
+
+If you change the scanner settings, press `Alt+U` to review them and choose the series option again.
+A single scan uses **Scan now**.
+A series uses the delay and limits on the main screen.
+
+Scanna creates a numbered folder such as `Scan 0001` when the first image is ready.
+Each processed area gets a file such as `Page 0001.png`.
+The numbers continue across feeder batches in the same session.
+Press `Ctrl+Shift+D` to review the saved paths while this is the latest file operation.
+If a copy fails, the desktop stops automatic advancement and keeps the captured pages open.
+Review those pages before exporting the document.
+
+**The images are unencrypted.**
+They include any backs later removed by **Skip blank backs**.
+Later edits and PDF protection leave the image files unchanged.
+Scanna omits group names from these TIFF files and skips post-save commands for the copies.
+The next ordinary scan starts without copies.
+
 ### Rotate individual pages
 
 Click a page or mark several pages and choose **Rotate left**, **Rotate right** or **Rotate 180°** in **Page**.
@@ -485,6 +512,7 @@ The previous **Page** mnemonics for these tools still work.
 | `Ctrl+Shift+U` or `Alt+S`, then `B` | Toggle back rotation for the next duplex scans. |
 | `Ctrl+Shift+H` or `Alt+S`, then `K` | Toggle **Skip blank backs** for future duplex scans. |
 | `Ctrl+Shift+N` | Start a series or repeat feeder batches. |
+| `Ctrl+Shift+Y` | Choose where to save an image of each area during a scan. |
 | `Ctrl+Shift+J` | Change the next group with the timer paused, also available through `Alt+S` then `G`. |
 | `Ctrl+Shift+L` | Pause or resume the timer, also available through `Alt+S` then `T`. |
 | `Enter` | Advance the series once. |
@@ -623,6 +651,7 @@ A configured external program can still open its own windows.
 | `scanna scan --device sample --source duplex --pages 2 -o pair.pdf` | Acquire both sides of one sheet. |
 | `scanna scan --device sample --source duplex --pages 2 --progress --book-spread -o views.pdf` | Report two sides and export four pages. |
 | `scanna scan --device sample --series 2 --book-spread -o book.pdf` | Capture two spreads as four pages. Press Enter for the second spread. |
+| `scanna scan --device sample --series 2 --book-spread --page-folder . --page-format tiff -o book.pdf` | Save two TIFF images per spread in a numbered folder and finish with one four-page PDF. |
 | `scanna convert spread.tiff --book-spread --rotate 270 -o halves.tiff` | Turn each half left and keep both pages in reading order. |
 | `scanna scan --device sample --source duplex --batches 2 --folder scans` | Save two four-page sample documents. |
 | `scanna scan --profile Feeder --repeat --folder archive` | Keep saving feeder batches until interrupted. |
@@ -900,6 +929,16 @@ These messages contain no filenames and leave standard output unchanged.
 Read both streams when redirecting output.
 Closing the diagnostic pipe leaves capture and recovery active.
 Check the exit status and the saved document to confirm the export.
+
+Use `--page-folder` with an existing directory to [save images during a scan](#save-images-during-a-scan).
+The directory and the numbered session folder must be real directories.
+Choose `--page-format` from `png` (default), `tiff`, `jpeg`, `webp`, `jxl`, `bmp` or `gif`.
+The copies reflect the scan regions, cleanup and `--rotate`.
+Each transfer reports its saved paths on standard error before the next manual prompt.
+Use `--also` for additional formats of the finished groups.
+Scanna rejects `--page-folder` with `--password-stdin` or `--password-file`.
+The environment variables `SCANNA_PAGE_FOLDER` and `SCANNA_PAGE_FORMAT` apply to every scan that inherits them.
+Unset both to turn copies off.
 
 Use `--series 0` for an open-ended flatbed session.
 End of input finishes manual, open-ended flatbed and paused sessions.
@@ -1653,6 +1692,13 @@ Parse a page list with `"1,3-5".parse::<scanna::PageSelection>()`.
 Use `PageSelection::indices` for zero-based positions or `PageSelection::retain` to filter a page vector in place.
 Both check the entire list before returning any positions or changing the vector.
 Build a compact page list from zero-based positions with `PageSelection::from_indices`.
+Create [`PageCopies`](crates/scanna/src/workflow/copies/mod.rs) once per session.
+Call `check_directory` before capture to detect a missing parent directory.
+Use `with_turn` for a manual rotation after cropping.
+Pass the preview returned by `PageCopies::attach` to each acquisition.
+The writer processes one side at a time and queues at most one more.
+Call [`PageCopyTask::finish`](crates/scanna/src/workflow/copies/task.rs) off the interface thread after each transfer, including cancellation.
+Use the returned paths or `BatchFailure::committed` to identify completed files in that transfer.
 Use `ScanSeries::group` to inspect the group for the next acquisition.
 Pass `GroupName::new("Receipts")` or `None` to `ScanSeries::set_group` between captures.
 Process each new batch with the current `ScanSeries::profile`.
