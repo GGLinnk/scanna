@@ -358,6 +358,36 @@ When a series stops early, an occupied `-o book.pdf` stays intact.
 The console reports the first free recovery name, such as `book.recovered-1.pdf`.
 A password also protects the recovery copy.
 
+### Failed scan exports
+
+Before acquisition, `scan` checks the parent of an explicit output file and rejects a file blocking the requested output folder.
+A failure can still occur after the scanner feeds paper.
+For example, the reader may become unavailable or a subfolder in the name template may be blocked.
+
+The command stops further feeds, reports the original error and returns a failure status.
+It attempts to save completed views in source order without replacing an earlier file.
+A failed crop never publishes the uncropped sheet.
+Recovery skips OCR, custom naming, companion files and external actions.
+
+| Request | Recovery after an export failure |
+| --- | --- |
+| `-o book.pdf` | `book.recovered-1.pdf` or the next free number, without searchable text |
+| `-o page.png` with two regions | `page.recovered-1.png` and `page.recovered-2.png` |
+| `--folder scans --format pdf` | Image-only PDFs named `Recovered 0001.pdf` and up, with the selected page limit |
+| Other output formats | One lossless PNG per finished page in the chosen destination |
+
+A protected PDF always requires the original password, including after an OCR failure.
+If recovery fails too, inspect the reported destination for any completed files.
+Scanna never silently redirects these scans to another directory.
+A file committed before a post-save error remains available.
+A partially saved batch may have both completed files and a full recovery set.
+A failed `convert` does not generate scan recovery files.
+
+In the desktop application, unsaved pages remain open for another export.
+Choose **View > Operation details** or press `Ctrl+Shift+D` to see the cause and any recovery guidance.
+The independent details window keeps its report while you edit the document.
+Open the details of a newer failure to replace that report.
+
 ### Protected PDF batches
 
 Use `--password-stdin` or `--password-file -` to read one UTF-8 line from a pipe.
@@ -790,7 +820,10 @@ Call `start_transfer` before acquisition and `record` with the number of retaine
 Call `finish_capture` once per successful flatbed scan or nonempty feeder batch.
 If another scan is allowed, call `schedule_next` and use `remaining`, `pause` and `resume` to control the countdown.
 An empty feeder poll only needs `schedule_next`.
+Use `ScanProfile::process_into` to keep completed regions if a later page fails.
 Use `ExportFormat::write_recovered` to save a partial document without replacing a previous file.
+After an export error, `ScanProfile::recover_after_failure` takes the processed pages, the optional original file path and the original password.
+Omit the file path for recovery in the profile's output folder.
 Use `Page::cached_text` for a nonblocking lookup of a recognized crop.
 Use `ScanProfile::preview_path` to preview a relative output path without writing or starting recognition.
 Use `ProfileStore::save_if_unchanged` with the previously loaded store to detect intervening edits.
