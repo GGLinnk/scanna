@@ -42,6 +42,23 @@ impl ImportBatch {
         decode::visit(path, visit)
     }
 
+    /// Visits every image in an encoded document, in directory order for a TIFF.
+    ///
+    /// The visitor takes ownership of each completed page.
+    /// Return [ControlFlow::Break] to stop before decoding the next image.
+    /// Use [Page::from_encoded] to read only the first image.
+    ///
+    /// # Errors
+    ///
+    /// A decoding or storage error stops the visit and leaves earlier pages usable.
+    pub fn visit_encoded<B>(
+        bytes: &[u8],
+        name: &str,
+        visit: impl FnMut(Page) -> ControlFlow<B>,
+    ) -> Result<ControlFlow<B>, DocumentError> {
+        decode::visit_encoded(bytes, name, visit)
+    }
+
     /// Keeps readable images in input order and reports failures individually.
     pub fn from_paths(paths: Vec<PathBuf>) -> Self {
         let mut batch = Self::default();

@@ -68,6 +68,20 @@ impl Page {
     }
 }
 
+pub(super) fn visit_encoded<B>(
+    bytes: &[u8],
+    name: &str,
+    mut visit: impl FnMut(Page) -> ControlFlow<B>,
+) -> Result<ControlFlow<B>, DocumentError> {
+    if matches!(image::guess_format(bytes), Ok(ImageFormat::Tiff)) {
+        let decoder = ::tiff::decoder::Decoder::new(Cursor::new(bytes))?;
+        if decoder.more_images() {
+            return tiff::visit(decoder, name, visit);
+        }
+    }
+    Ok(visit(Page::from_encoded(bytes, name.into())?))
+}
+
 pub(super) fn visit<B>(
     path: &Path,
     mut visit: impl FnMut(Page) -> ControlFlow<B>,
