@@ -24,7 +24,7 @@ pub(in crate::desktop) struct Edits {
     pub group_finder: Option<crate::desktop::layout::GroupFinder>,
     pub group_name: String,
     pub group_target: Option<GroupTarget>,
-    pub text: Option<String>,
+    pub reading: Option<Box<super::Reading>>,
     pub adjusting: bool,
     pub focus_curve: bool,
     pub(super) placement: Option<PendingScan>,
@@ -387,17 +387,5 @@ impl Workspace {
             .collect();
         self.finish_series();
         self.auto_export(pages, profile, ctx);
-    }
-
-    pub(in crate::desktop) fn recognize(&mut self, ctx: &egui::Context) {
-        if self.document.page().is_some() {
-            self.start(
-                Operation::Recognize(
-                    self.output_pages(),
-                    self.scanner.options.export.recognition.clone(),
-                ),
-                ctx,
-            );
-        }
     }
 }

@@ -1,10 +1,12 @@
 mod actions;
 mod editing;
 mod profiles;
+mod reading;
 use editing::Edits;
 pub(in crate::desktop) use editing::Placement;
 use profiles::Preferences;
 pub(super) use profiles::ProfileSection;
+pub(in crate::desktop) use reading::{Reading, ReadingState};
 mod framing;
 mod peripheral_actions;
 mod peripherals;
