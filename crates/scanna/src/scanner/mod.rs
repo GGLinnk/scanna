@@ -14,6 +14,8 @@ mod source;
 mod image_capture;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod sane;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+pub use sane::SaneWorker;
 #[cfg(windows)]
 mod wia;
 
@@ -48,11 +50,11 @@ pub enum ScannerError {
     /// A transfer already owns this device.
     #[error("The scanner is busy")]
     Busy,
-    /// The operating system could not start a transfer thread.
-    #[error("Could not start the acquisition thread")]
+    /// The operating system could not run the acquisition thread or driver process.
+    #[error("Could not run scanner acquisition")]
     Start(#[source] std::io::Error),
     /// The transfer thread exited without a result.
-    #[error("The acquisition thread stopped unexpectedly")]
+    #[error("The scanner stopped responding or the transfer was interrupted")]
     Interrupted,
     /// A driverless discovery or transfer operation failed.
     #[error("AirScan operation failed")]

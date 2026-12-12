@@ -8,6 +8,8 @@ mod windows;
 #[cfg(windows)]
 pub(super) use windows::installed;
 mod source;
+mod worker;
+pub use worker::SaneWorker;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -151,6 +153,48 @@ pub(super) fn acquire(
     cancel: &AtomicBool,
     preview: ScanPreview,
 ) -> Result<Acquisition, ScannerError> {
+    if let Some(worker) = worker::configured() {
+        return worker.acquire(request, cancel, preview);
+    }
+    let mut batch = ImportBatch::default();
+    let issue = transfer(&request, cancel, &preview, |image, dpi| {
+        append(&mut batch, &preview, image, dpi)
+    })?;
+    Ok(finish(batch, cancel, issue))
+}
+
+fn append(
+    batch: &mut ImportBatch,
+    preview: &ScanPreview,
+    image: image::DynamicImage,
+    dpi: Option<i32>,
+) -> Result<(), ScannerError> {
+    let number = batch.pages.len() + 1;
+    let mut page = Page::from_image(image, format!("Scan {number:03}"))?;
+    page.set_dpi(dpi.map(|value| [value as f32; 2]));
+    preview.completed(&page);
+    batch.pages.push(page);
+    Ok(())
+}
+
+fn finish(batch: ImportBatch, cancel: &AtomicBool, issue: Option<ScannerError>) -> Acquisition {
+    let canceled = cancel.load(Ordering::Relaxed);
+    let issue =
+        issue.or_else(|| (!canceled && batch.pages.is_empty()).then_some(ScannerError::EmptyScan));
+    Acquisition {
+        batch,
+        issue,
+        canceled,
+    }
+}
+
+// Return setup failures directly. Preserve every complete page on later errors.
+fn transfer(
+    request: &ScanRequest,
+    cancel: &AtomicBool,
+    preview: &ScanPreview,
+    mut deliver: impl FnMut(image::DynamicImage, Option<i32>) -> Result<(), ScannerError>,
+) -> Result<Option<ScannerError>, ScannerError> {
     let api = Api::load()?;
     let session = Session::open(&api, &request.scanner_id)?;
     let names = source::names(&session);
@@ -186,47 +230,35 @@ pub(super) fn acquire(
     }
     let feeder = duplex.is_some() || source::is_feeder(name);
     request.verify_feed(feeder, duplex.unwrap_or_else(|| source::is_duplex(name)))?;
-    let mut batch = ImportBatch::default();
+    let mut count = 0;
     let issue = loop {
         if cancel.load(Ordering::Relaxed) {
             break None;
         }
-        match read_page(&session, cancel, &preview) {
+        match read_page(&session, cancel, preview) {
             Ok(Some(image)) => {
                 preview.finish_page(|| {
                     Some(crate::scanner::acquisition::preview::sample_page(&image))
                 });
-                let number = batch.pages.len() + 1;
-                match Page::from_image(image, format!("Scan {number:03}")) {
-                    Ok(mut page) => {
-                        page.set_dpi(dpi.map(|value| [value as f32; 2]));
-                        preview.completed(&page);
-                        batch.pages.push(page);
-                    }
-                    Err(error) => break Some(error.into()),
+                if let Err(error) = deliver(image, dpi) {
+                    break Some(error);
                 }
-                if !feeder || request.at_limit(batch.pages.len()) {
+                count += 1;
+                if !feeder || request.at_limit(count) {
                     break None;
                 }
             }
             Ok(None) => break None,
             Err(ScannerError::Sane {
                 status: NO_DOCS, ..
-            }) => break batch.pages.is_empty().then_some(ScannerError::FeederEmpty),
+            }) => break (count == 0).then_some(ScannerError::FeederEmpty),
             Err(ScannerError::Sane {
                 status: CANCELLED, ..
             }) if cancel.load(Ordering::Relaxed) => break None,
             Err(error) => break Some(error),
         }
     };
-    let canceled = cancel.load(Ordering::Relaxed);
-    let issue =
-        issue.or_else(|| (!canceled && batch.pages.is_empty()).then_some(ScannerError::EmptyScan));
-    Ok(Acquisition {
-        batch,
-        issue,
-        canceled,
-    })
+    Ok(issue)
 }
 
 fn read_page(

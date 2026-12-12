@@ -27,6 +27,10 @@ pub(in crate::scanner) fn installed() -> bool {
     LIBRARY.get().is_some()
 }
 
+pub(super) fn selected() -> Option<&'static Path> {
+    LIBRARY.get().map(PathBuf::as_path)
+}
+
 fn disk_dll(path: &Path) -> bool {
     path.is_absolute()
         && matches!(

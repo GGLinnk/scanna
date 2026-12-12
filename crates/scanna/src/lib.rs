@@ -37,6 +37,8 @@ pub use document::{
     PageSelectionError, PaperFormat, Recognition, Reduction, Resize, TextLayer, Tone, Word,
 };
 pub use printer::{Orientation, PrintQueue, PrintRequest, Printer, PrinterError, QueueState};
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+pub use scanner::SaneWorker;
 pub use scanner::{
     Acquisition, Maintenance, ScanArea, ScanPreview, ScanRequest, ScanTask, Scanner, ScannerError,
     Source,
