@@ -86,29 +86,12 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
                     let image = egui::Image::new(&*texture)
                         .max_width(THUMBNAIL_EDGE)
                         .max_height(THUMBNAIL_EDGE);
-                    let label = if let Some(group) = page.group() {
-                        format!("{}   {group}\n{}", index + 1, page.name())
-                    } else {
-                        format!("{}   {}", index + 1, page.name())
-                    };
+                    let (label, caption) = tile_caption(ui, page, index + 1);
                     let marked = if workspace.edits.marked.is_empty() {
                         selected == Some(index)
                     } else {
                         workspace.edits.marked.contains(&index)
                     };
-                    let width = TILE_WIDTH
-                        - THUMBNAIL_EDGE
-                        - ui.spacing().button_padding.x * 2.
-                        - ui.spacing().icon_spacing;
-                    let mut caption = egui::text::LayoutJob::simple(
-                        label.clone(),
-                        egui::TextStyle::Small.resolve(ui.style()),
-                        theme::palette(ui.ctx()).text,
-                        width,
-                    );
-                    caption.wrap.max_rows = if page.group().is_some() { 2 } else { 1 };
-                    caption.wrap.break_anywhere = true;
-                    let caption = ui.fonts_mut(|fonts| fonts.layout_job(caption));
                     let tile = egui::Button::image_and_text(image, caption)
                         .selected(marked)
                         .frame_when_inactive(marked)
@@ -154,6 +137,43 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     if let Some(index) = clicked {
         workspace.mark(index, ui.input(|i| i.modifiers), ui.ctx());
     }
+}
+
+fn tile_caption(
+    ui: &egui::Ui,
+    page: &scanna::Page,
+    number: usize,
+) -> (String, std::sync::Arc<egui::Galley>) {
+    let width = TILE_WIDTH
+        - THUMBNAIL_EDGE
+        - ui.spacing().button_padding.x * 2.
+        - ui.spacing().icon_spacing;
+    let font = egui::TextStyle::Small.resolve(ui.style());
+    let color = theme::palette(ui.ctx()).text;
+    let name = page.name();
+    let (label, text, rows) = if let Some(group) = page.group() {
+        // Reserve the second line for the source, even with a long group name.
+        let mut heading = egui::text::LayoutJob::simple_singleline(
+            format!("{number}   {group}").replace(['\r', '\n'], " "),
+            font.clone(),
+            color,
+        );
+        heading.wrap = egui::text::TextWrapping::truncate_at_width(width);
+        let line = ui.painter().layout_job(heading);
+        let visible = line.rows.first().map(|row| row.text()).unwrap_or_default();
+        (
+            format!("{number}   {group}\n{name}"),
+            format!("{visible}\n{name}"),
+            2,
+        )
+    } else {
+        let label = format!("{number}   {name}");
+        (label.clone(), label, 1)
+    };
+    let mut job = egui::text::LayoutJob::simple(text, font, color, width);
+    job.wrap.max_rows = rows;
+    job.wrap.break_anywhere = true;
+    (label, ui.painter().layout_job(job))
 }
 
 fn groups(workspace: &mut Workspace, ui: &mut egui::Ui) {
