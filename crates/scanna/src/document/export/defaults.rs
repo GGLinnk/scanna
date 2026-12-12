@@ -1,5 +1,6 @@
 use pdf_writer::Name;
 
+pub(super) const FIRST_COPY: usize = 2;
 pub(super) const JPEG_QUALITY: u8 = 94;
 pub(super) const BYTE_BITS: usize = u8::BITS as usize;
 pub(super) const HALF: f32 = 0.5;

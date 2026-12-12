@@ -17,7 +17,17 @@ fn command(program: &Path, file: &Path) -> io::Result<Command> {
     Ok(command)
 }
 
-pub(super) fn run(program: &Path, file: &Path) -> Result<(), DocumentError> {
+pub(super) fn finish(
+    encoding: &super::ExportSettings,
+    file: std::path::PathBuf,
+) -> Result<std::path::PathBuf, DocumentError> {
+    if let Some(program) = &encoding.after_save {
+        run(program, &file)?;
+    }
+    Ok(file)
+}
+
+fn run(program: &Path, file: &Path) -> Result<(), DocumentError> {
     let failed = |reason| DocumentError::AfterSave {
         file: file.to_owned(),
         reason,

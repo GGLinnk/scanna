@@ -67,6 +67,18 @@ pub enum DocumentError {
     /// The output directory or filename template is invalid.
     #[error("Choose a destination directory and a valid filename template")]
     InvalidDestination,
+    /// A reviewed file was removed or changed before the final save.
+    #[error("The destination changed before the export finished at {0}")]
+    DestinationChanged(std::path::PathBuf),
+    /// The selected file cannot be checked for replacement.
+    #[error("Cannot check the existing file at {path}")]
+    InspectDestination {
+        /// Destination selected for replacement.
+        path: std::path::PathBuf,
+        /// File access or type error.
+        #[source]
+        reason: io::Error,
+    },
     /// No encoder matches the destination extension.
     #[error("Unsupported export extension")]
     UnsupportedExtension,

@@ -31,7 +31,7 @@ mod tests;
 
 pub use batch::ImportBatch;
 pub use error::DocumentError;
-pub use export::{ExportFormat, ExportSettings};
+pub use export::{ExportFormat, ExportSettings, ExportTarget};
 pub use page::{AreaIndex, Page, SheetSide, TextEditError, TextReview, TextRevision};
 pub(crate) use paper::MILLIMETERS_PER_INCH;
 pub use paper::PaperFormat;

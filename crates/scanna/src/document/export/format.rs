@@ -5,7 +5,7 @@ use std::{
 
 use image::{DynamicImage, ImageFormat, codecs::jpeg::JpegEncoder};
 
-use super::{ExportSettings, pdf, protected, raster, tiff};
+use super::{ExportSettings, ExportTarget, pdf, protected, raster, tiff};
 use crate::document::{DocumentError, Page, processing::flatten};
 
 /// Destination encoder and text recognition policy.
@@ -188,6 +188,43 @@ impl ExportFormat {
         replace: bool,
         password: Option<&str>,
     ) -> Result<(), DocumentError> {
+        let target = if replace {
+            ExportTarget::review(destination)?
+        } else {
+            ExportTarget::new_file(destination)
+        };
+        self.write_to(pages, &target, encoding, password)
+            .map(|_| ())
+    }
+
+    /// Writes to the selected destination and returns the actual file name.
+    ///
+    /// The destination can require a new file, preserve both copies or check a
+    /// previous review. A post-save program receives the final numbered path.
+    ///
+    /// # Errors
+    ///
+    /// Invalid settings, encoding errors and failed replacement checks leave
+    /// earlier files intact. A post-save failure includes the saved path.
+    pub fn write_to(
+        self,
+        pages: &[Page],
+        target: &ExportTarget,
+        encoding: &ExportSettings,
+        password: Option<&str>,
+    ) -> Result<std::path::PathBuf, DocumentError> {
+        let staged = self.stage(pages, target.path(), encoding, password)?;
+        let saved = target.publish(staged)?;
+        super::action::finish(encoding, saved)
+    }
+
+    pub(super) fn stage(
+        self,
+        pages: &[Page],
+        destination: &Path,
+        encoding: &ExportSettings,
+        password: Option<&str>,
+    ) -> Result<tempfile::NamedTempFile, DocumentError> {
         if !encoding.valid() {
             return Err(DocumentError::InvalidProcessing);
         }
@@ -271,16 +308,7 @@ impl ExportFormat {
             .as_file()
             .sync_all()
             .map_err(DocumentError::Write)?;
-        if replace {
-            temporary.persist(destination)
-        } else {
-            temporary.persist_noclobber(destination)
-        }
-        .map_err(|error| DocumentError::Write(error.error))?;
-        if let Some(program) = &encoding.after_save {
-            super::action::run(program, destination)?;
-        }
-        Ok(())
+        Ok(temporary)
     }
 }
 

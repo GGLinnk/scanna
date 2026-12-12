@@ -41,10 +41,11 @@ pub use workflow::{
 
 pub use document::{
     AreaIndex, Cleanup, ColorProfile, ContactSheet, Document, DocumentError, ExportFormat,
-    ExportSettings, Film, GroupName, GroupTarget, GroupTargetChanged, ImportBatch, Levels,
-    LocalOcr, OcrPack, OcrProvider, Page, PageMove, PageNumber, PageSelection, PageSelectionError,
-    PageTurn, PaperFormat, Recognition, Reduction, Resize, ScanTarget, ScanTargetError, SheetSide,
-    SystemOcr, TextEditError, TextLayer, TextReview, TextRevision, Tone, Word,
+    ExportSettings, ExportTarget, Film, GroupName, GroupTarget, GroupTargetChanged, ImportBatch,
+    Levels, LocalOcr, OcrPack, OcrProvider, Page, PageMove, PageNumber, PageSelection,
+    PageSelectionError, PageTurn, PaperFormat, Recognition, Reduction, Resize, ScanTarget,
+    ScanTargetError, SheetSide, SystemOcr, TextEditError, TextLayer, TextReview, TextRevision,
+    Tone, Word,
 };
 pub use printer::{
     Orientation, PrintPage, PrintPreview, PrintQueue, PrintRequest, Printer, PrinterError,
