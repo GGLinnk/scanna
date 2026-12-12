@@ -354,6 +354,31 @@ fn long_page_titles_leave_the_menu_and_window_controls_visible() {
 }
 
 #[test]
+fn the_recovery_message_fits_beside_details_in_a_compact_window() {
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        let ctx = egui::Context::default();
+        ctx.set_theme(appearance);
+        theme::configure(&ctx);
+        let mut workspace = Workspace::empty();
+        workspace.status = crate::desktop::workspace::Status::scan_failure(
+            &scanna::ScannerError::IncompleteDuplex,
+            21,
+            Some(true),
+            Some(213),
+        );
+        for scale in [1., 1.25, 1.5, 2.] {
+            render_at(&mut workspace, &ctx, vec![], scale);
+            let labels = render_at(&mut workspace, &ctx, vec![], scale);
+            let recovery = labels[&workspace.status.text];
+            let details = labels["Details"];
+            assert!(details.right() < recovery.left());
+            assert!((details.center().y - recovery.center().y).abs() <= 1.);
+            assert!(recovery.right() <= MIN_WINDOW_SIZE[0]);
+        }
+    }
+}
+
+#[test]
 fn a_compact_series_keeps_pause_resume_and_both_scan_actions_visible() {
     for appearance in [egui::Theme::Light, egui::Theme::Dark] {
         let ctx = egui::Context::default();

@@ -99,3 +99,44 @@ fn check_report(report: &Status) {
         }
     }
 }
+
+#[test]
+fn status_updates_have_one_stable_live_region_and_leave_focus_alone() {
+    use egui::accesskit::{Live, Role};
+    let context = egui::Context::default();
+    context.enable_accesskit();
+    theme::configure(&context);
+    let mut workspace = Workspace::empty();
+    let mut last_id = None;
+    let field = egui::Id::unique("working-field");
+    let mut text = String::new();
+    for message in [
+        Status::message("Waiting for paper in the feeder."),
+        Status::scan_failure(&scanna::ScannerError::Interrupted, 2, Some(true), Some(13)),
+        Status::message("Selection removed."),
+        Status::message("Selection removed."),
+    ] {
+        workspace.edits.removed = message.text == "Selection removed.";
+        workspace.status = message;
+        let frame = context.run_ui(Default::default(), |ui| {
+            let response = ui.add(egui::TextEdit::singleline(&mut text).id(field));
+            if last_id.is_none() {
+                response.request_focus();
+            }
+            status(&mut workspace, ui);
+        });
+        let tree = frame.platform_output.accesskit_update.as_ref().unwrap();
+        let mut messages = tree
+            .nodes
+            .iter()
+            .filter(|(_, node)| node.role() == Role::Status);
+        let (id, node) = messages.next().expect("Missing status message");
+        assert!(messages.next().is_none());
+        assert_eq!(node.live(), Some(Live::Polite));
+        assert!(node.is_live_atomic());
+        assert_eq!(node.label(), Some(workspace.status.text.as_str()));
+        assert_eq!(*id, *last_id.get_or_insert(*id));
+        assert!(context.memory(|m| m.has_focus(field)));
+        frame.drop_without_applying_deltas();
+    }
+}
