@@ -66,13 +66,42 @@ fn the_host_and_each_feeder_batch_keep_blank_fronts_before_framing() {
     for group in ["grouped/A.tiff", "grouped/B.tiff"] {
         let pages = output(root, group);
         assert_eq!(pages.len(), 12);
-        for (pair, original) in pages.chunks_exact(2).zip(&host) {
+        for (pair, original) in pages.as_chunks::<2>().0.iter().zip(&host) {
             let full = original.render().unwrap();
             for (index, half) in pair.iter().enumerate() {
                 assert!(half.render().unwrap() == full.crop_imm(index as u32 * 660, 0, 660, 820));
             }
         }
     }
+}
+
+#[test]
+fn the_host_can_override_blank_cleanup_without_changing_the_profile() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let config = br#"{"profiles":{"Stack":{"cleanup":{"skip_blank":true}}}}"#;
+    fs::write(root.join("settings.json"), config).unwrap();
+    let args = [
+        "--config",
+        "settings.json",
+        "plugin",
+        "--no-probe",
+        "--device",
+        "sample",
+        "--source",
+        "duplex-mixed",
+        "--profile",
+        "Stack",
+        "--skip-blank-backs",
+        "-o",
+        "kept.tiff",
+    ];
+    let conflict = run(root, &args, b"");
+    assert!(!conflict.status.success());
+    assert!(!root.join("kept.tiff").exists());
+    success(root, &[&args[..], &["--skip-blank=false"]].concat(), b"");
+    assert_eq!(output(root, "kept.tiff").len(), 6);
+    assert_eq!(fs::read(root.join("settings.json")).unwrap(), config);
 }
 
 #[test]
