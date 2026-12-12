@@ -121,6 +121,77 @@ fn filtering_and_moving_keep_the_original_back_before_a_page_specific_crop() {
 }
 
 #[test]
+fn the_cover_and_unpaired_front_survive_a_selected_duplex_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    success(
+        root,
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--source",
+            "duplex",
+            "-o",
+            "stack.tiff",
+        ],
+        b"",
+    );
+    let pages = ["stack.tiff", "--rotate-selected-backs", "4,2-3,3"];
+    success(
+        root,
+        &[&["convert"][..], &pages, &["-o", "out.tiff"]].concat(),
+        b"",
+    );
+    let input = ImportBatch::from_paths(vec![root.join("stack.tiff")]);
+    let output = ImportBatch::from_paths(vec![root.join("out.tiff")]);
+    assert_eq!(output.pages.len(), 4);
+    for (i, page) in output.pages.iter().enumerate() {
+        let raw = input.pages[i].render().unwrap();
+        let expected = if i == 2 { raw.rotate180() } else { raw };
+        assert!(page.render().unwrap() == expected, "page {}", i + 1);
+    }
+    let text = run(
+        root,
+        &[
+            &["read"][..],
+            &pages,
+            &["--select-pages", "3", "--region", "0.5,0,1,1"],
+        ]
+        .concat(),
+        b"",
+    );
+    assert!(
+        text.status.success(),
+        "{}",
+        String::from_utf8_lossy(&text.stderr)
+    );
+    assert!(String::from_utf8(text.stdout).unwrap().contains("42871"));
+}
+
+#[test]
+fn a_missing_or_conflicting_duplex_list_never_writes_output() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    image::GrayImage::new(8, 6)
+        .save(root.join("page.png"))
+        .unwrap();
+    let base = [
+        "convert",
+        "page.png",
+        "page.png",
+        "-o",
+        "out.tiff",
+        "--rotate-selected-backs",
+    ];
+    for invalid in [&["1-3"][..], &["1-2", "--rotate-backs"]] {
+        let result = run(root, &[&base[..], invalid].concat(), b"");
+        assert!(!result.status.success());
+        assert!(!root.join("out.tiff").exists());
+    }
+}
+
+#[test]
 fn invalid_sources_fail_before_a_page_or_a_destination_is_created() {
     let dir = tempfile::tempdir().unwrap();
     for source in ["adf", "platen"] {
