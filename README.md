@@ -119,6 +119,10 @@ The numbered crop areas are relative to the captured rectangle.
 File sources need embedded resolution metadata to use a physical rectangle.
 A preview of the scanner bed sets the frame for the next scan.
 Use **Areas** to set multiple regions in reading order.
+If a scan stops, the desktop counts the pages it kept after splitting each captured sheet.
+A sheet with two regions contributes two pages.
+Open **Details** to review the error and the suggested recovery steps.
+Check both faces of the last duplex sheet before reloading the feeder.
 Open the pixel dimensions under the preview to enter the crop origin and size.
 Switch to millimeters when the source provides a resolution.
 Click the empty preview to import an image.
@@ -606,6 +610,9 @@ Use `--no-model` to retry with built-in rules.
 
 The desktop and console start a private local process for each SANE transfer.
 Scanna shows live previews and keeps each complete page as it arrives.
+SANE color scans can arrive in one pass or in three separate channels.
+Scanna supports 1, 8 and 16 bits per channel in both modes.
+A missing or repeated channel stops the transfer before the incomplete page enters the document.
 If the driver stops responding, use **Cancel scan** or press Ctrl+C in the console.
 Scanna gives the driver two seconds to close before it stops the transfer process.
 After the device closes, Scanna checks the driver's final result against the number of pages received.
