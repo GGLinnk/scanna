@@ -547,6 +547,23 @@ The reply must still contain valid JSON with usable filing metadata.
 A failed naming request stops that export and preserves earlier files.
 Use `--no-model` to retry with built-in rules.
 
+### SANE transfers
+
+The desktop and console start a private local process for each SANE transfer.
+Scanna shows live previews and keeps each complete page as it arrives.
+If the driver stops responding, use **Cancel scan** or press Ctrl+C in the console.
+Scanna gives the driver two seconds to close before it stops the transfer process.
+A failed transfer never triggers another feed attempt.
+Review the completed pages and check the paper before starting another job.
+
+The default inactivity limit is 300 seconds without a preview or a completed page.
+Increase it for a slow device or set it to zero to wait until you cancel.
+Set `SCANNA_SANE_IDLE_SECONDS` or pass `--sane-idle-seconds` when starting either application.
+For example, `scanna --sane-idle-seconds 600` starts the desktop with a ten-minute limit.
+The limit applies to transfers, including flatbed previews.
+Discovery and maintenance still run in the calling process.
+Use absolute paths for a custom `SANE_CONFIG_DIR` so the driver sees the same settings in the private job directory.
+
 ### Windows scanner compatibility
 
 Scanna lists registered WIA scanners without a system dialog.
@@ -705,6 +722,9 @@ Both check the entire list before returning any positions or changing the vector
 Use `printer::queues` for direct printers, current queue conditions and available job counts.
 Use `QueueState::rejects_jobs` to check for an explicit refusal.
 Use `QueueState::delayed` to distinguish possible output delays.
+To isolate SANE transfers in a library client, call `SaneWorker::enable` once with an absolute path to the matching Scanna executable and an idle duration.
+Pass `std::time::Duration::ZERO` for manual cancellation only.
+Direct SANE access remains available without registration.
 Use `ScanTask::start` and poll it from a running event loop for non-blocking acquisition.
 Attach a `ScanPreview::on_page` callback to receive completed physical pages before the batch ends.
 Use `ScanProfile::acquire` on a worker thread for overlapping feeder acquisition and recognition.
