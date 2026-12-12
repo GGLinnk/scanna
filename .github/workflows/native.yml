@@ -13,9 +13,10 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       CARGO_TERM_COLOR: always
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
       RUSTDOCFLAGS: -D warnings
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -25,7 +26,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth libxkbcommon-dev libfontconfig1-dev libwayland-dev mesa-vulkan-drivers
+          sudo apt-get install -y xvfb xauth libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libwayland-dev mesa-vulkan-drivers
       - run: rustc --version --verbose
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
@@ -43,7 +44,7 @@ jobs:
         shell: pwsh
         run: |
           $frames = Get-ChildItem -LiteralPath 'target/native' -Filter '*.png' -File
-          if ($frames.Count -lt 4) { throw "Missing native frames" }
+          if ($frames.Count -lt 9) { throw "Missing native frames" }
           foreach ($frame in $frames) {
             $checksum = Get-FileHash -LiteralPath $frame.FullName -Algorithm SHA256
             Write-Output "$($frame.Name) $($frame.Length) bytes $($checksum.Hash)"
