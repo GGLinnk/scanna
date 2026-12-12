@@ -242,7 +242,7 @@ fn details(ui: &mut egui::Ui, status: &Status, selected: &mut usize) {
         .id_salt((&status.text, status.files.first(), status.files.last()))
         .show(ui, |ui| {
             if status.success {
-                ui.heading("Export complete");
+                ui.heading(status.saved_title.unwrap_or("Export complete"));
             } else {
                 ui.heading(&status.text);
             }

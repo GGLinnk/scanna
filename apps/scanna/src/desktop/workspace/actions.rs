@@ -178,7 +178,13 @@ impl Workspace {
             Outcome::Imported(batch) => self.add_batch(batch, ctx),
             Outcome::Scanners(result) => self.found_scanners(result, ctx),
             Outcome::Sources(result) => self.found_sources(result),
-            Outcome::Scanned { preview, result } => self.finished_scan(preview, result, ctx),
+            Outcome::Scanned {
+                preview,
+                result,
+                copies,
+            } => {
+                self.finish_with_copies(preview, result, copies, ctx);
+            }
             Outcome::Printers(result) => self.found_printers(result),
             Outcome::Printed(result) => self.finished_print(result),
             Outcome::Exported(Ok((path, saved))) => {

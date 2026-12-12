@@ -135,7 +135,12 @@ impl Workspace {
             }
             self.scanner.refresh_at = None;
             self.status = Status::default();
-            match Worker::scan(profile, self.scanner.back_side, ctx) {
+            match Worker::scan(
+                profile,
+                self.scanner.back_side,
+                self.scanner.copies.as_ref().map(|session| &session.request),
+                ctx,
+            ) {
                 Ok((worker, transfer)) => {
                     self.worker = Some(worker);
                     self.scanner.transfer = Some(transfer);

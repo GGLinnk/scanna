@@ -14,6 +14,7 @@ pub(in crate::desktop) struct ScanPanel {
     pub(in crate::desktop::workspace) series: Option<ScanSeries>,
     pub(in crate::desktop) group_draft: Option<String>,
     pub(in crate::desktop) options: ScanProfile,
+    pub(in crate::desktop::workspace) copies: Option<super::super::page_copies::CopySession>,
     pub(in crate::desktop) region: usize,
     pub(in crate::desktop) capture_limit: u32,
     pub(in crate::desktop) back_side: scanna::DuplexBack,
@@ -46,6 +47,7 @@ impl Default for ScanPanel {
             series: None,
             group_draft: None,
             options: ScanProfile::default(),
+            copies: None,
             region: 0,
             capture_limit: 0,
             back_side: scanna::DuplexBack::default(),
@@ -180,6 +182,7 @@ impl ScanPanel {
 
     pub(in crate::desktop::workspace) fn take_series(&mut self) -> Option<ScanSeries> {
         self.group_draft = None;
+        self.copies = None;
         self.series.take()
     }
 

@@ -8,6 +8,7 @@ use profiles::Preferences;
 pub(super) use profiles::{Languages, ProfileSection};
 pub(in crate::desktop) use reading::{Reading, ReadingState};
 mod framing;
+mod page_copies;
 mod peripheral_actions;
 mod peripherals;
 mod status;

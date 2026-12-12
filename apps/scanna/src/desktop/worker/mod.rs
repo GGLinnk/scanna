@@ -53,6 +53,7 @@ impl Worker {
     pub(super) fn scan(
         profile: scanna::ScanProfile,
         back: scanna::DuplexBack,
+        copies: Option<&scanna::PageCopies>,
         ctx: &egui::Context,
     ) -> Result<(Self, scanna::ScanHandle), scanna::ScannerError> {
         let preview = profile
@@ -63,6 +64,11 @@ impl Worker {
             "Scanning preview"
         } else {
             "Scanning"
+        };
+        let label = if copies.is_some() && !preview {
+            "Scanning with page copies"
+        } else {
+            label
         };
         let (worker, sender, pages) = Self::channel(label);
         let mailbox = Arc::clone(&worker.scan_preview);
@@ -82,13 +88,27 @@ impl Worker {
                 }
             });
         }
+        let writer = if let Some(copies) = copies.filter(|_| !preview) {
+            let (observed, writer) = copies
+                .attach(&profile, events)
+                .map_err(scanna::ScannerError::Start)?;
+            events = observed;
+            Some(writer)
+        } else {
+            None
+        };
         let ctx = ctx.clone();
         let transfer = scanna::ScanHandle::start_profile_with_back_side(
             profile,
             back,
             events,
             move |result| {
-                let _ = sender.send(Outcome::Scanned { preview, result });
+                let copies = writer.map(scanna::PageCopyTask::finish);
+                let _ = sender.send(Outcome::Scanned {
+                    preview,
+                    result,
+                    copies,
+                });
                 ctx.request_repaint_of(egui::ViewportId::ROOT);
             },
         )?;
@@ -139,6 +159,7 @@ impl Worker {
                 } else {
                     Outcome::Scanned {
                         preview: false,
+                        copies: None,
                         result: Acquisition::interrupted(
                             std::mem::take(&mut self.completed),
                             false,

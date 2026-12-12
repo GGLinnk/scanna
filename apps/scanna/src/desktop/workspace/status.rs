@@ -7,6 +7,7 @@ use std::error::Error;
 #[derive(Clone, Default)]
 pub(in crate::desktop) struct Status {
     pub(in crate::desktop) text: String,
+    pub(in crate::desktop) saved_title: Option<&'static str>,
     pub(in crate::desktop) details: Vec<String>,
     pub(in crate::desktop) files: std::sync::Arc<[std::path::PathBuf]>,
     pub(in crate::desktop) destination: Option<std::path::PathBuf>,

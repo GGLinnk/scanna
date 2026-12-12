@@ -34,6 +34,7 @@ pub(in crate::desktop) enum Outcome {
     Sources(Result<Vec<Source>, ScannerError>),
     Scanned {
         preview: bool,
+        copies: Option<Result<Vec<PathBuf>, scanna::BatchFailure>>,
         result: Result<Acquisition, ScannerError>,
     },
     Printers(Result<Vec<PrintQueue>, PrinterError>),

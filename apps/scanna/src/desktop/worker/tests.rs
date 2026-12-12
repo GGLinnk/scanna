@@ -34,6 +34,7 @@ fn a_lost_worker_keeps_evicted_thumbnails_and_the_last_incoming_page_in_order() 
     drop(result);
     let Some(Outcome::Scanned {
         preview: false,
+        copies: None,
         result: Ok(report),
     }) = worker.poll()
     else {
@@ -56,6 +57,7 @@ fn normal_completion_releases_the_backup_without_duplicating_pages() {
     result
         .send(Outcome::Scanned {
             preview: false,
+            copies: None,
             result: Ok(report),
         })
         .unwrap();
