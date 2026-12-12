@@ -1,7 +1,7 @@
 //! Front-first blank handling uses physical faces before page edits.
 
 use super::{Command, fs, run, success};
-use scanna::ImportBatch;
+use scanna::{ImportBatch, Page, SheetSide};
 use std::path::Path;
 
 fn output(root: &Path, file: &str) -> Vec<scanna::Page> {
@@ -146,7 +146,33 @@ fn conversion_preserves_the_original_pairing_across_marks_moves_and_empty_crops(
         [28, 12],
         [28, 12]
     ]));
-    assert!(pages.iter().all(scanna::Page::source_is_blank));
+    // The white crop from the printed source must survive another pass.
+    assert!(pages.iter().all(|page| {
+        page.render()
+            .unwrap()
+            .to_luma8()
+            .pixels()
+            .all(|pixel| pixel[0] == 255)
+    }));
+    assert!(
+        pages
+            .iter()
+            .map(Page::source_is_blank)
+            .eq([false, true, true, true])
+    );
+    assert_eq!(pages[0].sheet_side(), Some(SheetSide::Back));
+    success(
+        root,
+        &[
+            "convert",
+            "out.tiff",
+            "--skip-blank-backs",
+            "-o",
+            "again.tiff",
+        ],
+        b"",
+    );
+    assert_eq!(output(root, "again.tiff").len(), 4);
 }
 
 #[test]
@@ -189,6 +215,171 @@ fn reading_uses_the_same_physical_positions_as_conversion() {
         assert!(!pages[0].contains("42871"));
         assert!(pages[1].contains("42871"));
     }
+}
+
+#[test]
+fn a_second_pass_preserves_every_front_and_targets_only_the_remaining_backs() {
+    use SheetSide::{Back, Front};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    success(
+        root,
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--source",
+            "duplex-mixed",
+            "--skip-blank-backs",
+            "-o",
+            "once.tiff",
+        ],
+        b"",
+    );
+    let original = output(root, "once.tiff");
+    assert!(
+        original
+            .iter()
+            .filter_map(Page::sheet_side)
+            .eq([Front, Front, Back, Front, Front, Back])
+    );
+    success(
+        root,
+        &[
+            "convert",
+            "once.tiff",
+            "--skip-blank-backs",
+            "--rotate-backs",
+            "-o",
+            "twice.tiff",
+        ],
+        b"",
+    );
+    let twice = output(root, "twice.tiff");
+    assert_eq!(twice.len(), 6);
+    for (index, page) in twice.iter().enumerate() {
+        let pixels = original[index].render().unwrap();
+        let expected = if matches!(index, 2 | 5) {
+            pixels.rotate180()
+        } else {
+            pixels
+        };
+        assert_eq!(page.sheet_side(), original[index].sheet_side());
+        assert!(page.render().unwrap() == expected);
+    }
+    success(
+        root,
+        &[
+            "convert",
+            "once.tiff",
+            "--select-pages",
+            "2-5",
+            "--select-side",
+            "back",
+            "-o",
+            "back.tiff",
+        ],
+        b"",
+    );
+    let single = output(root, "back.tiff");
+    assert_eq!(single.len(), 1);
+    assert_eq!(single[0].sheet_side(), Some(Back));
+    assert!(single[0].render().unwrap() == original[2].render().unwrap());
+    let result = Command::new(env!("CARGO_BIN_EXE_scanna"))
+        .current_dir(root)
+        .env("SCANNA_SELECT_SIDE", "front")
+        .args(["convert", "once.tiff", "-o", "fronts.tiff"])
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let fronts = output(root, "fronts.tiff");
+    assert_eq!(fronts.len(), 4);
+    assert!(
+        fronts
+            .iter()
+            .map(Page::source_is_blank)
+            .eq([false, true, true, false])
+    );
+    let result = Command::new(env!("CARGO_BIN_EXE_scanna"))
+        .current_dir(root)
+        .env("SCANNA_READ_SELECT_SIDE", "back")
+        .args(["read", "once.tiff", "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let text = String::from_utf8(result.stdout).unwrap();
+    assert_eq!(text.lines().count(), 2);
+    assert!(text.contains("42871"));
+    let before = fs::read(root.join("back.tiff")).unwrap();
+    for option in ["back", "other"] {
+        let result = run(
+            root,
+            &[
+                "convert",
+                "fronts.tiff",
+                "--select-side",
+                option,
+                "-o",
+                "back.tiff",
+            ],
+            b"",
+        );
+        assert!(!result.status.success());
+        assert_eq!(fs::read(root.join("back.tiff")).unwrap(), before);
+    }
+}
+
+#[test]
+fn an_unmarked_stack_is_paired_inside_the_requested_range_before_moving_views() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for value in 1..=5 {
+        image::GrayImage::from_pixel(8, 8, image::Luma([value]))
+            .save(root.join(format!("{value}.png")))
+            .unwrap();
+    }
+    success(
+        root,
+        &[
+            "convert",
+            "1.png",
+            "2.png",
+            "3.png",
+            "4.png",
+            "5.png",
+            "--select-pages",
+            "2-5",
+            "--select-side",
+            "back",
+            "--move-pages",
+            "2",
+            "--move-to",
+            "before:1",
+            "-o",
+            "selected.tiff",
+        ],
+        b"",
+    );
+    let selected = output(root, "selected.tiff");
+    assert!(
+        selected
+            .iter()
+            .map(|p| p.render().unwrap().to_luma8().get_pixel(0, 0)[0])
+            .eq([5, 3])
+    );
+    assert!(
+        selected
+            .iter()
+            .all(|page| page.sheet_side() == Some(SheetSide::Back))
+    );
 }
 
 #[test]
