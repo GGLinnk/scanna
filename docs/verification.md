@@ -53,7 +53,11 @@ It then adopts the new selection with `Alt+U` and groups all three pages.
 The script rescans the first page with `Ctrl+Shift+K` and checks the new snapshot, its group and the two untouched neighbors.
 It undoes the replacement and uses `Alt+P` followed by `I` to insert a scan after the first page.
 Two separate undo steps restore the original three pages and remove the group.
-It checks twenty-five window centers with a tolerance of two physical pixels when the host exposes bounds.
+It clears the marks and extends the range from page 1 to page 3 using Shift+Right and the Edit menu.
+Shift+Left shortens the range to pages 1 and 2.
+After a removal and undo, the script opens **Select group** with `Ctrl+J`, filters by part of a name and confirms with Enter.
+It removes the group from all three pages with `Alt+E` and `N` and checks both levels of group history.
+It checks twenty-six window centers with a tolerance of two physical pixels when the host exposes bounds.
 The folder, post-save program, color profile, private HTTPS authority and OCR program windows use a deliberately moved profile window as their parent.
 The model chooser uses a separately moved analysis window as its parent.
 The protected destination uses the last center of the password window after a deliberate move.
@@ -68,19 +72,19 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.17 local runner passed 324 workspace tests on Windows and 311 on Ubuntu under WSL.
-The console configuration passed 64 checks on each host.
-The Windows console also passed all 54 command tests in an unoptimized build.
+The 0.2.18 local runner passed 338 workspace tests on Windows and 325 on Ubuntu under WSL.
+The console configuration passed 67 checks on each host.
+The Windows console also passed all 57 command tests in an unoptimized build.
 The debug build previously exhausted the Windows stack on startup.
 The parser now handles scanning, conversion, reading and model analysis in separate argument types.
 The Windows run also passed the SANE library check.
 The Linux runner passed three SANE checks and one CUPS check in each build.
-Windows and X11 each measured 50 identical window centers and reopened six five-page PDFs across the two window sizes.
+Windows and X11 each measured 52 identical window centers and reopened six five-page PDFs across the two window sizes.
 Each host also reopened two pairs of encrypted group PDFs.
-With X11 at 150 percent scale, each axis of all 50 comparisons differed by at most half a physical pixel.
+With X11 at 150 percent scale, each axis of all 52 comparisons differed by at most half a physical pixel.
 The scaled workspace frames measured 1830 by 1170 and 1320 by 870 pixels.
-A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 88 application frames and reopened the same ten documents.
-The Wayland backend provided no window positions for the 50 comparisons.
+A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 94 application frames and reopened the same ten documents.
+The Wayland backend provided no window positions for the 52 comparisons.
 The compositor controls placement on that backend.
 The local macOS ARM64 check was a cross-target Clippy pass.
 The Windows and Linux ZIP archives were extracted and checked against both executables, the manual, the MIT license and the Inter license.
@@ -192,6 +196,36 @@ The [console tests](../apps/scanna/tests/commands.rs) reopen an ordered subset a
 Both extracted consoles converted `3,2-3,2` from a three-page TIFF to an encrypted PDF.
 MuPDF on Windows and Poppler on Ubuntu found one portrait page followed by one landscape page and extracted `42871` from both.
 An out-of-range request left the original PDF digest intact.
+
+### Range navigation
+
+The [horizontal list guidance](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/) informed the arrow key choices.
+The [range tests](../apps/scanna/src/desktop/layout/pages/tests.rs) reproduce an extension from page 2 to page 4 and then to page 5.
+The previous implementation selected only pages 4 and 5.
+The corrected selection covers pages 2 through 5, can shrink to page 2 and can cross the starting point.
+The [keyboard tests](../apps/scanna/src/desktop/layout/menu/tests.rs) exercise the Edit menu, arrow keys and text field focus.
+Removing the reversed range in the native scenario leaves only the original third scan.
+Undo returns all three scans, their marks and the starting point.
+
+### Named group selection
+
+The [group list](../apps/scanna/src/desktop/layout/pages/finder.rs) keeps the main menu short following the [GNOME menu guidance](https://developer.gnome.org/hig/patterns/controls/menus.html).
+The quick menu shows individual names for up to four groups.
+The separate search window displays a scrollable list with page counts.
+The [window tests](../apps/scanna/src/desktop/layout/pages/finder/tests.rs) exercise names that differ only by case, a missing group, pointer selection, keyboard input and visible alignment at four scales.
+Eight native frames show the selected group name and page count with vertical text centers within half a physical pixel.
+The [thumbnail test](../apps/scanna/src/desktop/layout/pages/tests.rs) checks that a long group name still leaves a full line for the source name in both themes.
+
+The [library tests](../crates/scanna/tests/selection_api.rs) verify group counts, first appearance and exact membership after a move.
+The [conversion tests](../apps/scanna/tests/commands/group_selection.rs) label a multipage TIFF and another image before selection.
+They verify page order, two regions per selected page and names that contain commas.
+An unknown name, missing labels or an empty intersection with the page list leaves the original intact.
+
+Both extracted consoles assigned six labels to a TIFF with widths from 201 through 206 pixels.
+The test restricted the input to pages 1 through 5, chose `Travel, Lyon` and moved the last retained page to the front.
+MuPDF on Windows and Poppler on Ubuntu found three images in the encrypted output with widths of 205, 201 and 203 pixels in that order.
+The second page belonged to `travel, lyon` and the page number filter excluded the sixth page.
+A second invocation targeted the original TIFF with a nonexistent group and left its SHA-256 digest unchanged.
 
 ## Scan insertion and replacement
 
