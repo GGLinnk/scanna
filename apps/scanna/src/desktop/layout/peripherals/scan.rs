@@ -43,7 +43,7 @@ pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui:
                 let message = if status.details.is_empty() {
                     theme::muted(&status.text)
                 } else {
-                    RichText::new(&status.text).color(theme::ERROR)
+                    RichText::new(&status.text).color(theme::palette(ui.ctx()).error)
                 };
                 ui.label(message);
                 if !status.details.is_empty() {
@@ -297,7 +297,7 @@ fn series_controls(
         ui,
         "next-series-page",
         active,
-        theme::primary("Scan next page").min_size(size),
+        theme::primary(ui, "Scan next page").min_size(size),
     );
     let finish = scan_button(
         ui,
@@ -341,7 +341,10 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
             ui.strong(format!("Batches {batches}   ·   Pages {count}"));
             ui.label("Load the next batch or stop the feeder.");
             ui.horizontal_wrapped(|ui| {
-                if ui.add_enabled(active, theme::primary("Scan now")).clicked() {
+                if ui
+                    .add_enabled(active, theme::primary(ui, "Scan now"))
+                    .clicked()
+                {
                     workspace.run_scan(false, ui.ctx());
                 }
                 if ui.add(theme::quiet("Stop")).clicked() {
@@ -373,6 +376,7 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     {
         workspace.run_scan(true, ui.ctx());
     }
+    let scan_action = theme::primary(ui, "Scan");
     let feeder = workspace.scanner.can_repeat_feeder();
     ui.columns(2, |columns| {
         let width = columns[0].available_width();
@@ -381,7 +385,7 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
             &mut columns[0],
             "scan-one-page",
             active && !workspace.scanner.sources.is_empty(),
-            theme::primary("Scan").min_size(size),
+            scan_action.min_size(size),
         )
         .on_hover_text(chrome::shortcut(egui::Key::N))
         .on_disabled_hover_text("Select a connected scanner and source to scan.")

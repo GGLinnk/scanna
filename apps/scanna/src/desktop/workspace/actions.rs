@@ -68,8 +68,8 @@ impl Workspace {
             Outcome::BatchExport(result) => match result {
                 Ok(paths) => {
                     self.status = Status::success(format!(
-                        "Saved {} file(s) in {}",
-                        paths.len(),
+                        "Saved {} in {}",
+                        Status::quantity(paths.len(), "file"),
                         paths
                             .first()
                             .and_then(|p| p.parent())
@@ -136,7 +136,10 @@ impl Workspace {
             Status::success(format!("Added {added} {page_label}."))
         } else {
             Status {
-                text: format!("Added {added} {page_label}. {failed} image(s) could not be opened."),
+                text: format!(
+                    "Added {added} {page_label}. {} could not be opened.",
+                    Status::quantity(failed, "image")
+                ),
                 details: batch
                     .failures
                     .into_iter()

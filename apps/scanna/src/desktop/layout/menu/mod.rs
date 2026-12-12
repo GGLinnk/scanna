@@ -69,6 +69,21 @@ const MENUS: [(&str, Key, &[Entry]); 5] = [
             ("Current page", Key::C, Page),
             ("Previous page", Key::P, Previous),
             ("Next page", Key::N, Next),
+            (
+                "System theme",
+                Key::Y,
+                Appearance(egui::ThemePreference::System),
+            ),
+            (
+                "Light theme",
+                Key::L,
+                Appearance(egui::ThemePreference::Light),
+            ),
+            (
+                "Dark theme",
+                Key::D,
+                Appearance(egui::ThemePreference::Dark),
+            ),
         ],
     ),
 ];
@@ -259,12 +274,12 @@ fn mnemonic(ui: &egui::Ui, label: &str, key: Key, visible: bool) -> egui::text::
         let format = egui::TextFormat {
             font_id: egui::TextStyle::Button.resolve(ui.style()),
             color: if ui.is_enabled() {
-                theme::TEXT
+                theme::palette(ui.ctx()).text
             } else {
-                theme::MUTED
+                theme::palette(ui.ctx()).muted
             },
             underline: if mark {
-                egui::Stroke::new(1.0, theme::ACCENT)
+                egui::Stroke::new(1.0, theme::palette(ui.ctx()).accent)
             } else {
                 egui::Stroke::NONE
             },
@@ -322,6 +337,9 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                         ui.set_width(286.);
                         ui.spacing_mut().item_spacing.y = 2.;
                         for (row, &(title, access, command)) in items.iter().enumerate() {
+                            if matches!(command, Appearance(egui::ThemePreference::System)) {
+                                ui.separator();
+                            }
                             let enabled = command.enabled(w);
                             let response = ui
                                 .add_enabled_ui(enabled, |ui| {
@@ -330,6 +348,13 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                         .frame_when_inactive(w.menu.row == row && enabled)
                                         .selected(w.menu.row == row && enabled)
                                         .min_size(egui::vec2(ui.available_width(), 28.));
+                                    if let Appearance(preference) = command
+                                        && ui
+                                            .ctx()
+                                            .options(|opts| opts.theme_preference == preference)
+                                    {
+                                        button = button.shortcut_text("✓");
+                                    }
                                     if let Some(shortcut) = command.shortcut() {
                                         button = button
                                             .shortcut_text(ui.ctx().format_shortcut(&shortcut));

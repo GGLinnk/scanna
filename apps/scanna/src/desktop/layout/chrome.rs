@@ -58,7 +58,7 @@ pub(super) fn toolbar(w: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if ui
-                .add_enabled(active && has_pages, theme::primary("Export"))
+                .add_enabled(active && has_pages, theme::primary(ui, "Export"))
                 .on_hover_text(format!(
                     "Export {} ({})",
                     if w.edits.marked.is_empty() {
@@ -122,11 +122,11 @@ pub(super) fn status(workspace: &mut Workspace, ui: &mut egui::Ui) {
             workspace.undo(ui.ctx());
         }
         let tint = if workspace.status.success {
-            theme::SUCCESS
+            theme::palette(ui.ctx()).success
         } else if !workspace.status.details.is_empty() {
-            theme::ERROR
+            theme::palette(ui.ctx()).error
         } else {
-            theme::MUTED
+            theme::palette(ui.ctx()).muted
         };
         let message = if workspace.status.text.is_empty() {
             "Ready"
@@ -161,7 +161,7 @@ pub(super) fn dialogs(workspace: &mut Workspace, ui: &mut egui::Ui) {
             ui.label("The current pages and edits will be discarded.");
             ui.add_space(12.);
             ui.horizontal_wrapped(|ui| {
-                if ui.add(theme::primary("Keep editing")).clicked() {
+                if ui.add(theme::primary(ui, "Keep editing")).clicked() {
                     workspace.close_dialog = false;
                 }
                 if ui

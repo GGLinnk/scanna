@@ -180,7 +180,7 @@ pub(super) fn profiles(w: &mut Workspace, ui: &mut egui::Ui) {
                         });
                     });
                     if !plan.valid() {
-                        ui.colored_label(theme::ERROR, "Choose a folder and a valid filename.");
+                        ui.colored_label(theme::palette(ui.ctx()).error, "Choose a folder and a valid filename.");
                     }
                     ui.separator();
                     if browse {
@@ -256,7 +256,7 @@ pub(super) fn dialogs(w: &mut Workspace, ui: &mut egui::Ui) {
             let name = w.edits.group.trim().to_owned();
             ui.horizontal(|ui| {
                 if (ui
-                    .add_enabled(enabled && !name.is_empty(), theme::primary("Group"))
+                    .add_enabled(enabled && !name.is_empty(), theme::primary(ui, "Group"))
                     .clicked()
                     || submit)
                     && enabled
@@ -289,7 +289,7 @@ pub(super) fn dialogs(w: &mut Workspace, ui: &mut egui::Ui) {
                     );
                 });
             ui.horizontal(|ui| {
-                if ui.add(theme::primary("Copy text")).clicked() {
+                if ui.add(theme::primary(ui, "Copy text")).clicked() {
                     ui.ctx().copy_text(text.clone());
                 }
             });

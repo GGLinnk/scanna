@@ -81,7 +81,7 @@ pub(super) fn owned(
         }
         egui::Panel::top(("tool-bar", title))
             .exact_size(TITLE_HEIGHT)
-            .frame(egui::Frame::new().fill(theme::TITLE))
+            .frame(egui::Frame::new().fill(theme::palette(ui.ctx()).title))
             .show(ui, |ui| {
                 ui.set_height(TITLE_HEIGHT);
                 ui.horizontal_centered(|ui| {
@@ -95,7 +95,7 @@ pub(super) fn owned(
                 window::resize(ui);
             });
         egui::CentralPanel::default()
-            .frame(theme::panel())
+            .frame(theme::panel(ui.ctx()))
             .show(ui, |ui| {
                 if !close {
                     content(ui);

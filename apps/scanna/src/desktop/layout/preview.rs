@@ -246,27 +246,32 @@ fn backdrop(painter: &egui::Painter, rect: Rect, dropping: bool, grid: &mut Opti
     painter.rect(
         rect,
         5.0,
-        theme::BACKGROUND,
+        theme::palette(painter.ctx()).background,
         Stroke::new(
             1.0,
             if dropping {
-                theme::ACCENT
+                theme::palette(painter.ctx()).accent
             } else {
-                theme::BORDER
+                theme::palette(painter.ctx()).border
             },
         ),
         StrokeKind::Inside,
     );
     let texture = grid.get_or_insert_with(|| {
         let mut tile = egui::ColorImage::filled([GRID_PITCH; 2], Color32::TRANSPARENT);
-        tile[(GRID_PITCH / 2, GRID_PITCH / 2)] = theme::BORDER;
+        tile[(GRID_PITCH / 2, GRID_PITCH / 2)] = Color32::WHITE;
         painter
             .ctx()
             .load_texture("preview-grid", tile, egui::TextureOptions::LINEAR_REPEAT)
     });
     let surface = rect.shrink(2.0);
     let uv = Rect::from_min_size(egui::Pos2::ZERO, surface.size() / GRID_PITCH as f32);
-    painter.image(texture.id(), surface, uv, Color32::WHITE);
+    painter.image(
+        texture.id(),
+        surface,
+        uv,
+        theme::palette(painter.ctx()).border,
+    );
 }
 
 fn empty(painter: &egui::Painter, area: Rect, dropping: bool) {
@@ -283,14 +288,14 @@ fn empty(painter: &egui::Painter, area: Rect, dropping: bool) {
         Align2::CENTER_CENTER,
         heading,
         FontId::proportional(19.0),
-        theme::TEXT,
+        theme::palette(painter.ctx()).text,
     );
     painter.text(
         center + vec2(0.0, 33.0),
         Align2::CENTER_CENTER,
         "Scan a document or drop an image here.",
         FontId::proportional(14.0),
-        theme::MUTED,
+        theme::palette(painter.ctx()).muted,
     );
 }
 
@@ -301,7 +306,7 @@ fn footer(
     dimensions: Option<Vec2>,
 ) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Zoom").color(theme::MUTED));
+        ui.label(RichText::new("Zoom").color(theme::palette(ui.ctx()).muted));
         ui.add_enabled_ui(zoom.is_some(), |ui| {
             let value = zoom.unwrap_or(1.0);
             if ui.button("−").on_hover_text("Zoom out").clicked() {
@@ -338,7 +343,7 @@ fn footer(
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.label(theme::muted(format!("{:.0} × {:.0} px", size.x, size.y)));
                 if let Some(error) = workspace.canvas.detail.error() {
-                    ui.colored_label(theme::ERROR, "Detail unavailable")
+                    ui.colored_label(theme::palette(ui.ctx()).error, "Detail unavailable")
                         .on_hover_text(error);
                 }
             });
@@ -353,8 +358,8 @@ pub(super) fn scanner_mark(ui: &mut egui::Ui, size: f32) {
 
 fn mark(painter: &egui::Painter, rect: Rect) {
     let point = |x, y| rect.lerp_inside(vec2(x, y));
-    let stroke = Stroke::new(1.5, theme::ACCENT);
-    painter.rect_filled(rect, 6.0, theme::SURFACE);
+    let stroke = Stroke::new(1.5, theme::palette(painter.ctx()).accent);
+    painter.rect_filled(rect, 6.0, theme::palette(painter.ctx()).surface);
     painter.rect_stroke(
         Rect::from_min_max(point(0.30, 0.16), point(0.70, 0.58)),
         1.0,
@@ -367,6 +372,12 @@ fn mark(painter: &egui::Painter, rect: Rect) {
         stroke,
     );
     let body = Rect::from_min_max(point(0.16, 0.51), point(0.84, 0.81));
-    painter.rect(body, 2.0, theme::SURFACE, stroke, StrokeKind::Inside);
+    painter.rect(
+        body,
+        2.0,
+        theme::palette(painter.ctx()).surface,
+        stroke,
+        StrokeKind::Inside,
+    );
     painter.line_segment([point(0.30, 0.65), point(0.62, 0.65)], stroke);
 }

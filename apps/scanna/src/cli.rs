@@ -103,7 +103,10 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 }
                 let count = pages.len();
                 options.save(pages, &profile, password.as_ref().map(|p| p.as_str()))?;
-                return Err(error.context(format!("Scan incomplete. Recovered {count} page(s)")));
+                return Err(error.context(format!(
+                    "Scan incomplete. Recovered {count} {}",
+                    if count == 1 { "page" } else { "pages" }
+                )));
             }
             options.save(pages, &profile, password.as_ref().map(|p| p.as_str()))
         }

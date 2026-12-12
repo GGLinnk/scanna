@@ -98,7 +98,7 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
                         ui.painter().rect_stroke(
                             tile.rect,
                             5.,
-                            egui::Stroke::new(1.5, theme::ACCENT),
+                            egui::Stroke::new(1.5, theme::palette(ui.ctx()).accent),
                             egui::StrokeKind::Inside,
                         );
                         if ui.input(|input| input.pointer.any_released()) {

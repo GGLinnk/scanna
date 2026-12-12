@@ -21,7 +21,7 @@ pub(super) fn draw(workspace: &mut Workspace, parent: &mut egui::Ui) {
                     active
                         && !workspace.printer.devices.is_empty()
                         && workspace.document.page().is_some(),
-                    theme::primary("Print"),
+                    theme::primary(ui, "Print"),
                 )
                 .clicked()
             {

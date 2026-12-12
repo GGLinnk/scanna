@@ -241,7 +241,8 @@ impl Workspace {
                 retained.reverse();
                 self.changed(ctx);
                 self.status = Status::success(format!(
-                    "Processed {count} page(s). Kept {}.",
+                    "Processed {}. Kept {}.",
+                    Status::quantity(count, "page"),
                     retained.len()
                 ));
                 if after_scan {
@@ -282,7 +283,8 @@ impl Workspace {
             (Placement::After, Some(i)) if complete => {
                 self.checkpoint();
                 self.document.insert(i + 1, batch.pages);
-                self.status = Status::success(format!("Inserted {added} page(s)."));
+                self.status =
+                    Status::success(format!("Inserted {}.", Status::quantity(added, "page")));
                 i + 1
             }
             _ => {

@@ -150,7 +150,8 @@ impl Browser {
                 };
                 let selected = self.selection.contains(&index);
                 let label = if entry.directory {
-                    RichText::new(format!("▸   {}", entry.name)).color(theme::ACCENT)
+                    RichText::new(format!("▸   {}", entry.name))
+                        .color(theme::palette(ui.ctx()).accent)
                 } else {
                     RichText::new(&entry.name)
                 };
@@ -243,7 +244,7 @@ impl Browser {
             egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true),
             |ui| {
                 ui.set_height(32.);
-                if ui.add_enabled(enabled, theme::primary(label)).clicked() {
+                if ui.add_enabled(enabled, theme::primary(ui, label)).clicked() {
                     enter = true;
                 }
                 if ui.add(theme::quiet("Cancel")).clicked() {
@@ -255,8 +256,10 @@ impl Browser {
                 }
                 if !self.message.is_empty() {
                     ui.add(
-                        egui::Label::new(RichText::new(&self.message).color(theme::ERROR))
-                            .truncate(),
+                        egui::Label::new(
+                            RichText::new(&self.message).color(theme::palette(ui.ctx()).error),
+                        )
+                        .truncate(),
                     )
                     .on_hover_text(&self.message);
                 }

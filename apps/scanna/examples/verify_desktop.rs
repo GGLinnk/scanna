@@ -40,6 +40,7 @@ struct Scenario {
     fixture: tempfile::TempDir,
     started: Instant,
     step: usize,
+    compact: bool,
     child_key: ChildKey,
     idle: usize,
     released: Option<Key>,
@@ -147,22 +148,32 @@ impl Scenario {
         let root = ViewportId::ROOT;
         let pages = self.workspace.document().pages();
         let action = match self.step {
-            0 => Some((command | Modifiers::SHIFT, Key::N)),
-            1 => {
+            0 => Some((Modifiers::ALT, Key::V)),
+            1 => Some((Modifiers::NONE, if self.compact { Key::L } else { Key::D })),
+            2 => {
+                let expected = if self.compact {
+                    egui::Theme::Light
+                } else {
+                    egui::Theme::Dark
+                };
+                ensure!(ctx.theme() == expected, "Appearance mnemonic failed");
+                Some((command | Modifiers::SHIFT, Key::N))
+            }
+            3 => {
                 ensure!(
                     self.workspace.series_pages() == Some(1),
                     "First capture failed"
                 );
                 Some((Modifiers::NONE, Key::Enter))
             }
-            2 => {
+            4 => {
                 ensure!(
                     self.workspace.series_pages() == Some(2),
                     "Enter did not capture exactly one extra page"
                 );
                 Some((command, Key::Enter))
             }
-            3 => {
+            5 => {
                 ensure!(
                     self.workspace.series_pages().is_none() && pages.len() == 2,
                     "Series did not finish"
@@ -170,17 +181,17 @@ impl Scenario {
                 self.capture(ctx, "workspace", root);
                 None
             }
-            4 => Some((Modifiers::ALT, Key::P)),
-            5 => {
+            6 => Some((Modifiers::ALT, Key::P)),
+            7 => {
                 self.capture(ctx, "page-menu", root);
                 None
             }
-            6 => Some((Modifiers::NONE, Key::R)),
-            7 => {
+            8 => Some((Modifiers::NONE, Key::R)),
+            9 => {
                 ensure!(pages[1].dimensions() == [820, 1320], "Page mnemonic failed");
                 Some((command, Key::Comma))
             }
-            8 => {
+            10 => {
                 let profile = ViewportId::from_hash_of(PROFILES);
                 ensure!(
                     input.viewports.contains_key(&profile),
@@ -196,8 +207,8 @@ impl Scenario {
                 }
                 Some((command, Key::A))
             }
-            9 => Some((command, Key::G)),
-            10 => {
+            11 => Some((command, Key::G)),
+            12 => {
                 for title in [GROUP, PROFILES] {
                     ensure!(
                         input
@@ -220,23 +231,23 @@ impl Scenario {
                 self.send_to(PROFILES, Modifiers::ALT, Key::O);
                 None
             }
-            11 => {
+            13 => {
                 check_center(input, OUTPUT)?;
                 self.capture(ctx, "output-folder", ViewportId::from_hash_of(OUTPUT));
                 Some((command, Key::E))
             }
-            12 => {
+            14 => {
                 self.capture(ctx, "adjustments", root);
                 self.send_to(OUTPUT, Modifiers::NONE, Key::Escape);
                 None
             }
-            13 => Some((command, Key::O)),
-            14 => {
+            15 => Some((command, Key::O)),
+            16 => {
                 check_center(input, IMPORT)?;
                 self.capture(ctx, "open", ViewportId::from_hash_of(IMPORT));
                 Some((command, Key::R))
             }
-            15 => {
+            17 => {
                 ensure!(
                     pages[1].dimensions() == [1320, 820],
                     "A file window blocked the document"
@@ -244,27 +255,27 @@ impl Scenario {
                 self.send_to(IMPORT, command, Key::A);
                 Some((command, Key::R))
             }
-            16 => {
+            18 => {
                 self.send_to(IMPORT, Modifiers::NONE, Key::Enter);
                 None
             }
-            17 => {
+            19 => {
                 ensure!(pages.len() == 5, "Three test images did not import");
                 Some((command, Key::A))
             }
-            18 => Some((command, Key::S)),
-            19 => {
+            20 => Some((command, Key::S)),
+            21 => {
                 check_center(input, EXPORT)?;
                 self.capture(ctx, "export", ViewportId::from_hash_of(EXPORT));
                 Some((command | Modifiers::SHIFT, Key::S))
             }
-            20 => {
+            22 => {
                 check_center(input, PROTECT)?;
                 self.capture(ctx, "protection", ViewportId::from_hash_of(PROTECT));
                 self.send_to(EXPORT, Modifiers::NONE, Key::Enter);
                 None
             }
-            21 => {
+            23 => {
                 let path = self.fixture.path().join("Scanna.pdf");
                 let bytes = std::fs::read(&path).context("The export window did not save a PDF")?;
                 ensure!(
@@ -275,9 +286,9 @@ impl Scenario {
                 println!("Reopened five-page export ({} bytes)", bytes.len());
                 Some((command, Key::R))
             }
-            22 => Some((command, Key::A)),
-            23 => Some((command, Key::Q)),
-            24 => {
+            24 => Some((command, Key::A)),
+            25 => Some((command, Key::Q)),
+            26 => {
                 ensure!(
                     input
                         .viewports
@@ -288,7 +299,7 @@ impl Scenario {
                 ensure!(pages.len() == 5, "Pages lost while closing");
                 Some((Modifiers::NONE, Key::Delete))
             }
-            25 => {
+            27 => {
                 ensure!(
                     pages.is_empty(),
                     "Selection could not be removed with tools open"
@@ -408,6 +419,7 @@ fn main() -> Result<()> {
                 output: args.output,
                 started: Instant::now(),
                 step: 0,
+                compact: args.compact,
                 idle: 0,
                 released: None,
                 captures: Vec::new(),

@@ -24,12 +24,17 @@ pub(in crate::desktop::layout) fn controls(ui: &mut egui::Ui, caption: Option<St
         Sense::click_and_drag(),
     );
     if let Some(title) = caption {
-        let galley =
-            ui.painter()
-                .layout_no_wrap(title, egui::FontId::proportional(13.), theme::MUTED);
+        let galley = ui.painter().layout_no_wrap(
+            title,
+            egui::FontId::proportional(13.),
+            theme::palette(ui.ctx()).muted,
+        );
         if galley.size().x < drag_width {
-            ui.painter()
-                .galley(drag.center() - galley.size() * 0.5, galley, theme::MUTED);
+            ui.painter().galley(
+                drag.center() - galley.size() * 0.5,
+                galley,
+                theme::palette(ui.ctx()).muted,
+            );
         }
     }
     if response.double_clicked() {
@@ -49,11 +54,11 @@ pub(in crate::desktop::layout) fn controls(ui: &mut egui::Ui, caption: Option<St
                 if index == 2 {
                     egui::Color32::from_rgb(181, 54, 71)
                 } else {
-                    theme::SURFACE
+                    theme::palette(ui.ctx()).surface
                 },
             );
         }
-        let stroke = Stroke::new(1.3, theme::TEXT);
+        let stroke = Stroke::new(1.3, theme::palette(ui.ctx()).text);
         let icon = Rect::from_center_size(rect.center(), Vec2::splat(ICON_SIZE));
         let command = match index {
             0 => {
@@ -71,7 +76,7 @@ pub(in crate::desktop::layout) fn controls(ui: &mut egui::Ui, caption: Option<St
                     ui.painter().rect(
                         icon.translate(vec2(-1., 1.)).shrink(1.),
                         1.,
-                        theme::PANEL,
+                        theme::palette(ui.ctx()).panel,
                         stroke,
                         StrokeKind::Inside,
                     );

@@ -51,15 +51,15 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
         let same = form.password == form.confirmation;
         if !valid && !form.password.is_empty() {
             ui.colored_label(
-                theme::ERROR,
+                theme::palette(ui.ctx()).error,
                 "Use 1 to 127 bytes without control characters.",
             );
         } else if !form.confirmation.is_empty() && !same {
-            ui.colored_label(theme::ERROR, "The passwords differ.");
+            ui.colored_label(theme::palette(ui.ctx()).error, "The passwords differ.");
         }
         let ready = valid && same && w.files.is_none() && !w.busy() && w.document.page().is_some();
         if ui
-            .add_enabled(ready, theme::primary("Choose destination…"))
+            .add_enabled(ready, theme::primary(ui, "Choose destination…"))
             .clicked()
         {
             owner = Some(ui.input(|i| i.viewport().clone()));

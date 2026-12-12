@@ -119,7 +119,7 @@ pub(super) fn paint(w: &Workspace, painter: &egui::Painter, image: Rect, scan: b
             painter.rect_stroke(
                 bounds,
                 0.,
-                Stroke::new(1.5, theme::TEXT),
+                Stroke::new(1.5, theme::palette(painter.ctx()).text),
                 StrokeKind::Inside,
             );
         }
@@ -128,9 +128,9 @@ pub(super) fn paint(w: &Workspace, painter: &egui::Painter, image: Rect, scan: b
             center,
             10.,
             if index == active {
-                theme::ACCENT
+                theme::palette(painter.ctx()).accent
             } else {
-                theme::TEXT
+                theme::palette(painter.ctx()).text
             },
         );
         painter.text(
@@ -138,7 +138,7 @@ pub(super) fn paint(w: &Workspace, painter: &egui::Painter, image: Rect, scan: b
             egui::Align2::CENTER_CENTER,
             (index + 1).to_string(),
             egui::FontId::monospace(12.),
-            theme::ACCENT_INK,
+            theme::palette(painter.ctx()).accent_ink,
         );
     }
 }

@@ -144,7 +144,7 @@ pub(super) fn paint(painter: &Painter, image: Rect, selection: Rect, dragging: b
     painter.rect_stroke(
         selection,
         0.0,
-        Stroke::new(1.5, theme::ACCENT),
+        Stroke::new(1.5, theme::palette(painter.ctx()).accent),
         StrokeKind::Inside,
     );
     for point in [
@@ -161,7 +161,7 @@ pub(super) fn paint(painter: &Painter, image: Rect, selection: Rect, dragging: b
             Rect::from_center_size(point, Vec2::splat(HANDLE_EDGE)),
             1.0,
             Color32::WHITE,
-            Stroke::new(1.0, theme::ACCENT_INK),
+            Stroke::new(1.0, theme::palette(painter.ctx()).accent),
             StrokeKind::Inside,
         );
     }

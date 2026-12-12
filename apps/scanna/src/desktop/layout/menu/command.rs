@@ -37,6 +37,7 @@ pub(super) enum Command {
     Page,
     Next,
     Previous,
+    Appearance(egui::ThemePreference),
 }
 
 impl Command {
@@ -76,7 +77,7 @@ impl Command {
             Page => (command, Key::L),
             Next => (plain, Key::PageDown),
             Previous => (plain, Key::PageUp),
-            Network | Sample | Insert | Rescan => return None,
+            Network | Sample | Insert | Rescan | Appearance(_) => return None,
         };
         Some(KeyboardShortcut::new(mods, key))
     }
@@ -88,6 +89,9 @@ impl Command {
         let has = w.document.page().is_some();
         if self == Cancel {
             return scanner.cancel.is_some() || scanner.feeder_batches().is_some();
+        }
+        if matches!(self, Appearance(_)) {
+            return true;
         }
         if w.worker.is_some() {
             return false;
@@ -117,7 +121,7 @@ impl Command {
                     && scanner.can_start_series()
                     && (self != Rescan || scanner.options.regions.len() <= 1)
             }
-            Open | Quit | Process | Fit | Bed => true,
+            Open | Quit | Process | Fit | Bed | Appearance(_) => true,
         }
     }
 
@@ -127,6 +131,7 @@ impl Command {
             return;
         }
         match self {
+            Appearance(preference) => ctx.set_theme(preference),
             Open => w.open_files(super::super::FileMode::Import, ctx),
             Export => w.open_export(ctx),
             ExportGroups => w.export_groups(ctx),

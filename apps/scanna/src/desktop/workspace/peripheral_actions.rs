@@ -303,7 +303,11 @@ impl Workspace {
             self.status.text = if preview || count == 0 {
                 error.to_string()
             } else {
-                format!("Kept {count} scanned page(s). {}", error)
+                format!(
+                    "Kept {}. {}",
+                    Status::quantity(count, "scanned page"),
+                    error
+                )
             };
             self.status.success = false;
         } else if report.canceled && self.status.details.is_empty() {
@@ -313,7 +317,10 @@ impl Workspace {
             } else if preview || count == 0 {
                 Status::message("Scan canceled.")
             } else {
-                Status::message(format!("Scan canceled. Kept {count} completed page(s)."))
+                Status::message(format!(
+                    "Scan canceled. Kept {}.",
+                    Status::quantity(count, "completed page")
+                ))
             };
         }
     }

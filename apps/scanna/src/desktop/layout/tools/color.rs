@@ -101,7 +101,7 @@ fn curve(ui: &mut Ui, levels: &mut Levels) {
         Sense::click_and_drag(),
     );
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 4., theme::BACKGROUND);
+    painter.rect_filled(rect, 4., theme::palette(ui.ctx()).background);
     let at = |[x, y]: [u8; 2]| {
         egui::pos2(
             rect.left() + rect.width() * f32::from(x) / 255.,
@@ -109,13 +109,22 @@ fn curve(ui: &mut Ui, levels: &mut Levels) {
         )
     };
     for s in [64, 128, 192] {
-        painter.line_segment([at([s, 0]), at([s, 255])], Stroke::new(1., theme::BORDER));
-        painter.line_segment([at([0, s]), at([255, s])], Stroke::new(1., theme::BORDER));
+        painter.line_segment(
+            [at([s, 0]), at([s, 255])],
+            Stroke::new(1., theme::palette(ui.ctx()).border),
+        );
+        painter.line_segment(
+            [at([0, s]), at([255, s])],
+            Stroke::new(1., theme::palette(ui.ctx()).border),
+        );
     }
     let points = &mut levels.curve;
     let mut previous = at([0, 0]);
     for &point in points.iter().chain(std::iter::once(&[255, 255])) {
-        painter.line_segment([previous, at(point)], Stroke::new(1.7, theme::ACCENT));
+        painter.line_segment(
+            [previous, at(point)],
+            Stroke::new(1.7, theme::palette(ui.ctx()).accent),
+        );
         previous = at(point);
     }
     for &point in points.iter() {

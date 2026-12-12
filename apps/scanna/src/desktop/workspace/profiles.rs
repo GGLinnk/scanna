@@ -216,7 +216,8 @@ impl Workspace {
                     }
                 }
                 self.scanner.status = Status::message(format!(
-                    "{count} AirScan device(s) found. Choose a scanner."
+                    "{} found. Choose a scanner.",
+                    Status::quantity(count, "AirScan device")
                 ));
             }
             Err(error) => {

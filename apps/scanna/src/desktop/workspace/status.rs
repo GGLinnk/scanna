@@ -15,6 +15,11 @@ impl Status {
         }
     }
 
+    pub(super) fn quantity(count: usize, noun: &str) -> String {
+        let suffix = if count == 1 { "" } else { "s" };
+        format!("{count} {noun}{suffix}")
+    }
+
     pub(super) fn success(text: impl Into<String>) -> Self {
         Self {
             success: true,

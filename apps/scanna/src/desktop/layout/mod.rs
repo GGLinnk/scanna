@@ -35,16 +35,16 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
     let active = workspace.worker.is_none();
     egui::Panel::top("title-bar")
         .exact_size(TITLE_HEIGHT)
-        .frame(egui::Frame::new().fill(theme::TITLE))
+        .frame(egui::Frame::new().fill(theme::palette(ui.ctx()).title))
         .show(ui, |ui| {
             ui.set_height(TITLE_HEIGHT);
             menu::draw(workspace, ui);
         });
     egui::Panel::top("toolbar")
-        .frame(theme::bar(HEADER_MARGIN))
+        .frame(theme::bar(ui.ctx(), HEADER_MARGIN))
         .show(ui, |ui| chrome::toolbar(workspace, ui, active));
     egui::Panel::bottom("status")
-        .frame(theme::bar(STATUS_MARGIN))
+        .frame(theme::bar(ui.ctx(), STATUS_MARGIN))
         .show(ui, |ui| chrome::status(workspace, ui));
     let scanner_width = if ui.available_width() < COMPACT_WINDOW_WIDTH {
         COMPACT_SCANNER_WIDTH
@@ -56,15 +56,15 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
     egui::Panel::left("scan-controls")
         .default_size(scanner_width)
         .size_range(COMPACT_SCANNER_WIDTH..=max_width)
-        .frame(theme::panel())
+        .frame(theme::panel(ui.ctx()))
         .show(ui, |ui| peripherals::scan::draw(workspace, ui));
     egui::Panel::bottom("document-pages")
-        .frame(theme::bar(STRIP_MARGIN))
+        .frame(theme::bar(ui.ctx(), STRIP_MARGIN))
         .show(ui, |ui| pages::draw(workspace, ui, active));
     egui::CentralPanel::default()
         .frame(
             egui::Frame::new()
-                .fill(theme::BACKGROUND)
+                .fill(theme::palette(ui.ctx()).background)
                 .inner_margin(theme::PADDING),
         )
         .show(ui, |ui| preview::draw(workspace, ui, active));
