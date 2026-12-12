@@ -159,7 +159,8 @@ impl eframe::App for Workspace {
                 ctx.request_repaint_after(WORKER_REFRESH);
             }
         }
-        if let Some(worker) = &self.worker {
+        if let Some(worker) = &mut self.worker {
+            worker.receive_pages(ctx);
             if let Some((image, dimensions)) = worker.take_scan_preview() {
                 self.scanner.live_dimensions = dimensions;
                 match &mut self.scanner.live_preview {

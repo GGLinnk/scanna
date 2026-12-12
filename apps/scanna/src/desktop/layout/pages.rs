@@ -12,6 +12,16 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     ui.horizontal(|ui| {
         ui.label(RichText::new("Pages").strong());
         ui.label(theme::muted(count.to_string()));
+        if let Some(worker) = &workspace.worker
+            && worker.received > 0
+        {
+            ui.separator();
+            ui.label(theme::muted(format!("Received {}", worker.received)));
+            for item in &worker.recent {
+                ui.add(egui::Image::new(item).max_width(28.).max_height(28.));
+            }
+            return;
+        }
         if let Some(index) = workspace.document.selection() {
             ui.add_enabled_ui(active, |ui| {
                 groups(workspace, ui, count);

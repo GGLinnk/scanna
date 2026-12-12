@@ -15,6 +15,9 @@ pub(super) use outcome::{AdjustmentResult, Outcome};
 pub(super) struct Worker {
     label: &'static str,
     result: Receiver<Outcome>,
+    incoming: Receiver<scanna::Page>,
+    pub(super) recent: std::collections::VecDeque<egui::TextureHandle>,
+    pub(super) received: usize,
     scan_preview: Arc<Mutex<Option<ScanFrame>>>,
 }
 
@@ -24,12 +27,19 @@ impl Worker {
         let (sender, result) = mpsc::channel();
         let scan_preview = Arc::<Mutex<Option<ScanFrame>>>::default();
         let mailbox = scan_preview.clone();
+        let (pages, incoming) = mpsc::channel();
+        let refresh = ctx.clone();
         let redraw = ctx.clone();
         let preview = ScanPreview::new(move |image| {
             *mailbox
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(image);
             redraw.request_repaint();
+        })
+        .on_page(move |page| {
+            if pages.send(page.clone()).is_ok() {
+                refresh.request_repaint_of(egui::ViewportId::ROOT);
+            }
         });
         let ctx = ctx.clone();
         std::thread::Builder::new()
@@ -42,7 +52,26 @@ impl Worker {
             label,
             result,
             scan_preview,
+            incoming,
+            recent: Default::default(),
+            received: 0,
         })
+    }
+
+    /// Keeps the most recent thumbnails while a feeder transfer is in progress.
+    pub(super) fn receive_pages(&mut self, ctx: &egui::Context) {
+        const LIMIT: usize = 4;
+        for page in self.incoming.try_iter() {
+            self.received += 1;
+            if self.recent.len() >= LIMIT {
+                self.recent.pop_front();
+            }
+            self.recent.push_back(super::theme::texture(
+                ctx,
+                "incoming-page",
+                &page.thumbnail(),
+            ));
+        }
     }
 
     /// Takes the newest scan frame, discarding frames superseded before the UI could draw them.
