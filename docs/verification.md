@@ -21,8 +21,9 @@ The [desktop scenario](../apps/scanna/examples/verify_desktop.rs) sends input to
 It uses sample sheets, synthetic files and a disposable output directory.
 Frame requests capture application surfaces only.
 The script verifies series advancement, menu mnemonics, page rotation, simultaneous windows, three imported images and a five-page PDF reopened with an independent parser.
-It checks seven window centers with a tolerance of two physical pixels when the host exposes bounds.
+It checks thirteen window centers with a tolerance of two physical pixels when the host exposes bounds.
 The folder window uses a deliberately moved profile window as its parent.
+The model chooser uses a separately moved analysis window as its parent.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
 
@@ -30,7 +31,7 @@ A missing position is reported separately on desktops that restrict positioning.
 
 | Target | Evidence | Still needed |
 | --- | --- | --- |
-| Windows x64 | Local native runs at both sizes, WIA callback and cancellation tests, PDF reopening and text extraction | Physical WIA flatbed and duplex order, printer output, mixed-scale monitors |
+| Windows x64 | [Hosted run](https://github.com/GGLinnk/scanna/actions/runs/48914211235/job/150436986807), local native runs at both sizes, WIA callback and cancellation tests, PDF reopening and text extraction | Physical WIA flatbed and duplex order, printer output, mixed-scale monitors |
 | Linux x64 | [X11 run](https://github.com/GGLinnk/scanna/actions/runs/48914211235/job/150436987033) with Xvfb, software graphics and seven measured centers | Physical SANE devices, CUPS output and a Wayland session |
 | macOS ARM64 | [Native run](https://github.com/GGLinnk/scanna/actions/runs/48914211235/job/150436987124) with seven measured centers and a five-page export | Physical Image Capture devices, driver capabilities and CUPS output |
 | AirScan | [Loopback test](../crates/scanna/tests/airscan.rs) for a duplex job and endpoint checks | Network discovery, TLS and cancellation on real devices |
@@ -49,7 +50,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [ScanPro integrations](https://github.com/mica-alex/ScanPro#scanpro) | Local OCR and deterministic document naming | OS-specific OCR, optional local model services, post-save commands and a macOS SANE fallback remain gaps. |
 | [Open Scanline processing](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Regions, curves, balance, film, dust, grain, sharpening, descreening, orientation and cleanup | RGB dust filtering needs a physical film comparison. |
 | [Open Scanline export](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Multipage PDF and TIFF, raster formats, batch conversion and password protection | [Protection tests](../crates/scanna/tests/protected.rs) verify decryption and invalid passwords. |
-| [Open Scanline extensions](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Local printed-text recognition with bundled ONNX models | User-supplied inference, external recognition engines and JPEG XL require separate coverage. |
+| [Open Scanline extensions](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Local printed-text recognition with bundled ONNX models | [Inference tests](../crates/scanna/tests/inference.rs) cover user-selected models and numeric samples. JPEG XL round trips through a separate decoder. External recognition engines remain a gap. |
 | [pagescan acquisition](https://docs.rs/pagescan/latest/pagescan/) | Discovery, capability checks, synchronous acquisition, background task, cancellation and device reservations | Driver testing is pending and legacy WIA 1.0 is unsupported. |
 | [pagescan output](https://docs.rs/pagescan/latest/pagescan/output/) | Ordered snapshots, folder output and multipage PDF | [Executable tests](../apps/scanna/tests/commands.rs) run the compiled binary on synthetic images. |
 

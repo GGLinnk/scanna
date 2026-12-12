@@ -12,7 +12,8 @@ Use the desktop, the command line or the Rust library.
 - Save device settings, adjustments and output rules in named profiles.
 - Correct levels, curves, color, skew, grain, dust and film negatives.
 - Recognize printed text locally and export a searchable or password-protected PDF.
-- Save multipage TIFF, text, PNG, JPEG, WebP, BMP and GIF files.
+- Save multipage TIFF, text, PNG, JPEG, WebP, BMP, GIF and JPEG XL files.
+- Run trusted local ONNX image models and inspect their numeric output.
 - Organize output by group, page count, document date and sender.
 - Send the current selection to a print queue.
 
@@ -108,6 +109,8 @@ Use the underlined letters, arrows, Enter and Escape to navigate.
 | `Ctrl+Left`, `Ctrl+Right` | Move the current page earlier or later. |
 | `Page Up`, `Page Down` | Navigate the document. |
 | `Ctrl+E` | Switch between capture and adjustments. |
+| `Ctrl+Shift+I` | Analyze the current page with a local model. |
+| `Ctrl+Shift+D` | Show details for the latest operation error. |
 | `Ctrl+Shift+T` | Read text from the selection. |
 | `Ctrl+0` | Fit to view. |
 | `Ctrl+B` | Show the scanner bed. |
@@ -151,6 +154,9 @@ Run `scanna scan --help` or `scanna convert --help` for input ranges and accepte
 | `scanna scan --device https://scanner.local/eSCL --folder scans` | Acquire from an explicit endpoint. |
 | `scanna convert sheet.png --region 0,0,0.5,1 --region 0.5,0,1,1 -o spread.pdf` | Split one sheet into left and right pages. |
 | `scanna convert a.png b.png --groups A,B --folder out --name "{group}/Scan {counter:02}" --also png` | Write PDFs and individual PNGs in two folders. |
+| `scanna read scan.png --json` | Print recognized word coordinates and rotation as one JSON record per page. |
+| `scanna read scan.png --detection detect.onnx --recognition read.onnx` | Use a compatible local pair of OCR models. |
+| `scanna onnx scan.png --model classifier.onnx --width 224 --height 224 --limit 8` | Return tensor names, shapes, counts and numeric samples as JSON. |
 | `scanna convert scan.png --deskew --trim --ocr -o text.pdf` | Straighten, trim and recognize a page. |
 | `scanna convert scan.png --password-stdin -o locked.pdf` | Read a password from the first line of piped input. |
 | `scanna convert page.png --print-to Office` | Submit a job to the named queue. |
@@ -199,10 +205,30 @@ The built-in recognition models work best on printed English.
 Review names, numbers, accented characters and reading order before filing.
 Dust reduction works on visible pixels and does not require an infrared channel.
 
+## Image models
+
+Use **Page > Analyze page** to inspect a local model or the recognized words and their positions.
+Select a trusted model and choose the expected input layout and pixel scale.
+A fixed input dimension from the model takes precedence over a requested size.
+The image analysis window displays up to 32 values per output.
+Only use trusted models whose memory and compute requirements fit this computer.
+
+| Option | Meaning |
+| --- | --- |
+| `--layout` | Choose `auto`, `nchw` for channels first or `nhwc` for channels last. |
+| `--normalization` | Choose `zero-to-one`, `minus-one-to-one`, `raw` or `imagenet`. |
+| `--width` | Width for dynamic inputs, supplied with height. |
+| `--height` | Height for dynamic inputs, supplied with width. |
+| `--input-name` | Require the named input on a single-input image model. |
+| `--output-name` | Return only this output. |
+| `--limit` | Maximum numeric samples per output, defaulting to 16. |
+
 ## Rust library
 
 Use [scanna](crates/scanna/src/lib.rs) for acquisition, editing, batch export and printing.
 The library has no dependency on the desktop.
+Use `ScanTask::start` and poll it from a running event loop for non-blocking acquisition.
+Attach a `ScanPreview::on_page` callback to receive completed physical pages before the batch ends.
 A local image conversion needs no scanner.
 
 ```rust
