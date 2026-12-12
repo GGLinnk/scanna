@@ -48,6 +48,36 @@ Discovery sends local multicast queries when requested.
 An explicit URL can be used without discovery.
 The sample scanner runs offline without a scanner driver.
 
+### Choose an AirScan mode
+
+Use **Source** to choose the input and scan mode together.
+For example, one feeder may offer **Duplex · RGB · 300 DPI** and **Duplex · Gray · 600 DPI**.
+Each choice shows only its supported resolution and color controls.
+A fixed resolution appears in the source name.
+Scanna checks the settings again before asking the scanner to feed paper.
+
+Use `scanna devices --airscan https://scanner.local` to inspect just that service.
+The output lists the source ID, label, resolutions and colors in separate columns.
+The environment variable is `SCANNA_DEVICES_AIRSCAN`.
+This mode skips native discovery and multicast.
+
+| Command | Result |
+| --- | --- |
+| `scanna scan --device https://scanner.local --source duplex --color gray --dpi 600 -o pages.tiff` | Choose the first compatible mode for the duplex feeder. |
+| `scanna scan --device https://scanner.local --source duplex-2 --pages 4 -o pages.pdf` | Use that exact mode if listed and stop after four faces. |
+
+The base IDs are `platen`, `adf` and `duplex`.
+Use a numbered ID only with the scanner that advertised it.
+The two resolution axes must support the same DPI.
+A physical scan rectangle must fit the scanner's limits, including any minimum width and height.
+
+A single network response can contain several feeder images.
+Scanna counts each one, even across TIFF directories and consecutive responses.
+An interruption leaves the completed images available.
+The face limit stops decoding before the next image, but the scanner may already have fed those sheets.
+Transfer order determines the side and your active job determines the group.
+An ordinary TIFF import still restores its saved sides and group names.
+
 ### AirScan and private HTTPS authorities
 
 Open **Profiles and devices > Devices** and enter a service URL or choose **Discover**.
@@ -502,7 +532,7 @@ A configured external program can still open its own windows.
 | `scanna front.png back.jpg` | Open images in the desktop. |
 | `scanna --headless --export book.tif front.png back.jpg` | Write one TIFF in input order and refuse desktop startup if the export option is missing. |
 | `scanna --headless info --no-probe` | Report the host, build and configured profile without opening a window or enumerating devices. |
-| `scanna devices` | List local IDs, sources and resolutions. |
+| `scanna devices` | List local IDs, sources, resolutions and colors. |
 | `scanna devices --network` | Include discovered AirScan services. |
 | `scanna --config studio.json config --init` | Create a separate store without replacing an existing file. |
 | `scanna --config studio.json config --show` | Check and display that store as JSON. |
@@ -1403,6 +1433,10 @@ Use `ScanSeries::group` to inspect the group for the next acquisition.
 Pass `GroupName::new("Receipts")` or `None` to `ScanSeries::set_group` between captures.
 Process each new batch with the current `ScanSeries::profile`.
 The setter leaves the timer unchanged, so pause it before requesting input.
+Use [`Scanner::source_index`](crates/scanna/src/scanner/device.rs) on the results of `scanner::sources` to match an AirScan input, resolution and color.
+Pass the selected mode to `Source::request` for a capture or preview.
+Desktop hosts can open a single known scanner with [`Workspace::for_scanner`](apps/scanna/src/desktop/workspace/mod.rs).
+It loads the controls asynchronously and leaves stored preferences alone.
 Desktop hosts can use `Workspace::configure_feeder_series` with an advertised feeder ID, delay and optional batch count.
 Use `Document::group_counts` for group names and sizes in order of first appearance.
 Call [`Page::include_group_in_tiff(true)`](crates/scanna/src/document/page/tiff_group.rs) on the final export copies after processing.
@@ -1532,6 +1566,8 @@ Use `ImageModel::open` to reuse a model in the calling application.
 Use `ScanProfile::save_batch_protected` for grouped PDFs with a password supplied at export time.
 A local image conversion needs no scanner.
 Use `ImportBatch::visit_path` to process pages as they decode.
+Use [`ImportBatch::visit_encoded`](crates/scanna/src/document/batch.rs) for the same ownership and early stop behavior on a byte slice.
+Use `Page::from_encoded` to read only the first image.
 Return `ControlFlow::Break` with the desired result to stop before the next TIFF directory.
 Use `ImportBatch::from_paths` to collect all readable pages and any errors across files.
 
