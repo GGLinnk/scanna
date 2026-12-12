@@ -16,6 +16,7 @@ pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui:
     let panel = egui::Panel::bottom("scan-actions").frame(egui::Frame::NONE);
     super::super::bottom_panel(ui, panel, |ui| actions(workspace, ui, active));
     ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = theme::SECTION_SPACE * 2.;
         if theme::tab(ui, !workspace.edits.adjusting, "Capture").clicked() {
             workspace.edits.adjusting = false;
             workspace.edits.focus_curve = false;
@@ -38,6 +39,11 @@ pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui:
                 series::summary(workspace, ui, session);
                 return;
             }
+            let tall = ui.ctx().viewport_rect().height() >= COMPACT_HEIGHT;
+            ui.spacing_mut().item_spacing = egui::vec2(
+                theme::SECTION_SPACE + theme::ACTION_PADDING,
+                theme::ACTION_PADDING,
+            );
             ui.add_enabled_ui(settings_enabled, |ui| device(workspace, ui));
             if let Some(worker) = &workspace.scanner_worker {
                 ui.horizontal(|ui| {
@@ -71,8 +77,17 @@ pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui:
                 workspace.choose_sample(ui.ctx());
             }
             ui.add_enabled_ui(settings_enabled, |ui| {
+                ui.add_space(if tall {
+                    theme::SECTION_SPACE + theme::ACTION_PADDING
+                } else {
+                    theme::ITEM_SPACE
+                });
                 settings(workspace, ui);
-                theme::separate_sections(ui);
+                ui.add_space(if tall {
+                    theme::SECTION_SPACE * 2.
+                } else {
+                    theme::SECTION_SPACE
+                });
                 profile_controls(workspace, ui);
             });
         });
@@ -90,19 +105,30 @@ fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
         .labelled_by(group.id);
     };
     if scanner.can_start_series() {
+        let tall = ui.ctx().viewport_rect().height() >= COMPACT_HEIGHT;
+        if tall {
+            group_editor(ui, &mut scanner.options.group);
+            theme::separate_groups(ui);
+            ui.label(theme::emphasis("Series settings").heading());
+            ui.add_space(theme::SECTION_SPACE);
+        }
         let gap = ui.spacing().item_spacing.x;
         let width = (ui.available_width() - 2. * gap - SERIES_TIME_WIDTH - CAPTURE_LIMIT_WIDTH)
             .max(MINIMUM_GROUP_WIDTH);
         ui.horizontal_top(|ui| {
+            if !tall {
+                ui.vertical(|ui| {
+                    ui.set_width(width);
+                    group_editor(ui, &mut scanner.options.group);
+                });
+            }
+            let column_width = (ui.available_width() - gap) / 2.;
             ui.vertical(|ui| {
+                let width = if tall { column_width } else { SERIES_TIME_WIDTH };
                 ui.set_width(width);
-                group_editor(ui, &mut scanner.options.group);
-            });
-            ui.vertical(|ui| {
-                ui.set_width(SERIES_TIME_WIDTH);
                 let label = ui.label(theme::emphasis("Delay"));
                 ui.add_sized(
-                    [SERIES_TIME_WIDTH, theme::FIELD_HEIGHT],
+                    [width, theme::FIELD_HEIGHT],
                     egui::DragValue::new(&mut scanner.options.interval_seconds).custom_formatter(
                         |seconds, _| {
                             if seconds == 0. {
@@ -119,10 +145,11 @@ fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
                 );
             });
             ui.vertical(|ui| {
-                ui.set_width(CAPTURE_LIMIT_WIDTH);
+                let width = if tall { column_width } else { CAPTURE_LIMIT_WIDTH };
+                ui.set_width(width);
                 let label = ui.label(theme::emphasis("Scans"));
                 ui.add_sized(
-                    [CAPTURE_LIMIT_WIDTH, theme::FIELD_HEIGHT],
+                    [width, theme::FIELD_HEIGHT],
                     egui::DragValue::new(&mut scanner.capture_limit)
                         .custom_formatter(|count, _| {
                             if count == 0. { "Any".into() } else { format!("{count:.0}") }
@@ -183,7 +210,7 @@ fn device(workspace: &mut Workspace, ui: &mut egui::Ui) {
     let mut refresh = false;
     let label = ui
         .horizontal(|ui| {
-            let label = ui.label(theme::emphasis("Scanner"));
+            let label = ui.label(theme::emphasis("Scanner").heading());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 refresh = ui
                     .add(theme::quiet("Refresh"))
@@ -205,6 +232,7 @@ fn device(workspace: &mut Workspace, ui: &mut egui::Ui) {
             .selected_text(name)
             .truncate()
             .show_ui(ui, |ui| {
+                theme::menu_list(ui);
                 for (index, scanner) in workspace.scanner.devices.iter().enumerate() {
                     ui.selectable_value(&mut selected, index, &scanner.label);
                 }
@@ -229,6 +257,7 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
             .selected_text(name)
             .truncate()
             .show_ui(ui, |ui| {
+                theme::menu_list(ui);
                 for (index, source) in workspace.scanner.sources.iter().enumerate() {
                     ui.selectable_value(&mut selected, index, &source.label);
                 }
@@ -261,24 +290,31 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
             |value| color_label(value).to_owned(),
         )
     };
-    let compact = ui.input(|input| input.content_rect().height() < COMPACT_HEIGHT)
-        && source.is_some_and(|s| {
-            [&s.resolution, &s.color].into_iter().all(|control| {
-                matches!(
-                    control,
-                    Some(Control {
-                        values: Values::List(_),
-                        ..
-                    })
-                )
-            })
-        });
+    let tall = ui.ctx().viewport_rect().height() >= COMPACT_HEIGHT;
+    ui.add_space(if tall {
+        theme::SECTION_SPACE + theme::ACTION_PADDING
+    } else {
+        theme::ITEM_SPACE
+    });
+    let compact = source.is_some_and(|s| {
+        [&s.resolution, &s.color].into_iter().all(|control| {
+            matches!(
+                control,
+                Some(Control {
+                    values: Values::List(_),
+                    ..
+                })
+            )
+        })
+    });
     let mut changed = if compact {
         ui.columns(COMPACT_COLUMNS, |columns| {
             resolution_field(&mut columns[0]) | color_field(&mut columns[1])
         })
     } else {
-        resolution_field(ui) | color_field(ui)
+        let resolution_changed = resolution_field(ui);
+        theme::separate_sections(ui);
+        resolution_changed | color_field(ui)
     };
     if let Some(source) = source {
         for (title, control, setting) in [
@@ -291,6 +327,9 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
         }
     }
     if source.is_some() {
+        if tall {
+            theme::separate_sections(ui);
+        }
         let before = workspace.scanner.area;
         let mut enabled = before.is_some();
         if ui.checkbox(&mut enabled, "Limit scan area").on_hover_text(
@@ -372,6 +411,7 @@ fn number(
                 .selected_text(short)
                 .truncate()
                 .show_ui(ui, |ui| {
+                    theme::menu_list(ui);
                     for &item in values {
                         ui.selectable_value(value, item, label(item));
                     }

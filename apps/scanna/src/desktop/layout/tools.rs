@@ -35,21 +35,28 @@ pub(super) fn adjustments(w: &mut Workspace, ui: &mut egui::Ui) {
         if cleanup.tone == Tone::Document {
             ui.label(theme::muted("Paper converts the result to black and white."));
         }
+        theme::separate_sections(ui);
         color::slider(ui, "Brightness", &mut cleanup.brightness, Cleanup::MAX_BRIGHTNESS, "");
+        theme::separate_sections(ui);
         color::slider(ui, "Contrast", &mut cleanup.contrast, Cleanup::MAX_CONTRAST, "%");
         theme::separate_sections(ui);
+        ui.label(theme::emphasis("Page cleanup"));
         for (setting, label) in [
             (&mut cleanup.white_balance, "White balance"),
             (&mut cleanup.auto_orient, "Orient printed pages"),
             (&mut cleanup.deskew, "Straighten text"),
             (&mut cleanup.trim, "Trim margins"),
             (&mut cleanup.sharpen, "Sharpen"),
-            (&mut cleanup.mirror, "Flip horizontally"),
-            (&mut cleanup.flip, "Flip vertically"),
+
             (&mut cleanup.skip_blank, "Remove blank pages"),
         ] {
             ui.checkbox(setting, label);
         }
+        theme::separate_sections(ui);
+        ui.label(theme::emphasis("Orientation"));
+        ui.checkbox(&mut cleanup.mirror, "Flip horizontally");
+        ui.checkbox(&mut cleanup.flip, "Flip vertically");
+        theme::separate_sections(ui);
         if cleanup.color_profile.is_some() {
             ui.label(theme::muted("Scanner color correction enabled"));
         }
