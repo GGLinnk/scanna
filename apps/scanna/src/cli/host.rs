@@ -44,6 +44,14 @@ pub(crate) struct Request {
         requires = "out"
     )]
     rotate_backs: bool,
+    /// Omit only blank backs of a complete duplex transfer.
+    #[arg(
+        long,
+        env = "SCANNA_PLUGIN_SKIP_BLANK_BACKS",
+        hide_env_values = true,
+        requires = "out"
+    )]
+    skip_blank_backs: bool,
     /// Select a profile by name instead of the active one.
     #[arg(
         env = "SCANNA_PLUGIN_PROFILE",
@@ -134,6 +142,7 @@ impl Request {
             area: None,
             page_limit: self.pages,
             back: super::back_side(self.rotate_backs),
+            skip_blank_backs: self.skip_blank_backs,
             progress: None,
             group_controls: false,
             device,

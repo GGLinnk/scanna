@@ -1,5 +1,6 @@
 mod adjustments;
 mod arguments;
+mod blank_backs;
 pub(crate) mod capture;
 mod color;
 mod host;
@@ -195,6 +196,8 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             images,
             select_pages,
             rotate_selected_backs,
+            skip_blank_backs,
+            skip_selected_blank_backs,
             region,
             book_spread,
             page_region,
@@ -210,9 +213,15 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
         })) => {
             let mut pages =
                 import_views(images, rotate_backs, rotate_selected_backs, &page_region)?;
+            let skipped = blank_backs::BlankBacks::identify(
+                &pages,
+                skip_blank_backs,
+                skip_selected_blank_backs,
+            )?;
             if let Some(selection) = select_pages {
                 selection.retain(&mut pages)?;
             }
+            skipped.remove(&mut pages)?;
             let profile = ScanProfile {
                 regions: if book_spread {
                     Page::BOOK_SPREAD.to_vec()
@@ -306,16 +315,25 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             select_group,
             select_pages,
             rotate_selected_backs,
+            skip_selected_blank_backs,
             move_pages,
             move_to,
             options,
         })) => {
             let mut profile = options.profile(false, config)?;
+            if options.skip_blank_backs || skip_selected_blank_backs.is_some() {
+                blank_backs::check_cleanup(&profile)?;
+            }
             let mut pages = import_views(
                 images,
                 options.rotate_backs,
                 rotate_selected_backs,
                 &page_region,
+            )?;
+            let skipped = blank_backs::BlankBacks::identify(
+                &pages,
+                options.skip_blank_backs,
+                skip_selected_blank_backs,
             )?;
             if !input_group.is_empty() {
                 if input_group.len() != pages.len() {
@@ -337,6 +355,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             if let (Some(selection), Some(movement)) = (move_pages, move_to) {
                 selection.reorder(&mut pages, movement)?;
             }
+            skipped.remove(&mut pages)?;
             let password = options.password(&profile)?;
             let pages = profile.process(pages)?;
             options.save(
@@ -393,6 +412,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 area: scan_area,
                 page_limit: pages,
                 back: back_side(options.rotate_backs),
+                skip_blank_backs: options.skip_blank_backs,
                 progress: progress.then(capture::Progress::start).transpose()?,
                 group_controls: profile.batch.per_group
                     && options.groups.is_empty()

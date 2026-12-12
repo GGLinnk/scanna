@@ -24,6 +24,15 @@ pub(crate) struct ReadArgs {
         value_name = "LIST"
     )]
     pub rotate_selected_backs: Option<scanna::PageSelection>,
+    /// Skip only blank backs in this front-first list of original pages.
+    #[arg(
+        long,
+        env = "SCANNA_READ_SKIP_SELECTED_BLANK_BACKS",
+        hide_env_values = true,
+        conflicts_with = "skip_blank_backs",
+        value_name = "LIST"
+    )]
+    pub skip_selected_blank_backs: Option<scanna::PageSelection>,
     /// Read each rectangle in order on every input page.
     #[arg(long, env = "SCANNA_READ_REGION", hide_env_values = true, value_parser = super::region)]
     pub region: Vec<[f32; 4]>,
@@ -38,6 +47,9 @@ pub(crate) struct ReadArgs {
     /// Turn even input pages 180 degrees before selection, cropping and recognition.
     #[arg(long, env = "SCANNA_READ_ROTATE_BACKS", hide_env_values = true)]
     pub rotate_backs: bool,
+    /// Omit blank backs before cropping. Keep blank fronts.
+    #[arg(long, env = "SCANNA_READ_SKIP_BLANK_BACKS", hide_env_values = true)]
+    pub skip_blank_backs: bool,
     /// Override the default crops on one original input page. Repeat in output order.
     #[arg(
         long,

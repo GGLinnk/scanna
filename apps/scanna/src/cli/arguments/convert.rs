@@ -59,6 +59,15 @@ pub(crate) struct ConvertArgs {
         value_name = "LIST"
     )]
     pub rotate_selected_backs: Option<scanna::PageSelection>,
+    /// Skip only blank backs in this front-first list of original pages.
+    #[arg(
+        long,
+        env = "SCANNA_SKIP_SELECTED_BLANK_BACKS",
+        hide_env_values = true,
+        conflicts_with = "skip_blank_backs",
+        value_name = "LIST"
+    )]
+    pub skip_selected_blank_backs: Option<scanna::PageSelection>,
     /// Move pages by their position after page and group selection, for example 1,3-5.
     #[arg(
         long,

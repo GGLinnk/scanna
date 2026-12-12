@@ -410,6 +410,9 @@ pub(crate) struct Options {
     /// Input files must alternate fronts and backs, starting with a front.
     #[arg(long, env = "SCANNA_ROTATE_BACKS", hide_env_values = true)]
     pub rotate_backs: bool,
+    /// Omit blank backs before cropping. Keep blank fronts.
+    #[arg(long, env = "SCANNA_SKIP_BLANK_BACKS", hide_env_values = true)]
+    pub skip_blank_backs: bool,
     /// Produce a searchable PDF with local text recognition.
     #[arg(
         env = "SCANNA_OCR",

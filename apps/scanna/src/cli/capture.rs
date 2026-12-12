@@ -25,6 +25,7 @@ pub(super) struct Capture {
     pub area: Option<scanna::ScanArea>,
     pub page_limit: Option<u32>,
     pub back: scanna::DuplexBack,
+    pub skip_blank_backs: bool,
     pub progress: Option<Progress>,
     pub group_controls: bool,
     pub color: Option<String>,
@@ -42,6 +43,12 @@ impl Capture {
         let source = self.prepare(profile)?;
         if self.back != scanna::DuplexBack::AsScanned && !(source.feeder && source.duplex) {
             bail!("Choose a duplex feeder to use --rotate-backs");
+        }
+        if self.skip_blank_backs {
+            super::blank_backs::check_cleanup(profile)?;
+            if !(source.feeder && source.duplex) {
+                bail!("Choose a duplex feeder to use --skip-blank-backs");
+            }
         }
         if let Some(edit) = edit {
             *profile = edit.prepare(profile)?;
@@ -183,8 +190,11 @@ impl Capture {
                 Err(scanna::ScannerError::FeederEmpty) if repeated => {}
                 Err(_) if cancel.load(Ordering::Relaxed) => return Err(Interrupted.into()),
                 Err(error) => return Err(error.into()),
-                Ok(report) => {
+                Ok(mut report) => {
                     empty = report.batch.pages.is_empty();
+                    if self.skip_blank_backs && !cancel.load(Ordering::Relaxed) {
+                        report.skip_blank_backs();
+                    }
                     if !empty {
                         let before = pages.len();
                         current.process_into(report.batch.pages, pages)?;
