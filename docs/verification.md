@@ -17,6 +17,9 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo test --locked --release -p scanna-app --no-default-features` | Run console tests without linking the desktop. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna --test duplex_back` | Check physical pairing, page callbacks, cropping and interruption. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --test commands -- duplex_back::` | Compare selected pairs, feeder groups, host output and recognition. |
+| `cargo test --manifest-path Cargo.toml --release --locked -p scanna --test blank_backs` | Check blank fronts, incomplete pairs, transparent originals and printed sides with white crops. |
+| `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --test commands -- blank_backs::` | Verify physical counts, retained output, host settings and protected destinations. |
+| `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --lib -- blank_back feeder_fields_fit the_compact_feeder` | Exercise review, undo, source changes and the visible bounds of feeder fields. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna --test corrections` | Check text revisions, isolation, word positions and Unicode extraction. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --no-default-features --test commands -- corrections::` | Apply valid revisions and verify preservation after a late failure. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --lib -- reading::apply::tests` | Exercise correction history, selection changes and unsaved content. |
@@ -86,18 +89,18 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.29 local runner completed the following checks.
+The 0.2.30 local runner completed the following checks.
 
 | Configuration | Windows x64 | Ubuntu x64 under WSL |
 | --- | ---: | ---: |
-| Workspace with all features | 490 | 476 |
-| Console | 99 | 99 |
+| Workspace with all features | 505 | 491 |
+| Console | 104 | 104 |
 | Driver checks | 1 | 8 |
-| Total | 590 | 583 |
+| Total | 610 | 603 |
 
 The separate child input isolation test passed on both hosts.
 
-The Windows console also passed all 89 command tests in an unoptimized build.
+The Windows console also passed all 94 command tests in an unoptimized build.
 
 The debug build previously exhausted the Windows stack on startup.
 The parser now handles scanning, conversion, reading and model analysis in separate argument types.
@@ -108,7 +111,7 @@ Each run reopened two three-page PDFs, six five-page PDFs and two six-page PDFs 
 Each host also reopened two pairs of encrypted group PDFs.
 With X11 at 150 percent scale, each axis of all 68 comparisons differed by at most half a physical pixel.
 The scaled workspace frames measured 1830 by 1170 and 1320 by 870 pixels.
-A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 176 application frames and reopened the same fourteen PDFs and two text files.
+A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 192 application frames and reopened the same fourteen PDFs and two text files.
 The Wayland backend provided no window positions for the 68 comparisons.
 The compositor controls placement on that backend.
 The local macOS ARM64 check was a cross-target Clippy pass.
@@ -599,6 +602,50 @@ For color, rotating before JPEG encoding can change the decoded samples.
 The decoded RGB values matched independently exported references in the same orientation.
 The colored markers also moved to the opposite corners on exactly the expected pages.
 
+## Skipping blank backs
+
+[ScanPro](https://github.com/mica-alex/ScanPro#scanpro) describes discarding blank backs of one-sided originals during duplex acquisition.
+Scanna offers [a source setting and a separate review command](../README.md#skip-blank-backs).
+The default keeps all sides.
+A blank front stays in its position even when both sides of the sheet are blank.
+This check does not separate documents at blank sheets.
+
+The [mixed sample](../crates/scanna/src/scanner/sample.rs) supplies eight sides with four blank images.
+Sides 2 and 6 are blank backs.
+Sides 3 and 5 are blank fronts.
+The filter keeps sides 1, 3, 4, 5, 7 and 8.
+
+The [library tests](../crates/scanna/tests/blank_backs.rs) check transparent and 16-bit originals, empty crops of printed backs and incomplete transfers.
+The [console tests](../apps/scanna/tests/commands/blank_backs.rs) report sixteen sides across two batches.
+Each group contains twelve ordered half-page views.
+The same tests check original numbering after moves, host overrides, conflicting options and existing output files.
+
+The [desktop scenario](../apps/scanna/examples/verify_desktop.rs) enables the filter from the Scan menu and finishes a feeder series early.
+Undo restores the eight original sides.
+The Tools command marks two backs and focuses the first match.
+Deletion, undo and the keyboard commands reproduce the same six sides.
+[Insertion tests](../apps/scanna/src/desktop/workspace/tests/placement.rs) cover recovery before undoing the insertion.
+[Series tests](../apps/scanna/src/desktop/workspace/tests/series.rs) check recounting, crop failures and interruptions.
+The [pointer test](../apps/scanna/src/desktop/layout/menu/interaction.rs) changes the source and checks the conflict with general blank removal.
+
+The [layout test](../apps/scanna/src/desktop/layout/tests.rs) checks the full bounds of the three feeder fields against the clip rectangle at 580, 719, 720, 755, 756 and 780 points.
+It runs in both themes at 100, 125, 150 and 200 percent scale.
+At 720 points, an extra heading originally pushed the controls below the visible panel.
+The group boundary now stays in place and the heading returns at 756 points.
+
+The eight 0.2.30 layouts produced 768 frames.
+Each included native resizes to 720 and 756 points.
+The top and bottom edges of all three fields were visible after both resizes.
+The sampled capitals of the new menu labels and shortcuts shared a vertical center.
+Their minimum measured contrast was 8.38 to 1 in the light theme and 9.59 to 1 in the dark theme.
+
+MuPDF on Windows and Poppler on Ubuntu reopened the filtered and original searchable PDFs from both programs in each archive.
+All six retained grayscale images matched their counterparts byte for byte after correcting back orientation.
+The four printed sides kept the searchable number 42871.
+Neither retained blank front produced text.
+These results use the sample feeder.
+Physical feed order, paper tint and faint printing still require a device check.
+
 ## Interrupted scans and retained pages
 
 The [file scanner tests](../crates/scanna/tests/file_scanner.rs) use a three-page TIFF at 254 DPI.
@@ -652,7 +699,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 
 | Reference | Scanna behavior | Verification or gap |
 | --- | --- | --- |
-| [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) cover order and polling. [Group changes](#changing-the-next-group) cover future scans. [Duplex groups](#duplex-groups) verify face order after blank removal. [Back rotation](#turning-duplex-backs) covers separate feeder batches and marked pages. [Interruption checks](#interrupted-scan-feedback) verify the last received regions. |
+| [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) cover order and polling. [Group changes](#changing-the-next-group) cover future scans. [Duplex groups](#duplex-groups) verify face order after blank removal. [Back rotation](#turning-duplex-backs) covers separate feeder batches and marked pages. [Blank backs](#skipping-blank-backs) checks filtering and review while preserving fronts. [Interruption checks](#interrupted-scan-feedback) verify the last received regions. |
 | [ScanPro editing](https://github.com/mica-alex/ScanPro#scanpro) | Insert, rescan, rotate, group, rearrange, remove, undo and redo | [Book spreads](#book-spreads-and-numbered-crops), [scan placement](#scan-insertion-and-replacement) and [selection moves](#moving-pages) exercise edits and retained pages. |
 | [ScanPro output](https://github.com/mica-alex/ScanPro#scanpro) | Direct and automatic filing, filename preview, formatted dates, group limits and extra formats | [Workflow tests](../crates/scanna/tests/workflow.rs) check traversal, collisions, grouping, date extraction and preview accuracy. [Command tests](../apps/scanna/tests/commands.rs) verify refusal to overwrite before acquisition. |
 | [ScanPro PDF](https://github.com/mica-alex/ScanPro#scanpro) | Searchable PDF and original JPEG reuse for eligible unedited pages | [JPEG tests](../crates/scanna/tests/jpeg.rs) verify byte identity and cropped image replacement. |
@@ -1141,3 +1188,7 @@ Record the OS, model, driver, source, requested and observed resolution, orienta
 8. Interrupt a transfer and verify that the device releases the job and keeps completed pages.
 9. Crop and rotate a printed text sheet, then search for and select a known line in an independent PDF viewer.
 10. Print a selected group, check page order and measure the output against the requested paper size.
+11. Feed four sheets with a mark on the front of sheet 1, the back of sheet 2 and both sides of sheet 4.
+12. Compare the full stack against **Skip blank backs** and verify that both blank fronts survive.
+13. Restore the original sides with Undo and review the two blank backs before deletion.
+14. Repeat on tinted paper with light handwriting and record any false matches.
