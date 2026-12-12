@@ -7,17 +7,12 @@ use crate::{
     printer,
 };
 
-const QUICK_FORMATS: [ExportFormat; 4] = [
-    ExportFormat::Pdf,
-    ExportFormat::Tiff,
-    ExportFormat::Png,
-    ExportFormat::Jpeg,
-];
+use super::defaults::{COMPACT_WINDOW_WIDTH, QUICK_FORMATS};
 
 pub(super) fn toolbar(w: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     theme::action_row(ui, |ui| {
         let has_pages = w.document.page().is_some();
-        let wide = ui.available_width() > 1000.;
+        let wide = ui.available_width() >= COMPACT_WINDOW_WIDTH;
         let action = |ui: &mut egui::Ui, enabled: bool, title: &str, tip: &str| {
             let control = match title {
                 "Import images" => theme::tool(Icon::Open, title),

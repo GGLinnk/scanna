@@ -24,17 +24,8 @@ use super::{Workspace, theme};
 
 pub(super) use preview::CanvasView;
 
-const SCANNER_WIDTH: f32 = 268.0;
-const COMPACT_SCANNER_WIDTH: f32 = 252.0;
-const MAX_SCANNER_WIDTH: f32 = 380.0;
-const MIN_PREVIEW_WIDTH: f32 = 600.0;
-const COMPACT_WINDOW_WIDTH: f32 = 1000.0;
-const TITLE_HEIGHT: f32 = 38.;
-const HEADER_MARGIN: i8 = 7;
-const STRIP_MARGIN: i8 = 8;
-const STATUS_MARGIN: i8 = 4;
-const MIN_TOOL_WIDTH: f32 = 500.;
-const MIN_TOOL_HEIGHT: f32 = 370.;
+mod defaults;
+use defaults::*;
 
 pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
     let active = workspace.worker.is_none();

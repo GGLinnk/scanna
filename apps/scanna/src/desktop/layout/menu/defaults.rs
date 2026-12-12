@@ -1,0 +1,92 @@
+use super::{Command::*, Entry, Key, egui};
+
+pub(super) const MENUS: [(&str, Key, &[Entry]); 5] = [
+    (
+        "File",
+        Key::F,
+        &[
+            ("Open images…", Key::O, Open),
+            ("Export…", Key::E, Export),
+            ("Save to profile folder", Key::S, SaveToProfile),
+            ("Export by group…", Key::G, ExportGroups),
+            ("Protect PDF…", Key::D, Protect),
+            ("Print…", Key::P, Print),
+            ("Profiles and devices", Key::R, Profiles),
+            ("Quit", Key::Q, Quit),
+        ],
+    ),
+    (
+        "Edit",
+        Key::E,
+        &[
+            ("Undo", Key::U, Undo),
+            ("Redo", Key::R, Redo),
+            ("Select all", Key::A, SelectAll),
+            ("Clear selection", Key::C, Clear),
+            ("Group selection…", Key::G, Group),
+            ("Remove selection", Key::M, Remove),
+        ],
+    ),
+    (
+        "Scan",
+        Key::S,
+        &[
+            ("Scan now", Key::N, Scan),
+            ("Preview bed", Key::P, Preview),
+            ("Start series", Key::S, Series),
+            ("Finish series", Key::F, Finish),
+            ("Cancel scan", Key::C, Cancel),
+            ("Refresh scanners", Key::R, Refresh),
+            ("Find AirScan devices", Key::A, Network),
+            ("Use image as scanner…", Key::I, ImageSource),
+            ("Use sample scanner", Key::U, Sample),
+        ],
+    ),
+    (
+        "Page",
+        Key::P,
+        &[
+            ("Rotate left", Key::L, Left),
+            ("Rotate right", Key::R, Right),
+            ("Move earlier", Key::E, Earlier),
+            ("Move later", Key::M, Later),
+            ("Insert scan after", Key::I, Insert),
+            ("Rescan page", Key::S, Rescan),
+            ("Adjustments", Key::A, Process),
+            ("Read text", Key::T, Read),
+            ("Analyze page", Key::Z, Analyze),
+        ],
+    ),
+    (
+        "View",
+        Key::V,
+        &[
+            ("Fit to view", Key::F, Fit),
+            ("Scanner bed", Key::S, Bed),
+            ("Current page", Key::C, Page),
+            ("Previous page", Key::P, Previous),
+            ("Next page", Key::N, Next),
+            ("Operation details", Key::E, Details),
+            (
+                "System theme",
+                Key::Y,
+                Appearance(egui::ThemePreference::System),
+            ),
+            (
+                "Light theme",
+                Key::L,
+                Appearance(egui::ThemePreference::Light),
+            ),
+            (
+                "Dark theme",
+                Key::D,
+                Appearance(egui::ThemePreference::Dark),
+            ),
+        ],
+    ),
+];
+
+pub(in crate::desktop::layout) const CONTROL_WIDTH: f32 = 44.;
+pub(super) const ICON_SIZE: f32 = 11.;
+pub(super) const RESIZE_EDGE: f32 = 5.;
+pub(super) const CORNER: f32 = 10.;

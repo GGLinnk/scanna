@@ -2,10 +2,8 @@ use eframe::egui;
 
 use crate::desktop::{Workspace, theme};
 
-const TILE_WIDTH: f32 = 184.0;
-const TILE_HEIGHT: f32 = 46.0;
-const THUMBNAIL_EDGE: f32 = 32.0;
-const TOOLS_MIN_WIDTH: f32 = 720.0;
+mod defaults;
+use defaults::*;
 
 pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     let count = workspace.document.pages().len();

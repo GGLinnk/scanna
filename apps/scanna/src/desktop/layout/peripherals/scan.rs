@@ -332,7 +332,7 @@ fn number(
     match &control.values {
         Values::List(values) => {
             let full = label(*value);
-            let short = if ui.available_width() < ICON_ACTION_WIDTH {
+            let short = if ui.available_width() < FULL_CONTROL_WIDTH {
                 match full.as_str() {
                     "Black and white" => "B&W",
                     "Dithered black and white" => "Dithered",
@@ -507,7 +507,7 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
             workspace.preferences.visible = true;
         }
         let source = workspace.scanner.sources.get(workspace.scanner.source);
-        let preview = if columns[1].available_width() >= ICON_ACTION_WIDTH {
+        let preview = if columns[1].available_width() >= FULL_CONTROL_WIDTH {
             theme::tool(Icon::Preview, "Preview scan")
         } else {
             theme::quiet("Preview scan")
@@ -543,7 +543,7 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
             workspace.run_scan(false, columns[0].ctx());
         }
         let label = if feeder { "Repeat" } else { "Scan series" };
-        let series = if width >= ICON_ACTION_WIDTH {
+        let series = if width >= FULL_CONTROL_WIDTH {
             egui::Button::new((Icon::Stack.atom(), label))
         } else {
             egui::Button::new(label)

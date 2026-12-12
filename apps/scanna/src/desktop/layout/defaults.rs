@@ -1,0 +1,20 @@
+use crate::document::ExportFormat;
+
+pub(super) const SCANNER_WIDTH: f32 = 268.0;
+pub(super) const COMPACT_SCANNER_WIDTH: f32 = 252.0;
+pub(super) const MAX_SCANNER_WIDTH: f32 = 380.0;
+pub(super) const MIN_PREVIEW_WIDTH: f32 = 600.0;
+pub(super) const COMPACT_WINDOW_WIDTH: f32 = 1000.0;
+pub(super) const TITLE_HEIGHT: f32 = 38.;
+pub(super) const HEADER_MARGIN: i8 = 7;
+pub(super) const STRIP_MARGIN: i8 = 8;
+pub(super) const STATUS_MARGIN: i8 = 4;
+pub(super) const MIN_TOOL_WIDTH: f32 = 500.;
+pub(super) const MIN_TOOL_HEIGHT: f32 = 370.;
+
+pub(super) const QUICK_FORMATS: [ExportFormat; 4] = [
+    ExportFormat::Pdf,
+    ExportFormat::Tiff,
+    ExportFormat::Png,
+    ExportFormat::Jpeg,
+];

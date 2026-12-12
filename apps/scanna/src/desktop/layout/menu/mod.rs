@@ -6,91 +6,10 @@ use command::Command::{self, *};
 use eframe::egui::{self, Key, Modifiers};
 
 type Entry = (&'static str, Key, Command);
-const MENUS: [(&str, Key, &[Entry]); 5] = [
-    (
-        "File",
-        Key::F,
-        &[
-            ("Open images…", Key::O, Open),
-            ("Export…", Key::E, Export),
-            ("Save to profile folder", Key::S, SaveToProfile),
-            ("Export by group…", Key::G, ExportGroups),
-            ("Protect PDF…", Key::D, Protect),
-            ("Print…", Key::P, Print),
-            ("Profiles and devices", Key::R, Profiles),
-            ("Quit", Key::Q, Quit),
-        ],
-    ),
-    (
-        "Edit",
-        Key::E,
-        &[
-            ("Undo", Key::U, Undo),
-            ("Redo", Key::R, Redo),
-            ("Select all", Key::A, SelectAll),
-            ("Clear selection", Key::C, Clear),
-            ("Group selection…", Key::G, Group),
-            ("Remove selection", Key::M, Remove),
-        ],
-    ),
-    (
-        "Scan",
-        Key::S,
-        &[
-            ("Scan now", Key::N, Scan),
-            ("Preview bed", Key::P, Preview),
-            ("Start series", Key::S, Series),
-            ("Finish series", Key::F, Finish),
-            ("Cancel scan", Key::C, Cancel),
-            ("Refresh scanners", Key::R, Refresh),
-            ("Find AirScan devices", Key::A, Network),
-            ("Use image as scanner…", Key::I, ImageSource),
-            ("Use sample scanner", Key::U, Sample),
-        ],
-    ),
-    (
-        "Page",
-        Key::P,
-        &[
-            ("Rotate left", Key::L, Left),
-            ("Rotate right", Key::R, Right),
-            ("Move earlier", Key::E, Earlier),
-            ("Move later", Key::M, Later),
-            ("Insert scan after", Key::I, Insert),
-            ("Rescan page", Key::S, Rescan),
-            ("Adjustments", Key::A, Process),
-            ("Read text", Key::T, Read),
-            ("Analyze page", Key::Z, Analyze),
-        ],
-    ),
-    (
-        "View",
-        Key::V,
-        &[
-            ("Fit to view", Key::F, Fit),
-            ("Scanner bed", Key::S, Bed),
-            ("Current page", Key::C, Page),
-            ("Previous page", Key::P, Previous),
-            ("Next page", Key::N, Next),
-            ("Operation details", Key::E, Details),
-            (
-                "System theme",
-                Key::Y,
-                Appearance(egui::ThemePreference::System),
-            ),
-            (
-                "Light theme",
-                Key::L,
-                Appearance(egui::ThemePreference::Light),
-            ),
-            (
-                "Dark theme",
-                Key::D,
-                Appearance(egui::ThemePreference::Dark),
-            ),
-        ],
-    ),
-];
+mod defaults;
+#[cfg(test)]
+pub(super) use defaults::CONTROL_WIDTH;
+use defaults::MENUS;
 
 #[derive(Default)]
 pub(in crate::desktop) struct MenuState {

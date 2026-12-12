@@ -3,10 +3,7 @@ use eframe::egui::{
     self, CursorIcon, Rect, ResizeDirection, Sense, Stroke, StrokeKind, Vec2, ViewportCommand, vec2,
 };
 
-const CONTROL_WIDTH: f32 = 44.;
-const ICON_SIZE: f32 = 11.;
-const RESIZE_EDGE: f32 = 5.;
-const CORNER: f32 = 10.;
+use super::defaults::{CONTROL_WIDTH, CORNER, ICON_SIZE, RESIZE_EDGE};
 
 pub(in crate::desktop::layout) fn controls(ui: &mut egui::Ui, caption: Option<String>) -> bool {
     let mut close = false;
