@@ -472,15 +472,15 @@ fn book_areas_follow_rotation_and_split_from_the_menu_and_the_keyboard() {
         assert!(Book.enabled(&w));
         action(&mut w, Key::B, Key::B);
         assert!(Split.enabled(&w));
-        assert_eq!(w.edits.page_regions, scanna::Page::BOOK_SPREAD);
+        assert_eq!(w.page_areas().0, scanna::Page::BOOK_SPREAD);
         assert!(NextArea.enabled(&w));
         for expected in [1, 0, 1] {
             send(&mut w, &ctx, Modifiers::ALT, Some(Key::P));
             send(&mut w, &ctx, Modifiers::NONE, Some(Key::N));
-            assert_eq!(w.edits.page_region, expected);
+            assert_eq!(w.page_areas().1, expected);
         }
         send(&mut w, &ctx, command, Some(Key::R));
-        let rotated = w.edits.page_regions.clone();
+        let rotated = w.page_areas().0.to_vec();
         assert_eq!(rotated, [[0., 0., 1., 0.5], [0., 0.5, 1., 1.]]);
         action(&mut w, Key::X, Key::G);
         assert!(!Split.enabled(&w));
@@ -492,8 +492,8 @@ fn book_areas_follow_rotation_and_split_from_the_menu_and_the_keyboard() {
         }
         send(&mut w, &ctx, command, Some(Key::Z));
         assert_eq!(w.document.pages().len(), 2);
-        assert_eq!(w.edits.page_regions, rotated);
-        assert_eq!(w.edits.page_region, 1);
+        assert_eq!(w.page_areas().0, rotated);
+        assert_eq!(w.page_areas().1, 1);
         assert!(Split.enabled(&w));
         send(&mut w, &ctx, command | Modifiers::SHIFT, Some(Key::Z));
         assert_eq!(w.document.pages().len(), 3);
@@ -502,6 +502,6 @@ fn book_areas_follow_rotation_and_split_from_the_menu_and_the_keyboard() {
             send(&mut w, &ctx, command, Some(Key::Z));
         }
         assert!(w.document.pages()[1].same_view(&original.pages()[1]));
-        assert!(w.edits.page_regions.is_empty());
+        assert!(w.page_areas().0.is_empty());
     }
 }
