@@ -15,6 +15,9 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` | Check every target on the host. |
 | `cargo test --locked --workspace --release` | Exercise library, CLI, GUI state and documentation examples. |
 | `cargo test --locked --release -p scanna-app --no-default-features` | Run console tests without linking the desktop. |
+| `cargo test --manifest-path Cargo.toml --release --locked -p scanna --test corrections` | Check text revisions, isolation, word positions and Unicode extraction. |
+| `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --no-default-features --test commands -- corrections::` | Apply valid revisions and verify preservation after a late failure. |
+| `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --lib -- reading::apply::tests` | Exercise correction history, selection changes and unsaved content. |
 | `cargo test --locked --release -p scanna --test large_tiff -- --ignored --nocapture` | Write and reopen a real BigTIFF with a directory beyond 4 GiB. Keep at least 5 GiB free in the local temporary directory. |
 | `cargo test --locked --release -p scanna-app --no-default-features --test cups -- --ignored` | Exercise an isolated print queue as an unprivileged user on Linux with cups-daemon and cups-client. |
 | `cargo doc --locked --workspace --no-deps --document-private-items` | Build the workspace reference. |
@@ -60,7 +63,7 @@ It clears the marks and extends the range from page 1 to page 3 using Shift+Righ
 Shift+Left shortens the range to pages 1 and 2.
 After a removal and undo, the script opens **Select group** with `Ctrl+J`, filters by part of a name and confirms with Enter.
 It removes the group from all three pages with `Alt+E` and `N` and checks both levels of group history.
-It checks twenty-eight window centers with a tolerance of two physical pixels when the host exposes bounds.
+It checks thirty window centers with a tolerance of two physical pixels when the host exposes bounds.
 The folder, post-save program, color profile, private HTTPS authority and OCR program windows use a deliberately moved profile window as their parent.
 The model chooser uses a separately moved analysis window as its parent.
 The protected destination uses the last center of the password window after a deliberate move.
@@ -70,25 +73,27 @@ It reopens the password window, selects group splitting with `Alt+G`, opens a se
 It chooses the same folder in the output settings and uses `Alt+F` followed by `S` to file all five pages directly.
 It checks the new PDF and the two earlier groups before closing the session.
 The [print range test](../apps/scanna/src/desktop/workspace/peripherals/print_scope.rs) clears the marks after choosing **Selection** and checks that no pages would be sent.
+The script opens the two text export destinations with `Alt+F` followed by `B` or `T`.
+It verifies [correction, restoration and undo](#applying-and-restoring-corrections) before the final crop undo.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.23 local runner passed 399 workspace tests on Windows and 386 on Ubuntu under WSL.
-The console configuration passed 77 checks on each host.
-The Windows console also passed all 67 command tests in an unoptimized build.
+The 0.2.24 local runner passed 409 workspace tests on Windows and 396 on Ubuntu under WSL.
+The console configuration passed 79 checks on each host.
+The Windows console also passed all 69 command tests in an unoptimized build.
 The debug build previously exhausted the Windows stack on startup.
 The parser now handles scanning, conversion, reading and model analysis in separate argument types.
 The Windows run also passed the SANE library check.
 The Linux runner passed three SANE checks and one CUPS check in each build.
-Windows and X11 each measured 56 identical window centers across the two window sizes.
-Each run reopened two three-page PDFs and six five-page PDFs.
+Windows and X11 each measured 60 identical window centers across the two window sizes.
+Each run reopened two three-page PDFs, six five-page PDFs and two six-page PDFs with the corresponding text exports.
 Each host also reopened two pairs of encrypted group PDFs.
-With X11 at 150 percent scale, each axis of all 56 comparisons differed by at most half a physical pixel.
+With X11 at 150 percent scale, each axis of all 60 comparisons differed by at most half a physical pixel.
 The scaled workspace frames measured 1830 by 1170 and 1320 by 870 pixels.
-A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 124 application frames and reopened the same twelve documents.
-The Wayland backend provided no window positions for the 56 comparisons.
+A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 130 application frames and reopened the same fourteen PDFs and two text files.
+The Wayland backend provided no window positions for the 60 comparisons.
 The compositor controls placement on that backend.
 The local macOS ARM64 check was a cross-target Clippy pass.
 The Windows and Linux ZIP archives were extracted and checked against both executables, the manual, the MIT license and the Inter license.
@@ -794,17 +799,61 @@ The [workspace test](../apps/scanna/src/desktop/workspace/reading.rs) also check
 The [menu test](../apps/scanna/src/desktop/layout/menu/tests.rs) checks the accelerator and the Page menu after removing the last source.
 The [window tests](../apps/scanna/src/desktop/layout/tools/reading/tests.rs) intercept the copy commands before they reach the system clipboard.
 An empty document cancels a pending replacement and leaves copying enabled.
-Corrections apply to copied text for the current session.
-They do not change the stored word positions or searchable exports.
+Copying uses the current draft.
+Exporting uses the last applied correction or the original reading.
 
 The layout checks cover 500 by 370 and 580 by 460 in both themes at 100, 125, 150 and 200 percent.
 Across eight native layouts, the first capitals in **Page**, **Book** and **Next** shared the same vertical center.
 The initial capitals in **Copy page** and **Read again** also aligned.
 The header, guidance and secondary actions measured at least 8.51 to 1 in the light theme and 9.59 to 1 in the dark theme.
-A second check sampled the primary and secondary actions in five states across the eight layouts.
-The initial capitals aligned in all 40 frames.
+A second check sampled the primary and secondary actions in seven states across the eight layouts.
+The initial capitals aligned in all 56 frames, including **Apply edits** after a failed correction and **Restore OCR** after success.
 Including the primary action, the lowest measured ratios were 7.09 to 1 in light mode and 8.60 to 1 in dark mode.
 The text in the editor measured 14.17 and 14.93 to 1 respectively.
+
+In the File menu, the two new export labels were 32 logical points apart at both tested scales.
+The first capital in **Export searchable PDF** aligned with the initial P in PDF.
+The initial capitals in **Export** and its keyboard shortcut also aligned.
+The minimum contrast among those menu samples was 8.38 to 1 in the light theme and 9.59 to 1 in the dark theme.
+
+### Applying and restoring corrections
+
+The [correction tests](../crates/scanna/tests/corrections.rs) replace the number on one half of a spread and reopen the output at four orientations.
+They compare the original word bounds and the rendered pixels, including a separate copy of the input.
+Moving an unchanged crop retains its correction.
+Changing that crop clears it without clearing its neighbors.
+A fingerprint covers the rendered crop, orientation, reading and word positions.
+A pixel outside the crop has no effect on the fingerprint.
+
+The [workspace tests](../apps/scanna/src/desktop/workspace/reading/apply/tests.rs) edit the first two views and reject an incompatible final view.
+The document, groups and history remain unchanged until every edit passes.
+Changing the selection during restoration keeps the applied corrections.
+Saving only the pixels or only the text leaves the unsaved indicator visible.
+A full searchable PDF clears it.
+
+The desktop scenario opens a searchable PDF destination before applying a correction.
+Saving fails until the operator updates the destination with `Alt+U`.
+The scenario reopens the PDF and the text export, restores automatic recognition and undoes both changes separately.
+MuPDF and Poppler matched the words in the text export on all six pages in each of the eight layouts.
+Only page one contained `90210`.
+Selecting the number and then the full line in MuPDF returned the exact text for each of the first two pages.
+After accounting for the quarter turn, the corrected number matched the original box on the second scan to within 0.001 PDF point on each edge.
+The decoded page images matched across layouts.
+
+### Exchanging corrections
+
+The [command tests](../apps/scanna/tests/commands/corrections.rs) round-trip UTF-8 records with a byte order mark and CRLF.
+Missing, additional, reordered and stale records leave the previous document untouched.
+The checks reject a changed rotation, incompatible line breaks and image-only output.
+
+MuPDF previously extracted `cœu ur` from the word `cœur` while Poppler extracted the original word.
+Each invisible character in a non-ASCII word now has a matching entry in a page-specific `ToUnicode` map alongside the word's `ActualText`.
+The library test checks a word that spans two maps and includes a supplementary Unicode character.
+Each executable in both archives exported `École`, `cœur`, `東京`, `Δοκιμή` and `90210` in text and searchable PDF at four orientations.
+MuPDF checked the Windows PDFs and Poppler checked the Linux PDFs, including the empty second crop.
+The 270-degree check also rejected a wrong password and extracted the corrected words from a protected PDF.
+Each executable refused an invalid edit on the second crop and an incorrect fingerprint at all four orientations.
+The previous PDF and the source retained their SHA-256 digests.
 
 ### Recognition engines
 
