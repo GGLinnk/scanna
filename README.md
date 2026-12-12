@@ -18,7 +18,7 @@ Scanna's source code is available under the [MIT License](LICENSE).
 - Run trusted local ONNX image models and inspect their numeric output.
 - Organize output by group, page count, document date and sender.
 - Create numbered contact sheets for each group.
-- Print the document, marked pages, one page, a range or a named group.
+- Preview and print the document, marked pages, one page, a range or a named group.
 
 ## Start
 
@@ -279,17 +279,21 @@ Load the updated profile before making changes to it.
 Use Command in place of Ctrl on macOS.
 Alt or F10 activates the menu bar.
 Use the underlined letters, arrows, Enter and Escape to navigate.
+Press the up arrow on a closed menu to reach its last available command.
+Use **Page** to rotate, split, move or replace a page.
+Use **Tools** for adjustments, curves, text recognition and analysis.
+The previous **Page** mnemonics for these tools still work.
 
 | Keys | Action |
 | --- | --- |
-| `Alt+F`, `Alt+E`, `Alt+S`, `Alt+P`, `Alt+V` | Open File, Edit, Scan, Page or View. |
+| `Alt+F`, `Alt+E`, `Alt+S`, `Alt+P`, `Alt+T`, `Alt+V` | Open File, Edit, Scan, Page, Tools or View. |
 | `Ctrl+O` | Import local images. |
 | `Ctrl+Shift+O` | Choose an image to use as the scanner. |
 | `Ctrl+S` | Export. |
 | `Ctrl+Shift+F` or `Alt+F`, then `S` | Save directly to the configured folder. |
 | `Ctrl+Shift+S` | Protect a PDF. |
 | `Ctrl+Shift+G` | Export by group. |
-| `Ctrl+P` | Print. |
+| `Ctrl+P` | Review the print range and printer settings. |
 | `Ctrl+,` | Open profiles and devices. |
 | `Ctrl+N` | Start a scan. |
 | `Ctrl+Shift+P` | Preview the flatbed. |
@@ -322,8 +326,8 @@ Use the underlined letters, arrows, Enter and Escape to navigate.
 | `Alt+U` in Move pages | Review the current document and clear a stale destination. |
 | `Page Up`, `Page Down` | Navigate the document. |
 | `Ctrl+E` | Switch between capture and adjustments. |
-| `Ctrl+Shift+E` or `Alt+P`, then `C` | Open the tone curve and focus **Add point** when a free input remains. |
-| `Ctrl+Shift+Enter` or `Alt+P`, then `Y` | Apply adjustments to the marked pages or the current page. |
+| `Ctrl+Shift+E` or `Alt+T`, then `C` | Open the tone curve and focus **Add point** when a free input remains. |
+| `Ctrl+Shift+Enter` or `Alt+T`, then `Y` | Apply adjustments to the marked pages or the current page. |
 | `Ctrl+Shift+I` | Analyze the current page with a local model. |
 | `Ctrl+Shift+D` | Show details for the latest operation error. |
 | `Ctrl+Shift+T` | Read the selection or reopen the recognized text window. |
@@ -432,6 +436,8 @@ Keep deployment variables scoped to the process that needs them, especially outp
 | `scanna scan --device sample --source duplex --batches 2 --folder private --max-pages 2 --ocr --password-file -` | Split two sample batches into four separate searchable PDFs protected by the piped password. |
 | `scanna printers` | List direct print queues and mark the default. |
 | `scanna printers --status` | Include the queue condition and the reported job count. |
+| `scanna convert book.tiff --select-pages 1,3 --print-preview -o proof.pdf` | Check two pages in a new PDF without contacting a printer. |
+| `scanna scan --device sample --book-spread --print-preview -o spread.pdf` | Preview each half of a spread on a separate page. |
 | `scanna convert page.png --print-to Office` | Submit a job to the named queue. |
 | `scanna scan --profile Book --print-to Office --copies 2 --orientation landscape` | Print two copies of the scan in landscape orientation. |
 
@@ -608,9 +614,9 @@ The password remains scoped to the current invocation.
 
 | Desktop range | Pages sent to the printer |
 | --- | --- |
-| All | Every page in document order. |
-| Selection | Only marked pages, even if the marks change with the print window open. |
-| Current page | The page visible when you choose **Print**. |
+| All (`Alt+A`) | Every page in document order. |
+| Selection (`Alt+S`) | Only marked pages, even if the marks change with the print window open. |
+| Current page (`Alt+C`) | The page visible when you choose **Print**. |
 | Range (`Alt+R`) | The page numbers you enter, in document order without duplicates. |
 | Group (`Alt+G`) | All pages with the exact selected group name, in document order. |
 
@@ -619,6 +625,15 @@ Use `Alt+R` and enter a list such as `5, 1, 3-5` to print pages 1, 3, 4 and 5 on
 Use `Alt+G` and the up or down arrow to choose a group.
 Scanna starts with the current page's group or the first named group if the page has none.
 Changing the print range leaves the marks in the main window intact.
+Check **Marked pages** or **Source page** after changing the selection behind the window.
+
+Use `Alt+Left` and `Alt+Right` to step through the pages of one copy.
+Each numbered crop contributes an output page.
+The caption identifies the source page, crop number and file.
+Press `Alt+V` to enlarge the preview or reveal it in a narrow window.
+Scroll or press `Page Down` and `Page Up` to inspect a tall page.
+Press `Alt+V` again to review the printer settings before submitting.
+The preview shows the page content before the driver applies paper size, orientation, margins and scaling.
 
 Clearing the marks disables a pending selection print.
 Removing the chosen group or entering a page outside the document also disables printing.
@@ -634,6 +649,13 @@ A new system default cannot redirect a pending document.
 | **Queue job** | The printer may be offline, stopped or waiting for attention. |
 | **Not accepting jobs** | No submission is available until the queue accepts jobs again. |
 | **Status unavailable** | The print service supplied no reliable status. |
+
+To inspect the same content without a printer, use `scan` or `convert` with `--print-preview` and `--output` pointing to a new PDF.
+The environment variable is `SCANNA_PRINT_PREVIEW`.
+Scanna refuses an existing path before acquisition and checks again when writing.
+Use `--password-stdin` to protect the PDF.
+The preview contains images only and skips profile automation, companion files and forced JPEG recompression.
+Omit `--print-to`, `--after-save`, `--ocr`, `--ocr-edits` and `--quality`.
 
 Use the exact queue name from `scanna printers`.
 Use `scanna printers --status` to print the name, status and job count in tab-separated columns.
@@ -1155,6 +1177,11 @@ Call `GroupTarget::capture` before editing a group and pass the live list to `Gr
 A changed page or selection rejects the entire edit.
 Use `ScanProfile::recover_ungrouped` to preserve an unassigned batch in capture order.
 Use `printer::queues` for direct printers, current queue conditions and available job counts.
+Use [PrintPreview](crates/scanna/src/printer/print_preview.rs) to inspect one copy without opening a queue.
+Call `PrintPreview::select` with a page list or `PrintRequest::preview` on an existing request.
+Each entry in `views()` pairs its source page number and optional area index with a borrowed page.
+Call `Page::output_preview` on a worker to crop the full image before resizing.
+Call `PrintPreview::write_pdf` to save a new image-only PDF.
 Use `QueueState::rejects_jobs` to check for an explicit refusal.
 Use `QueueState::delayed` to distinguish possible output delays.
 To isolate SANE transfers in a library client, call `SaneWorker::enable` once with an absolute path to the matching Scanna executable and an idle duration.
