@@ -4,8 +4,8 @@ use scanna::{Orientation, Page, PrintRequest};
 
 fn recover(pages: &[Page]) -> Result<()> {
     let path = scanna::printer::recover(pages).context("Could not save the scan for review")?;
-    eprintln!("Recovered scan at {}", path.display());
-    eprintln!("Move this temporary PDF to a permanent folder before cleanup.");
+    super::diagnostic(format_args!("Recovered scan at {}", path.display()));
+    super::diagnostic("Move this temporary PDF to a permanent folder before cleanup.");
     Ok(())
 }
 
@@ -24,7 +24,7 @@ impl Options {
         capture: Option<&Completion>,
     ) -> Result<()> {
         if matches!(capture, Some(Completion::Failed(_))) {
-            eprintln!("Incomplete scan. No print job submitted.");
+            super::diagnostic("Incomplete scan. No print job submitted.");
             return recover(&pages);
         }
         let request = PrintRequest {

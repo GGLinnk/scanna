@@ -70,10 +70,10 @@ impl Options {
                     .write_recovered(pages, path, &profile.export, password)
                     .with_context(|| path.display().to_string())?;
                 if saved != *path {
-                    eprintln!(
+                    super::diagnostic(format_args!(
                         "Kept the original. Saved completed pages to {}",
                         saved.display()
-                    );
+                    ));
                 }
             } else {
                 profile
@@ -91,7 +91,10 @@ impl Options {
                             .recover_ungrouped(pages, password)
                             .context("Cannot match the group names or save the completed scans")?;
                         for path in paths {
-                            eprintln!("Recovered without groups at {}", path.display());
+                            super::diagnostic(format_args!(
+                                "Recovered without groups at {}",
+                                path.display()
+                            ));
                         }
                     }
                     bail!("Supply one group name per output page");
@@ -141,7 +144,7 @@ impl Options {
         match profile.recover_after_failure(pages, self.output.as_deref(), password) {
             Ok(paths) => {
                 for path in paths {
-                    eprintln!("Recovered scan at {}", path.display());
+                    super::diagnostic(format_args!("Recovered scan at {}", path.display()));
                 }
                 let count = pages.len();
                 let noun = if count == 1 { "page" } else { "pages" };

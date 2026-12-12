@@ -67,9 +67,13 @@ impl Controls {
         let timed = session.remaining(Instant::now()).is_some();
         if !self.closed {
             if timed {
-                eprintln!("Enter scans once. Type p to pause, r to resume or q to finish.");
+                crate::cli::diagnostic(
+                    "Enter scans once. Type p to pause, r to resume or q to finish.",
+                );
             } else {
-                eprintln!("Replace the page and press Enter to scan, or type q to finish.");
+                crate::cli::diagnostic(
+                    "Replace the page and press Enter to scan, or type q to finish.",
+                );
             }
         }
         loop {
@@ -112,12 +116,16 @@ impl Controls {
             }
             if timed && command.eq_ignore_ascii_case("p") {
                 session.pause(Instant::now());
-                eprintln!("Paused. Enter scans once. Type r to resume or q to finish.");
+                crate::cli::diagnostic(
+                    "Paused. Enter scans once. Type r to resume or q to finish.",
+                );
             } else if timed && command.eq_ignore_ascii_case("r") {
                 session.resume(Instant::now());
-                eprintln!("Timer running.");
+                crate::cli::diagnostic("Timer running.");
             } else {
-                eprintln!("Unknown series command. Press Enter to scan or type q to finish.");
+                crate::cli::diagnostic(
+                    "Unknown series command. Press Enter to scan or type q to finish.",
+                );
             }
         }
     }

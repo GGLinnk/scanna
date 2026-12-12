@@ -15,11 +15,11 @@ fn main() -> std::process::ExitCode {
     match run() {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) if error.is::<cli::capture::Interrupted>() => {
-            eprintln!("Scanna: {error:#}");
+            cli::diagnostic(format_args!("Scanna: {error:#}"));
             std::process::ExitCode::from(130)
         }
         Err(error) => {
-            eprintln!("Scanna: {error:#}");
+            cli::diagnostic(format_args!("Scanna: {error:#}"));
             std::process::ExitCode::FAILURE
         }
     }

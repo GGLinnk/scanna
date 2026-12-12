@@ -17,6 +17,12 @@ pub(crate) use arguments::{Arguments, Command};
 use scanna::{ExportFormat, ImportBatch, Page, ProfileStore, ScanProfile, scanner};
 use std::path::{Path, PathBuf};
 
+// Losing a diagnostic pipe must never interrupt a transfer, recovery or the original exit code.
+pub(crate) fn diagnostic(message: impl std::fmt::Display) {
+    use std::io::Write;
+    let _ = writeln!(std::io::stderr().lock(), "{message}");
+}
+
 impl Arguments {
     pub(crate) fn configure_scanner(&self) -> Result<()> {
         if let Some(path) = &self.airscan_trust {
@@ -77,7 +83,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 ProfileStore::default().create(&path)?;
             }
             let store = ProfileStore::load(&path)?;
-            eprintln!("{}", path.display());
+            diagnostic(path.display());
             println!("{}", serde_json::to_string_pretty(&store)?);
             Ok(())
         }
@@ -103,7 +109,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             let mut devices = match scanner::discover() {
                 Ok(devices) => devices,
                 Err(error) if network => {
-                    eprintln!("Native discovery: {error}");
+                    diagnostic(format_args!("Native discovery: {error}"));
                     Vec::new()
                 }
                 Err(error) => return Err(error.into()),
@@ -121,7 +127,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                             println!("  {}\t{}\t{:?}", source.id, source.label, source.resolution);
                         }
                     }
-                    Err(error) => eprintln!("  {error}"),
+                    Err(error) => diagnostic(format_args!("  {error}")),
                 }
             }
             Ok(())
@@ -576,11 +582,11 @@ impl Options {
                 bail!("The selected printer is not accepting jobs. Run scanna printers --status.");
             }
             if queue.state.delayed() {
-                eprintln!(
+                diagnostic(format_args!(
                     "{} requires attention ({}). The job may wait in the queue.",
                     name,
                     queue.state.label()
-                );
+                ));
             }
             profile.format = ExportFormat::Pdf;
             profile.batch.copies.clear();
