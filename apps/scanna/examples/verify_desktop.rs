@@ -14,8 +14,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-const TIMEOUT: Duration = Duration::from_secs(40);
+const TIMEOUT: Duration = Duration::from_secs(50);
 const SETTLE_FRAMES: usize = 6;
+const ANALYZE: &str = "Analyze page";
+const MODEL: &str = "Open ONNX model";
 const PROFILES: &str = "Profiles and devices";
 const GROUP: &str = "Group pages";
 const CONFIRM: &str = "Close document";
@@ -32,6 +34,18 @@ struct Arguments {
     /// Use the smallest supported window.
     #[arg(long)]
     compact: bool,
+}
+
+#[derive(Debug)]
+struct FixtureDrop(PathBuf);
+
+impl egui::DroppedFile for FixtureDrop {
+    fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+    fn bytes(&self) -> std::result::Result<Vec<u8>, String> {
+        std::fs::read(&self.0).map_err(|error| error.to_string())
+    }
 }
 
 struct Scenario {
@@ -52,6 +66,8 @@ struct Scenario {
 fn check_center(input: &egui::RawInput, title: &str) -> Result<()> {
     let owner = if title == OUTPUT {
         ViewportId::from_hash_of(PROFILES)
+    } else if title == MODEL {
+        ViewportId::from_hash_of(ANALYZE)
     } else {
         ViewportId::ROOT
     };
@@ -287,8 +303,74 @@ impl Scenario {
                 Some((command, Key::R))
             }
             24 => Some((command, Key::A)),
-            25 => Some((command, Key::Q)),
+            25 => Some((command | Modifiers::SHIFT, Key::I)),
             26 => {
+                check_center(input, ANALYZE)?;
+                let id = ViewportId::from_hash_of(ANALYZE);
+                if let Some(bounds) = input.viewports[&id].outer_rect {
+                    ctx.send_viewport_cmd_to(
+                        id,
+                        ViewportCommand::OuterPosition(bounds.min + egui::vec2(-40., 16.)),
+                    );
+                }
+                None
+            }
+            27 => {
+                self.send_to(ANALYZE, Modifiers::ALT, Key::O);
+                None
+            }
+            28 => {
+                check_center(input, MODEL)?;
+                self.send_to(MODEL, Modifiers::NONE, Key::End);
+                None
+            }
+            29 => {
+                self.send_to(MODEL, Modifiers::NONE, Key::Enter);
+                None
+            }
+            30 => {
+                self.send_to(ANALYZE, command, Key::Enter);
+                None
+            }
+            31 => {
+                let result: serde_json::Value =
+                    serde_json::from_str(self.workspace.analysis_result())
+                        .context("Missing or invalid model output")?;
+                ensure!(
+                    result[0]["values"]
+                        .as_array()
+                        .is_some_and(|values| !values.is_empty()),
+                    "Empty model output"
+                );
+                self.capture(ctx, "analysis", ViewportId::from_hash_of(ANALYZE));
+                Some((command, Key::D))
+            }
+            32 => Some((command | Modifiers::SHIFT, Key::T)),
+            33 => {
+                check_center(input, "Recognized text")?;
+                self.capture(ctx, "ocr", ViewportId::from_hash_of("Recognized text"));
+                Some((command | Modifiers::SHIFT, Key::G))
+            }
+            34 => {
+                check_center(input, "Export to folder")?;
+                self.send_to("Export to folder", Modifiers::NONE, Key::Escape);
+                Some((command, Key::P))
+            }
+            35 => {
+                check_center(input, "Print document")?;
+                self.send_to("Print document", Modifiers::NONE, Key::Escape);
+                input.dropped_files.push(Arc::new(FixtureDrop(
+                    self.fixture.path().join("not-present.png"),
+                )));
+                None
+            }
+            36 => Some((command | Modifiers::SHIFT, Key::D)),
+            37 => {
+                check_center(input, "Operation details")?;
+                Some((command, Key::A))
+            }
+            38 => Some((command, Key::Q)),
+            39 => {
                 ensure!(
                     input
                         .viewports
@@ -299,7 +381,7 @@ impl Scenario {
                 ensure!(pages.len() == 5, "Pages lost while closing");
                 Some((Modifiers::NONE, Key::Delete))
             }
-            27 => {
+            40 => {
                 ensure!(
                     pages.is_empty(),
                     "Selection could not be removed with tools open"
@@ -362,6 +444,10 @@ fn main() -> Result<()> {
     std::fs::create_dir_all(&args.output)?;
     let fixture = tempfile::tempdir()?;
     std::fs::create_dir(fixture.path().join("Receipts"))?;
+    std::fs::write(
+        fixture.path().join("Detector.onnx"),
+        include_bytes!("../../../crates/scanna/assets/ocr/text-detection.onnx"),
+    )?;
     for name in ["Cover.png", "Page 1.png", "Page 2.png"] {
         std::fs::write(
             fixture.path().join(name),

@@ -36,16 +36,20 @@ jobs:
       - run: cargo build --locked --release -p scanna-app --example verify_desktop
       - name: Exercise Windows and macOS viewports
         if: runner.os != 'Linux'
-        run: cargo run --locked --release -p scanna-app --example verify_desktop -- target/native
+        run: |
+          cargo run --locked --release -p scanna-app --example verify_desktop -- target/native
+          cargo run --locked --release -p scanna-app --example verify_desktop -- target/compact --compact
       - name: Exercise Linux viewports
         if: runner.os == 'Linux'
-        run: xvfb-run -a -s "-screen 0 1600x1000x24" cargo run --locked --release -p scanna-app --example verify_desktop -- target/native
+        run: |
+          xvfb-run -a -s "-screen 0 1600x1000x24" cargo run --locked --release -p scanna-app --example verify_desktop -- target/native
+          xvfb-run -a -s "-screen 0 1600x1000x24" cargo run --locked --release -p scanna-app --example verify_desktop -- target/compact --compact
       - name: Record synthetic frame sizes and checksums
         shell: pwsh
         run: |
-          $frames = Get-ChildItem -LiteralPath 'target/native' -Filter '*.png' -File
-          if ($frames.Count -lt 9) { throw "Missing native frames" }
+          $frames = Get-ChildItem -LiteralPath 'target/native','target/compact' -Filter '*.png' -File
+          if ($frames.Count -lt 22) { throw "Missing native frames" }
           foreach ($frame in $frames) {
             $checksum = Get-FileHash -LiteralPath $frame.FullName -Algorithm SHA256
-            Write-Output "$($frame.Name) $($frame.Length) bytes $($checksum.Hash)"
+            Write-Output "$($frame.Directory.Name)/$($frame.Name) $($frame.Length) bytes $($checksum.Hash)"
           }
