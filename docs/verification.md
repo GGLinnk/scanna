@@ -23,7 +23,7 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo run --release --locked -p scanna-app --example verify_local` | Check formatting, lints, documentation, tests, console mode and both desktop sizes. |
 | `cargo run --release --locked -p scanna-app --example verify_local -- --target aarch64-apple-darwin` | Add a Clippy pass for an installed cross target. |
 | `cargo run --release --locked -p scanna-app --example verify_local -- --sane-library <absolute-dll-path>` | Check two Windows SANE sessions with a trusted DLL and a temporary empty backend list. |
-| `cargo run --release --locked -p scanna-app --example verify_local -- --linux-drivers` | Also exercise the SANE test driver and the isolated CUPS scheduler on Linux. |
+| `cargo run --release --locked -p scanna-app --example verify_local -- --linux-drivers` | Also exercise the SANE test driver and the isolated CUPS scheduler in both Linux builds. |
 | `cargo run --release --locked -p scanna-app --no-default-features --example verify_local -- --console-only` | Run library and console checks on a host without a desktop session. |
 
 With Xvfb on Linux, prefix the graphical command with `xvfb-run -a -s "-screen 0 1600x1000x24"`.
@@ -39,7 +39,11 @@ A second session starts a three-scan series and pauses with `Ctrl+Shift+L`.
 Enter advances once and keeps the timer paused.
 The script opens the Scan menu, resumes with `T` and waits for automatic completion.
 It checks the final page count and the release of the series settings.
-It checks twenty-one window centers with a tolerance of two physical pixels when the host exposes bounds.
+It opens **Select pages** with `Ctrl+Shift+A` and submits a page beyond the end of the document.
+The window stays open until a corrected list is submitted.
+It opens the window again through `Alt+E` and `P`, cancels a different list and removes the two original marks.
+Undo restores the three pages.
+It checks twenty-three window centers with a tolerance of two physical pixels when the host exposes bounds.
 The folder, post-save program, color profile, private HTTPS authority and OCR program windows use a deliberately moved profile window as their parent.
 The model chooser uses a separately moved analysis window as its parent.
 The protected destination uses the last center of the password window after a deliberate move.
@@ -54,18 +58,19 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.9 local runner passed 204 workspace tests on Windows and 189 on Ubuntu under WSL.
-The console configuration passed 42 checks on each host.
-The Windows console also passed all 32 command tests in an unoptimized build.
-Splitting the image adjustment arguments reduced the parser's stack use at startup.
+The 0.2.10 local runner passed 219 workspace tests on Windows and 206 on Ubuntu under WSL.
+The console configuration passed 44 checks on each host.
+The Windows console also passed all 34 command tests in an unoptimized build.
+The debug build previously exhausted the Windows stack on startup.
+The parser now handles scanning, conversion, reading and model analysis in separate argument types.
 The Windows run also passed the SANE library check.
-The Linux run included separate successful SANE and CUPS checks.
-Windows and X11 each measured 42 identical window centers and reopened six five-page PDFs across the two window sizes.
+The Linux runner exercises both SANE and CUPS with and without desktop support.
+Windows and X11 each measured 46 identical window centers and reopened six five-page PDFs across the two window sizes.
 Each host also reopened two pairs of encrypted group PDFs.
-With X11 at 150 percent scale, each axis of all 42 comparisons differed by at most half a physical pixel.
+With X11 at 150 percent scale, each axis of all 46 comparisons differed by at most half a physical pixel.
 The scaled workspace frames measured 1830 by 1170 and 1320 by 870 pixels.
-A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 60 application frames and reopened the same ten documents.
-The Wayland backend provided no window positions for the 42 comparisons.
+A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 70 application frames and reopened the same ten documents.
+The Wayland backend provided no window positions for the 46 comparisons.
 The compositor controls placement on that backend.
 The local macOS ARM64 check was a cross-target Clippy pass.
 The Windows and Linux ZIP archives were extracted and checked against both executables, the manual, the MIT license and the Inter license.
@@ -97,6 +102,19 @@ The tolerance is one logical point.
 The tests also check compact labels and activate the profile window through the rendered control.
 A long document name must stay between the final menu and the window controls with the modified indicator visible.
 The [profile recovery tests](../apps/scanna/src/desktop/workspace/profiles/removal/tests.rs) undo a deletion after a failed write and preserve a newer profile from a second writer.
+
+## Page selection
+
+The [page list syntax](https://support.microsoft.com/en-us/word/print-a-document-in-word) accepts individual page numbers and inclusive ranges.
+The [text field](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/text-box) keeps its label visible while editing.
+The [selection tests](../apps/scanna/src/desktop/layout/pages/selection/tests.rs) measure the header, inline feedback and actions in both themes at four scales.
+A pointer test removes the final page while a list is pending and confirms that invalid numbers preserve the original marks.
+The next click applies a corrected list once the enabled action is visible.
+The [library tests](../crates/scanna/src/document/selection/) cover overlapping ranges, malformed entries, integer overflow and document changes.
+The [console tests](../apps/scanna/tests/commands.rs) reopen an ordered subset across several inputs and check the dimensions after rotation and grouping.
+Both extracted consoles converted `3,2-3,2` from a three-page TIFF to an encrypted PDF.
+MuPDF on Windows and Poppler on Ubuntu found one portrait page followed by one landscape page and extracted `42871` from both.
+An out-of-range request left the original PDF digest intact.
 
 ## Sequential capture
 
@@ -202,9 +220,32 @@ It reserves extra space for image directories, strip tables and compression over
 Small documents keep 32-bit offsets.
 Large documents use the [64-bit BigTIFF layout](https://libtiff.gitlab.io/libtiff/specification/bigtiff.html).
 The [large-file test](../crates/scanna/tests/large_tiff.rs) checks that the final directory actually lies above the 32-bit range and compares every decoded byte of the last image with the source.
-The separate Windows test wrote 344 pages in 4,329,413,392 bytes and verified the last directory at byte 4,329,413,096.
+Separate Windows and Ubuntu tests each wrote 344 pages in 4,329,413,392 bytes and verified the last directory at byte 4,329,413,096.
 The file used synthetic noise and was removed when the test finished.
 On Linux, five pages from the virtual SANE feeder produced one TIFF and two contact sheets with a two-by-two grid.
+
+## SANE recovery
+
+An unrestricted virtual feeder run on Ubuntu stopped after page one with libsane 1.2.1.
+The captured call stack showed the [test backend](https://gitlab.com/sane-project/backends/-/blob/1.2.1/backend/test.c) waiting inside thread creation during the next start.
+A separate flatbed test produced a complete page before blocking in `_dl_close` inside `sane_dll_exit`.
+The original timeout recovered that page after 300 seconds but reported an incomplete transfer.
+The trigger inside the driver remains unknown.
+Scanna isolates each SANE transfer and accepts only complete page files from its private directory.
+The [packet tests](../crates/scanna/src/scanner/sane/worker/packets.rs) check 16-bit samples, resolution, interrupted writes and invalid preview dimensions.
+The [Unix tests](../crates/scanna/src/scanner/sane/worker/job.rs) check cancellation, inactivity and recovery of two completed pages when a child ignores its control pipe.
+After the device closes, the child publishes the page count and transfer result before calling `sane_exit`.
+The parent allows two seconds for library shutdown, even with no transfer deadline.
+A stalled shutdown test confirms the page survives that deadline without a false interruption.
+The [report tests](../crates/scanna/src/scanner/sane/worker/outcome.rs) reject missing, damaged and inconsistent reports and preserve a driver error.
+The [Linux test](../apps/scanna/tests/sane.rs) suspends only the test job's own SANE process after the first page.
+It verifies both expiry and interruption, the preserved original, the recovered PDF and removal of the staging directory.
+The [desktop test](../apps/scanna/src/desktop/workspace/tests.rs) keeps the completed batch and the partial transfer without scheduling a new feed.
+A separate run of both extracted Linux programs used four concurrent clients.
+It checked 72 flatbed areas and 24 ten-page virtual feeder jobs.
+All 312 pages passed the dimension or page count check.
+No transfer directory remained in any job folder.
+It does not establish that a physical device will release its paper after an interruption.
 
 ## Windows SANE
 
@@ -226,6 +267,8 @@ The test temporarily refuses new jobs and checks that Scanna reports rejection b
 The scheduler must still have no jobs.
 It then accepts jobs on the stopped queue without running a printer backend.
 On Ubuntu the test reopened the two-page spool PDF and verified two copies, landscape orientation and fit scaling in the job attributes.
+An out-of-range page leaves the queue unchanged.
+Requesting page 2 twice from the same two-page TIFF produces one page in the second spool file.
 The [CUPS destination options](https://openprinting.github.io/cups/doc/cupspm.html) and [IPP queue acceptance](https://www.rfc-editor.org/rfc/rfc8011.html#section-5.4.23) distinguish a stopped queue from a refusal.
 
 Windows uses the [printer information record](https://learn.microsoft.com/en-us/windows/win32/printdocs/printer-info-2) and the [work-offline attribute](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-printer).
