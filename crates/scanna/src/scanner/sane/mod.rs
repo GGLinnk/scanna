@@ -250,9 +250,9 @@ fn transfer(
                 }
             }
             Ok(None) => break None,
-            Err(ScannerError::Sane {
-                status: NO_DOCS, ..
-            }) => break (count == 0).then_some(ScannerError::FeederEmpty),
+            Err(ScannerError::FeederEmpty) => {
+                break (count == 0).then_some(ScannerError::FeederEmpty);
+            }
             Err(ScannerError::Sane {
                 status: CANCELLED, ..
             }) if cancel.load(Ordering::Relaxed) => break None,
@@ -260,6 +260,14 @@ fn transfer(
         }
     };
     Ok(issue)
+}
+
+fn check_frame_start(status: i32, frames: &[Frame]) -> Result<(), ScannerError> {
+    // An empty tray ends a batch only between complete pages.
+    if status == NO_DOCS && frames.is_empty() {
+        return Err(ScannerError::FeederEmpty);
+    }
+    check(status, "start the scan")
 }
 
 fn read_page(
@@ -270,20 +278,18 @@ fn read_page(
     let mut frames = Vec::new();
     let mut buffer = vec![0u8; READ_BUFFER_BYTES];
     loop {
-        check(
-            unsafe { (session.api.start)(session.handle) },
-            "start the scan",
-        )?;
+        if cancel.load(Ordering::Relaxed) {
+            return Ok(None);
+        }
+        let status = unsafe { (session.api.start)(session.handle) };
+        check_frame_start(status, &frames)?;
         let mut params = Parameters::default();
         check(
             unsafe { (session.api.parameters)(session.handle, &mut params) },
             "read scan dimensions",
         )?;
         let last = params.last_frame != 0;
-        frames.push(Frame {
-            params,
-            bytes: Vec::new(),
-        });
+        frames.push(Frame::begin(params, &frames)?);
         loop {
             if cancel.load(Ordering::Relaxed) {
                 return Ok(None);
@@ -308,16 +314,13 @@ fn read_page(
             let frame = frames
                 .last_mut()
                 .expect("the active frame was just started");
-            frame
-                .bytes
-                .try_reserve(chunk.len())
-                .map_err(|_| ScannerError::Raster)?;
-            frame.bytes.extend_from_slice(chunk);
+            frame.append(chunk)?;
+            if status == EOF {
+                frame.dimensions()?;
+                break;
+            }
             if !chunk.is_empty() {
                 preview.update(|| raster::preview(&frames));
-            }
-            if status == EOF {
-                break;
             }
         }
         if last {

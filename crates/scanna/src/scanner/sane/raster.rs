@@ -1,4 +1,5 @@
 mod constants;
+mod transmission;
 
 use constants::{BLUE, GRAY, GREEN, RED, RGB, RGB_CHANNELS};
 use image::{DynamicImage, GrayImage, ImageBuffer, RgbImage, Rgba, RgbaImage};
@@ -11,8 +12,8 @@ use crate::scanner::{
 use super::api::Parameters;
 
 pub(super) struct Frame {
-    pub(super) params: Parameters,
-    pub(super) bytes: Vec<u8>,
+    params: Parameters,
+    bytes: Vec<u8>,
 }
 
 impl Frame {
@@ -24,11 +25,7 @@ impl Frame {
 
     // Each group of eight RGB pixels occupies a red byte, a green byte and a blue byte.
     fn binary_sample(&self, row: &[u8], index: usize) -> Option<u8> {
-        let channels = if self.params.format == RGB {
-            RGB_CHANNELS
-        } else {
-            1
-        };
+        let channels = self.params.channels();
         let pixel = index / channels;
         let bits = u8::BITS as usize;
         let offset = pixel / bits * channels + index % channels;
@@ -51,7 +48,7 @@ impl Frame {
         }
     }
 
-    fn dimensions(&self) -> Result<(u32, u32, usize), ScannerError> {
+    pub(super) fn dimensions(&self) -> Result<(u32, u32, usize), ScannerError> {
         let width = u32::try_from(self.params.pixels_per_line).map_err(|_| ScannerError::Raster)?;
         let stride =
             usize::try_from(self.params.bytes_per_line).map_err(|_| ScannerError::Raster)?;
@@ -65,10 +62,18 @@ impl Frame {
         Ok((width, rows, stride))
     }
 
-    fn samples(&self, channels: usize) -> Result<Vec<u16>, ScannerError> {
-        let (width, _, stride) = self.dimensions()?;
-        let row_samples = width as usize * channels;
+    fn samples(&self) -> Result<Vec<u16>, ScannerError> {
+        let (width, height, stride) = self.dimensions()?;
+        let row_samples = (width as usize)
+            .checked_mul(self.params.channels())
+            .ok_or(ScannerError::Raster)?;
+        let samples = row_samples
+            .checked_mul(height as usize)
+            .ok_or(ScannerError::Raster)?;
         let mut output = Vec::new();
+        output
+            .try_reserve_exact(samples)
+            .map_err(|_| ScannerError::Raster)?;
         for line in self.bytes.chunks_exact(stride) {
             if self.params.depth == 1 {
                 for index in 0..row_samples {
@@ -156,8 +161,8 @@ pub(super) fn decode(frames: &[Frame]) -> Result<DynamicImage, ScannerError> {
     let depth = first.params.depth;
     let is_color = first.params.format != GRAY;
     let samples = if frames.len() == 1 && matches!(first.params.format, GRAY | RGB) {
-        first.samples(if is_color { RGB_CHANNELS } else { 1 })?
-    } else {
+        first.samples()?
+    } else if frames.len() == RGB_CHANNELS {
         let mut planes = Vec::new();
         for color in [RED, GREEN, BLUE] {
             let frame = frames
@@ -168,11 +173,13 @@ pub(super) fn decode(frames: &[Frame]) -> Result<DynamicImage, ScannerError> {
             if [w, h] != [width, height] || frame.params.depth != depth {
                 return Err(ScannerError::Raster);
             }
-            planes.push(frame.samples(1)?);
+            planes.push(frame.samples()?);
         }
         (0..planes[0].len())
             .flat_map(|index| planes.iter().map(move |plane| plane[index]))
             .collect()
+    } else {
+        return Err(ScannerError::Raster);
     };
 
     if depth == u16::BITS as i32 {
