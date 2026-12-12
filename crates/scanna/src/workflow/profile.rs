@@ -49,6 +49,10 @@ impl ScanProfile {
                     && r.resolution.is_none_or(|dpi| dpi > 0)
                     && r.area.is_none_or(crate::ScanArea::valid)
             })
+            && self
+                .batch
+                .contact_sheet
+                .is_none_or(crate::ContactSheet::valid)
             && self.export.valid()
             && self
                 .naming_model

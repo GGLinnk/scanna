@@ -43,6 +43,8 @@ pub struct BatchOptions {
     pub feeder_limit: u32,
     /// Additional exports for the same selection, deduplicated by extension.
     pub copies: Vec<ExportFormat>,
+    /// Optional numbered overview written after the documents in each group.
+    pub contact_sheet: Option<crate::ContactSheet>,
 }
 
 fn now() -> OffsetDateTime {
@@ -117,6 +119,18 @@ impl OutputPlan {
             (true, 0) => fields.pages.len(),
             (true, n) => n,
         };
+        self.write_chunks(&fields, count, format.extension(), |part, path| {
+            format.write_with(part.pages, path, encoding, false, None)
+        })
+    }
+
+    fn write_chunks(
+        &self,
+        fields: &Fields<'_>,
+        count: usize,
+        extension: &str,
+        write: impl Fn(&Fields<'_>, &Path) -> Result<(), DocumentError>,
+    ) -> Result<Vec<PathBuf>, DocumentError> {
         std::fs::create_dir_all(&self.directory).map_err(DocumentError::Write)?;
         let mut paths = Vec::new();
         let mut counter = 1usize;
@@ -124,17 +138,17 @@ impl OutputPlan {
             let part = Fields {
                 pages: chunk,
                 first_page: index * count + 1,
-                ..fields
+                ..*fields
             };
             loop {
-                let path = self.resolve(&part, counter, format)?;
+                let path = self.resolve(&part, counter, extension)?;
                 counter = counter
                     .checked_add(1)
                     .ok_or(DocumentError::InvalidDestination)?;
                 if Path::try_exists(&path).map_err(DocumentError::Read)? {
                     continue;
                 }
-                match format.write_with(chunk, &path, encoding, false, None) {
+                match write(&part, &path) {
                     Err(DocumentError::Write(e))
                         if e.kind() == std::io::ErrorKind::AlreadyExists =>
                     {
@@ -155,7 +169,7 @@ impl OutputPlan {
         &self,
         fields: &Fields<'_>,
         counter: usize,
-        format: ExportFormat,
+        extension: &str,
     ) -> Result<PathBuf, DocumentError> {
         let mut path = self.directory.clone();
         let mut segments = self.template.split('/');
@@ -185,7 +199,7 @@ impl OutputPlan {
             }
         }
         let name = fields.render(leaf, counter, true);
-        path.push(format!("{name}.{}", format.extension()));
+        path.push(format!("{name}.{extension}"));
         Ok(path)
     }
 }
@@ -209,6 +223,13 @@ impl ScanProfile {
         }
         if !self.output.valid() || self.output.directory.as_os_str().is_empty() {
             return Err(DocumentError::InvalidDestination);
+        }
+        if self
+            .batch
+            .contact_sheet
+            .is_some_and(|layout| !layout.valid())
+        {
+            return Err(DocumentError::ContactSheet);
         }
         let mut groups = Vec::<Vec<Page>>::new();
         let mut indexes = std::collections::HashMap::new();
@@ -252,23 +273,34 @@ impl ScanProfile {
             } else {
                 Suggestion::from_text(&text)
             };
+            let fields = Fields {
+                pages: &group,
+                suggestion: &suggestion,
+                now: time,
+                profile: profile_name,
+                scanner: self
+                    .request
+                    .as_ref()
+                    .map_or("Scanna", |r| r.scanner_id.as_str()),
+                first_page: 1,
+            };
             for &format in &formats {
-                let fields = Fields {
-                    pages: &group,
-                    suggestion: &suggestion,
-                    now: time,
-                    profile: profile_name,
-                    scanner: self
-                        .request
-                        .as_ref()
-                        .map_or("Scanna", |r| r.scanner_id.as_str()),
-                    first_page: 1,
-                };
                 paths.extend(self.output.write_parts(
                     fields,
                     format,
                     self.batch.max_pages,
                     &self.export,
+                )?);
+            }
+            if let Some(layout) = self.batch.contact_sheet {
+                paths.extend(self.output.write_chunks(
+                    &fields,
+                    layout.capacity(),
+                    "contact.png",
+                    |part, path| {
+                        let sheet = layout.render(part.pages, part.first_page)?;
+                        ExportFormat::Png.write_with(&[sheet], path, &self.export, false, None)
+                    },
                 )?);
             }
         }

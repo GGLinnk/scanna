@@ -320,3 +320,43 @@ fn pixel_crops_follow_a_rotated_view_and_fit_preserves_physical_size() {
     assert_eq!(corrected.dpi(), Some([80., 160.]));
     assert_eq!(page.dimensions(), [40, 80]);
 }
+
+#[test]
+fn contact_sheets_continue_in_group_order_and_preserve_earlier_outputs() {
+    let root = tempfile::tempdir().unwrap();
+    let mut profile = ScanProfile::default();
+    profile.output.directory = root.path().to_owned();
+    profile.output.template = "{group}/Pages {page} {counter:02}".into();
+    profile.batch.per_group = true;
+    profile.batch.max_pages = 1;
+    profile.batch.contact_sheet = Some(scanna::ContactSheet {
+        columns: 2,
+        rows: 1,
+    });
+    let pages: Vec<_> = [("Red", 10), ("Blue", 20), ("Red", 30), ("Red", 40)]
+        .into_iter()
+        .map(|(group, value)| {
+            let pixels = RgbImage::from_pixel(100, 60, Rgb([value, 50, 90]));
+            let mut page =
+                Page::from_image(DynamicImage::ImageRgb8(pixels), "Test".into()).unwrap();
+            page.set_group(group);
+            page
+        })
+        .collect();
+    let results = profile.save_batch(&pages, "Test").unwrap();
+    assert_eq!(results.len(), 7);
+    let load = |name| image::open(root.path().join(name)).unwrap().into_rgb8();
+    let first = load("Red/Pages 1 01.contact.png");
+    assert_eq!(first.get_pixel(first.width() / 4, 150)[0], 10);
+    assert_eq!(first.get_pixel(first.width() * 3 / 4, 150)[0], 30);
+    let last = load("Red/Pages 3 02.contact.png");
+    assert_eq!(last.get_pixel(last.width() / 2, 150)[0], 40);
+    let other = load("Blue/Pages 1 01.contact.png");
+    assert_eq!(other.get_pixel(other.width() / 2, 150)[0], 20);
+    let again = profile.save_batch(&pages, "Test").unwrap();
+    assert!(again.iter().all(|file| !results.contains(file)));
+    assert_eq!(load("Red/Pages 1 01.contact.png"), first);
+    profile.batch.contact_sheet.as_mut().unwrap().rows = 0;
+    assert!(!profile.valid());
+    assert!(profile.save_batch(&pages, "Test").is_err());
+}

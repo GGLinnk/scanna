@@ -169,6 +169,7 @@ fn clean(value: &str) -> String {
     }
 }
 
+#[derive(Clone, Copy)]
 pub(super) struct Fields<'a> {
     pub pages: &'a [Page],
     pub suggestion: &'a Suggestion,
