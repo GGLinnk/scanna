@@ -20,6 +20,7 @@ const ANALYZE: &str = "Analyze page";
 const MODEL: &str = "Open ONNX model";
 const PROFILES: &str = "Profiles and devices";
 const GROUP: &str = "Group pages";
+const NEXT_GROUP: &str = "Group for next scans";
 const FINDER: &str = "Select group";
 const RECEIPTS: &str = "Receipts for October 2026";
 const SELECT: &str = "Select pages";
@@ -1831,6 +1832,224 @@ impl Scenario {
             }
             170 => {
                 println!("Verified two scans and one retained page after removal, undo and redo");
+                self.workspace = Workspace::sample(ctx);
+                None
+            }
+            171 => {
+                ensure!(
+                    self.workspace
+                        .configure_flatbed_series(60, std::num::NonZeroU32::new(4)),
+                    "Unable to prepare a grouped series"
+                );
+                Some((command | Modifiers::SHIFT, Key::N))
+            }
+            172 => {
+                ensure!(
+                    pages.len() == 1 && pages[0].group().is_none(),
+                    "Unexpected first group"
+                );
+                Some((Modifiers::ALT, Key::S))
+            }
+            173 => {
+                self.capture(ctx, "series-group-menu", root);
+                None
+            }
+            174 => Some((Modifiers::NONE, Key::G)),
+            175 => {
+                check_center(input, NEXT_GROUP)?;
+                ensure!(
+                    self.workspace.series().is_some_and(|s| s.paused()),
+                    "Group editing left the timer running"
+                );
+                self.enter_text(NEXT_GROUP, RECEIPTS);
+                None
+            }
+            176 => {
+                self.capture(
+                    ctx,
+                    "series-group-name",
+                    ViewportId::from_hash_of(NEXT_GROUP),
+                );
+                None
+            }
+            177 => {
+                self.send_to(NEXT_GROUP, Modifiers::NONE, Key::Enter);
+                None
+            }
+            178 => {
+                ensure!(
+                    pages.len() == 1
+                        && pages[0].group().is_none()
+                        && self
+                            .workspace
+                            .series()
+                            .is_some_and(|s| s.paused() && s.profile().group == RECEIPTS),
+                    "The group edit advanced the series or changed an existing page"
+                );
+                Some((Modifiers::NONE, Key::Enter))
+            }
+            179 => {
+                ensure!(
+                    pages.len() == 2 && pages[1].group() == Some(RECEIPTS),
+                    "Next page missed its group"
+                );
+                self.capture(ctx, "series-group-assigned", root);
+                None
+            }
+            180 => Some((command | Modifiers::SHIFT, Key::J)),
+            181 => {
+                check_center(input, NEXT_GROUP)?;
+                self.send_to(NEXT_GROUP, command, Key::A);
+                None
+            }
+            182 => {
+                self.enter_text(NEXT_GROUP, "Discard this change");
+                None
+            }
+            183 => {
+                self.capture(
+                    ctx,
+                    "series-group-cancel",
+                    ViewportId::from_hash_of(NEXT_GROUP),
+                );
+                None
+            }
+            184 => {
+                self.send_to(NEXT_GROUP, Modifiers::NONE, Key::Escape);
+                None
+            }
+            185 => {
+                ensure!(
+                    !input
+                        .viewports
+                        .contains_key(&ViewportId::from_hash_of(NEXT_GROUP))
+                        && self
+                            .workspace
+                            .series()
+                            .is_some_and(|s| s.paused() && s.profile().group == RECEIPTS),
+                    "Cancel altered the group or resumed capture"
+                );
+                Some((Modifiers::NONE, Key::Enter))
+            }
+            186 => Some((command | Modifiers::SHIFT, Key::J)),
+            187 => {
+                check_center(input, NEXT_GROUP)?;
+                self.send_to(NEXT_GROUP, command, Key::A);
+                None
+            }
+            188 => {
+                self.send_to(NEXT_GROUP, Modifiers::NONE, Key::Backspace);
+                None
+            }
+            189 => {
+                self.capture(
+                    ctx,
+                    "series-group-clear",
+                    ViewportId::from_hash_of(NEXT_GROUP),
+                );
+                None
+            }
+            190 => {
+                self.send_to(NEXT_GROUP, Modifiers::NONE, Key::Enter);
+                None
+            }
+            191 => {
+                ensure!(
+                    self.workspace
+                        .series()
+                        .is_some_and(|s| s.paused() && s.group().is_none()),
+                    "Group did not clear"
+                );
+                Some((Modifiers::NONE, Key::Enter))
+            }
+            192 => {
+                ensure!(
+                    self.workspace.series().is_none()
+                        && pages.iter().map(|p| p.group()).eq([
+                            None,
+                            Some(RECEIPTS),
+                            Some(RECEIPTS),
+                            None
+                        ]),
+                    "Series order changed across group edits"
+                );
+                self.capture(ctx, "series-group-finished", root);
+                println!(
+                    "Verified changing, canceling and clearing a group between four flatbed scans"
+                );
+                None
+            }
+            193 => {
+                self.workspace = Workspace::sample(ctx);
+                None
+            }
+            194 => {
+                ensure!(
+                    self.workspace.configure_feeder_series(
+                        "duplex",
+                        60,
+                        std::num::NonZeroU32::new(2)
+                    ),
+                    "Unable to select the sample duplex feeder"
+                );
+                None
+            }
+            195 => {
+                self.capture(ctx, "feeder-settings", root);
+                None
+            }
+            196 => Some((command | Modifiers::SHIFT, Key::N)),
+            197 => {
+                ensure!(
+                    pages.len() == 4 && pages.iter().all(|page| page.group().is_none()),
+                    "Unexpected first duplex batch"
+                );
+                Some((command | Modifiers::SHIFT, Key::J))
+            }
+            198 => {
+                check_center(input, NEXT_GROUP)?;
+                self.enter_text(NEXT_GROUP, RECEIPTS);
+                None
+            }
+            199 => {
+                self.send_to(NEXT_GROUP, Modifiers::NONE, Key::Enter);
+                None
+            }
+            200 => {
+                ensure!(
+                    self.workspace
+                        .series()
+                        .is_some_and(|s| s.batches() == Some(1)
+                            && s.paused()
+                            && s.profile().group == RECEIPTS),
+                    "Editing a group advanced the feeder or changed its timer"
+                );
+                self.capture(ctx, "feeder-group", root);
+                None
+            }
+            201 => Some((Modifiers::NONE, Key::Enter)),
+            202 => {
+                ensure!(
+                    self.workspace.series().is_none() && pages.len() == 8,
+                    "Duplex series did not finish in two batches"
+                );
+                for (batch, group) in pages.as_chunks::<4>().0.iter().zip([None, Some(RECEIPTS)]) {
+                    ensure!(
+                        batch.iter().all(|page| page.group() == group)
+                            && batch.iter().map(|page| page.name()).eq([
+                                "Sheet 1 · Front",
+                                "Sheet 1 · Back",
+                                "Sheet 2 · Front",
+                                "Sheet 2 · Back"
+                            ]),
+                        "Duplex batch lost its group or face order"
+                    );
+                }
+                self.capture(ctx, "feeder-finished", root);
+                println!("Verified the order and groups of eight sides in two duplex batches");
+                None
+            }
+            203 => {
                 for (name, capture) in self.captures.drain(..) {
                     capture
                         .recv_timeout(Duration::from_secs(3))
