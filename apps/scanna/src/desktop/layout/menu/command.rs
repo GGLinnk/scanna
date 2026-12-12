@@ -40,6 +40,7 @@ pub(super) enum Command {
     Rescan,
     Left,
     Right,
+    SelectedBacks,
     Book,
     NextArea,
     Split,
@@ -97,6 +98,7 @@ impl Command {
             Refresh => (plain, Key::F5),
             Left => (shift, Key::R),
             Right => (command, Key::R),
+            SelectedBacks => (command, Key::U),
             Book => (shift, Key::B),
             Split => (shift, Key::X),
             Earlier => (command, Key::ArrowLeft),
@@ -140,6 +142,7 @@ impl Command {
             Read => w.can_open_reading(),
             Export | Searchable | Text | ExportGroups | Protect | Print | Remove | Left | Right
             | Analyze | Page | Group | SelectAll | SelectPages => has,
+            SelectedBacks => w.edits.marked.len() >= 2 && w.group_selection().is_some(),
             SelectGroup => w.document.pages().iter().any(|page| page.group().is_some()),
             Ungroup => w.can_ungroup(),
             SaveToProfile => has && scanner.options.output.can_save(),
@@ -236,6 +239,7 @@ impl Command {
                 }
             }
             Left | Right => w.rotate(self == Right, ctx),
+            SelectedBacks => w.rotate_selected_backs(ctx),
             Book => w.frame_book(),
             NextArea => super::super::preview::regions::cycle(w),
             Split => w.split_areas(ctx),

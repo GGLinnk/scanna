@@ -202,6 +202,31 @@ impl Workspace {
             self.document.rotate(clockwise);
         }
         self.document.select(current);
+        self.rotation_changed(ctx);
+    }
+
+    pub(in crate::desktop) fn rotate_selected_backs(&mut self, ctx: &egui::Context) {
+        let Some(selection) = self.group_selection() else {
+            return;
+        };
+        let before = self.document.clone();
+        let count = match self.document.rotate_backs(&selection) {
+            Ok(0) => return,
+            Ok(count) => count,
+            Err(error) => {
+                self.status = Status::failure("Could not rotate the selected backs.", &error);
+                return;
+            }
+        };
+        self.remember(before);
+        self.rotation_changed(ctx);
+        self.status = Status::success(format!(
+            "Turned {} by 180°.",
+            Status::quantity(count, "back")
+        ));
+    }
+
+    fn rotation_changed(&mut self, ctx: &egui::Context) {
         self.show_scanner_preview(false);
         self.edits.cropping = false;
         self.dirty = true;

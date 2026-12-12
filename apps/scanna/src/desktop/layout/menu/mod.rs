@@ -358,6 +358,9 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                     let response = ui.add(button);
                                     if command == SaveToProfile && !w.scanner.options.output.can_save() {
                                         response.on_disabled_hover_text("In Profiles and devices, choose an output folder and a valid filename.")
+                                    } else if command == SelectedBacks {
+                                        response.on_hover_text("Turn every second marked page in document order. The first marked page is a front.")
+                                            .on_disabled_hover_text("Select at least two pages in front and back order.")
                                     } else if command == RotateBacks {
                                         response.on_hover_text(super::BACK_SIDE_HINT)
                                             .on_disabled_hover_text("Choose a duplex feeder before starting the scan or series.")
