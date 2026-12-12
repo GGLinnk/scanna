@@ -331,6 +331,7 @@ impl Workspace {
         if profile.output.automatic && !pages.is_empty() {
             self.start(
                 Operation::BatchExport {
+                    password: None,
                     pages,
                     profile: Box::new(profile),
                     name: self
@@ -368,6 +369,7 @@ impl Workspace {
         if profile.output.automatic && !pages.is_empty() {
             self.start(
                 Operation::BatchExport {
+                    password: None,
                     pages,
                     profile: Box::new(profile),
                     name: self

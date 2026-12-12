@@ -30,6 +30,7 @@ pub(in crate::desktop) enum Operation {
     Recognize(Vec<Page>, scanna::Recognition),
     Analyze(Box<(crate::desktop::layout::Models, Page)>),
     BatchExport {
+        password: Option<zeroize::Zeroizing<String>>,
         pages: Vec<Page>,
         profile: Box<scanna::ScanProfile>,
         name: String,
@@ -126,7 +127,11 @@ impl Operation {
                 pages,
                 profile,
                 name,
-            } => Outcome::BatchExport(profile.save_batch(&pages, &name)),
+                password,
+            } => Outcome::BatchExport(match password {
+                Some(password) => profile.save_batch_protected(&pages, &name, &password),
+                None => profile.save_batch(&pages, &name),
+            }),
             Self::OcrPack { config, install } => {
                 let load = || -> anyhow::Result<scanna::OcrPack> {
                     let path = config.map_or_else(scanna::ProfileStore::path, Ok)?;

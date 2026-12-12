@@ -29,7 +29,12 @@ pub(in crate::desktop) enum FileMode {
         Option<zeroize::Zeroizing<String>>,
         scanna::ExportSettings,
     ),
-    Batch(Vec<Page>, Box<ScanProfile>, String),
+    Batch(
+        Vec<Page>,
+        Box<ScanProfile>,
+        String,
+        Option<zeroize::Zeroizing<String>>,
+    ),
 }
 
 impl FileMode {
@@ -43,6 +48,7 @@ impl FileMode {
             Self::Source => "Choose scanner image",
             Self::Import => "Import images",
             Self::Folder => "Automatic output folder",
+            Self::Batch(_, _, _, Some(_)) => super::protection::FOLDER,
             Self::Batch(..) => "Export to folder",
             Self::Export(_, _, Some(_), _) => super::protection::DESTINATION,
             Self::Export(..) => "Export document",
@@ -81,13 +87,15 @@ impl Workspace {
         let mut profile = self.scanner.profile();
         profile.format = self.export_format;
         profile.batch.per_group |= group;
-        let name = self
-            .preferences
+        FileMode::Batch(pages, Box::new(profile), self.output_profile_name(), None)
+    }
+
+    pub(super) fn output_profile_name(&self) -> String {
+        self.preferences
             .store
             .active
             .clone()
-            .unwrap_or_else(|| "Default".into());
-        FileMode::Batch(pages, Box::new(profile), name)
+            .unwrap_or_else(|| "Default".into())
     }
 
     pub(super) fn export_groups(&mut self, ctx: &egui::Context) {
@@ -227,9 +235,10 @@ impl Workspace {
                 self.preferences.visible = true;
                 return;
             }
-            FileMode::Batch(pages, mut profile, name) => {
+            FileMode::Batch(pages, mut profile, name, password) => {
                 profile.output.directory = path;
                 Operation::BatchExport {
+                    password,
                     profile,
                     name,
                     pages,
