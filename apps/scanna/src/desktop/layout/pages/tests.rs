@@ -198,3 +198,50 @@ fn dragging_at_the_edge_reveals_offscreen_destinations_and_escape_cancels() {
         }
     }
 }
+
+#[test]
+fn shift_selection_keeps_the_first_page_across_clicks_and_reversal() {
+    let ctx = Context::default();
+    let mut w = document(&ctx);
+    let shift = egui::Modifiers::SHIFT;
+    w.mark(1, egui::Modifiers::NONE, &ctx);
+    w.mark(3, shift, &ctx);
+    assert_eq!(w.indices(), [1, 2, 3]);
+    w.mark(4, shift, &ctx);
+    assert_eq!(w.indices(), [1, 2, 3, 4]);
+    assert_eq!(w.document.selection(), Some(4));
+    w.mark(2, shift, &ctx);
+    assert_eq!(w.indices(), [1, 2]);
+    w.mark(0, shift, &ctx);
+    assert_eq!(w.indices(), [0, 1]);
+    w.mark(1, shift, &ctx);
+    assert_eq!(w.output_pages().len(), 1);
+    w.mark(3, egui::Modifiers::COMMAND, &ctx);
+    assert_eq!(w.indices(), [1, 3]);
+    w.mark(4, shift, &ctx);
+    assert_eq!(w.indices(), [3, 4]);
+    assert!(w.edits.history.is_empty());
+    assert!(!w.dirty);
+}
+
+#[test]
+fn shift_selection_after_undo_uses_the_restored_start_page() {
+    let ctx = Context::default();
+    let mut w = document(&ctx);
+    let shift = egui::Modifiers::SHIFT;
+    w.select(1, &ctx);
+    w.mark(3, shift, &ctx);
+    w.move_selected(scanna::PageMove::Later, &ctx);
+    assert_eq!(w.indices(), [2, 3, 4]);
+    w.mark(3, shift, &ctx);
+    assert_eq!(w.indices(), [3, 4]);
+    w.undo(&ctx);
+    assert_eq!(w.document.selection(), Some(3));
+    w.mark(4, shift, &ctx);
+    assert_eq!(w.indices(), [1, 2, 3, 4]);
+    w.select_group("Receipts", &ctx);
+    w.mark(3, shift, &ctx);
+    assert_eq!(w.indices(), [0, 1, 2, 3]);
+    w.mark(5, shift, &ctx);
+    assert_eq!(w.indices(), [0, 1, 2, 3]);
+}
