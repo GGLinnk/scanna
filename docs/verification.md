@@ -60,7 +60,7 @@ It clears the marks and extends the range from page 1 to page 3 using Shift+Righ
 Shift+Left shortens the range to pages 1 and 2.
 After a removal and undo, the script opens **Select group** with `Ctrl+J`, filters by part of a name and confirms with Enter.
 It removes the group from all three pages with `Alt+E` and `N` and checks both levels of group history.
-It checks twenty-six window centers with a tolerance of two physical pixels when the host exposes bounds.
+It checks twenty-seven window centers with a tolerance of two physical pixels when the host exposes bounds.
 The folder, post-save program, color profile, private HTTPS authority and OCR program windows use a deliberately moved profile window as their parent.
 The model chooser uses a separately moved analysis window as its parent.
 The protected destination uses the last center of the password window after a deliberate move.
@@ -75,19 +75,20 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.21 local runner passed 372 workspace tests on Windows and 359 on Ubuntu under WSL.
-The console configuration passed 72 checks on each host.
-The Windows console also passed all 62 command tests in an unoptimized build.
+The 0.2.22 local runner passed 389 workspace tests on Windows and 376 on Ubuntu under WSL.
+The console configuration passed 74 checks on each host.
+The Windows console also passed all 64 command tests in an unoptimized build.
 The debug build previously exhausted the Windows stack on startup.
 The parser now handles scanning, conversion, reading and model analysis in separate argument types.
 The Windows run also passed the SANE library check.
 The Linux runner passed three SANE checks and one CUPS check in each build.
-Windows and X11 each measured 52 identical window centers and reopened six five-page PDFs across the two window sizes.
+Windows and X11 each measured 54 identical window centers across the two window sizes.
+Each run reopened two three-page PDFs and six five-page PDFs.
 Each host also reopened two pairs of encrypted group PDFs.
-With X11 at 150 percent scale, each axis of all 52 comparisons differed by at most half a physical pixel.
+With X11 at 150 percent scale, each axis of all 54 comparisons differed by at most half a physical pixel.
 The scaled workspace frames measured 1830 by 1170 and 1320 by 870 pixels.
-A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 110 application frames and reopened the same ten documents.
-The Wayland backend provided no window positions for the 52 comparisons.
+A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 116 application frames and reopened the same twelve documents.
+The Wayland backend provided no window positions for the 54 comparisons.
 The compositor controls placement on that backend.
 The local macOS ARM64 check was a cross-target Clippy pass.
 The Windows and Linux ZIP archives were extracted and checked against both executables, the manual, the MIT license and the Inter license.
@@ -238,12 +239,17 @@ The four areas include a single-pixel crop.
 The first half of the spread contains 41 columns and the second contains 40.
 A nonfinite bound, an empty area or a region outside the image rejects the entire list.
 
-The [workspace tests](../apps/scanna/src/desktop/workspace/tests/areas.rs) reproduce two earlier failures.
-A page turn discarded its draft areas and choosing A5 on the bed discarded both capture areas.
+The [workspace tests](../apps/scanna/src/desktop/workspace/tests/areas.rs) reproduce earlier losses of areas on a page turn, a paper change or a new import.
+An export before splitting used the full 80 by 60 source instead of the two selected crops of 20 by 60 and 40 by 60 pixels.
+The [output tests](../crates/scanna/tests/output_areas.rs) compare decoded PNG pixels across direct, batch and recovery paths.
+Two copies of the same source can have different crops, groups, paper, resolution and orientation.
+An invalid frame leaves the last valid output unchanged.
+A cleanup failure on the second area leaves the first area and history untouched.
 The tests check exact pixels after a turn, the active area after undo and redo, and the next scan after a paper change.
-Dragging a draft area uses one undo step.
+Dragging an area uses one undo step.
 Selecting another area leaves the history untouched.
-Splitting a captured page updates the retained page count and leaves the next bed capture unchanged.
+Framing a captured page updates the retained page count without consuming another scan.
+An explicit split leaves that count and the next bed capture unchanged.
 
 The [menu tests](../apps/scanna/src/desktop/layout/menu/tests.rs) exercise access keys and shortcuts on grouped pages.
 The commands follow [GNOME keyboard guidance](https://developer.gnome.org/hig/guidelines/keyboard.html) and expose the [accelerators](https://learn.microsoft.com/en-us/windows/apps/design/input/keyboard-accelerators) in the Page menu.
@@ -251,12 +257,38 @@ Clicking another area or its marker keeps the zoom and the area order.
 The [mask test](../apps/scanna/src/desktop/layout/preview/crop.rs) counts the overlays on a 100 by 100 grid of two overlapping areas.
 Every included pixel remains unobscured and every excluded pixel is shaded once.
 
-The [native script](../apps/scanna/examples/verify_desktop.rs) frames a spread, activates the second half through the Page menu and rotates the page clockwise.
-It splits the page, undoes the split and repeats it using the restored draft.
+The [native script](../apps/scanna/examples/verify_desktop.rs) opens Export before framing the second page.
+Enter in the outdated window writes nothing.
+The script visits the first page, returns to the spread, selects the second area and turns the page clockwise.
+`Alt+U` updates the file window without saving.
+Enter saves a three-page PDF while the document still has two sources.
+MuPDF and Poppler opened the files from all eight layouts.
+The 1320 by 820 image and the two 820 by 660 views have identical decoded pixels across all layouts.
+The rotated views measure 393.6 by 316.8 points at 150 dpi.
+Only the left crop contains the blue marker.
+The right crop is white.
+
+The page strip follows [guidance on visible system status](https://www.nngroup.com/articles/visibility-system-status/).
+The file window [explains the required update beside its action](https://fluent2.microsoft.design/components/web/react/core/messagebar/usage).
+The [page strip test](../apps/scanna/src/desktop/layout/pages/tests.rs) checks one-line and two-line captions in both themes at 100, 125, 150 and 200 percent.
+Across eight native layouts, the page count and Groups label shared the same vertical ink center.
+The digits on the single-line and two-line thumbnails differed by half a physical pixel.
+The minimum measured contrast was 8.51:1 for the output count and 7.99:1 for the selected thumbnail digits.
+The initial capitals of the file window guidance and Cancel shared a vertical center.
+The same held for the PDF label and the file name.
+
+The script splits the page, undoes the split and repeats it using the restored frames.
 Both attempts create two 820 by 660 views and leave the other 1320 by 820 page unchanged.
 Undoing all three edits restores both original pages.
 The 16 before and after frames show both halves at full brightness and the active marker moving from the first to the second area.
 The Frame book spread label and shortcut had equal vertical ink centers in both themes on Windows, X11 at 100 and 150 percent and Wayland.
+
+The [conversion checks](../apps/scanna/tests/commands/group_selection.rs) combine per-page areas, input groups, moves and a default book split.
+A missing source, malformed edges or a nonfinite coordinate cannot replace the existing destination.
+Both extracted consoles moved the second original to the front and turned the output 90 degrees.
+The reopened PDF contained an 820 by 330 blank area, an 820 by 660 text area and an 820 by 1320 full image.
+Only pages 2 and 3 matched a search for Scanna.
+An out-of-range override preserved both source and output digests.
 
 The two extracted console programs each scanned two sample spreads at 150 dpi and turned the halves 270 degrees.
 MuPDF and Poppler checked two encrypted groups with two pages each.
