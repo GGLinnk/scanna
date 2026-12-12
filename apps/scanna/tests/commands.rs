@@ -93,6 +93,267 @@ fn manual_series_stops_at_q_and_keeps_each_region_in_order() {
 }
 
 #[test]
+fn an_early_finish_uses_only_the_groups_of_completed_pages() {
+    let dir = tempfile::tempdir().unwrap();
+    success(
+        dir.path(),
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--series",
+            "5",
+            "--groups",
+            "A,B,A,B,C",
+            "--folder",
+            "out",
+            "--name",
+            "{group}",
+            "--password-stdin",
+        ],
+        b"synthetic\n\nq\n",
+    );
+    for name in ["A", "B"] {
+        let bytes = fs::read(dir.path().join(format!("out/{name}.pdf"))).unwrap();
+        let doc = lopdf::Document::load_mem_with_options(
+            &bytes,
+            lopdf::LoadOptions::with_password("synthetic"),
+        )
+        .unwrap();
+        assert_eq!(doc.get_pages().len(), 1);
+    }
+    assert!(!dir.path().join("out/C.pdf").exists());
+}
+
+#[test]
+fn a_completed_series_still_requires_exactly_one_group_per_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let result = run(
+        dir.path(),
+        &[
+            "scan", "--device", "sample", "--series", "1", "--groups", "A,B", "--folder", "out",
+            "--name", "{group}",
+        ],
+        b"",
+    );
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("one group name"));
+    assert!(!dir.path().join("out/A.pdf").exists());
+}
+
+#[test]
+fn invalid_commands_never_advance_the_flatbed() {
+    let dir = tempfile::tempdir().unwrap();
+    let result = run(
+        dir.path(),
+        &[
+            "scan", "--device", "sample", "--series", "0", "-o", "one.pdf",
+        ],
+        b"wrong\np\nr\n \nq\n",
+    );
+    assert!(result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("Unknown series command"));
+    let pdf = lopdf::Document::load(dir.path().join("one.pdf")).unwrap();
+    assert_eq!(pdf.get_pages().len(), 1);
+}
+
+#[test]
+fn the_timer_accepts_a_single_step_and_explicit_resume() {
+    let dir = tempfile::tempdir().unwrap();
+    let result = run(
+        dir.path(),
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--series",
+            "0",
+            "--interval",
+            "40",
+            "-o",
+            "pair.pdf",
+        ],
+        b"p\n\nr\nq\n",
+    );
+    let log = String::from_utf8_lossy(&result.stderr);
+    assert!(result.status.success(), "{log}");
+    assert!(log.contains("Paused."));
+    assert!(log.contains("Timer running."));
+    let pdf = lopdf::Document::load(dir.path().join("pair.pdf")).unwrap();
+    assert_eq!(pdf.get_pages().len(), 2);
+}
+
+#[test]
+fn a_repeated_feeder_can_be_finished_while_paused() {
+    let dir = tempfile::tempdir().unwrap();
+    success(
+        dir.path(),
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--source",
+            "duplex",
+            "--batches",
+            "3",
+            "--interval",
+            "2",
+            "--folder",
+            "out",
+            "--name",
+            "Batch {counter:02}",
+        ],
+        b"p\n\nq\n",
+    );
+    assert!(dir.path().join("out/Batch 01.pdf").is_file());
+    assert!(dir.path().join("out/Batch 02.pdf").is_file());
+    assert!(!dir.path().join("out/Batch 03.pdf").exists());
+}
+
+#[test]
+fn interrupted_input_recovers_completed_pages_and_returns_failure() {
+    let dir = tempfile::tempdir().unwrap();
+    let result = run(
+        dir.path(),
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--series",
+            "3",
+            "--groups",
+            "First,Second,Third",
+            "--folder",
+            "out",
+            "--name",
+            "{group}",
+        ],
+        b"\xff\n",
+    );
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("Recovered 1 page"));
+    let pdf = lopdf::Document::load(dir.path().join("out/First.pdf")).unwrap();
+    assert_eq!(pdf.get_pages().len(), 1);
+    assert!(!dir.path().join("out/Second.pdf").exists());
+}
+
+#[test]
+fn a_damaged_control_stream_preserves_the_original_and_earlier_recoveries() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("book.pdf"), b"original").unwrap();
+    fs::write(root.join("book.recovered-1.pdf"), b"earlier").unwrap();
+    let result = run(
+        root,
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--series",
+            "4",
+            "--password-stdin",
+            "-o",
+            "book.pdf",
+        ],
+        b"synthetic\n\xff\n",
+    );
+    assert!(!result.status.success());
+    let log = String::from_utf8_lossy(&result.stderr);
+    assert!(log.contains("book.recovered-2.pdf"), "{log}");
+    assert!(!log.contains("synthetic"));
+    assert_eq!(fs::read(root.join("book.pdf")).unwrap(), b"original");
+    assert_eq!(
+        fs::read(root.join("book.recovered-1.pdf")).unwrap(),
+        b"earlier"
+    );
+    let bytes = fs::read(root.join("book.recovered-2.pdf")).unwrap();
+    assert!(lopdf::Document::load_mem(&bytes).unwrap().is_encrypted());
+    let pdf = lopdf::Document::load_mem_with_options(
+        &bytes,
+        lopdf::LoadOptions::with_password("synthetic"),
+    )
+    .unwrap();
+    assert_eq!(pdf.get_pages().len(), 1);
+}
+
+#[test]
+fn stopping_at_end_of_input_preserves_all_regions_and_the_existing_document() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("book.pdf"), b"original").unwrap();
+    success(
+        root,
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--series",
+            "0",
+            "--region",
+            "0,0,0.5,1",
+            "--region",
+            "0.5,0,1,1",
+            "-o",
+            "book.pdf",
+        ],
+        b"",
+    );
+    assert_eq!(fs::read(root.join("book.pdf")).unwrap(), b"original");
+    let pdf = lopdf::Document::load(root.join("book.recovered-1.pdf")).unwrap();
+    assert_eq!(pdf.get_pages().len(), 2);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_console_interrupt_exits_with_130_and_keeps_each_finished_job() {
+    use std::io::{BufRead, BufReader};
+    for feeder in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut job = Command::new(env!("CARGO_BIN_EXE_scanna"));
+        job.current_dir(dir.path())
+            .args(["scan", "--device", "sample", "--interval", "5"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if feeder {
+            job.args([
+                "--source",
+                "duplex",
+                "--batches",
+                "2",
+                "--folder",
+                "out",
+                "--name",
+                "Batch {counter:02}",
+            ]);
+        } else {
+            job.args(["--series", "2", "-o", "one.pdf"]);
+        }
+        let mut child = job.spawn().unwrap();
+        let mut diagnostics = BufReader::new(child.stderr.take().unwrap());
+        let mut line = String::new();
+        diagnostics.read_line(&mut line).unwrap();
+        assert!(line.contains("q to finish"), "{line}");
+        assert!(
+            Command::new("/bin/kill")
+                .args(["-INT", &child.id().to_string()])
+                .status()
+                .unwrap()
+                .success()
+        );
+        assert_eq!(child.wait().unwrap().code(), Some(130));
+        let path = if feeder {
+            "out/Batch 01.pdf"
+        } else {
+            "one.pdf"
+        };
+        let pdf = lopdf::Document::load(dir.path().join(path)).unwrap();
+        assert_eq!(pdf.get_pages().len(), if feeder { 4 } else { 1 });
+        assert!(!dir.path().join("out/Batch 02.pdf").exists());
+    }
+}
+
+#[test]
 fn timed_flatbed_acquisition_and_grouped_companions() {
     let dir = tempfile::tempdir().unwrap();
     success(
