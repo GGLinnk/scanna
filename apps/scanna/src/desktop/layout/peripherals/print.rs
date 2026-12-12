@@ -1,4 +1,6 @@
 mod defaults;
+#[cfg(test)]
+mod interaction;
 mod preview;
 mod scope;
 #[cfg(test)]
