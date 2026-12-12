@@ -428,7 +428,12 @@ impl Workspace {
                 self.printer.visible = false;
                 self.status = Status::success(format!("Print job {id} queued."));
             }
-            Err(error) => self.status = Status::failure("Could not submit the print job.", &error),
+            Err(error) => {
+                self.status = Status::failure(
+                    "Print job unconfirmed. Check the queue before retrying.",
+                    &error,
+                );
+            }
         }
     }
 }
