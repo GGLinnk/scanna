@@ -142,7 +142,13 @@ To keep settings alongside a portable build, run it with `--config` pointing to 
 6. Open the saved file in a PDF reader and search for `Scanna`.
 
 For a real scanner, select the device and source on the left.
-Enable **Limit scan area** to request a physical rectangle in millimeters, measured from the top left.
+Open **Scan > Scan area** or click the current area in the **Capture** panel.
+Choose **Full bed**, a sheet size or **Custom** in the independent window.
+Use the arrow keys to select a size and **Alt+L** or **Alt+P** to choose landscape or portrait.
+Set the offsets from the top left in millimeters or switch to pixels at the selected resolution.
+Check the resulting dimensions and choose **Apply** or press **Ctrl+Enter**.
+Press **Esc** to discard changes.
+Reopen the window if the device, source, resolution or saved area changed while editing.
 Driver increments can round the edges.
 A saved rectangle applies to every preview and capture in a series.
 The numbered crop areas are relative to the captured rectangle.
@@ -448,6 +454,7 @@ The previous **Page** mnemonics for these tools still work.
 | `Ctrl+,` | Open profiles and devices. |
 | `Ctrl+N` | Start a scan. |
 | `Ctrl+Shift+P` | Preview the flatbed. |
+| `Ctrl+Shift+C` | Set the physical scan area. |
 | `Ctrl+Shift+U` or `Alt+S`, then `B` | Toggle back rotation for the next duplex scans. |
 | `Ctrl+Shift+H` or `Alt+S`, then `K` | Toggle **Skip blank backs** for future duplex scans. |
 | `Ctrl+Shift+N` | Start a series or repeat feeder batches. |
@@ -613,6 +620,37 @@ A full scan reads one page at a time in file order.
 If a later page is unreadable or cannot fit the requested physical scan area, Scanna keeps the completed crops.
 The console [recovers those pages](#failed-scan-exports) and returns an error.
 Saved profiles store the local file URL, including its path.
+
+### Choose the physical scan area
+
+Use `--scan-area` on `scan` or `plugin` to limit what the scanner reads.
+Offsets start at the top left.
+Each request covers a single rectangle.
+Use page regions to split that rectangle after capture.
+Use `--paper` to change the output sheet independently.
+
+| Area | Result |
+| --- | --- |
+| `a6` | Read a 105 × 148 mm sheet starting at the origin. |
+| `12.7,0,a6-landscape` | Read 148 × 105 mm with a 12.7 mm left margin. |
+| `148x105` | Set a custom width and height in millimeters. |
+| `5,10,148,105` | Set the left and top offsets, width and height in millimeters. |
+| `7,9,271,125px` | Start at pixel (7, 9) and read 271 columns and 125 rows. |
+| `full` | Use the entire source for this acquisition even if a profile limits the area. |
+
+Choose `a3`, `a4`, `a5`, `a6`, `letter` or `legal` for standard dimensions.
+Append `-landscape` to place the longer side horizontally.
+For example, `scanna scan --device sample --dpi 150 --scan-area 12.7,0,a6-landscape -o card.png` saves 874 × 620 pixels.
+The sample scanner is too short for A6 in portrait.
+
+Pixel coordinates require a known resolution.
+Use `--dpi` to select a supported resolution or give dimensions in millimeters when the source reports its resolution only during capture.
+A change of resolution scales a saved physical area.
+A command override leaves the profile intact.
+On `scan`, `--full-bed` is an alternative to `--scan-area full`.
+
+Set `SCANNA_SCAN_AREA` and `SCANNA_DPI` for `scan`.
+Set `SCANNA_PLUGIN_SCAN_AREA` and `SCANNA_PLUGIN_DPI` for `plugin`.
 
 ### Keep and select TIFF groups
 
@@ -1470,6 +1508,11 @@ Process each new batch with the current `ScanSeries::profile`.
 The setter leaves the timer unchanged, so pause it before requesting input.
 Use [`Scanner::source_index`](crates/scanna/src/scanner/device.rs) on the results of `scanner::sources` to match an AirScan input, resolution and color.
 Pass the selected mode to `Source::request` for a capture or preview.
+Set `ScanRequest::area` to `Some(ScanArea::from_paper(PaperFormat::A6)?.transposed())` to scan A6 in landscape.
+Set it to `None` to read the entire source.
+Use `ScanArea::from_pixels` with the original horizontal and vertical DPI for a pixel rectangle.
+Call `ScanRequest::area_pixels` to check the window at the requested resolution.
+The driver checks its own limits when it receives the request.
 Desktop hosts can open a single known scanner with [`Workspace::for_scanner`](apps/scanna/src/desktop/workspace/mod.rs).
 It loads the controls asynchronously and leaves stored preferences alone.
 Desktop hosts can use `Workspace::configure_feeder_series` with an advertised feeder ID, delay and optional batch count.
