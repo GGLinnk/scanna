@@ -1,14 +1,13 @@
-//! Verify the local display server before winit can create a window.
+//! Match each possible display endpoint to one headless server without connecting to it.
 
 use anyhow::{Context, Result, bail, ensure};
-use rustix::net::sockopt::socket_peercred;
+use procfs::{
+    net::{self, UnixState},
+    process::{self, FDTarget, Process},
+};
 use std::{
     env, fs,
-    io::ErrorKind,
-    os::{
-        linux::net::SocketAddrExt,
-        unix::net::{SocketAddr, UnixStream},
-    },
+    os::unix::fs::{FileTypeExt, MetadataExt},
     path::{Path, PathBuf},
 };
 
@@ -31,10 +30,12 @@ pub(super) fn verify() -> Result<()> {
                 socket.is_absolute(),
                 "Expected an absolute Wayland socket path"
             );
-            let stream = UnixStream::connect(socket).context("Connect to the Wayland socket")?;
-            let server = peer(&stream, "weston")?;
-            let args = fs::read(server.join("cmdline")).context("Read the Weston backend")?;
-            ensure!(headless(&args), "Weston needs an explicit headless backend");
+            let server = owner(&socket, None, "weston")?;
+            let args = server.cmdline().context("Read the Weston backend")?;
+            ensure!(
+                headless(args.iter().map(String::as_str)),
+                "Weston needs an explicit headless backend"
+            );
             Ok(())
         }
         (Some(_), Some(_)) => bail!("Set only one of DISPLAY and WAYLAND_DISPLAY"),
@@ -42,15 +43,84 @@ pub(super) fn verify() -> Result<()> {
     }
 }
 
-fn peer(stream: &UnixStream, expected: &str) -> Result<PathBuf> {
-    let owner = socket_peercred(stream).context("Identify the display socket owner")?;
-    let server = Path::new("/proc").join(owner.pid.as_raw_pid().to_string());
-    let executable = fs::read_link(server.join("exe")).context("Identify the display server")?;
+fn owner(socket: &Path, abstract_name: Option<&Path>, expected: &str) -> Result<Process> {
+    let endpoints = net::unix().context("Read the local display socket table")?;
+    let mut filesystem = None;
+    let mut abstract_socket = None;
+    for entry in endpoints {
+        let Some(name) = entry.path else { continue };
+        if entry.state != UnixState::UNCONNECTED {
+            continue;
+        }
+        let endpoint = if name == socket {
+            &mut filesystem
+        } else if Some(name.as_path()) == abstract_name {
+            &mut abstract_socket
+        } else {
+            continue;
+        };
+        ensure!(
+            endpoint.replace(entry.inode).is_none(),
+            "Multiple servers share the display name"
+        );
+    }
+
+    let visible = socket.try_exists().context("Locate the display socket")?;
     ensure!(
-        executable.file_name() == Some(expected.as_ref()),
-        "Expected a private {expected} display"
+        !visible || filesystem.is_some(),
+        "The display socket owner is outside this session"
     );
-    Ok(server)
+    ensure!(
+        visible || abstract_socket.is_some(),
+        "No local {expected} display socket"
+    );
+    let endpoints: Vec<_> = [filesystem, abstract_socket]
+        .into_iter()
+        .flatten()
+        .collect();
+    // Inaccessible processes cannot qualify as a verified owner.
+    for server in process::all_processes()
+        .context("List local display servers")?
+        .flatten()
+    {
+        let Ok(executable) = server.exe() else {
+            continue;
+        };
+        if executable.file_name() != Some(expected.as_ref()) {
+            continue;
+        }
+        let mut missing = endpoints.clone();
+        for descriptor in server
+            .fd()
+            .context("Check display server sockets")?
+            .flatten()
+        {
+            if let FDTarget::Socket(inode) = descriptor.target {
+                missing.retain(|candidate| *candidate != inode);
+            }
+        }
+        if !missing.is_empty() {
+            continue;
+        }
+        if visible {
+            same_socket(socket, &server)?;
+        }
+        return Ok(server);
+    }
+    bail!("Expected one visible {expected} process to own every display socket")
+}
+
+// Private mounts can give unrelated sockets the same absolute name.
+fn same_socket(path: &Path, server: &Process) -> Result<()> {
+    let root = Path::new("/proc").join(server.pid.to_string()).join("root");
+    let local = fs::metadata(path).context("Read the client display socket")?;
+    let remote = fs::metadata(root.join(path.strip_prefix("/")?))
+        .context("Read the server display socket")?;
+    ensure!(
+        local.file_type().is_socket() && local.dev() == remote.dev() && local.ino() == remote.ino(),
+        "The client and server see different display sockets"
+    );
+    Ok(())
 }
 
 fn x11(display: &str) -> Result<()> {
@@ -68,46 +138,24 @@ fn x11(display: &str) -> Result<()> {
         .parse::<u16>()
         .context("Invalid X11 display number")?;
     let path = format!("/tmp/.X11-unix/X{display}");
-    let abstract_address = SocketAddr::from_abstract_name(path.as_bytes())?;
-    let filesystem = SocketAddr::from_pathname(path)?;
-    // A private filesystem can coexist with an unrelated abstract socket.
-    let mut server = None;
-    for address in [abstract_address, filesystem] {
-        let stream = match UnixStream::connect_addr(&address) {
-            Ok(stream) => stream,
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    ErrorKind::ConnectionRefused | ErrorKind::NotFound
-                ) =>
-            {
-                continue;
-            }
-            Err(error) => return Err(error).context("Connect to the X11 socket"),
-        };
-        let owner = peer(&stream, "Xvfb")?;
-        if let Some(previous) = &server {
-            ensure!(previous == &owner, "X11 endpoints disagree");
-        }
-        server = Some(owner);
-    }
-    ensure!(server.is_some(), "No Xvfb socket for display {display}");
+    let abstract_name = format!("@{path}");
+    owner(Path::new(&path), Some(Path::new(&abstract_name)), "Xvfb")?;
     Ok(())
 }
 
-fn headless(command: &[u8]) -> bool {
-    let mut arguments = command.split(|&byte| byte == 0).skip(1);
+fn headless<'a>(command: impl Iterator<Item = &'a str>) -> bool {
+    let mut arguments = command.skip(1);
     let mut found = false;
     while let Some(argument) = arguments.next() {
         let backend = match argument {
-            b"--" => break,
-            b"--backend" | b"-B" => arguments.next(),
+            "--" => break,
+            "--backend" | "-B" => arguments.next(),
             _ => argument
-                .strip_prefix(b"--backend=")
-                .or_else(|| argument.strip_prefix(b"-B")),
+                .strip_prefix("--backend=")
+                .or_else(|| argument.strip_prefix("-B")),
         };
         if let Some(name) = backend {
-            if found || !matches!(name, b"headless" | b"headless-backend.so") {
+            if found || !matches!(name, "headless" | "headless-backend.so") {
                 return false;
             }
             found = true;
@@ -123,29 +171,38 @@ mod tests {
     #[test]
     fn only_a_single_explicit_headless_backend_qualifies() {
         for command in [
-            &b"weston\0--backend=headless-backend.so\0"[..],
-            b"weston\0-B\0headless\0--idle-time=0\0",
+            "weston\0--backend=headless-backend.so\0",
+            "weston\0-B\0headless\0--idle-time=0\0",
         ] {
-            assert!(headless(command));
+            assert!(headless(command.split('\0')));
         }
         for command in [
-            &b"weston\0"[..],
-            b"weston\0--socket=headless\0",
-            b"weston\0--\0--backend=headless\0",
-            b"weston\0--backend=rdp-backend.so\0",
-            b"weston\0--backend=headless,drm\0",
-            b"weston\0-Bheadless\0--backend=x11\0",
+            "weston\0",
+            "weston\0--socket=headless\0",
+            "weston\0--\0--backend=headless\0",
+            "weston\0--backend=rdp-backend.so\0",
+            "weston\0--backend=headless,drm\0",
+            "weston\0-Bheadless\0--backend=x11\0",
         ] {
-            assert!(!headless(command));
+            assert!(!headless(command.split('\0')));
         }
     }
 
     #[test]
     fn a_local_socket_or_a_remote_x_server_cannot_prove_isolation() -> Result<()> {
-        let (client, _server) = UnixStream::pair()?;
-        assert!(peer(&client, "Xvfb").is_err());
-        assert!(peer(&client, "weston").is_err());
+        let directory = tempfile::tempdir()?;
+        let socket = directory.path().join("test-display");
+        let _listener = std::os::unix::net::UnixListener::bind(&socket)?;
+        let executable = env::current_exe()?;
+        let name = executable.file_name().unwrap().to_str().unwrap();
+        assert_eq!(owner(&socket, None, name)?.pid as u32, std::process::id());
+        assert!(owner(&socket, None, "weston").is_err());
         assert!(x11("localhost:0").is_err());
+        // A second listener at the same name must invalidate the original proof.
+        fs::remove_file(&socket)?;
+        let _other = std::os::unix::net::UnixListener::bind(&socket)?;
+        let error = owner(&socket, None, name).unwrap_err();
+        assert!(error.to_string().contains("Multiple servers"));
         Ok(())
     }
 
