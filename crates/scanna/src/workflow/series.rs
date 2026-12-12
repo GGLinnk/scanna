@@ -99,7 +99,7 @@ impl ScanSeries {
     /// Records one successful flatbed scan or nonempty feeder batch.
     ///
     /// Returns whether another acquisition is allowed.
-    /// Call [`Self::record`] separately for the number of logical output pages.
+    /// Call [`Self::record`] or [`Self::recount`] separately for logical output pages.
     /// An empty feeder poll must only call [`Self::schedule_next`].
     #[must_use]
     pub fn finish_capture(&mut self) -> bool {
@@ -147,6 +147,15 @@ impl ScanSeries {
     /// Records finished logical pages only.
     pub fn record(&mut self, added: usize) {
         self.completed = self.completed.saturating_add(added);
+    }
+
+    /// Recounts this series in the current document after edits or undo.
+    ///
+    /// Pass all document pages, including pages from earlier sessions.
+    /// Only pages tagged with [`Self::tag`] count toward the total.
+    /// This leaves the capture limit, timer and physical scan count unchanged.
+    pub fn recount(&mut self, pages: &[Page]) {
+        self.completed = pages.iter().filter(|page| self.contains(page)).count();
     }
 
     /// Returns the number of retained output pages.
