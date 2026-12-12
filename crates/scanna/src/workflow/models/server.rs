@@ -125,25 +125,71 @@ impl ModelServer {
             .timeout_global(Some(defaults::TIMEOUT))
             .build()
             .into();
-        let mut reply = match body {
-            Some(data) => agent
-                .post(&url)
-                .header("Content-Type", "application/json")
-                .send(serde_json::to_vec(&data)?)?,
-            None => agent.get(&url).call()?,
-        };
-        if !reply.status().is_success() {
-            return Err(ModelError::Status(reply.status().as_u16()));
+        let mut body = body;
+        loop {
+            let mut reply = match &body {
+                Some(data) => agent
+                    .post(&url)
+                    .header("Content-Type", "application/json")
+                    .send(serde_json::to_vec(data)?)?,
+                None => agent.get(&url).call()?,
+            };
+            if !reply.status().is_success() {
+                let code = reply.status().as_u16();
+                if endpoint == "v1/chat/completions"
+                    && matches!(code, 400 | 422)
+                    && let Some(Value::Object(fields)) = &mut body
+                    && fields.contains_key("response_format")
+                    && let Ok(bytes) = reply
+                        .body_mut()
+                        .with_config()
+                        .limit(defaults::MAX_REPLY)
+                        .read_to_vec()
+                    && unsupported_format(&bytes)
+                {
+                    // Older local servers may accept only the original chat payload.
+                    fields.remove("response_format");
+                    fields.remove("temperature");
+                    continue;
+                }
+                return Err(ModelError::Status(code));
+            }
+            let bytes = reply
+                .body_mut()
+                .with_config()
+                .limit(defaults::MAX_REPLY)
+                .read_to_vec()?;
+            let data: Value = serde_json::from_slice(&bytes)?;
+            if !data["error"].is_null() {
+                return Err(ModelError::Response);
+            }
+            return Ok(data);
         }
-        let bytes = reply
-            .body_mut()
-            .with_config()
-            .limit(defaults::MAX_REPLY)
-            .read_to_vec()?;
-        let data: Value = serde_json::from_slice(&bytes)?;
-        if !data["error"].is_null() {
-            return Err(ModelError::Response);
-        }
-        Ok(data)
     }
+}
+
+fn unsupported_format(bytes: &[u8]) -> bool {
+    let Ok(data) = serde_json::from_slice::<Value>(bytes) else {
+        return false;
+    };
+    let error = &data["error"];
+    let message = error["message"]
+        .as_str()
+        .or_else(|| error.as_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let format = error["param"] == "response_format"
+        || message.contains("response_format")
+        || message.contains("json_schema");
+    format
+        && (error["code"] == "unsupported_parameter"
+            || [
+                "unsupported",
+                "not supported",
+                "does not support",
+                "unknown parameter",
+                "unrecognized",
+            ]
+            .iter()
+            .any(|phrase| message.contains(phrase)))
 }

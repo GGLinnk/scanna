@@ -96,10 +96,26 @@ impl NamingModel {
                 ]),
                 None => Value::String(prompt),
             };
-            let reply = self.server.request("v1/chat/completions",Some(json!({
-                "model":self.model, "stream":false,
-                "messages":[{"role":"system","content":defaults::INSTRUCTIONS},{"role":"user","content":content}]
-            })))?;
+            let reply = self.server.request(
+                "v1/chat/completions",
+                Some(json!({
+                    "model": self.model,
+                    "stream": false,
+                    "temperature": 0,
+                    "response_format": {
+                        "type": "json_schema",
+                        "json_schema": {
+                            "name": "scanna_filing",
+                            "strict": true,
+                            "schema": filing_schema()
+                        }
+                    },
+                    "messages": [
+                        {"role": "system", "content": defaults::INSTRUCTIONS},
+                        {"role": "user", "content": content}
+                    ]
+                })),
+            )?;
             reply["choices"][0]["message"]["content"].as_str().map(str::to_owned)
         }.ok_or(ModelError::Response)?;
         let fields: Value = serde_json::from_str(result.trim())?;
