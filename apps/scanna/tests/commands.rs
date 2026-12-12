@@ -16,6 +16,8 @@ mod progress;
 mod recovery;
 #[path = "commands/reordering.rs"]
 mod reordering;
+#[path = "commands/series_groups.rs"]
+mod series_groups;
 
 use std::{
     fs,
