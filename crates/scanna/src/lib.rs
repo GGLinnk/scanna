@@ -33,8 +33,8 @@ pub use workflow::{
 
 pub use document::{
     Cleanup, ColorProfile, ContactSheet, Document, DocumentError, ExportFormat, ExportSettings,
-    Film, ImportBatch, Levels, LocalOcr, OcrPack, OcrProvider, Page, PaperFormat, Recognition,
-    Reduction, Resize, TextLayer, Tone, Word,
+    Film, ImportBatch, Levels, LocalOcr, OcrPack, OcrProvider, Page, PageSelection,
+    PageSelectionError, PaperFormat, Recognition, Reduction, Resize, TextLayer, Tone, Word,
 };
 pub use printer::{Orientation, PrintQueue, PrintRequest, Printer, PrinterError, QueueState};
 pub use scanner::{

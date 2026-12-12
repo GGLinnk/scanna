@@ -15,6 +15,8 @@ mod pixels;
 pub(crate) mod processing;
 pub(crate) mod program;
 pub use processing::{Cleanup, ColorProfile, Film, Levels, Reduction, Resize, Tone};
+mod selection;
+pub use selection::{PageSelection, PageSelectionError};
 mod session;
 #[cfg(test)]
 mod tests;
