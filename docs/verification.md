@@ -191,6 +191,32 @@ Each run compared three initial window centers with the invoking window.
 The sampled capital letters aligned within the options, privacy and action rows.
 All keyboard events came from the scenario on private displays.
 
+### Window placement on Wayland
+
+The compact [page copy scenario](../apps/scanna/examples/verify_desktop/page_copies.rs) ran under Weston 13.0.0 on a private 1600 by 1000 headless output at scale 1.
+The application reported that positions were unavailable on all three openings.
+The [Weston scene graph](https://wayland.pages.freedesktop.org/weston/toc/libweston/log.html) provided the actual bounds of the top-level surfaces for the scenario process.
+The main window occupied 880 by 580 pixels with its center at (783, 540).
+Positive offsets are rightward and downward.
+
+| Opening | Child center in pixels | Horizontal offset | Vertical offset | Matching samples |
+| --- | --- | ---: | ---: | ---: |
+| Scan with page copies from File | (557, 496) | -226 | -44 | 15 |
+| Operation details | (913, 687) | +130 | +147 | 7 |
+| Scan with page copies from the shortcut | (726, 453) | -57 | -87 | 4 |
+
+All three openings failed the two-pixel centering criterion.
+The scan, file list, keyboard actions and window closing succeeded.
+These offsets describe one session of the Weston desktop shell.
+They cannot predict placement on other compositors or later openings.
+The [winit position API](https://docs.rs/winit/0.30.13/winit/window/struct.Window.html#method.set_outer_position) does not support absolute positioning on Wayland.
+
+To reproduce the measurement, use a temporary runtime directory accessible only to the test account.
+Enable the debug protocol only on the private headless compositor.
+Run the isolated scenario and sample `weston-debug scene-graph` on that same socket.
+Keep only the scenario process and compare the center of each child with its owner in the same sample.
+A successful scenario with missing window coordinates provides no centering evidence.
+
 ### Local checks and packages
 
 | Configuration | Windows x64 | Ubuntu x64 under WSL |
@@ -844,7 +870,7 @@ After accounting for the quarter turn, the word boxes that MuPDF read from the c
 | Target | Evidence | Still needed |
 | --- | --- | --- |
 | Windows x64 | WIA callback and cancellation tests, PDF reopening and text extraction, [historical run](https://github.com/GGLinnk/scanna/actions/runs/48922918443/job/150466249108) with 32 matching centers | Physical WIA flatbed and duplex order, printer output, mixed-scale monitors |
-| Linux x64 | Local X11 and headless Weston sessions, four Tesseract rotations, SANE test driver acquisition and isolated CUPS submission | Physical SANE devices, printed output and placement in desktop compositors |
+| Linux x64 | Local X11 and [measured Wayland placement](#window-placement-on-wayland), four Tesseract rotations, SANE test driver acquisition and isolated CUPS submission | Physical SANE devices, printed output and centering on Wayland |
 | macOS ARM64 | [Historical native run](https://github.com/GGLinnk/scanna/actions/runs/48922918443/job/150466249384) with 32 matching centers, two five-page exports and Apple Vision text recognition | Physical Image Capture devices, driver capabilities and CUPS output |
 | AirScan | [Loopback test](../crates/scanna/tests/airscan.rs) for endpoints and [mode and feeder checks](#airscan-modes-and-feeder-images) for multipage jobs | Network discovery, TLS and cancellation on real devices |
 
