@@ -38,7 +38,7 @@ On Windows, use the console build for interactive terminal sessions.
 
 | Platform | Local scans | Printing | Desktop |
 | --- | --- | --- | --- |
-| Windows | WIA 2.0 or legacy WIA 1 driver | Windows print queue | DirectX-capable graphics driver |
+| Windows | WIA 2.0, legacy WIA 1 or [optional SANE](#windows-scanner-compatibility) | Windows print queue | DirectX-capable graphics driver |
 | Linux | SANE shared library and a configured backend | CUPS | Wayland or X11 with XKB and a graphics driver |
 | macOS | Image Capture or [Homebrew SANE](https://formulae.brew.sh/formula/sane-backends) device | CUPS | Metal |
 
@@ -345,6 +345,7 @@ Use `--model-service` and `--model-port` to select the service during conversion
 Scanna connects only to `127.0.0.1` for naming, without proxy settings or redirects.
 Use a trusted local server and a locally hosted model because the service controls its own retention and forwarding.
 Unknown capabilities remain unspecified.
+The [Ollama request](https://docs.ollama.com/capabilities/structured-outputs) asks for a title, sender, type and date using a fixed JSON schema.
 A failed naming request stops that export and preserves earlier files.
 Use `--no-model` to retry with built-in rules.
 
@@ -355,6 +356,16 @@ If WIA 2 does not provide usable sources, Scanna checks the older WIA interface 
 Legacy sources carry a WIA 1 label.
 For an older feeder, the application asks for one sheet at a time and publishes each completed face.
 A failed transfer never triggers another scan on a different interface.
+
+To enable [SANE on Windows](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-sane), set `SCANNA_SANE_LIBRARY` before starting Scanna.
+Choose the absolute drive path to a trusted DLL that matches the application architecture.
+For an MSYS2 UCRT64 installation, select `ucrt64/bin/libsane-1.dll` with its dependencies in the same directory.
+Leave the variable unset to use WIA alone for local hardware.
+Set `SANE_CONFIG_DIR` if the installation needs a separate backend configuration directory.
+Unset `SANE_DEBUG_*` variables on Windows because some builds crash when initializing diagnostic logging.
+A SANE device has the suffix **SANE** in the device list and an ID starting with `sane+` on Windows and macOS.
+Use the complete ID with `--device` or save it in a profile.
+Linux uses the driver's original ID.
 
 ### Scanner maintenance
 
@@ -406,7 +417,8 @@ For searchable output, plain text or automatic orientation, the reader can start
 A scan that changes the pixels waits until those changes are complete.
 Each source retains up to four text layers in memory for matching crop, rotation and recognition settings.
 Changing the visible area requires matching text before export.
-External programs and user-selected recognition models always read the current image again.
+External programs and loose model files always read the current image again.
+Installed pairs reuse text only for the same verified models and the same visible pixels.
 System only mode requires an available operating system reader.
 [Windows OCR](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr) requires package identity and an installed language.
 The standalone Windows executable can use bundled and automatic modes.
@@ -417,6 +429,29 @@ Keep recompression disabled to preserve eligible JPEGs.
 An explicit quality from 1 through 100 replaces the original JPEG data in PDF and JPEG exports.
 Review names, numbers, accented characters and reading order before filing.
 Dust reduction works on visible pixels and does not require an infrared channel.
+
+### Install a local OCR pair
+
+Open **Page > Analyze page > Text and coordinates** and select a trusted detector and recognizer.
+Choose **Install and use pair** or press `Alt+I`.
+Use **Profiles and devices > Recognition > Installed pair** to check and select the latest installation.
+Save the profile to retain that exact pair for capture, rotation, text export and searchable PDFs.
+Select **Bundled** to return to the original models.
+
+| Command | Result |
+| --- | --- |
+| `scanna ocr-model install --detection detect.onnx --recognition read.onnx` | Install two compatible OCRS models for this configuration. |
+| `scanna ocr-model status` | Recheck both models and report their directory and SHA-256 digests. |
+| `scanna read letter.png --engine pack` | Read a page with the current installation. |
+| `scanna scan --device sample --ocr --ocr-engine pack -o letter.pdf` | Scan and export with the installed pair. |
+
+Each file must be a regular file of at most 64 MiB.
+Scanna stores verified copies beside the profile file in a directory with the suffix `.ocr`.
+For example, `--config book.json` uses `book.json.ocr`.
+The active pair changes only after both copies pass verification and the engine loads.
+Existing profiles keep their original hashes.
+Reinstall the original files to repair a damaged copy.
+The hashes detect changes but cannot identify a trustworthy publisher.
 
 ### Additional recognition languages
 

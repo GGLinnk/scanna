@@ -21,6 +21,7 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo run --locked --release -p scanna-app --example verify_desktop -- target/native-compact --compact` | Exercise the minimum size of 880 by 580 in light mode. |
 | `cargo run --release --locked -p scanna-app --example verify_local` | Check formatting, lints, documentation, tests, console mode and both desktop sizes. |
 | `cargo run --release --locked -p scanna-app --example verify_local -- --target aarch64-apple-darwin` | Add a Clippy pass for an installed cross target. |
+| `cargo run --release --locked -p scanna-app --example verify_local -- --sane-library <absolute-dll-path>` | Check two Windows SANE sessions with a trusted DLL and a temporary empty backend list. |
 | `cargo run --release --locked -p scanna-app --example verify_local -- --linux-drivers` | Also exercise the SANE test driver and the isolated CUPS scheduler on Linux. |
 | `cargo run --release --locked -p scanna-app --no-default-features --example verify_local -- --console-only` | Run library and console checks on a host without a desktop session. |
 
@@ -43,8 +44,9 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.2 local runner passed 125 release tests on Windows and 118 on Ubuntu under WSL.
-Each platform also passed 20 tests in the console configuration.
+The 0.2.3 local runner passed 138 workspace tests on Windows and 122 on Ubuntu under WSL.
+The console configuration passed 22 checks on Windows and 21 on Ubuntu.
+The Windows run also passed the SANE library check.
 The Linux run included separate successful SANE and CUPS checks.
 Both systems measured 36 identical window centers and reopened four five-page PDFs across the two window sizes.
 The local macOS ARM64 check was a cross-target Clippy pass.
@@ -71,7 +73,8 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [ScanPro PDF](https://github.com/mica-alex/ScanPro#scanpro) | Searchable PDF and original JPEG reuse for eligible unedited pages | [JPEG tests](../crates/scanna/tests/jpeg.rs) verify byte identity and cropped image replacement. |
 | [ScanPro integrations](https://github.com/mica-alex/ScanPro#scanpro) | Bundled recognition, Windows OCR, Apple Vision and deterministic document naming | Automatic fallback passed on unpackaged Windows. Native Apple Vision read the sample on macOS. Packaged Windows recognition still needs verification. The macOS SANE path needs hardware validation. |
 | [ScanPro post-save action](https://github.com/mica-alex/ScanPro#scanpro) | Optional trusted program after each committed file | [Workflow tests](../crates/scanna/tests/workflow.rs) check successful execution, the single filename argument and recovery after a failed program. |
-| [ScanPro naming](https://github.com/mica-alex/ScanPro#scanpro) | Per-group text, rendered image or both through a loopback service | [Protocol tests](../crates/scanna/tests/models.rs) cover Ollama and LM Studio listing and loading, compatible chat, filtering, redirect rejection and filename isolation. Installed models still need an end-to-end check. |
+| [ScanPro naming](https://github.com/mica-alex/ScanPro#scanpro) | Per-group text, rendered image or both through a loopback service | [Protocol tests](../crates/scanna/tests/models.rs) cover Ollama and LM Studio listing and loading, compatible chat, filtering, redirect rejection and filename isolation. A local Ollama model produced the same name for all three input modes. LM Studio and the compatible service still need a live check. |
+| [Open Scanline sources](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | WIA on Windows, Image Capture on macOS and SANE on all three systems | [Backend tests](../crates/scanna/src/scanner/mod.rs) check distinct device IDs and discovery after one driver fails. Linux exercised image transfer. Windows exercised SANE initialization and enumeration. |
 | [Open Scanline file sources](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#scan-area) | Reopen a local image or a TIFF for each acquisition | [Source tests](../crates/scanna/tests/sample.rs) cover TIFF preview, multiple pages and paths containing reserved characters. |
 | [Open Scanline portable packaging](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#portable-package) | Native ZIP containing one or both builds, the manual and notices | [Command tests](../apps/scanna/tests/commands.rs) check archive entries, executable length and refusal to replace existing output. |
 | [Open Scanline host integration](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#desktop-and-host-modes) | Versioned JSON status and single-job acquisition for a local host | [Command tests](../apps/scanna/tests/commands.rs) cover isolated settings, invalid input, capture, quiet mode and collisions. A TWAIN-capable host remains external. |
@@ -79,6 +82,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [Open Scanline processing](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Regions, curves, balance, film, dust, grain, sharpening, descreening, orientation and cleanup | RGB dust filtering needs a physical film comparison. |
 | [Open Scanline scanner profiles](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#pdf-and-scanner-profile-export) | Fit or load an affine RGB transform shared across the desktop, library and CLI | [Calibration tests](../crates/scanna/src/document/processing/calibration/) cover channel mixing, offsets and singular inputs. An executable test verifies pixels and preservation of the destination. A physical reference chart is pending. |
 | [Open Scanline export](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Multipage PDF and TIFF, raster formats, batch conversion and password protection | [Protection tests](../crates/scanna/tests/protected.rs) verify decryption and invalid passwords. |
+| [Open Scanline OCR models](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#ocr) | Install a local OCR pair, inspect it and pin its hashes in a profile | [Command tests](../apps/scanna/tests/commands.rs) cover first use, invalid updates, two-sided PDF export, damage detection and repair. [Profile tests](../crates/scanna/tests/recognition.rs) verify a saved pair after the current selection changes. |
 | [Open Scanline extensions](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Local printed-text recognition with bundled ONNX models | [Inference tests](../crates/scanna/tests/inference.rs) cover user-selected models and numeric samples. JPEG XL round trips through a separate decoder. The optional Tesseract interface read the sample on Ubuntu with French and English data. |
 | [pagescan acquisition](https://docs.rs/pagescan/latest/pagescan/) | Discovery, capability checks, synchronous acquisition, background task, cancellation and device reservations | [Legacy WIA](../crates/scanna/src/scanner/wia/legacy/) tests cover source capabilities, memory bitmaps, rewritten bands and cancellation. Physical drivers still need testing. |
 | [pagescan output](https://docs.rs/pagescan/latest/pagescan/output/) | Ordered snapshots, folder output and multipage PDF | [Executable tests](../apps/scanna/tests/commands.rs) run the compiled binary on synthetic images. |
@@ -111,6 +115,18 @@ Its output exercises the system scanning interface without operating a physical 
 | [Image Capture](https://developer.apple.com/documentation/imagecapturecore/icscannerfunctionalunit/scanarea) | Rectangle converted to the current measurement unit | Target checks pass. An actual device is needed to verify the accepted rectangle. |
 | [AirScan](https://mopria.org/mopria-escl-specification) | Offsets and size in units of one three-hundredth of an inch | The local server checks all four coordinates. |
 
+## Windows SANE
+
+The [optional loader](../crates/scanna/src/scanner/sane/windows.rs) accepts an absolute drive path to a trusted DLL.
+Relative names, UNC paths and directories fail before loading.
+The [loader flags](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryexw) restrict dependency lookup to the library directory and System32.
+The [MSYS2 UCRT64 build](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-sane) of SANE 1.4.0-4 initialized, enumerated an empty backend list and shut down twice in one process.
+A separate process reproduced a crash inside `sane_init` with `SANE_DEBUG_DLL=3`.
+Scanna now rejects Windows SANE debug settings before calling the driver.
+The [host test](../apps/scanna/tests/commands.rs) verifies a recoverable error without file output or WIA fallback.
+This build has no virtual test backend.
+Image transfer on Windows still needs a compatible device.
+
 ## Print submission
 
 The [Linux print test](../apps/scanna/tests/cups.rs) starts a separate [CUPS scheduler](https://openprinting.github.io/cups/doc/man-cupsd.html) on a private Unix socket.
@@ -120,7 +136,22 @@ On Ubuntu the test reopened the two-page spool PDF and verified two copies, land
 This covers submission through libcups.
 It leaves the physical page, printer driver and Windows spooler for separate verification.
 
+## Local model checks
+
+An isolated [Ollama server](https://docs.ollama.com/faq) ran on loopback with cloud access disabled.
+The console listed an installed vision model, loaded it and confirmed the change in status.
+The original unconstrained request exceeded 90 seconds.
+The updated request uses [structured output](https://docs.ollama.com/capabilities/structured-outputs), zero temperature and [disabled thinking where available](https://docs.ollama.com/capabilities/thinking).
+The test used the synthetic sample with image only, text only and both inputs.
+All three requests returned successfully and produced `Document Paper and light 0001.pdf` in separate directories.
+MuPDF reopened all three one-page files and a byte comparison found identical content.
+This checks the integration with one local model.
+Filing accuracy and response time depend on the document, model and host.
+
 ## Searchable text
+
+The [model installer](../crates/scanna/src/document/ocr/pack.rs) checks regular files, limits their sizes and validates the copied bytes before changing the current pair.
+The [workspace test](../apps/scanna/src/desktop/workspace/tests.rs) installs the sample models on a background worker, reselects them and checks that a damaged record leaves the current reader intact.
 
 The [feeder reader](../crates/scanna/src/workflow/acquire.rs) receives snapshots through a bounded queue.
 Tests cover the original preview callback, crop isolation and reuse on the processed page.
