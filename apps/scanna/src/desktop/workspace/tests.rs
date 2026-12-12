@@ -7,6 +7,8 @@ use image::{DynamicImage, GenericImageView, Rgb, RgbImage};
 
 use super::Workspace;
 
+mod placement;
+
 fn scan_result(width: u32, height: u32) -> Acquisition {
     let pixels = RgbImage::from_fn(width, height, |x, y| Rgb([x as u8, y as u8, 0]));
     let page = Page::from_image(DynamicImage::ImageRgb8(pixels), "Scanner test".into()).unwrap();
@@ -239,7 +241,7 @@ fn interrupted_rescan_does_not_replace_the_next_page() {
     let ctx = egui::Context::default();
     let mut w = flatbed();
     w.finished_scan(false, Ok(scan_result(60, 40)), &ctx);
-    w.edits.placement = super::Placement::Replace;
+    assert!(w.prepare_placement(super::Placement::Replace));
     w.finished_scan(
         false,
         Err(crate::scanner::ScannerError::SourceMissing),

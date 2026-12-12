@@ -95,7 +95,9 @@ impl Command {
             Page => (command, Key::L),
             Next => (plain, Key::PageDown),
             Previous => (plain, Key::PageUp),
-            Network | Sample | Insert | Rescan | Appearance(_) => return None,
+            Insert => (command, Key::I),
+            Rescan => (shift, Key::K),
+            Network | Sample | Appearance(_) => return None,
         };
         Some(KeyboardShortcut::new(mods, key))
     }
@@ -142,8 +144,9 @@ impl Command {
             Insert | Rescan => {
                 has && !series
                     && !w.scanner_busy()
-                    && scanner.can_start_series()
-                    && (self != Rescan || scanner.options.regions.len() <= 1)
+                    && scanner.request(false).is_some_and(|request| {
+                        self != Rescan || request.feeder_duplex != Some(true)
+                    })
             }
             Curve => !series,
             Apply => w.can_adjust(),
@@ -189,12 +192,14 @@ impl Command {
             Sample => w.choose_sample(ctx),
             ImageSource => w.open_files(super::super::FileMode::Source, ctx),
             Insert | Rescan => {
-                w.edits.placement = if self == Rescan {
+                let placement = if self == Rescan {
                     Placement::Replace
                 } else {
                     Placement::After
                 };
-                w.run_scan(false, ctx);
+                if w.prepare_placement(placement) {
+                    w.run_scan(false, ctx);
+                }
             }
             Left | Right => w.rotate(self == Right, ctx),
             Earlier => w.move_selected(scanna::PageMove::Earlier, ctx),

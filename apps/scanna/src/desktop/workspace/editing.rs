@@ -1,5 +1,7 @@
 mod movement;
+mod placement;
 mod revision;
+use placement::PendingScan;
 
 use super::{Operation, Status, Workspace};
 use crate::desktop::worker::AdjustmentResult;
@@ -8,10 +10,8 @@ use revision::Revision;
 use scanna::{Cleanup, Document, GroupTarget, ImportBatch, Page, PageSelection};
 use std::collections::BTreeSet;
 
-#[derive(Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::desktop) enum Placement {
-    #[default]
-    Append,
     After,
     Replace,
 }
@@ -25,7 +25,7 @@ pub(in crate::desktop) struct Edits {
     pub text: Option<String>,
     pub adjusting: bool,
     pub focus_curve: bool,
-    pub placement: Placement,
+    pub(super) placement: Option<PendingScan>,
     pub cropping: bool,
     pub history: Vec<Revision>,
     pub future: Vec<Revision>,
@@ -223,6 +223,10 @@ impl Workspace {
     }
 
     pub(super) fn finish_adjustments(&mut self, result: AdjustmentResult, ctx: &egui::Context) {
+        if let Some(pending) = self.edits.placement.take() {
+            self.finish_placement(pending, result, ctx);
+            return;
+        }
         let after_scan = std::mem::take(&mut self.edits.after_scan);
         match result {
             Err(error) => {
@@ -264,7 +268,6 @@ impl Workspace {
         complete: bool,
         ctx: &egui::Context,
     ) {
-        let placement = std::mem::take(&mut self.edits.placement);
         if batch.pages.is_empty() {
             self.add_batch(batch, ctx);
             return;
@@ -275,31 +278,8 @@ impl Workspace {
         }
         let pages = batch.pages.clone();
         let added = pages.len();
-        let at = match (placement, self.document.selection()) {
-            (Placement::Replace, Some(i)) if complete && added == 1 => {
-                self.checkpoint();
-                let mut replacement = batch.pages.remove(0);
-                if let Some(name) = self.document.pages()[i].group() {
-                    replacement.set_group(name);
-                }
-                self.document.replace(i, replacement);
-                self.status = Status::success("Page replaced.");
-                i
-            }
-            (Placement::After, Some(i)) if complete => {
-                self.checkpoint();
-                self.document.insert(i + 1, batch.pages);
-                self.status =
-                    Status::success(format!("Inserted {}.", Status::quantity(added, "page")));
-                i + 1
-            }
-            _ => {
-                let at = self.document.pages().len();
-                self.add_batch(batch, ctx);
-                at
-            }
-        };
-        self.changed(ctx);
+        let at = self.document.pages().len();
+        self.add_batch(batch, ctx);
         if complete && profile.cleanup != Cleanup::default() {
             let indices: Vec<_> = (at..at + added).collect();
             self.adjust_indices(indices, ctx);
@@ -327,6 +307,10 @@ impl Workspace {
                 return;
             }
         }
+        self.auto_export(pages, profile, ctx);
+    }
+
+    fn auto_export(&mut self, pages: Vec<Page>, profile: scanna::ScanProfile, ctx: &egui::Context) {
         if profile.output.automatic && !pages.is_empty() {
             self.start(
                 Operation::BatchExport {

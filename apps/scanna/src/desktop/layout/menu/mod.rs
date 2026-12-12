@@ -281,8 +281,12 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                             let enabled = command.enabled(w);
                             let response = ui
                                 .add_enabled_ui(enabled, |ui| {
+                                    let area_label;
                                     let title = if command == Timer && w.scanner.timer_paused() {
                                         "Resume timer"
+                                    } else if command == Rescan && w.scanner.options.regions.len() > 1 {
+                                        area_label = format!("Rescan area {}", w.scanner.region + 1);
+                                        &area_label
                                     } else {
                                         title
                                     };
@@ -311,6 +315,11 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                     let response = ui.add(button);
                                     if command == SaveToProfile && !w.scanner.options.output.can_save() {
                                         response.on_disabled_hover_text("In Profiles and devices, choose an output folder and a valid filename.")
+                                    } else if command == Rescan {
+                                        response.on_hover_text("Replace the current page with one scan. Keep its group.")
+                                            .on_disabled_hover_text("Select a page and a flatbed or one-sided feeder outside a series.")
+                                    } else if command == Insert {
+                                        response.on_hover_text("Insert every scanned face and area after the current page.")
                                     } else {
                                         response
                                     }

@@ -93,8 +93,8 @@ impl Workspace {
             );
             return;
         }
-        self.edits.placement = super::Placement::Append;
         if !self.scanner_busy() && (self.scanner.begin_series() || self.scanner.begin_feeder()) {
+            self.edits.placement = None;
             self.run_scan(false, ctx);
             if self.worker.is_none() {
                 let _ = self.scanner.end_series();
@@ -118,16 +118,22 @@ impl Workspace {
         if self.scanner.series_pages().is_none() {
             self.scanner.options.format = self.export_format;
         }
-        let mut profile = self.scanner.profile();
+        let mut profile = self
+            .edits
+            .placement
+            .as_ref()
+            .map_or_else(|| self.scanner.profile(), |pending| pending.profile.clone());
         if !preview && !profile.valid() {
-            self.edits.placement = super::Placement::Append;
+            self.edits.placement = None;
             self.status = Status::message(
                 "Check the output folder, template and scan settings before scanning.",
             );
             return;
         }
-        if let Some(request) = self.scanner.request(preview) {
-            profile.request = Some(request);
+        if preview {
+            profile.request = self.scanner.request(true);
+        }
+        if profile.request.is_some() {
             let cancel = Arc::new(AtomicBool::new(false));
             self.show_scanner_preview(true);
             self.scanner.live_preview = None;
@@ -145,7 +151,7 @@ impl Workspace {
             self.scanner.cancel = self.worker.is_some().then_some(cancel);
         }
         if self.worker.is_none() {
-            self.edits.placement = super::Placement::Append;
+            self.edits.placement = None;
         }
     }
 
@@ -221,6 +227,7 @@ impl Workspace {
         result: Result<Acquisition, ScannerError>,
         ctx: &egui::Context,
     ) {
+        let placement = self.edits.placement.take();
         let cancel_requested = self
             .scanner
             .cancel
@@ -245,12 +252,18 @@ impl Workspace {
                 if cancel_requested || self.scanner.feeder_batches().is_some() {
                     let _ = self.scanner.end_series();
                 }
-                self.edits.placement = super::Placement::Append;
+                if placement.is_some() {
+                    self.show_scanner_preview(false);
+                }
                 self.status = Status::scan_failure(&error, 0, feeder_duplex);
                 return;
             }
         };
         report.canceled |= cancel_requested;
+        if placement.is_some() && report.batch.pages.is_empty() {
+            self.show_scanner_preview(false);
+            self.status = Status::message("No pages received. The document is unchanged.");
+        }
         if self.scanner.feeder_batches().is_some()
             && !report.canceled
             && report.batch.pages.is_empty()
@@ -288,7 +301,9 @@ impl Workspace {
                 self.status.success = false;
             }
         } else if !report.batch.pages.is_empty() || failed {
-            let profile = self.scanner.profile();
+            let profile = placement
+                .as_ref()
+                .map_or_else(|| self.scanner.profile(), |pending| pending.profile.clone());
             match profile.frame_batch(&report.batch.pages) {
                 Ok(pages) => report.batch.pages = pages,
                 Err(error) => report.batch.failures.push(("Scan framing".into(), error)),
@@ -296,9 +311,12 @@ impl Workspace {
             retained = report.batch.pages.len();
             failed = !report.batch.failures.is_empty();
             let complete = !report.canceled && report.issue.is_none() && !failed;
-            self.add_scans(report.batch, complete, ctx);
+            if complete && let Some(pending) = placement {
+                self.process_placement(pending, report.batch.pages, ctx);
+            } else {
+                self.add_scans(report.batch, complete, ctx);
+            }
         }
-        self.edits.placement = super::Placement::Append;
         // The last received sheet still needs the series regions and group.
         let stop_feeder =
             self.scanner.feeder_batches().is_some() && (report.issue.is_some() || failed);

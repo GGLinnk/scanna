@@ -215,11 +215,11 @@ impl Workspace {
             }
             Outcome::Interrupted => {
                 self.edits.after_scan = false;
-                self.edits.placement = super::Placement::Append;
                 self.scanner.cancel = None;
                 self.scanner.live_preview = None;
                 let _ = self.scanner.end_series();
-                self.status = Status::message("The operation was interrupted. Try again.")
+                self.status = Status::message("The operation was interrupted. Try again.");
+                self.interrupt_placement(ctx);
             }
         }
     }
