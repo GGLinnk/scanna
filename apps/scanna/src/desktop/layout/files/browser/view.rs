@@ -219,6 +219,11 @@ impl Browser {
                         }
                     });
                 }
+                FileMode::Program => {
+                    ui.label(theme::muted(
+                        "Choose a trusted executable for saved documents.",
+                    ));
+                }
                 FileMode::Model(_) => {
                     ui.label(theme::muted("Select one trusted ONNX model."));
                 }
@@ -240,7 +245,7 @@ impl Browser {
             "Replace file"
         } else {
             match mode {
-                FileMode::Import | FileMode::Model(_) => "Open",
+                FileMode::Import | FileMode::Model(_) | FileMode::Program => "Open",
                 FileMode::Export(..) if self.folder().is_some() => "Open folder",
                 FileMode::Export(..) => "Save",
                 FileMode::Folder | FileMode::Batch(..) => "Choose folder",

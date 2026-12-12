@@ -269,3 +269,27 @@ fn raster_output_preserves_density_and_sixteen_bit_grayscale() {
         }
     }
 }
+
+#[test]
+fn post_save_failure_preserves_completed_file_and_stops_before_the_next_part() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut profile = scanna::ScanProfile::default();
+    profile.output.directory = dir.path().to_owned();
+    profile.output.template = "Test & Co {counter:02}".into();
+    profile.export.after_save = Some(dir.path().join("missing-handler.exe"));
+    profile.format = scanna::ExportFormat::Png;
+    let page =
+        scanna::Page::from_image(image::DynamicImage::new_rgb8(48, 24), "Test".into()).unwrap();
+    let error = profile
+        .save_batch(&[page.clone(), page.clone()], "Profile")
+        .unwrap_err();
+    assert!(matches!(error, scanna::DocumentError::AfterSave { .. }));
+    assert!(image::open(dir.path().join("Test & Co 01.png")).is_ok());
+    assert!(!dir.path().join("Test & Co 02.png").exists());
+    // The test runner sees the absolute filename as a filter matching no test.
+    profile.export.after_save = Some(std::env::current_exe().unwrap());
+    assert_eq!(
+        profile.save_batch(&[page], "Test").unwrap(),
+        [dir.path().join("Test & Co 02.png")]
+    );
+}

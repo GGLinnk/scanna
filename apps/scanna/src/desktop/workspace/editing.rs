@@ -211,7 +211,7 @@ impl Workspace {
             Operation::Adjust {
                 pages,
                 cleanup: self.scanner.profile().cleanup,
-                recognition: self.scanner.options.encoding.recognition.clone(),
+                recognition: self.scanner.options.export.recognition.clone(),
             },
             ctx,
         );
@@ -387,7 +387,7 @@ impl Workspace {
             self.start(
                 Operation::Recognize(
                     self.output_pages(),
-                    self.scanner.options.encoding.recognition.clone(),
+                    self.scanner.options.export.recognition.clone(),
                 ),
                 ctx,
             );

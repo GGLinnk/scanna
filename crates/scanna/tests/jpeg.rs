@@ -59,7 +59,7 @@ fn explicit_quality_changes_both_outputs_and_rejects_bad_values_before_writing()
     let pages = [Page::from_encoded(&source, "test".into()).unwrap()];
     for format in [ExportFormat::Pdf, ExportFormat::Jpeg] {
         let path = dir.path().join(format.extension());
-        let mut settings = scanna::Encoding {
+        let mut settings = scanna::ExportSettings {
             jpeg_quality: Some(12),
             ..Default::default()
         };

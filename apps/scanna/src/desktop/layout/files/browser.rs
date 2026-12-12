@@ -168,14 +168,14 @@ impl Browser {
         if let Some(folder) = self.folder()
             && matches!(
                 mode,
-                FileMode::Import | FileMode::Model(_) | FileMode::Export(..)
+                FileMode::Import | FileMode::Model(_) | FileMode::Program | FileMode::Export(..)
             )
         {
             self.load(folder, false, ctx);
             return None;
         }
         match mode {
-            FileMode::Import | FileMode::Model(_) => {
+            FileMode::Import | FileMode::Model(_) | FileMode::Program => {
                 let paths: Vec<_> = self
                     .selection
                     .iter()

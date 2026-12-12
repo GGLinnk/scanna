@@ -226,12 +226,20 @@ impl Options {
             ScanProfile::default()
         };
         arguments::configure_ocr(
-            &mut profile.encoding.recognition,
+            &mut profile.export.recognition,
             self.ocr_engine,
             self.ocr_lang.as_deref(),
         )?;
         if let Some(value) = self.quality {
-            profile.encoding.jpeg_quality = Some(value);
+            profile.export.jpeg_quality = Some(value);
+        }
+        if self.no_after_save {
+            profile.export.after_save = None;
+        } else if let Some(program) = &self.after_save {
+            if !program.is_absolute() || !program.is_file() {
+                bail!("Choose an absolute path to a trusted post-save program");
+            }
+            profile.export.after_save = Some(program.clone());
         }
         self.corrections.configure(&mut profile.cleanup)?;
         if let Some(paper) = self.paper {
@@ -368,7 +376,7 @@ impl Options {
         } else if let Some(path) = &self.output {
             profile
                 .format
-                .write_with(&pages, path, &profile.encoding, true, password)
+                .write_with(&pages, path, &profile.export, true, password)
                 .with_context(|| path.display().to_string())?;
         } else {
             if !self.groups.is_empty() {

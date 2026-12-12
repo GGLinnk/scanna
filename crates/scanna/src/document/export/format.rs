@@ -5,31 +5,10 @@ use std::{
 
 use image::{DynamicImage, ImageFormat, codecs::jpeg::JpegEncoder};
 
-use super::{pdf, protected, raster, tiff};
-use crate::document::{DocumentError, Page, Recognition, processing::flatten};
+use super::{ExportSettings, pdf, protected, raster, tiff};
+use crate::document::{DocumentError, Page, processing::flatten};
 
 const JPEG_QUALITY: u8 = 94;
-
-/// Persistent encoding preferences for individual documents and folder exports.
-///
-/// The default preserves eligible original JPEGs and runs the bundled offline recognizer.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct Encoding {
-    /// Engine and optional system language for text, naming and orientation.
-    pub recognition: Recognition,
-    /// Recompress JPEG and PDF images at this quality, from 1 through 100.
-    pub jpeg_quality: Option<u8>,
-}
-
-impl Encoding {
-    /// Checks the quality range and the optional system language tag.
-    pub fn valid(&self) -> bool {
-        self.jpeg_quality
-            .is_none_or(|value| (1..=100).contains(&value))
-            && self.recognition.valid()
-    }
-}
 
 /// Destination encoder and text recognition policy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
@@ -136,12 +115,12 @@ impl ExportFormat {
 
     /// Writes a complete export before replacing the destination.
     pub fn write(self, pages: &[Page], destination: &Path) -> Result<(), DocumentError> {
-        self.write_with(pages, destination, &Encoding::default(), true, None)
+        self.write_with(pages, destination, &ExportSettings::default(), true, None)
     }
 
     /// Refuses to replace an existing file even when another process wins a save race.
     pub fn write_new(self, pages: &[Page], destination: &Path) -> Result<(), DocumentError> {
-        self.write_with(pages, destination, &Encoding::default(), false, None)
+        self.write_with(pages, destination, &ExportSettings::default(), false, None)
     }
 
     /// Returns whether a PDF password fits the supported encoding and length.
@@ -167,7 +146,7 @@ impl ExportFormat {
         self.write_with(
             pages,
             destination,
-            &Encoding::default(),
+            &ExportSettings::default(),
             true,
             Some(password),
         )
@@ -187,7 +166,7 @@ impl ExportFormat {
         self.write_with(
             pages,
             destination,
-            &Encoding::default(),
+            &ExportSettings::default(),
             false,
             Some(password),
         )
@@ -200,11 +179,12 @@ impl ExportFormat {
     /// # Errors
     ///
     /// Invalid settings, unsupported protection and encoder failures preserve existing files.
+    /// A failed post-save program leaves the completed export in place.
     pub fn write_with(
         self,
         pages: &[Page],
         destination: &Path,
-        encoding: &Encoding,
+        encoding: &ExportSettings,
         replace: bool,
         password: Option<&str>,
     ) -> Result<(), DocumentError> {
@@ -295,6 +275,9 @@ impl ExportFormat {
             temporary.persist_noclobber(destination)
         }
         .map_err(|error| DocumentError::Write(error.error))?;
+        if let Some(program) = &encoding.after_save {
+            super::action::run(program, destination)?;
+        }
         Ok(())
     }
 }

@@ -40,7 +40,7 @@ pub(in crate::desktop) enum Operation {
         pages: Vec<Page>,
         destination: PathBuf,
         replace: bool,
-        encoding: scanna::Encoding,
+        encoding: scanna::ExportSettings,
         password: Option<zeroize::Zeroizing<String>>,
     },
 }

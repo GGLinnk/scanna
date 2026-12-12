@@ -76,7 +76,7 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                 format,
                 w.output_pages(),
                 Some(form.password),
-                w.scanner.options.encoding.clone(),
+                w.scanner.options.export.clone(),
             ),
             ui.ctx(),
             owner,

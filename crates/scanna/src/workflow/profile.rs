@@ -21,7 +21,8 @@ pub struct ScanProfile {
     /// Default encoder for this profile.
     pub format: ExportFormat,
     /// Text recognition and image compression preferences.
-    pub encoding: crate::Encoding,
+    #[serde(alias = "encoding")]
+    pub export: crate::ExportSettings,
     /// Optional model for document fields in folder templates.
     pub naming_model: Option<super::NamingModel>,
     /// Destination and file naming preferences.
@@ -46,7 +47,7 @@ impl ScanProfile {
                 .request
                 .as_ref()
                 .is_none_or(|r| !r.preview && r.resolution.is_none_or(|dpi| dpi > 0))
-            && self.encoding.valid()
+            && self.export.valid()
             && self
                 .naming_model
                 .as_ref()
@@ -94,7 +95,7 @@ impl ScanProfile {
         if !self.valid() {
             return Err(DocumentError::InvalidProcessing);
         }
-        let apply = self.cleanup.prepare_with(&self.encoding.recognition)?;
+        let apply = self.cleanup.prepare_with(&self.export.recognition)?;
         let mut result = Vec::new();
         for page in pages {
             for view in self.frame(page)? {

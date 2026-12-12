@@ -16,13 +16,14 @@ const IMAGE_EXTENSIONS: &[&str] = &[
 
 pub(in crate::desktop) enum FileMode {
     Import,
+    Program,
     Model(super::analysis::ModelFile),
     Folder,
     Export(
         ExportFormat,
         Vec<Page>,
         Option<zeroize::Zeroizing<String>>,
-        scanna::Encoding,
+        scanna::ExportSettings,
     ),
     Batch(Vec<Page>, Box<ScanProfile>, String),
 }
@@ -30,6 +31,7 @@ pub(in crate::desktop) enum FileMode {
 impl FileMode {
     fn title(&self) -> &'static str {
         match self {
+            Self::Program => "Choose post-save program",
             Self::Model(_) => "Open ONNX model",
             Self::Import => "Import images",
             Self::Folder => "Automatic output folder",
@@ -61,7 +63,7 @@ impl Workspace {
         let mode = if batch || (!format.is_multipage() && pages.len() > 1) {
             self.batch_mode(pages, false)
         } else {
-            FileMode::Export(format, pages, None, self.scanner.options.encoding.clone())
+            FileMode::Export(format, pages, None, self.scanner.options.export.clone())
         };
         self.open_files(mode, ctx);
     }
@@ -164,6 +166,11 @@ impl Workspace {
             _ => path.parent().map(|dir| dir.to_owned()),
         };
         let operation = match mode {
+            FileMode::Program => {
+                self.scanner.options.export.after_save = Some(path);
+                self.preferences.visible = true;
+                return;
+            }
             FileMode::Model(target) => {
                 self.select_model(target, path);
                 return;

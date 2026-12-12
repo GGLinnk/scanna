@@ -169,6 +169,12 @@ pub(super) fn configure_ocr(
 pub(crate) struct Options {
     #[command(flatten)]
     pub(super) model: super::models::ModelOptions,
+    /// Invoke this trusted absolute program path after each save with the file as its only argument.
+    #[arg(long, conflicts_with = "print_to")]
+    pub after_save: Option<PathBuf>,
+    /// Ignore the post-save program in the chosen profile.
+    #[arg(long, conflicts_with = "after_save")]
+    pub no_after_save: bool,
     /// Select the local engine for text, searchable PDF and automatic orientation.
     #[arg(long, value_enum)]
     pub ocr_engine: Option<Reader>,

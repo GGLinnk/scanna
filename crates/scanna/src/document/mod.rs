@@ -16,7 +16,7 @@ mod tests;
 
 pub use batch::ImportBatch;
 pub use error::DocumentError;
-pub use export::{Encoding, ExportFormat};
+pub use export::{ExportFormat, ExportSettings};
 pub use page::Page;
 pub use paper::PaperFormat;
 pub(crate) use pixels::over_white;

@@ -82,6 +82,15 @@ pub enum DocumentError {
     /// Writing or committing the destination failed.
     #[error("Could not write the export")]
     Write(#[source] io::Error),
+    /// A trusted program could not process a committed file.
+    #[error("Saved {file}, but the post-save program failed")]
+    AfterSave {
+        /// Successfully committed path.
+        file: std::path::PathBuf,
+        /// Operating system error or unsuccessful exit status.
+        #[source]
+        reason: io::Error,
+    },
     /// The output selection is empty.
     #[error("Add at least one page before exporting")]
     EmptyExport,

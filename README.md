@@ -197,6 +197,22 @@ Check inferred names before relying on them for filing.
 | `{doc_date}` | First recognized ISO or day-first date, falling back to the current date. |
 | `{suggested}` | Available date, sender and document category. |
 
+### After saving
+
+In **Profiles and devices**, open **After saving** and select **Choose program** or press `Alt+P`.
+Choose a trusted executable in the independent file window.
+Save the profile to reuse this setting.
+The command line accepts `--after-save` followed by an absolute program path.
+Windows requires an executable ending in `.exe` on a local drive.
+Use `--no-after-save` to skip this step for a single job.
+Only use trusted profiles since a saved profile can start a program.
+
+Scanna waits for the program on the export worker after committing each file.
+The absolute output path is its only argument.
+Scanna never constructs a shell command from a filename or passes the PDF password.
+Choose a program that exits after processing a file.
+A program failure leaves the saved file in place and stops the remaining batch.
+
 ### Local naming models
 
 Built-in filing rules work without a server.

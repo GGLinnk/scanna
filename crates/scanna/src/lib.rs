@@ -28,8 +28,8 @@ pub use workflow::{
 };
 
 pub use document::{
-    Cleanup, Document, DocumentError, Encoding, ExportFormat, Film, ImportBatch, Levels, LocalOcr,
-    OcrProvider, Page, PaperFormat, Recognition, Reduction, TextLayer, Tone, Word,
+    Cleanup, Document, DocumentError, ExportFormat, ExportSettings, Film, ImportBatch, Levels,
+    LocalOcr, OcrProvider, Page, PaperFormat, Recognition, Reduction, TextLayer, Tone, Word,
 };
 pub use printer::{Orientation, PrintRequest, Printer, PrinterError};
 pub use scanner::{Acquisition, ScanPreview, ScanRequest, ScanTask, Scanner, ScannerError, Source};

@@ -1,7 +1,7 @@
 mod naming;
 
 use super::ScanProfile;
-use crate::Encoding;
+use crate::ExportSettings;
 use crate::{DocumentError, ExportFormat, Page};
 use naming::Fields;
 pub use naming::Suggestion;
@@ -96,7 +96,7 @@ impl OutputPlan {
             scanner: "Scanna",
             first_page: 1,
         };
-        self.write_parts(fields, format, 0, &Encoding::default())
+        self.write_parts(fields, format, 0, &ExportSettings::default())
     }
 
     fn write_parts(
@@ -104,7 +104,7 @@ impl OutputPlan {
         fields: Fields<'_>,
         format: ExportFormat,
         limit: usize,
-        encoding: &Encoding,
+        encoding: &ExportSettings,
     ) -> Result<Vec<PathBuf>, DocumentError> {
         if fields.pages.is_empty() {
             return Err(DocumentError::EmptyExport);
@@ -227,7 +227,7 @@ impl ScanProfile {
         let use_fields = self.output.uses_document_fields();
         let model = self.naming_model.as_ref().filter(|_| use_fields);
         let ocr = (use_fields && model.is_none_or(|m| m.input.uses_text()))
-            .then(|| self.encoding.recognition.engine())
+            .then(|| self.export.recognition.engine())
             .transpose()?;
         let mut formats = vec![self.format];
         for &format in &self.batch.copies {
@@ -268,7 +268,7 @@ impl ScanProfile {
                     fields,
                     format,
                     self.batch.max_pages,
-                    &self.encoding,
+                    &self.export,
                 )?);
             }
         }

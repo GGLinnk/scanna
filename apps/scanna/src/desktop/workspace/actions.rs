@@ -102,7 +102,14 @@ impl Workspace {
                     if self.scanner.feeder_batches().is_some() {
                         self.scanner.end_series();
                     }
-                    self.status = Status::failure("Batch export failed.", &error);
+                    self.status = Status::failure(
+                        if matches!(error, scanna::DocumentError::AfterSave { .. }) {
+                            "File saved. The post-save program failed and the batch stopped."
+                        } else {
+                            "Batch export failed."
+                        },
+                        &error,
+                    );
                 }
             },
             Outcome::Imported(batch) => self.add_batch(batch, ctx),
@@ -125,7 +132,14 @@ impl Workspace {
                 self.status = Status::success(format!("Saved {}", path.display()));
             }
             Outcome::Exported(Err(error)) => {
-                self.status = Status::failure("Export failed.", &error)
+                self.status = Status::failure(
+                    if matches!(error, scanna::DocumentError::AfterSave { .. }) {
+                        "File saved. The post-save program failed."
+                    } else {
+                        "Export failed."
+                    },
+                    &error,
+                )
             }
             Outcome::Interrupted => {
                 self.edits.after_scan = false;

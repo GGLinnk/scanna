@@ -181,12 +181,32 @@ pub(super) fn profiles(w: &mut Workspace, ui: &mut egui::Ui) {
                         });
                     });
                     egui::CollapsingHeader::new("Text recognition and JPEG quality")
-                        .show(ui, |ui| encoding(ui, &mut w.scanner.options.encoding));
+                        .show(ui, |ui| encoding(ui, &mut w.scanner.options.export));
                     if !plan.valid() {
                         ui.colored_label(theme::palette(ui.ctx()).error, "Choose a folder and a valid filename.");
                     }
                     ui.separator();
                     naming::settings(w, ui);
+                    let program = &mut w.scanner.options.export.after_save;
+                    let select = egui::CollapsingHeader::new("After saving")
+                        .default_open(program.is_some())
+                        .show(ui, |ui| {
+                            ui.label(theme::muted("A trusted program receives each saved file as its only argument."));
+                            if let Some(path) = program.as_ref() {
+                                ui.add(egui::Label::new(path.display().to_string()).truncate())
+                                    .on_hover_text(path.display().to_string());
+                            }
+                            ui.horizontal(|ui| {
+                                let select = ui.add(theme::quiet("Choose program…")).on_hover_text("Choose program (Alt+P)").clicked();
+                                if program.is_some() && ui.add(theme::quiet("Disable")).clicked() {
+                                    *program = None;
+                                }
+                                select
+                            }).inner
+                        }).body_returned.unwrap_or(false);
+                    if select || (editable && ui.input_mut(|i|i.consume_key(egui::Modifiers::ALT,egui::Key::P))) {
+                        w.open_files(super::FileMode::Program,ui.ctx());
+                    }
                     if browse {
                         w.open_files(super::FileMode::Folder, ui.ctx());
                     }
@@ -304,7 +324,7 @@ pub(super) fn dialogs(w: &mut Workspace, ui: &mut egui::Ui) {
     }
 }
 
-fn encoding(ui: &mut egui::Ui, settings: &mut scanna::Encoding) {
+fn encoding(ui: &mut egui::Ui, settings: &mut scanna::ExportSettings) {
     use scanna::OcrProvider;
 
     let reader = &mut settings.recognition;
