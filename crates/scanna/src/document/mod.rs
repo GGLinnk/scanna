@@ -6,12 +6,13 @@ mod decode;
 mod error;
 mod export;
 mod ocr;
+pub(crate) use ocr::ModelPair;
 pub use ocr::{LocalOcr, OcrPack, OcrProvider, Recognition, TextLayer, Word};
 mod page;
 mod paper;
 mod pixels;
 pub(crate) mod processing;
-mod program;
+pub(crate) mod program;
 pub use processing::{Cleanup, ColorProfile, Film, Levels, Reduction, Resize, Tone};
 mod session;
 #[cfg(test)]

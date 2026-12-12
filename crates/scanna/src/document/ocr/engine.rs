@@ -1,4 +1,5 @@
-use super::{OcrPack, TextLayer, Word};
+use super::{ModelPair, OcrPack, TextLayer, Word};
+use crate::ModelWorker;
 use crate::document::{DocumentError, Page, processing::flatten};
 use image::{DynamicImage, RgbImage};
 use ocrs::{ImageSource, OcrEngine, OcrEngineParams, TextItem};
@@ -69,15 +70,8 @@ impl Recognition {
         match self.provider {
             OcrProvider::Bundled => LocalOcr::bundled(self.clone()),
             OcrProvider::Pack => {
-                let [detector, recognizer] = self
-                    .pack
-                    .as_deref()
-                    .ok_or(DocumentError::InvalidPack)?
-                    .models()?;
-                Ok(LocalOcr(Engine::Cached(
-                    LocalOcr::models(detector, recognizer)?,
-                    self.clone(),
-                )))
+                let pack = self.pack.as_deref().ok_or(DocumentError::InvalidPack)?;
+                LocalOcr::from_pair(pack.pair()?, Some(self.clone()))
             }
             OcrProvider::Tesseract => Ok(LocalOcr(Engine::External(self.clone()))),
             _ => Ok(LocalOcr(Engine::System(self.clone()))),
@@ -88,6 +82,7 @@ impl Recognition {
 enum Engine {
     Cached(Box<OcrEngine>, Recognition),
     Models(Box<OcrEngine>),
+    Worker(Box<ModelPair>, Option<Recognition>),
     System(Recognition),
     External(Recognition),
 }
@@ -124,7 +119,29 @@ impl LocalOcr {
         detection: &std::path::Path,
         recognition: &std::path::Path,
     ) -> Result<Self, DocumentError> {
-        Self::from_models(Model::load_file(detection)?, Model::load_file(recognition)?)
+        Self::from_pair(
+            ModelPair {
+                paths: [detection.to_owned(), recognition.to_owned()],
+                hashes: None,
+            },
+            None,
+        )
+    }
+
+    pub(super) fn from_pair(
+        pair: ModelPair,
+        cache: Option<Recognition>,
+    ) -> Result<Self, DocumentError> {
+        if ModelWorker::enabled() {
+            ModelWorker::validate(&pair)?;
+            return Ok(Self(Engine::Worker(Box::new(pair), cache)));
+        }
+        let [detector, recognizer] = pair.load()?;
+        let models = Self::models(detector, recognizer)?;
+        Ok(Self(match cache {
+            Some(settings) => Engine::Cached(models, settings),
+            None => Engine::Models(models),
+        }))
     }
 
     /// Uses an alternative pair of compatible detection and recognition models.
@@ -157,11 +174,11 @@ impl LocalOcr {
             })
         };
         match &self.0 {
-            Engine::Cached(_, settings) | Engine::System(settings) => {
-                page.read_with(settings, read)
-            }
+            Engine::Worker(_, Some(settings))
+            | Engine::Cached(_, settings)
+            | Engine::System(settings) => page.read_with(settings, read),
             // A custom model or executable can change between calls at the same path.
-            Engine::External(_) | Engine::Models(_) => read(),
+            Engine::Worker(_, None) | Engine::External(_) | Engine::Models(_) => read(),
         }
     }
 
@@ -172,6 +189,9 @@ impl LocalOcr {
         } else {
             image
         };
+        if let Engine::Worker(pair, _) = &self.0 {
+            return Ok(ModelWorker::read(pair, &image)?);
+        }
         let pixels = flatten(image);
         if matches!(&self.0, Engine::System(settings) if settings.provider == OcrProvider::Automatic)
         {
@@ -197,6 +217,7 @@ impl LocalOcr {
                 return Err(DocumentError::InvalidPreviewRegion);
             }
             let lines = match &self.0 {
+                Engine::Worker(_, _) => return Err(DocumentError::InvalidProcessing),
                 Engine::Cached(engine, _) | Engine::Models(engine) => model_lines(engine, &pixels)?,
                 Engine::External(settings) => super::tesseract::read(&pixels, settings)?,
                 Engine::System(settings) => system_lines(&pixels, &settings.language)?,

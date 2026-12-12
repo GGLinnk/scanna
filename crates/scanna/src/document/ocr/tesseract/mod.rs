@@ -9,7 +9,6 @@ use image::RgbImage;
 use std::{
     io::{self, Read, Seek},
     process::Stdio,
-    time::Instant,
 };
 
 pub(super) fn valid(settings: &Recognition) -> bool {
@@ -53,20 +52,9 @@ fn execute(mut page: std::fs::File, settings: &Recognition) -> io::Result<String
         .stdout(result.try_clone()?)
         .stderr(Stdio::null())
         .spawn()?;
-    let started = Instant::now();
-    loop {
-        match process.try_wait() {
-            Ok(Some(status)) if status.success() => break,
-            Ok(Some(status)) => return Err(io::Error::other(status.to_string())),
-            Ok(None) if started.elapsed() < defaults::TIMEOUT => std::thread::sleep(defaults::POLL),
-            failure => {
-                let _ = process.kill();
-                let _ = process.wait();
-                return Err(failure
-                    .err()
-                    .unwrap_or_else(|| io::ErrorKind::TimedOut.into()));
-            }
-        }
+    let status = program::wait(&mut process, defaults::TIMEOUT, defaults::POLL)?;
+    if !status.success() {
+        return Err(io::Error::other(status.to_string()));
     }
     if result.metadata()?.len() > defaults::READ_LIMIT {
         return Err(io::ErrorKind::InvalidData.into());

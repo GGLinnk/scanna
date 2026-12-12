@@ -1,6 +1,6 @@
 use std::{path::Path, process::Command};
 
-pub(super) fn valid(program: &Path) -> bool {
+pub(crate) fn valid(program: &Path) -> bool {
     #[cfg(windows)]
     {
         use std::path::{Component, Prefix};
@@ -14,7 +14,7 @@ pub(super) fn valid(program: &Path) -> bool {
     program.is_absolute()
 }
 
-pub(super) fn prepare(program: &Path) -> Command {
+pub(crate) fn prepare(program: &Path) -> Command {
     let command = Command::new(program);
     #[cfg(windows)]
     {
@@ -25,4 +25,25 @@ pub(super) fn prepare(program: &Path) -> Command {
     }
     #[cfg(not(windows))]
     command
+}
+
+pub(crate) fn wait(
+    child: &mut std::process::Child,
+    timeout: std::time::Duration,
+    poll: std::time::Duration,
+) -> std::io::Result<std::process::ExitStatus> {
+    let started = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok(status),
+            Ok(None) if started.elapsed() < timeout => std::thread::sleep(poll),
+            failure => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(failure
+                    .err()
+                    .unwrap_or_else(|| std::io::ErrorKind::TimedOut.into()));
+            }
+        }
+    }
 }

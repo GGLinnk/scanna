@@ -34,6 +34,9 @@ pub enum DocumentError {
     /// The installed pair is missing required fields or a model no longer matches its digest.
     #[error("Invalid OCR model pack. Install a matching detector and recognizer again")]
     InvalidPack,
+    /// An isolated local model worker failed.
+    #[error(transparent)]
+    Worker(#[from] crate::WorkerError),
     /// An OCR model could not be loaded.
     #[error("Could not load a local text recognition model")]
     Model(#[from] rten::LoadError),

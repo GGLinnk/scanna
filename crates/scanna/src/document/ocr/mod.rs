@@ -1,7 +1,8 @@
 mod engine;
 mod layer;
 mod pack;
-pub use pack::OcrPack;
+mod pair;
+pub(crate) use pair::ModelPair;
 mod tesseract;
 
 #[cfg(windows)]
@@ -14,3 +15,4 @@ pub use engine::{LocalOcr, OcrProvider, Recognition};
 pub use layer::{TextLayer, Word};
 #[cfg(target_os = "macos")]
 use macos as native;
+pub use pack::OcrPack;

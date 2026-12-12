@@ -1,6 +1,10 @@
 //! Local image inference for trusted ONNX models with one floating-point image input.
 
+mod worker;
+pub use worker::{ModelWorker, WorkerError};
+
 use crate::Page;
+use image::DynamicImage;
 use image::imageops::FilterType;
 use rten::{Dimension, Model, NodeId, Value};
 use rten_tensor::{Layout as TensorLayout, prelude::*};
@@ -9,7 +13,7 @@ use std::path::Path;
 const MAX_PIXELS: usize = 16 * 1024 * 1024;
 
 /// Axis order of a single image tensor.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Layout {
     /// Infer the channel axis from a fixed channel count.
     #[default]
@@ -21,7 +25,7 @@ pub enum Layout {
 }
 
 /// Pixel mapping before inference.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Normalization {
     /// Scale pixel values to zero through one.
     #[default]
@@ -35,7 +39,7 @@ pub enum Normalization {
 }
 
 /// Single-image inference settings.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct ImageInput {
     /// Requested axis order.
     pub layout: Layout,
@@ -50,7 +54,7 @@ pub struct ImageInput {
 }
 
 /// A bounded sample of a tensor, in logical storage order.
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct TensorSummary {
     /// Tensor name supplied by the model.
     pub name: String,
@@ -65,6 +69,9 @@ pub struct TensorSummary {
 /// Model loading, image conversion and execution errors.
 #[derive(Debug, thiserror::Error)]
 pub enum InferenceError {
+    /// An isolated local model worker failed.
+    #[error(transparent)]
+    Worker(#[from] WorkerError),
     /// An ONNX model could not be loaded.
     #[error("Could not load the image model")]
     Model(#[from] rten::LoadError),
@@ -98,6 +105,26 @@ impl ImageModel {
         Ok(Self(Model::load_file(path)?))
     }
 
+    /// Analyzes a file with the registered [ModelWorker] or the in-process engine.
+    ///
+    /// The worker receives only the rendered page, its model path and input settings.
+    ///
+    /// # Errors
+    ///
+    /// Model, rendering and process failures prevent evaluation.
+    pub fn analyze_file(
+        path: &Path,
+        page: &Page,
+        options: &ImageInput,
+        limit: usize,
+    ) -> Result<Vec<TensorSummary>, InferenceError> {
+        if ModelWorker::enabled() {
+            Ok(ModelWorker::analyze(path, &page.render()?, options, limit)?)
+        } else {
+            Self::open(path)?.analyze(page, options, limit)
+        }
+    }
+
     /// Runs on the visible page pixels and returns bounded numeric samples for each output.
     ///
     /// # Errors
@@ -106,6 +133,15 @@ impl ImageModel {
     pub fn analyze(
         &self,
         page: &Page,
+        options: &ImageInput,
+        limit: usize,
+    ) -> Result<Vec<TensorSummary>, InferenceError> {
+        self.analyze_image(page.render()?, options, limit)
+    }
+
+    fn analyze_image(
+        &self,
+        image: DynamicImage,
         options: &ImageInput,
         limit: usize,
     ) -> Result<Vec<TensorSummary>, InferenceError> {
@@ -141,7 +177,7 @@ impl ImageModel {
             return Err(InferenceError::Name);
         }
         let shape = model.input_shape(0).ok_or(InferenceError::Shape)?;
-        let tensor = options.tensor(&shape, page)?;
+        let tensor = options.tensor(&shape, image)?;
         let results = model.run(vec![(node, tensor.into())], &outputs, None)?;
         outputs
             .into_iter()
@@ -178,7 +214,7 @@ impl ImageModel {
 }
 
 impl ImageInput {
-    fn tensor(&self, shape: &[Dimension], page: &Page) -> Result<Value, InferenceError> {
+    fn tensor(&self, shape: &[Dimension], image: DynamicImage) -> Result<Value, InferenceError> {
         use Dimension::Fixed;
         let axes = match shape {
             [Fixed(1) | Dimension::Symbolic(_), axes @ ..] if axes.len() == 3 => axes,
@@ -197,7 +233,7 @@ impl ImageInput {
             Fixed(n) => n,
             _ => fallback,
         };
-        let [width, height] = self.size.unwrap_or_else(|| page.dimensions());
+        let [width, height] = self.size.unwrap_or_else(|| [image.width(), image.height()]);
         let (width, height, channels) = (
             axis(w, width as usize),
             axis(h, height as usize),
@@ -211,9 +247,7 @@ impl ImageInput {
         {
             return Err(InferenceError::Shape);
         }
-        let image = page
-            .render()?
-            .resize_exact(width as u32, height as u32, FilterType::Triangle);
+        let image = image.resize_exact(width as u32, height as u32, FilterType::Triangle);
         let pixels = if channels == 1 {
             image.into_luma8().into_raw()
         } else {

@@ -1,6 +1,6 @@
 //! Install trusted local models without replacing the pair used by existing profiles.
 
-use super::{LocalOcr, OcrProvider, Recognition};
+use super::{LocalOcr, ModelPair, OcrProvider, Recognition};
 use crate::document::DocumentError;
 use rten::Model;
 use serde::{Deserialize, Serialize};
@@ -64,11 +64,13 @@ impl OcrPack {
         if !pack.valid() {
             return Err(DocumentError::InvalidPack);
         }
-        let engine = LocalOcr::from_models(
-            checked_model(detector.path(), &pack.detection)?,
-            checked_model(recognizer.path(), &pack.recognition)?,
+        LocalOcr::from_pair(
+            ModelPair {
+                paths: [detector.path().to_owned(), recognizer.path().to_owned()],
+                hashes: Some(pack.digests().map(str::to_owned)),
+            },
+            None,
         )?;
-        drop(engine);
         for (hash, file) in pack.digests().into_iter().zip([detector, recognizer]) {
             let path = pack.directory.join(format!("{hash}.onnx"));
             // Repair damaged copies while preserving the original profile digests.
@@ -102,8 +104,7 @@ impl OcrPack {
             detection,
             recognition,
         };
-        let [detector, recognizer] = pack.models()?;
-        LocalOcr::from_models(detector, recognizer)?;
+        LocalOcr::from_pair(pack.pair()?, None)?;
         Ok(pack)
     }
 
@@ -129,12 +130,16 @@ impl OcrPack {
             })
     }
 
-    pub(super) fn models(&self) -> Result<[Model; 2], DocumentError> {
+    pub(super) fn pair(&self) -> Result<ModelPair, DocumentError> {
         if !self.valid() {
             return Err(DocumentError::InvalidPack);
         }
-        let read = |hash: &str| checked_model(&self.directory.join(format!("{hash}.onnx")), hash);
-        Ok([read(&self.detection)?, read(&self.recognition)?])
+        Ok(ModelPair {
+            paths: self
+                .digests()
+                .map(|hash| self.directory.join(format!("{hash}.onnx"))),
+            hashes: Some(self.digests().map(str::to_owned)),
+        })
     }
 }
 
@@ -176,7 +181,7 @@ fn stage_model(
     Ok((digest(&bytes), stage(directory, &bytes)?))
 }
 
-fn checked_model(path: &Path, hash: &str) -> Result<Model, DocumentError> {
+pub(super) fn checked_model(path: &Path, hash: &str) -> Result<Model, DocumentError> {
     let bytes = read_bounded(path, MODEL_BYTES)?;
     if digest(&bytes) != hash {
         return Err(DocumentError::InvalidPack);

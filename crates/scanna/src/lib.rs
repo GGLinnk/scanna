@@ -16,6 +16,10 @@
 pub mod document;
 /// Trusted local ONNX image models.
 pub mod inference;
+pub use inference::{
+    ImageInput, ImageModel, InferenceError, Layout, ModelWorker, Normalization, TensorSummary,
+    WorkerError,
+};
 /// Native print queues and job submission.
 pub mod printer;
 /// Device discovery, capabilities and cancellable transfers.
