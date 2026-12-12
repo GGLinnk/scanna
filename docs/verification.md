@@ -39,6 +39,9 @@ A second session starts a three-scan series and pauses with `Ctrl+Shift+L`.
 Enter advances once and keeps the timer paused.
 The script opens the Scan menu, resumes with `T` and waits for automatic completion.
 It checks the final page count and the release of the series settings.
+A separate session pauses after the first scan, advances once and deletes the second page.
+The script undoes the deletion, redoes it and finishes with Ctrl+Enter.
+The two completed scans leave one page in the document.
 It opens **Select pages** with `Ctrl+Shift+A` and submits a page beyond the end of the document.
 The window stays open until a corrected list is submitted.
 The script moves pages 1 and 3 with `Ctrl+Right` and verifies the order 2, 1, 3 against the three original snapshots.
@@ -72,9 +75,9 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.18 local runner passed 338 workspace tests on Windows and 325 on Ubuntu under WSL.
-The console configuration passed 67 checks on each host.
-The Windows console also passed all 57 command tests in an unoptimized build.
+The 0.2.19 local runner passed 352 workspace tests on Windows and 339 on Ubuntu under WSL.
+The console configuration passed 68 checks on each host.
+The Windows console also passed all 58 command tests in an unoptimized build.
 The debug build previously exhausted the Windows stack on startup.
 The parser now handles scanning, conversion, reading and model analysis in separate argument types.
 The Windows run also passed the SANE library check.
@@ -83,7 +86,7 @@ Windows and X11 each measured 52 identical window centers and reopened six five-
 Each host also reopened two pairs of encrypted group PDFs.
 With X11 at 150 percent scale, each axis of all 52 comparisons differed by at most half a physical pixel.
 The scaled workspace frames measured 1830 by 1170 and 1320 by 870 pixels.
-A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 94 application frames and reopened the same ten documents.
+A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 98 application frames and reopened the same ten documents.
 The Wayland backend provided no window positions for the 52 comparisons.
 The compositor controls placement on that backend.
 The local macOS ARM64 check was a cross-target Clippy pass.
@@ -361,6 +364,52 @@ It remained paused for another 1.3 seconds after an explicit advance.
 Resuming completed three two-region scans and MuPDF reopened the six-page document.
 A separate invalid-input check preserved the original file and an earlier recovery copy while producing a password-protected recovery PDF.
 
+## Interrupted scans and retained pages
+
+The [file scanner tests](../crates/scanna/tests/file_scanner.rs) use a three-page TIFF at 254 DPI.
+A 9 by 6 mm rectangle starts 1 mm from the left.
+The first two images yield 90 by 60 pixels each, from column 10 through column 99.
+The last image is too narrow.
+Both completed pages match the snapshots delivered to the observer.
+A request outside the first page returns an area error without exposing any scan.
+
+A second fixture truncates the last TIFF directory.
+A normal import returns two pages and one failure.
+Preview and cancellation after the first page leave the damaged directory unread.
+The file scanner and regular imports share [the same decoder](../crates/scanna/src/document/batch.rs).
+
+The observer test interrupts a running acquisition thread at the second callback.
+The [desktop worker tests](../apps/scanna/src/desktop/worker/tests.rs) disconnect the result channel with five completed pages and one more in transit.
+All six survive in order despite the four-thumbnail limit.
+An ordinary result supersedes the backup.
+Neither test simulates process loss or a power failure.
+
+The [series editing tests](../apps/scanna/src/desktop/workspace/tests/series.rs) remove an unrelated page, remove a tagged page, undo and redo.
+The physical count and paused delay stay fixed.
+A later partial capture retains the original group and the two new crops.
+The error report distinguishes those two pages from all three still in the series.
+Cleanup failure leaves the pages open for review and stops automatic filing.
+
+The [W3C guidance on status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html) and [Fluent message bar guidance](https://fluent2.microsoft.design/components/web/react/core/messagebar/usage) informed the status area.
+The [AccessKit test](../apps/scanna/src/desktop/layout/chrome/tests.rs) checks one stable, polite live region and uninterrupted typing focus.
+The compact layout keeps the recovery message beside **Details** under both themes at 100, 125, 150 and 200 percent scale.
+These checks inspect the accessibility tree and layout.
+Spoken announcements still need a native screen reader.
+
+Eight frames cover the two window sizes on Windows, X11, X11 at 150 percent and Wayland.
+The ink centers of the paused countdown and **Resume** matched in each frame.
+The centers of **Undo removal** and the adjacent status matched in seven frames.
+The difference was half a physical pixel in the wide X11 frame at 150 percent.
+
+The [command test](../apps/scanna/tests/commands/recovery.rs) requires the four encrypted crops to survive a late physical area error.
+The extracted binaries also received two full sheets followed by a narrower page.
+The destination and the first recovery name were occupied.
+Both binaries reported the original error, returned status 1 and created `book.recovered-2.pdf`.
+MuPDF on Windows and Poppler on Linux refused a wrong password.
+Each reader recovered 75 by 150 and 225 by 150 pixels for each sheet with the right password.
+The second crop of each sheet had a distinct pixel at (155, 62), white then blue.
+All three preexisting files kept their SHA-256 digests.
+
 ## Functional comparison
 
 These references describe the public feature sets used for assessment.
@@ -376,7 +425,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [ScanPro post-save action](https://github.com/mica-alex/ScanPro#scanpro) | Optional trusted program after each committed file | [Workflow tests](../crates/scanna/tests/workflow.rs) check successful execution, the single filename argument and recovery after a failed program. |
 | [ScanPro naming](https://github.com/mica-alex/ScanPro#scanpro) | Per-group text, rendered image or both through a loopback service | [Protocol tests](../crates/scanna/tests/models.rs) cover Ollama and LM Studio listing and loading, compatible chat, filtering, redirect rejection and filename isolation. A local Ollama model produced the same name for all three input modes. The compatible route passed against the local Ollama server. LM Studio still needs a live check. |
 | [Open Scanline sources](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | WIA on Windows, Image Capture on macOS and SANE on all three systems | [Backend tests](../crates/scanna/src/scanner/mod.rs) check distinct device IDs and discovery after one driver fails. Linux exercised [one-pass and three-pass color](#sane-color-transfers). Windows exercised SANE initialization and enumeration. |
-| [Open Scanline file sources](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#scan-area) | Reopen a local image or a TIFF for each acquisition | [Source tests](../crates/scanna/tests/sample.rs) cover TIFF preview, multiple pages and paths containing reserved characters. |
+| [Open Scanline file sources](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#scan-area) | Reopen a local image or a TIFF for each acquisition | [Source tests](../crates/scanna/tests/sample.rs) cover TIFF preview, multiple pages and paths containing reserved characters. [Interruption tests](#interrupted-scans-and-retained-pages) verify partial recovery and early termination. |
 | [Open Scanline portable packaging](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#portable-package) | Native ZIP containing one or both builds, the manual and notices | [Command tests](../apps/scanna/tests/commands.rs) check the MIT text, binary length, SHA-256 digest and refusal to replace existing output. |
 | [Open Scanline host integration](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#desktop-and-host-modes) | Versioned JSON status and single-job acquisition for a local host | [Command tests](../apps/scanna/tests/commands.rs) cover isolated settings, invalid input, capture, quiet mode and collisions. A TWAIN-capable host remains external. |
 | [Open Scanline maintenance](https://github.com/sebastianspicker/open-scanline#what-you-can-do) | Inspect device actions, calibrate and focus when advertised by SANE | Library and CLI tests cover simulated actions, invalid requests and devices with no reported support. Real cycles are pending. |
