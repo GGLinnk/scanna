@@ -30,6 +30,117 @@ fn success(dir: &Path, arguments: &[&str], input: &[u8]) {
 }
 
 #[test]
+fn convert_selects_input_pages_across_files_in_document_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for number in 1..=5 {
+        image::RgbImage::from_pixel(20 + number, 16, image::Rgb([14, 80, 120]))
+            .save(root.join(format!("{number}.png")))
+            .unwrap();
+    }
+    success(
+        root,
+        &["convert", "2.png", "3.png", "4.png", "-o", "book.tiff"],
+        b"",
+    );
+    success(
+        root,
+        &[
+            "convert",
+            "1.png",
+            "book.tiff",
+            "5.png",
+            "--select-pages",
+            "5, 1, 3-4, 3",
+            "-o",
+            "kept.tiff",
+        ],
+        b"",
+    );
+    let result = scanna::ImportBatch::from_paths(vec![root.join("kept.tiff")]);
+    assert!(result.failures.is_empty());
+    assert_eq!(
+        result
+            .pages
+            .iter()
+            .map(scanna::Page::dimensions)
+            .collect::<Vec<_>>(),
+        [[21, 16], [23, 16], [24, 16], [25, 16]]
+    );
+    success(
+        root,
+        &[
+            "convert",
+            "book.tiff",
+            "--select-pages",
+            "2",
+            "--rotate",
+            "90",
+            "-o",
+            "single.png",
+        ],
+        b"",
+    );
+    assert_eq!(
+        image::image_dimensions(root.join("single.png")).unwrap(),
+        (16, 23)
+    );
+    success(
+        root,
+        &[
+            "convert",
+            "book.tiff",
+            "--select-pages",
+            "3,1",
+            "--groups",
+            "Front,Back",
+            "--folder",
+            "out",
+            "--name",
+            "{group}",
+            "--format",
+            "png",
+        ],
+        b"",
+    );
+    assert_eq!(
+        image::image_dimensions(root.join("out/Front.png")).unwrap(),
+        (22, 16)
+    );
+    assert_eq!(
+        image::image_dimensions(root.join("out/Back.png")).unwrap(),
+        (24, 16)
+    );
+}
+
+#[test]
+fn invalid_page_lists_leave_existing_output_untouched() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    image::RgbImage::new(24, 20)
+        .save(root.join("page.png"))
+        .unwrap();
+    let path = root.join("original.pdf");
+    fs::write(&path, b"preserve").unwrap();
+    for selection in ["", "0", "1,", "1-0", "2-1", "1, 3", "1-9999999999999999999"] {
+        let reply = run(
+            root,
+            &[
+                "convert",
+                "page.png",
+                "--select-pages",
+                selection,
+                "-o",
+                "original.pdf",
+            ],
+            b"",
+        );
+        assert!(!reply.status.success(), "{selection:?}");
+        assert_eq!(fs::read(&path).unwrap(), b"preserve");
+    }
+}
+
+#[test]
 fn declining_replacement_checks_the_destination_before_reading_any_input() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("scan.pdf");
