@@ -319,7 +319,7 @@ Use the underlined letters, arrows, Enter and Escape to navigate.
 | `Ctrl+Shift+Enter` or `Alt+P`, then `Y` | Apply adjustments to the marked pages or the current page. |
 | `Ctrl+Shift+I` | Analyze the current page with a local model. |
 | `Ctrl+Shift+D` | Show details for the latest operation error. |
-| `Ctrl+Shift+T` | Read text from the selection. |
+| `Ctrl+Shift+T` | Read the selection or reopen the recognized text window. |
 | `Ctrl+0` | Fit to view. |
 | `Ctrl+B` | Show the scanner bed. |
 | `Ctrl+L` | Show the current page. |
@@ -407,7 +407,8 @@ Keep deployment variables scoped to the process that needs them, especially outp
 | `scanna convert book.tiff --input-group A --input-group B --input-group A --select-group A -o receipts.pdf` | Export pages 1 and 3 of a three-page TIFF. |
 | `scanna convert a.png b.png --groups A,B --folder out --name "{group}/Scan {counter:02}" --also png` | Write PDFs and individual PNGs in two folders. |
 | `scanna scan --device sample --source duplex --folder scans --contact-sheet=2x2` | Save the PDF and a numbered overview of four faces. |
-| `scanna read scan.png --json` | Print recognized word coordinates and rotation as one JSON record per page. |
+| `scanna read scan.png --json` | Print word coordinates and rotation for each output page, including empty ones. |
+| `scanna read book.tiff --select-pages 1,3 --book-spread --page-region 1=0,0,1,1 --rotate 90 --json` | Read the cover and both sides of the third scan after a clockwise quarter turn. |
 | `scanna read label.png --engine block` | Read a label in separated 5 by 7 capitals and digits. |
 | `scanna read scan.png --engine auto --lang fr-FR` | Try a system language before falling back to bundled models. |
 | `scanna convert scan.png --ocr --ocr-engine auto --ocr-lang fr-FR --quality 90 -o book.pdf` | Recompress a searchable document at the selected JPEG quality. |
@@ -417,6 +418,7 @@ Keep deployment variables scoped to the process that needs them, especially outp
 | `scanna convert scan.png --tesseract /usr/bin/tesseract --ocr-lang fra+eng --ocr -o archive.pdf` | Create a searchable PDF with that reader. |
 | `scanna read scan.png --detection detect.onnx --recognition read.onnx` | Use a compatible local pair of OCR models. |
 | `scanna onnx scan.png --model classifier.onnx --width 224 --height 224 --limit 8` | Return tensor names, shapes, counts and numeric samples as JSON. |
+| `scanna onnx scan.png --region 0,0,0.5,1 --rotate 270 --model classifier.onnx` | Send only the left half to the model after a quarter turn to the left. |
 | `scanna convert scan.png --deskew --trim --ocr -o text.pdf` | Straighten, trim and recognize a page. |
 | `scanna convert scan.png --password-stdin -o locked.pdf` | Read a password from the first line of piped input. |
 | `scanna scan --device sample --source duplex --batches 2 --folder private --max-pages 2 --ocr --password-file -` | Split two sample batches into four separate searchable PDFs protected by the piped password. |
@@ -481,7 +483,7 @@ The feeder waits at least one second between requests.
 An unknown command does not advance the scanner.
 Each command accepts up to 256 UTF-8 bytes including its line ending.
 
-For `convert`, `--select-pages` numbers the input pages from 1 across all files.
+For `convert` and `read`, `--select-pages` numbers the input pages from 1 across all files.
 Each page in a multipage TIFF counts separately.
 A hyphen includes both endpoints and commas separate entries.
 The list applies before cropping, splitting regions or discarding blank pages.
@@ -496,6 +498,16 @@ Repeat the option in reading order for each area on that page.
 Other pages keep the profile regions, `--region` or `--book-spread`.
 For a full cover followed by spreads, use `--book-spread --page-region 1=0,0,1,1`.
 Invalid rectangles and missing input pages stop the command before output.
+
+Use the same page numbers and rectangles with `read`.
+Set `--region` repeatedly or use `--book-spread` for the default crops.
+Use `--page-region` to replace those defaults on a particular page.
+Use `--rotate` with 0, 90, 180 or 270 degrees clockwise after cropping.
+With `--json`, each line describes one crop in output order.
+The `turns` field counts additional clockwise quarter turns to make that crop upright.
+Word coordinates run from 0 to 1 in the upright image.
+The environment variables are `SCANNA_READ_SELECT_PAGES`, `SCANNA_READ_REGION`, `SCANNA_READ_BOOK_SPREAD`, `SCANNA_READ_PAGE_REGION` and `SCANNA_READ_ROTATE`.
+For a single image, `onnx` accepts one rectangle and the same rotation angles through `--region` and `--rotate` or `SCANNA_ONNX_REGION` and `SCANNA_ONNX_ROTATE`.
 
 Repeat `--input-group NAME` once per imported page to label the original pages before filtering.
 Quote a name that contains spaces or a comma.
@@ -933,6 +945,21 @@ Linux uses bundled recognition in automatic mode.
 Review names, numbers, accented characters and reading order before filing.
 Dust reduction works on visible pixels and does not require an infrared channel.
 
+### Review recognized text
+
+Press `Ctrl+Shift+T` to read the selected pages or return to an existing reading.
+Each crop has its own output page, even when the reader found no text.
+Use `Alt+Left` and `Alt+Right` to move between pages.
+Press `Alt+E` to edit the current page.
+Press `Ctrl+C` to copy a selection, `Alt+P` to copy one page of several or `Alt+C` to copy all pages.
+Corrections affect copies only.
+The searchable PDF and text exports still use the recognized words.
+Closing the window keeps edited text available until you replace it or quit Scanna.
+
+Press `Alt+U` to read the current selection again after a change to the pages or recognition settings.
+If you edited the text, choose **Keep edits** with `Alt+K` or **Replace edits** with `Alt+R` in the same window.
+A failed reading leaves the previous text available.
+
 ### PDF and JPEG quality
 
 Open **Profiles and devices > Recognition** and leave **Recompress every page as lossy JPEG** clear for automatic compression.
@@ -1080,6 +1107,7 @@ Use `Document::pages` for source positions and `Document::output_views` for orde
 `Page::render` reads the underlying single crop.
 Call `render` on each entry in `Page::output_views` for the individual images.
 Single-image cleanup, recognition and model analysis use `Page::active_view`.
+Use [`LocalOcr::read_views`](crates/scanna/src/document/ocr/engine.rs) to read every output crop in order, including empty text layers.
 Use `Page::cached_text` for a nonblocking lookup of a recognized crop.
 Use `ScanProfile::preview_path` to preview a relative output path without writing or starting recognition.
 Use `ProfileStore::save_if_unchanged` with the previously loaded store to detect intervening edits.
