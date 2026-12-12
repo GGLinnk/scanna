@@ -52,7 +52,7 @@ pub(super) struct Adjustments {
     pub(super) rotate: u16,
 }
 
-fn rotation(value: &str) -> Result<u16, &'static str> {
+pub(super) fn rotation(value: &str) -> Result<u16, &'static str> {
     value
         .parse()
         .ok()

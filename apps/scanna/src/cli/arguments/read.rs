@@ -6,6 +6,36 @@ use std::path::PathBuf;
 pub(crate) struct ReadArgs {
     #[arg(env = "SCANNA_READ_IMAGES", hide_env_values = true, required = true)]
     pub images: Vec<PathBuf>,
+    /// Read these original input pages in document order.
+    #[arg(
+        long,
+        env = "SCANNA_READ_SELECT_PAGES",
+        hide_env_values = true,
+        value_name = "LIST"
+    )]
+    pub select_pages: Option<scanna::PageSelection>,
+    /// Read each rectangle in order on every input page.
+    #[arg(long, env = "SCANNA_READ_REGION", hide_env_values = true, value_parser = super::region)]
+    pub region: Vec<[f32; 4]>,
+    /// Read the left and right sides of each spread separately.
+    #[arg(
+        long,
+        env = "SCANNA_READ_BOOK_SPREAD",
+        hide_env_values = true,
+        conflicts_with = "region"
+    )]
+    pub book_spread: bool,
+    /// Override the default crops on one original input page. Repeat in output order.
+    #[arg(
+        long,
+        env = "SCANNA_READ_PAGE_REGION",
+        hide_env_values = true,
+        value_name = "PAGE=LEFT,TOP,RIGHT,BOTTOM"
+    )]
+    pub page_region: Vec<super::PageRegion>,
+    /// Clockwise rotation of each crop before recognition.
+    #[arg(long, env = "SCANNA_READ_ROTATE", hide_env_values = true, default_value_t = 0, value_parser = crate::cli::adjustments::rotation)]
+    pub rotate: u16,
     /// Use this trusted ONNX detector with a matching recognition model.
     #[arg(
         env = "SCANNA_READ_DETECTION",
@@ -42,7 +72,7 @@ pub(crate) struct ReadArgs {
         conflicts_with = "detection"
     )]
     pub lang: Option<String>,
-    /// Emit the rotation and word boxes as JSON.
+    /// Emit one JSON record with rotation and word boxes per output view.
     #[arg(env = "SCANNA_READ_JSON", hide_env_values = true, long)]
     pub json: bool,
 }

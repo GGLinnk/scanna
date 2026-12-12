@@ -186,6 +186,11 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
         }
         Some(Command::Read(arguments::ReadArgs {
             images,
+            select_pages,
+            region,
+            book_spread,
+            page_region,
+            rotate,
             detection,
             recognition,
             engine,
@@ -193,6 +198,25 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             lang,
             json,
         })) => {
+            let mut pages = import(images)?;
+            arguments::PageRegion::apply(&page_region, &mut pages)?;
+            if let Some(selection) = select_pages {
+                selection.retain(&mut pages)?;
+            }
+            let profile = ScanProfile {
+                regions: if book_spread {
+                    Page::BOOK_SPREAD.to_vec()
+                } else {
+                    region
+                },
+                ..Default::default()
+            };
+            let mut views = profile.frame_batch(&pages)?;
+            for page in &mut views {
+                for _ in 0..rotate / 90 {
+                    page.rotate(true);
+                }
+            }
             let engine = match (detection, recognition) {
                 (Some(d), Some(r)) => scanna::LocalOcr::from_files(&d, &r)?,
                 _ => {
@@ -207,8 +231,8 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                     settings.engine()?
                 }
             };
-            for page in import(images)? {
-                let layer = engine.read(&page)?;
+            for result in engine.read_views(&views) {
+                let layer = result?;
                 if json {
                     println!("{}", serde_json::to_string(&layer)?);
                 } else {
