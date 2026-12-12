@@ -61,7 +61,7 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.11 local runner passed 232 workspace tests on Windows and 219 on Ubuntu under WSL.
+The 0.2.11 local runner passed 233 workspace tests on Windows and 220 on Ubuntu under WSL.
 The console configuration passed 47 checks on each host.
 The Windows console also passed all 37 command tests in an unoptimized build.
 The debug build previously exhausted the Windows stack on startup.
@@ -128,6 +128,9 @@ A pointer test changes the selection and checks that a blocked click adds no und
 The next click adopts the new target without submitting it.
 The [library tests](../crates/scanna/src/document/group_target.rs) distinguish two regions of the same snapshot and reject a changed view or an intervening group edit.
 An edit elsewhere in the document leaves an unchanged target available.
+A pending group edit returns `GroupTargetChanged` if its target no longer matches.
+The [selection client](../crates/scanna/tests/selection_api.rs) handles all four page list errors without a catch-all.
+The same client source compiled and passed on Windows against the 0.2.10 sources from `c093f26` and the 0.2.11 library.
 
 An early stop with two regions and one group name previously left no file for either page.
 The [recovery test](../crates/scanna/tests/workflow.rs) now reopens an ungrouped TIFF batch in capture order across a two-page file limit.
