@@ -4,7 +4,7 @@ mod spacing;
 mod typography;
 use defaults::*;
 pub(super) use defaults::{
-    CLOSE_HOVER, CLOSE_INK, CONTROL_HEIGHT, FIELD_HEIGHT, PADDING, SECTION_SPACE,
+    CLOSE_HOVER, CLOSE_INK, CONTROL_HEIGHT, FIELD_HEIGHT, ITEM_SPACE, PADDING, SECTION_SPACE,
 };
 pub(super) use icon::Icon;
 pub(super) use spacing::{action_row, separate_sections};

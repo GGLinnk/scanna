@@ -11,6 +11,7 @@ mod chrome;
 mod menu;
 mod pages;
 pub(in crate::desktop) use menu::{MenuState, handle_menu};
+pub(in crate::desktop) use pages::MoveDraft;
 mod peripherals;
 pub(in crate::desktop) use peripherals::PRINT_WINDOW;
 mod preview;
@@ -72,6 +73,7 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
     chrome::dialogs(workspace, ui);
     tools::dialogs(workspace, ui);
     pages::selection(workspace, ui);
+    pages::placement(workspace, ui);
     pages::grouping(workspace, ui);
     protection::draw(workspace, ui);
     analysis::draw(workspace, ui);

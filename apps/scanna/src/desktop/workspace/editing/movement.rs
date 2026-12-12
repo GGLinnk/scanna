@@ -52,7 +52,11 @@ impl Workspace {
         };
         let marked = single.is_none() && !self.edits.marked.is_empty();
         let positions: std::collections::BTreeSet<_> = indices.collect();
-        let amount = Status::quantity(positions.len(), "page");
+        let message = if positions.len() == 1 {
+            format!("Moved to page {destination}.")
+        } else {
+            format!("Selection moved to pages {destination}.")
+        };
         let focus_changed = single.is_some() && self.document.selection() != single;
         let original = std::mem::replace(&mut self.document, candidate);
         self.remember(original);
@@ -67,6 +71,6 @@ impl Workspace {
         } else {
             Default::default()
         };
-        self.status = Status::success(format!("Moved {amount} to {destination}."));
+        self.status = Status::success(message);
     }
 }

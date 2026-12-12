@@ -52,6 +52,7 @@ pub(super) const MENUS: [(&str, Key, &[Entry]); 5] = [
             ("Rotate right", Key::R, Right),
             ("Move earlier", Key::E, Earlier),
             ("Move later", Key::M, Later),
+            ("Move pages…", Key::P, Place),
             ("Insert scan after", Key::I, Insert),
             ("Rescan page", Key::S, Rescan),
             ("Adjustments", Key::A, Process),

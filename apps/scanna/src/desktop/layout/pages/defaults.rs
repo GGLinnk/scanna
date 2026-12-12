@@ -1,5 +1,7 @@
 pub(super) const GROUP_WINDOW: &str = "Group pages";
 pub(super) const GROUP_SIZE: [f32; 2] = [424., 214.];
+pub(super) const MOVE_WINDOW: &str = "Move pages";
+pub(super) const MOVE_SIZE: [f32; 2] = [440., 220.];
 pub(super) const SELECTION_WINDOW: &str = "Select pages";
 pub(super) const SELECTION_SIZE: [f32; 2] = [424., 214.];
 pub(super) const TILE_WIDTH: f32 = 184.0;

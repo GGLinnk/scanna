@@ -34,6 +34,7 @@ pub(super) enum Command {
     Right,
     Earlier,
     Later,
+    Place,
     Process,
     Curve,
     Apply,
@@ -82,6 +83,7 @@ impl Command {
             Right => (command, Key::R),
             Earlier => (command, Key::ArrowLeft),
             Later => (command, Key::ArrowRight),
+            Place => (shift, Key::M),
             Process => (command, Key::E),
             Curve => (shift, Key::E),
             Apply => (shift, Key::Enter),
@@ -118,6 +120,7 @@ impl Command {
             SaveToProfile => has && scanner.options.output.can_save(),
             Earlier => w.can_move(scanna::PageMove::Earlier),
             Later => w.can_move(scanna::PageMove::Later),
+            Place => w.can_place_pages(),
             Previous => w.document.selection().is_some_and(|i| i > 0),
             Next => w
                 .document
@@ -196,6 +199,7 @@ impl Command {
             Left | Right => w.rotate(self == Right, ctx),
             Earlier => w.move_selected(scanna::PageMove::Earlier, ctx),
             Later => w.move_selected(scanna::PageMove::Later, ctx),
+            Place => w.open_move(ctx),
             Process => {
                 w.edits.focus_curve = false;
                 w.edits.adjusting = !w.edits.adjusting;

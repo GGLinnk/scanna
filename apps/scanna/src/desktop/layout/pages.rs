@@ -5,6 +5,9 @@ use crate::desktop::{Workspace, theme};
 mod defaults;
 mod drag;
 mod grouping;
+mod placement;
+pub(in crate::desktop) use placement::MoveDraft;
+pub(super) use placement::show as placement;
 mod selection;
 #[cfg(test)]
 mod tests;
@@ -187,6 +190,16 @@ fn groups(workspace: &mut Workspace, ui: &mut egui::Ui, count: usize) {
         }
         if ui.button("Select pages…").clicked() {
             workspace.open_page_selection(ui.ctx());
+            ui.close();
+        }
+        if ui
+            .add_enabled(
+                workspace.can_place_pages(),
+                egui::Button::new("Move pages…"),
+            )
+            .clicked()
+        {
+            workspace.open_move(ui.ctx());
             ui.close();
         }
         if ui.button("Clear selection").clicked() {
