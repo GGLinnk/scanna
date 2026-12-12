@@ -124,3 +124,104 @@ fn the_checkbox_label_toggles_the_same_export_policy_as_the_shortcut() {
         assert_eq!(value, expected);
     }
 }
+
+fn reader_profile(status: scanna::SystemOcr) -> egui_kittest::Harness<'static, Workspace> {
+    let mut workspace = Workspace::empty();
+    workspace.preferences.languages = crate::desktop::workspace::Languages::Ready(status);
+    let margin = 2. * f32::from(theme::PADDING);
+    egui_kittest::Harness::builder()
+        .with_size([
+            MIN_TOOL_WIDTH - margin,
+            WINDOW_SIZE[1] - margin - crate::desktop::layout::TITLE_HEIGHT,
+        ])
+        .with_pixels_per_point(1.5)
+        .with_context_setup(theme::configure)
+        .build_ui_state(|ui, workspace| content(workspace, ui), workspace)
+}
+
+#[test]
+fn the_reader_and_language_lists_change_only_the_intended_fields() {
+    use egui::{Key, Modifiers, accesskit::Role};
+    use egui_kittest::kittest::Queryable;
+    let mut view = reader_profile(scanna::SystemOcr::Available {
+        languages: vec!["en-US".into(), "fr-FR".into()],
+    });
+    view.run();
+    view.key_press_modifiers(Modifiers::ALT, Key::R);
+    view.run();
+    view.get_by_role_and_label(Role::ComboBox, "Reader").click();
+    view.run();
+    let shortcut = view
+        .ctx
+        .format_shortcut(&egui::KeyboardShortcut::new(Modifiers::ALT, Key::A));
+    view.get_by_label(&format!("Automatic {shortcut}")).click();
+    view.run();
+    assert_eq!(
+        view.state().scanner.options.export.recognition.provider,
+        scanna::OcrProvider::Automatic
+    );
+    view.get_by_role_and_label(Role::ComboBox, "Language")
+        .click();
+    view.run();
+    view.get_by_label("fr-FR").click();
+    view.run();
+    assert_eq!(
+        view.state().scanner.options.export.recognition.language,
+        "fr-FR"
+    );
+    view.get_by_role_and_label(Role::ComboBox, "Language")
+        .click();
+    view.run();
+    view.key_press_modifiers(Modifiers::ALT, Key::B);
+    view.run();
+    assert_eq!(
+        view.state().scanner.options.export.recognition.language,
+        "fr-FR"
+    );
+    view.get_by_label("System default").click();
+    view.run();
+    assert!(
+        view.state()
+            .scanner
+            .options
+            .export
+            .recognition
+            .language
+            .is_empty()
+    );
+    assert_eq!(view.state().scanner.options.export.jpeg_quality, None);
+}
+
+#[test]
+fn portable_profiles_explain_fallback_and_keep_manual_tags_until_the_reader_changes() {
+    use egui::{Key, Modifiers};
+    use egui_kittest::kittest::Queryable;
+    let mut view = reader_profile(scanna::SystemOcr::PackageRequired);
+    view.run();
+    for key in [Key::R, Key::A, Key::L] {
+        view.key_press_modifiers(Modifiers::ALT, key);
+        view.run();
+    }
+    view.get_by_label_contains("Automatic uses Bundled here");
+    view.get_by_label("Language").type_text("fr-FR");
+    view.run();
+    assert_eq!(
+        view.state().scanner.options.export.recognition.language,
+        "fr-FR"
+    );
+    view.key_press_modifiers(Modifiers::ALT, Key::B);
+    view.run();
+    assert_eq!(
+        view.state().scanner.options.export.recognition.provider,
+        scanna::OcrProvider::Bundled
+    );
+    assert!(
+        view.state()
+            .scanner
+            .options
+            .export
+            .recognition
+            .language
+            .is_empty()
+    );
+}
