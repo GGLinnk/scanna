@@ -4,6 +4,8 @@ mod placement;
 pub(super) use placement::PlacementArgs;
 mod scan;
 pub(super) use scan::ScanArgs;
+mod scan_bounds;
+pub(super) use scan_bounds::ScanBounds;
 mod read;
 pub(super) use read::ReadArgs;
 mod onnx;
@@ -471,26 +473,6 @@ pub(crate) struct Options {
     pub password_file: Option<PathBuf>,
     #[command(flatten)]
     pub(super) adjustments: super::adjustments::Adjustments,
-}
-
-fn scan_area(value: &str) -> Result<scanna::ScanArea, &'static str> {
-    let values = value
-        .split(',')
-        .map(|s| s.trim().parse::<f32>())
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|_| "Use four distances in millimeters")?;
-    let [left, top, width, height] = values
-        .try_into()
-        .map_err(|_| "Expected left,top,width,height")?;
-    let area = scanna::ScanArea {
-        left,
-        top,
-        width,
-        height,
-    };
-    area.valid()
-        .then_some(area)
-        .ok_or("Use nonnegative offsets and positive dimensions")
 }
 
 fn region(value: &str) -> Result<[f32; 4], &'static str> {

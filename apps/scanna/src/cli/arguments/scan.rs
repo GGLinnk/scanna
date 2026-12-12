@@ -1,4 +1,4 @@
-use super::{Options, scan_area};
+use super::{Options, ScanBounds};
 use clap::Args;
 
 #[derive(Args)]
@@ -6,9 +6,15 @@ pub(crate) struct ScanArgs {
     /// Native ID, AirScan URL, file: followed by an absolute path, or sample.
     #[arg(env = "SCANNA_DEVICE", hide_env_values = true, long, alias = "scanner")]
     pub device: Option<String>,
-    /// Physical scanner bounds as left,top,width,height in millimeters.
-    #[arg(env = "SCANNA_SCAN_AREA", hide_env_values = true, long, value_parser = scan_area)]
-    pub scan_area: Option<scanna::ScanArea>,
+    /// Read full, a sheet such as a4 or a6-landscape, or left,top,width,height in mm.
+    /// Prefix a sheet with left,top or append px to four pixel coordinates.
+    #[arg(
+        env = "SCANNA_SCAN_AREA",
+        hide_env_values = true,
+        long,
+        value_name = "AREA"
+    )]
+    pub scan_area: Option<ScanBounds>,
     /// Ignore any saved physical scanner bounds for this scan.
     #[arg(
         env = "SCANNA_FULL_BED",

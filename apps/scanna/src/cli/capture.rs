@@ -22,7 +22,7 @@ pub(super) struct Capture {
     pub device: Option<String>,
     pub source: Option<String>,
     pub dpi: Option<i32>,
-    pub area: Option<scanna::ScanArea>,
+    pub area: Option<super::arguments::ScanBounds>,
     pub page_limit: Option<u32>,
     pub back: scanna::DuplexBack,
     pub skip_blank_backs: bool,
@@ -147,7 +147,11 @@ impl Capture {
         {
             bail!("The scanner does not advertise the requested resolution or color mode");
         }
-        request.area = self.area.or_else(|| saved.and_then(|r| r.area));
+        request.area = match self.area {
+            Some(bounds) => bounds.resolve(request.resolution)?,
+            None => saved.and_then(|r| r.area),
+        };
+        request.area_pixels()?;
         request.page_limit = self
             .page_limit
             .or_else(|| saved.and_then(|r| r.page_limit))
