@@ -283,6 +283,44 @@ impl ScanProfile {
         self.save_parts(pages, profile_name, None)
     }
 
+    /// Recovers a scan in page order when group names cannot be assigned.
+    ///
+    /// The primary format, password and page limit still apply.
+    /// The numbered files stay directly in the output directory.
+    /// Recovery skips the filing template, model, companion files and post-save program.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for an invalid destination, unsupported protection or failed export.
+    /// Any previously saved files remain intact.
+    pub fn recover_ungrouped(
+        &self,
+        pages: &[Page],
+        password: Option<&str>,
+    ) -> Result<Vec<PathBuf>, DocumentError> {
+        let recovery = Self {
+            format: self.format,
+            output: OutputPlan {
+                directory: self.output.directory.clone(),
+                template: defaults::RECOVERY_TEMPLATE.into(),
+                ..OutputPlan::default()
+            },
+            batch: BatchOptions {
+                max_pages: self.batch.max_pages,
+                ..BatchOptions::default()
+            },
+            export: ExportSettings {
+                after_save: None,
+                ..self.export.clone()
+            },
+            ..Self::default()
+        };
+        match password {
+            Some(password) => recovery.save_batch_protected(pages, "", password),
+            None => recovery.save_batch(pages, ""),
+        }
+    }
+
     /// Checks whether every output in this batch can be password protected.
     pub fn can_protect_batch(&self) -> bool {
         matches!(self.format, ExportFormat::Pdf | ExportFormat::SearchablePdf)

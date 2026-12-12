@@ -1,6 +1,8 @@
 use super::OutputPlan;
 use std::path::PathBuf;
 
+pub(super) const RECOVERY_TEMPLATE: &str = "Recovered {counter:04}";
+
 #[cfg(windows)]
 pub(super) const REPARSE_POINT: u32 = 0x400;
 
