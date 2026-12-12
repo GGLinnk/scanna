@@ -53,6 +53,17 @@ pub(in crate::desktop) enum Operation {
     },
 }
 
+fn saves_document(format: ExportFormat, pages: &[Page]) -> bool {
+    match format {
+        ExportFormat::Text => false,
+        ExportFormat::SearchablePdf => true,
+        _ => !pages
+            .iter()
+            .flat_map(Page::output_views)
+            .any(|view| view.corrected_text().is_some()),
+    }
+}
+
 impl Operation {
     pub(super) fn label(&self) -> &'static str {
         match self {
@@ -129,7 +140,8 @@ impl Operation {
                     None => profile.save_batch(&pages, &name),
                 };
                 Outcome::BatchExport(exported.map(|paths| {
-                    let single_document = paths.len() == 1 && profile.format != ExportFormat::Text;
+                    let single_document =
+                        paths.len() == 1 && saves_document(profile.format, &pages);
                     (paths, single_document.then_some(pages))
                 }))
             }
@@ -176,7 +188,7 @@ impl Operation {
                         replace,
                         password.as_ref().map(|p| p.as_str()),
                     )
-                    .map(|()| (destination, (format != ExportFormat::Text).then_some(pages))),
+                    .map(|()| (destination, saves_document(format, &pages).then_some(pages))),
             ),
         }
     }
