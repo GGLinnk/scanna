@@ -181,13 +181,14 @@ impl Workspace {
                     if self.scanner.feeder_batches().is_some() {
                         self.scanner.end_series();
                     }
-                    self.status = Status::failure(
+                    self.status = Status::export_failure(
                         if matches!(error, scanna::DocumentError::AfterSave { .. }) {
                             "File saved. The post-save program failed and the batch stopped."
                         } else {
                             "Batch export failed."
                         },
                         &error,
+                        self.document.pages().len(),
                     );
                 }
             },
@@ -202,13 +203,14 @@ impl Workspace {
                 self.status = Status::success(format!("Saved {}", path.display()));
             }
             Outcome::Exported(Err(error)) => {
-                self.status = Status::failure(
+                self.status = Status::export_failure(
                     if matches!(error, scanna::DocumentError::AfterSave { .. }) {
                         "File saved. The post-save program failed."
                     } else {
                         "Export failed."
                     },
                     &error,
+                    self.document.pages().len(),
                 )
             }
             Outcome::Interrupted => {
@@ -241,10 +243,15 @@ impl Workspace {
             Status::success(format!("Added {added} {page_label}."))
         } else {
             Status {
-                text: format!(
-                    "Added {added} {page_label}. {} could not be opened.",
-                    Status::quantity(failed, "image")
-                ),
+                text: match (added, failed) {
+                    (0, 1) => "Could not open the image.".into(),
+                    (0, _) => format!("Could not open {failed} images."),
+                    _ => format!(
+                        "Added {added} {page_label}. {} could not be opened.",
+                        Status::quantity(failed, "image")
+                    ),
+                },
+                guidance: "Check the file location, read access and image format.",
                 details: batch
                     .failures
                     .into_iter()
