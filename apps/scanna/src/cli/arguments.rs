@@ -1,0 +1,149 @@
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use std::path::PathBuf;
+
+#[derive(Parser)]
+#[command(
+    version,
+    about,
+    subcommand_negates_reqs = true,
+    args_conflicts_with_subcommands = true
+)]
+pub(crate) struct Arguments {
+    #[command(subcommand)]
+    pub command: Option<Command>,
+    /// Export ordered input images without opening the desktop.
+    #[arg(long, value_name = "FILE", requires = "images")]
+    pub export: Option<PathBuf>,
+    /// Open these images in the desktop workspace.
+    #[arg(value_name = "IMAGE")]
+    pub images: Vec<PathBuf>,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum Command {
+    /// List device identifiers, source identifiers and available resolutions.
+    Devices {
+        /// Also discover AirScan devices on the local network.
+        #[arg(long)]
+        network: bool,
+    },
+    /// List saved desktop profiles or print one as JSON.
+    Profiles {
+        #[arg(long)]
+        show: Option<String>,
+    },
+    /// Show the shared per-user settings path.
+    ConfigPath,
+    /// Capture one feeder batch or a sequence of flatbed pages.
+    Scan {
+        /// Native device ID or the full AirScan service URL.
+        #[arg(long, alias = "scanner")]
+        device: Option<String>,
+        /// Exact source ID from devices.
+        #[arg(long)]
+        source: Option<String>,
+        #[arg(long,value_parser=clap::value_parser!(i32).range(1..))]
+        dpi: Option<i32>,
+        #[arg(long,value_parser=["mono","gray","rgb"])]
+        color: Option<String>,
+        /// Number of flatbed acquisitions. Enter advances between pages by default.
+        #[arg(long,default_value_t=1,value_parser=clap::value_parser!(u32).range(1..))]
+        series: u32,
+        /// Delay in seconds between automatic captures. Zero selects manual advance.
+        #[arg(long)]
+        interval: Option<u32>,
+        #[command(flatten)]
+        options: Options,
+    },
+    /// Process local images in the specified order.
+    Convert {
+        #[arg(required = true)]
+        images: Vec<PathBuf>,
+        #[command(flatten)]
+        options: Options,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub(crate) enum Mode {
+    Color,
+    Gray,
+    Document,
+    Negative,
+}
+
+#[derive(Args)]
+pub(crate) struct Options {
+    /// Output file. The extension selects the encoder.
+    #[arg(short,long,conflicts_with_all=["folder","print_to"])]
+    pub output: Option<PathBuf>,
+    /// Save a document or numbered images without replacing existing files.
+    #[arg(long, conflicts_with = "print_to")]
+    pub folder: Option<PathBuf>,
+    /// Encoder for folder output. A saved profile supplies the default.
+    #[arg(long, requires="folder",value_parser=["pdf","png","jpeg","tiff","bmp","webp","gif","txt"])]
+    pub format: Option<String>,
+    /// Filename template for folder output.
+    #[arg(long, requires = "folder")]
+    pub name: Option<String>,
+    /// Native printer queue name.
+    #[arg(long)]
+    pub print_to: Option<String>,
+    #[arg(short, long)]
+    pub profile: Option<String>,
+    #[arg(long)]
+    pub group: Option<String>,
+    /// Normalized left,top,right,bottom. Repeat for multiple crops per sheet.
+    #[arg(long,value_parser=region)]
+    pub region: Vec<[f32; 4]>,
+    /// Produce a searchable PDF with local text recognition.
+    #[arg(long, conflicts_with = "print_to")]
+    pub ocr: bool,
+    #[arg(long)]
+    pub tone: Option<Mode>,
+    #[arg(long, allow_hyphen_values = true)]
+    pub brightness: Option<i16>,
+    #[arg(long, allow_hyphen_values = true)]
+    pub contrast: Option<i16>,
+    #[arg(long)]
+    pub deskew: bool,
+    #[arg(long)]
+    pub trim: bool,
+    #[arg(long)]
+    pub skip_blank: bool,
+    #[arg(long)]
+    pub white_balance: bool,
+    #[arg(long)]
+    pub sharpen: bool,
+    #[arg(long)]
+    pub mirror: bool,
+    #[arg(long)]
+    pub flip: bool,
+    /// Clockwise rotation in degrees.
+    #[arg(long,default_value_t=0,value_parser=rotation)]
+    pub rotate: u16,
+}
+
+fn rotation(value: &str) -> Result<u16, &'static str> {
+    value
+        .parse()
+        .ok()
+        .filter(|v| matches!(v, 0 | 90 | 180 | 270))
+        .ok_or("Expected 0, 90, 180 or 270")
+}
+
+fn region(value: &str) -> Result<[f32; 4], &'static str> {
+    let parts = value
+        .split(',')
+        .map(str::parse)
+        .collect::<Result<Vec<f32>, _>>()
+        .map_err(|_| "Invalid region coordinate")?;
+    let edges: [f32; 4] = parts.try_into().map_err(|_| "Use left,top,right,bottom")?;
+    if !edges.iter().all(|v| (0.0..=1.0).contains(v))
+        || edges[0] >= edges[2]
+        || edges[1] >= edges[3]
+    {
+        return Err("Expected an ordered rectangle within 0..1");
+    }
+    Ok(edges)
+}

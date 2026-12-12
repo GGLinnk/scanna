@@ -1,37 +1,239 @@
-use crate::document::{ExportFormat, ImportBatch};
-use std::path::Path;
+mod arguments;
+mod capture;
 
-/// Export all inputs in order, or leave the destination untouched when an input fails.
-pub fn export_images(images: Vec<std::path::PathBuf>, destination: &Path) -> Result<(), String> {
-    let extension = destination
-        .extension()
-        .and_then(|value| value.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    let format = match extension.as_str() {
-        "pdf" => ExportFormat::Pdf,
-        "png" => ExportFormat::Png,
-        "jpg" | "jpeg" => ExportFormat::Jpeg,
-        "tif" | "tiff" => ExportFormat::Tiff,
-        _ => {
-            return Err(format!(
-                "Unsupported output extension for {}",
-                destination.display()
-            ));
+use anyhow::{Context, Result, bail};
+pub(crate) use arguments::Arguments;
+use arguments::{Command, Options};
+use scanna::{ExportFormat, ImportBatch, Page, ProfileStore, ScanProfile, Tone, scanner};
+use std::path::{Path, PathBuf};
+
+pub(crate) fn run(args: Arguments) -> Result<()> {
+    match args.command {
+        None => export_images(args.images, &args.export.context("Missing export path")?),
+        Some(Command::Devices { network }) => {
+            let mut devices = match scanner::discover() {
+                Ok(devices) => devices,
+                Err(error) if network => {
+                    eprintln!("Native discovery: {error}");
+                    Vec::new()
+                }
+                Err(error) => return Err(error.into()),
+            };
+            if network {
+                devices.extend(scanner::discover_airscan(std::time::Duration::from_secs(
+                    3,
+                ))?);
+            }
+            for device in devices {
+                println!("{}\t{}", device.id, device.label);
+                match scanner::sources(&device) {
+                    Ok(sources) => {
+                        for source in sources {
+                            println!("  {}\t{}\t{:?}", source.id, source.label, source.resolution);
+                        }
+                    }
+                    Err(error) => eprintln!("  {error}"),
+                }
+            }
+            Ok(())
         }
-    };
+        Some(Command::Profiles { show }) => {
+            let profiles = ProfileStore::load(&ProfileStore::path()?)?;
+            if let Some(name) = show {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(
+                        profiles
+                            .profiles
+                            .get(&name)
+                            .context("Unknown scan profile")?
+                    )?
+                );
+            } else {
+                for name in profiles.profiles.keys() {
+                    println!("{name}");
+                }
+            }
+            Ok(())
+        }
+        Some(Command::ConfigPath) => {
+            println!("{}", ProfileStore::path()?.display());
+            Ok(())
+        }
+        Some(Command::Convert { images, options }) => {
+            let profile = options.profile(false)?;
+            let pages = profile.process(import(images)?)?;
+            options.save(pages, &profile)
+        }
+        Some(Command::Scan {
+            device,
+            source,
+            dpi,
+            color,
+            series,
+            interval,
+            options,
+        }) => {
+            let mut profile = options.profile(true)?;
+            if let Some(seconds) = interval {
+                profile.interval_seconds = seconds;
+            }
+            let job = capture::Capture {
+                device,
+                source,
+                dpi,
+                color,
+                series,
+            };
+            let (pages, issue) = job.run(&mut profile)?;
+            if let Some(error) = issue {
+                if pages.is_empty() {
+                    return Err(error);
+                }
+                let count = pages.len();
+                options.save(pages, &profile)?;
+                return Err(error.context(format!("Scan incomplete. Recovered {count} page(s)")));
+            }
+            options.save(pages, &profile)
+        }
+    }
+}
+
+fn import(images: Vec<PathBuf>) -> Result<Vec<Page>> {
     let batch = ImportBatch::from_paths(images);
     if !batch.failures.is_empty() {
-        let failures: Vec<String> = batch
-            .failures
-            .iter()
-            .map(|(path, error)| format!("{}: {error}", path.display()))
-            .collect();
-        return Err(failures.join("\n"));
+        bail!(
+            "{}",
+            batch
+                .failures
+                .iter()
+                .map(|(path, e)| format!("{}: {e}", path.display()))
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
     }
-    format
-        .write(&batch.pages, destination)
-        .map_err(|error| format!("{}: {error}", destination.display()))
+    Ok(batch.pages)
+}
+
+fn export_images(images: Vec<PathBuf>, destination: &Path) -> Result<()> {
+    ExportFormat::from_path(destination)?
+        .write(&import(images)?, destination)
+        .with_context(|| destination.display().to_string())
+}
+
+impl Options {
+    fn profile(&self, active: bool) -> Result<ScanProfile> {
+        let mut profile = if self.profile.is_some() || active {
+            let store = ProfileStore::load(&ProfileStore::path()?)?;
+            match self.profile.as_ref().or(store.active.as_ref()) {
+                Some(name) => store
+                    .profiles
+                    .get(name)
+                    .with_context(|| format!("Unknown profile {name}"))?
+                    .clone(),
+                None => ScanProfile::default(),
+            }
+        } else {
+            ScanProfile::default()
+        };
+        if let Some(group) = &self.group {
+            profile.group.clone_from(group);
+        }
+        if !self.region.is_empty() {
+            profile.regions.clone_from(&self.region);
+        }
+        if let Some(tone) = self.tone {
+            profile.cleanup.tone = match tone {
+                arguments::Mode::Color => Tone::Color,
+                arguments::Mode::Gray => Tone::Gray,
+                arguments::Mode::Document => Tone::Document,
+                arguments::Mode::Negative => Tone::Negative,
+            };
+        }
+        profile.cleanup.deskew |= self.deskew;
+        profile.cleanup.trim |= self.trim;
+        profile.cleanup.skip_blank |= self.skip_blank;
+        profile.cleanup.sharpen |= self.sharpen;
+        profile.cleanup.white_balance |= self.white_balance;
+        profile.cleanup.mirror |= self.mirror;
+        profile.cleanup.flip |= self.flip;
+        if let Some(value) = self.brightness {
+            profile.cleanup.brightness = value;
+        }
+        if let Some(value) = self.contrast {
+            profile.cleanup.contrast = value;
+        }
+        if let Some(path) = &self.output {
+            let format = ExportFormat::from_path(path)?;
+            if !(format == ExportFormat::Pdf && profile.format == ExportFormat::SearchablePdf) {
+                profile.format = format;
+            }
+        }
+        if let Some(format) = &self.format {
+            profile.format = ExportFormat::from_path(Path::new(&format!("scan.{format}")))?;
+        }
+        if let Some(folder) = &self.folder {
+            profile.output.directory.clone_from(folder);
+        }
+        if let Some(template) = &self.name {
+            profile.output.template.clone_from(template);
+        }
+        if self.ocr {
+            if !matches!(
+                profile.format,
+                ExportFormat::Pdf | ExportFormat::SearchablePdf
+            ) {
+                bail!("--ocr requires PDF output");
+            }
+            profile.format = ExportFormat::SearchablePdf;
+        }
+        if self.output.is_none()
+            && self.folder.is_none()
+            && profile.output.directory.as_os_str().is_empty()
+            && self.print_to.is_none()
+        {
+            bail!("Choose --output, --folder, --print-to or a profile with an output folder");
+        }
+        if !profile.valid() {
+            bail!("Invalid capture or output settings");
+        }
+        Ok(profile)
+    }
+
+    fn save(&self, mut pages: Vec<Page>, profile: &ScanProfile) -> Result<()> {
+        if pages.is_empty() {
+            bail!("No pages remain after processing");
+        }
+        for page in &mut pages {
+            for _ in 0..self.rotate / 90 {
+                page.rotate(true);
+            }
+        }
+        if let Some(printer) = &self.print_to {
+            let job = scanna::printer::submit(scanna::PrintRequest {
+                printer: printer.clone(),
+                pages,
+                copies: 1,
+                orientation: Default::default(),
+            })?;
+            println!("Print job {job}");
+        } else if let Some(path) = &self.output {
+            profile
+                .format
+                .write(&pages, path)
+                .with_context(|| path.display().to_string())?;
+        } else {
+            let title = if profile.output.template.contains("{title}") {
+                scanna::LocalOcr::new()?.read(&pages[0])?.text()
+            } else {
+                String::new()
+            };
+            for path in profile.output.save(&pages, profile.format, &title)? {
+                println!("{}", path.display());
+            }
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
