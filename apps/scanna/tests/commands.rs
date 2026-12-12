@@ -443,8 +443,14 @@ fn portable_archive_contains_the_executable_and_notices_without_local_settings()
     success(dir.path(), &flags, b"");
     let file = fs::File::open(dir.path().join("portable.zip")).unwrap();
     let mut archive = zip::ZipArchive::new(file).unwrap();
-    assert_eq!(archive.len(), 5);
-    for name in ["README.md", "LICENSE", "build.json", "OCR-NOTICE.txt"] {
+    assert_eq!(archive.len(), 6);
+    for name in [
+        "README.md",
+        "LICENSE",
+        "build.json",
+        "OCR-NOTICE.txt",
+        "Inter-OFL.txt",
+    ] {
         assert!(archive.by_name(&format!("Scanna/{name}")).unwrap().size() > 0);
     }
     let mut license = Vec::new();
@@ -454,6 +460,13 @@ fn portable_archive_contains_the_executable_and_notices_without_local_settings()
     )
     .unwrap();
     assert_eq!(license, include_bytes!("../../../LICENSE"));
+    let mut font_license = Vec::new();
+    std::io::Read::read_to_end(
+        &mut archive.by_name("Scanna/Inter-OFL.txt").unwrap(),
+        &mut font_license,
+    )
+    .unwrap();
+    assert_eq!(font_license, include_bytes!("../assets/inter/LICENSE.txt"));
     assert!(license.starts_with(b"MIT License"));
     let stem = if cfg!(feature = "desktop") {
         "scanna"

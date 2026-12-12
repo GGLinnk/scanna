@@ -28,6 +28,7 @@ fn copy_and_hash(mut source: impl Read, mut destination: impl Write) -> Result<(
 
 const MANUAL: &[u8] = include_bytes!("../../../../README.md");
 const LICENSE: &[u8] = include_bytes!("../../../../LICENSE");
+const TYPEFACE: &[u8] = include_bytes!("../../assets/inter/LICENSE.txt");
 const MODELS: &[u8] = include_bytes!("../../../../crates/scanna/assets/ocr/NOTICE");
 
 pub(super) fn write(output: &Path, companion: Option<&Path>) -> Result<()> {
@@ -89,6 +90,7 @@ pub(super) fn write(output: &Path, companion: Option<&Path>) -> Result<()> {
     for (name, data) in [
         ("README.md", MANUAL),
         ("LICENSE", LICENSE),
+        ("Inter-OFL.txt", TYPEFACE),
         ("OCR-NOTICE.txt", MODELS),
         ("build.json", manifest.as_slice()),
     ] {
