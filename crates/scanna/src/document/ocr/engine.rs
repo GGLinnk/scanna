@@ -1,6 +1,6 @@
 use super::{TextLayer, Word};
 use crate::document::{DocumentError, Page, processing::flatten};
-use image::DynamicImage;
+use image::{DynamicImage, RgbImage};
 use ocrs::{ImageSource, OcrEngine, OcrEngineParams, TextItem};
 use rten::Model;
 
@@ -66,11 +66,17 @@ impl LocalOcr {
                 .flatten()
                 .map(|line| {
                     line.words()
-                        .map(|word| {
+                        .filter_map(|word| {
                             let rect = word.bounding_rect();
                             let x = |p: i32| (p as f32 / width as f32).clamp(0., 1.);
                             let y = |p: i32| (p as f32 / height as f32).clamp(0., 1.);
-                            Word {
+                            if !has_signal(
+                                &pixels,
+                                [rect.left(), rect.top(), rect.right(), rect.bottom()],
+                            ) {
+                                return None;
+                            }
+                            Some(Word {
                                 text: word.to_string(),
                                 bounds: [
                                     x(rect.left()),
@@ -78,10 +84,11 @@ impl LocalOcr {
                                     x(rect.right()),
                                     y(rect.bottom()),
                                 ],
-                            }
+                            })
                         })
-                        .collect()
+                        .collect::<Vec<_>>()
                 })
+                .filter(|line| !line.is_empty())
                 .collect();
             let candidate = TextLayer { turns, lines };
             if turns == 0 || candidate.score() > best.score() {
@@ -89,5 +96,29 @@ impl LocalOcr {
             }
         }
         Ok(best)
+    }
+}
+
+// A completely uniform patch has no visible glyph, regardless of word length.
+fn has_signal(pixels: &RgbImage, [left, top, right, bottom]: [i32; 4]) -> bool {
+    let x = |v: i32| (v.max(0) as u32).min(pixels.width());
+    let y = |v: i32| (v.max(0) as u32).min(pixels.height());
+    let Some(first) = pixels.get_pixel_checked(x(left), y(top)) else {
+        return false;
+    };
+    (y(top)..y(bottom))
+        .any(|row| (x(left)..x(right)).any(|col| pixels.get_pixel(col, row) != first))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn uniform_regions_are_rejected_without_dropping_isolated_letters() {
+        let mut pixels = RgbImage::from_pixel(120, 80, image::Rgb([250; 3]));
+        assert!(!has_signal(&pixels, [-3, 0, 120, 110]));
+        assert!(!has_signal(&pixels, [130, 94, 140, 110]));
+        pixels.put_pixel(50, 22, image::Rgb([42; 3]));
+        assert!(has_signal(&pixels, [49, 15, 51, 32]));
     }
 }
