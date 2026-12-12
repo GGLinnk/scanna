@@ -185,6 +185,15 @@ fn check_duplex_backs(pages: &[scanna::Page], turned: bool) -> Result<()> {
 }
 
 fn check_mixed_feeder(pages: &[scanna::Page]) -> Result<()> {
+    use scanna::SheetSide::{Back, Front};
+    ensure!(
+        pages.len() == 6
+            && pages
+                .iter()
+                .filter_map(scanna::Page::sheet_side)
+                .eq([Front, Front, Back, Front, Front, Back]),
+        "Retained sides changed after a document edit"
+    );
     ensure!(
         pages.iter().map(|page| page.name()).eq([
             "Sheet 1 · Front",
@@ -2249,7 +2258,157 @@ impl Scenario {
                 }
                 None
             }
-            240 => {
+            240 => Some((command, Key::K)),
+            241 => {
+                check_mixed_feeder(pages)?;
+                self.capture(ctx, "repeat-review", root);
+                Some((command | Modifiers::SHIFT, Key::A))
+            }
+            242 => {
+                check_center(input, SELECT)?;
+                self.send_to(SELECT, Modifiers::ALT, Key::B);
+                None
+            }
+            243 => {
+                self.capture(ctx, "sheet-backs", ViewportId::from_hash_of(SELECT));
+                None
+            }
+            244 => {
+                self.send_to(SELECT, Modifiers::NONE, Key::Enter);
+                None
+            }
+            245 => {
+                ensure!(
+                    self.workspace.document().selection() == Some(2)
+                        && !input
+                            .viewports
+                            .contains_key(&ViewportId::from_hash_of(SELECT)),
+                    "The first retained back is page 3"
+                );
+                self.capture(ctx, "backs-marked", root);
+                None
+            }
+            246 => Some((command, Key::U)),
+            247 => {
+                check_mixed_feeder(pages)?;
+                for (index, page) in pages.iter().enumerate() {
+                    let image = page.render()?.into_rgb8();
+                    let marker = |x, y| image.get_pixel(x, y).0 == [22, 102, 168];
+                    ensure!(
+                        marker(140, 666) == matches!(index, 0 | 4)
+                            && marker(1179, 153) == matches!(index, 2 | 5),
+                        "Unexpected orientation on retained page {}",
+                        index + 1
+                    );
+                }
+                Some((command, Key::Z))
+            }
+            248 => Some((command | Modifiers::SHIFT, Key::A)),
+            249 => {
+                check_center(input, SELECT)?;
+                self.send_to(SELECT, Modifiers::ALT, Key::F);
+                None
+            }
+            250 => {
+                self.capture(ctx, "sheet-fronts", ViewportId::from_hash_of(SELECT));
+                None
+            }
+            251 => {
+                self.send_to(SELECT, Modifiers::NONE, Key::Enter);
+                None
+            }
+            252 => Some((Modifiers::NONE, Key::Delete)),
+            253 => {
+                ensure!(
+                    pages.len() == 2
+                        && pages
+                            .iter()
+                            .all(|page| page.sheet_side() == Some(scanna::SheetSide::Back)
+                                && !page.source_is_blank()),
+                    "Removing the fronts did not leave exactly two printed backs"
+                );
+                self.capture(ctx, "fronts-removed", root);
+                None
+            }
+            254 => Some((command, Key::Z)),
+            255 => {
+                check_mixed_feeder(pages)?;
+                println!("Verified recorded sides, selection, rotation and undo after filtering");
+                None
+            }
+            256 => {
+                self.workspace = Workspace::sample(ctx);
+                None
+            }
+            257 | 258 => Some((command, Key::N)),
+            259 => {
+                ensure!(
+                    pages.len() == 2 && pages.iter().all(|page| page.sheet_side().is_none()),
+                    "Two flatbed scans must start without side information"
+                );
+                Some((command | Modifiers::SHIFT, Key::A))
+            }
+            260 => {
+                check_center(input, SELECT)?;
+                self.enter_text(SELECT, "1");
+                None
+            }
+            261 => {
+                self.send_to(SELECT, Modifiers::ALT, Key::B);
+                None
+            }
+            262 => {
+                self.send_to(SELECT, Modifiers::NONE, Key::Enter);
+                None
+            }
+            263 => {
+                ensure!(
+                    input
+                        .viewports
+                        .contains_key(&ViewportId::from_hash_of(SELECT))
+                        && pages.iter().all(|page| page.sheet_side().is_none()),
+                    "An empty side selection changed the document"
+                );
+                self.capture(ctx, "sheet-no-match", ViewportId::from_hash_of(SELECT));
+                None
+            }
+            264 => {
+                self.send_to(SELECT, command, Key::A);
+                None
+            }
+            265 => {
+                self.enter_text(SELECT, "1-2");
+                None
+            }
+            266 => {
+                self.capture(ctx, "sheet-pair", ViewportId::from_hash_of(SELECT));
+                None
+            }
+            267 => {
+                self.send_to(SELECT, Modifiers::NONE, Key::Enter);
+                None
+            }
+            268 => {
+                use scanna::SheetSide::{Back, Front};
+                ensure!(
+                    pages
+                        .iter()
+                        .filter_map(scanna::Page::sheet_side)
+                        .eq([Front, Back])
+                        && self.workspace.document().selection() == Some(1),
+                    "Pairing did not identify and select the second scan"
+                );
+                Some((command, Key::Z))
+            }
+            269 => {
+                ensure!(
+                    pages.len() == 2 && pages.iter().all(|page| page.sheet_side().is_none()),
+                    "Undo did not restore the unpaired scans"
+                );
+                println!("Verified manual pairing, empty range recovery and undo");
+                None
+            }
+            270 => {
                 for (name, capture) in self.captures.drain(..) {
                     capture
                         .recv_timeout(Duration::from_secs(3))
