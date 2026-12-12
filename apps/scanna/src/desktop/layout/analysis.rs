@@ -169,16 +169,25 @@ pub(super) fn draw(w: &mut Workspace, parent: &egui::Ui) {
             });
             !models.model.as_os_str().is_empty()
         };
+        let action = if w
+            .document
+            .page()
+            .is_some_and(|page| !page.areas().0.is_empty())
+        {
+            "Analyze active area"
+        } else {
+            "Analyze current page"
+        };
         ui.horizontal_wrapped(|ui| {
             let enabled = ready && w.worker.is_none() && w.document.page().is_some();
             let submit = ui
-                .add_enabled(enabled, theme::primary(ui, "Analyze current page"))
+                .add_enabled(enabled, theme::primary(ui, action))
                 .on_hover_text("Analyze (Ctrl+Enter)")
                 .clicked()
                 || ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter));
             if submit
                 && enabled
-                && let Some(page) = w.document.page().cloned()
+                && let Some(page) = w.document.page().map(|page| page.active_view().clone())
             {
                 form.result.clear();
                 w.start(
