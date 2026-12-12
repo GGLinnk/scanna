@@ -80,9 +80,9 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.25 local runner passed 419 workspace tests on Windows and 406 on Ubuntu under WSL.
-The console configuration passed 80 checks on each host.
-The Windows console also passed all 70 command tests in an unoptimized build.
+The 0.2.26 local runner passed 437 workspace tests on Windows and 424 on Ubuntu under WSL.
+The console configuration passed 86 checks on each host.
+The Windows console also passed all 76 command tests in an unoptimized build.
 The debug build previously exhausted the Windows stack on startup.
 The parser now handles scanning, conversion, reading and model analysis in separate argument types.
 The Windows run also passed the SANE library check.
@@ -92,7 +92,7 @@ Each run reopened two three-page PDFs, six five-page PDFs and two six-page PDFs 
 Each host also reopened two pairs of encrypted group PDFs.
 With X11 at 150 percent scale, each axis of all 60 comparisons differed by at most half a physical pixel.
 The scaled workspace frames measured 1830 by 1170 and 1320 by 870 pixels.
-A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 136 application frames and reopened the same fourteen PDFs and two text files.
+A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 140 application frames and reopened the same fourteen PDFs and two text files.
 The Wayland backend provided no window positions for the 60 comparisons.
 The compositor controls placement on that backend.
 The local macOS ARM64 check was a cross-target Clippy pass.
@@ -421,6 +421,62 @@ The desktop follows [W3C error suggestion guidance](https://www.w3.org/WAI/WCAG2
 The [operation details tests](../apps/scanna/src/desktop/layout/chrome/tests.rs) verify that a later operation does not replace the report under review.
 They check the reading order of the heading, suggested correction and long technical message at four scales in both themes.
 
+## Background acquisition
+
+The [callback tests](../crates/scanna/tests/background.rs) hold the first duplex face until every handle has been dropped.
+All four snapshots reach the client in order and one report follows.
+A separate test keeps the last callback open after delivery.
+A short wait expires without cancellation and all four waiting threads resume when the callback exits.
+Other cases cover a callback that unwinds, a stop from inside a callback and refusal to wait for that callback.
+Dropping the [polling task](../crates/scanna/src/scanner/acquisition/task.rs) still requests cancellation even if an observer survives.
+
+The [AirScan test](../crates/scanna/tests/airscan.rs) holds the second HTTP response open after the first face arrives.
+The surviving handle requests a stop.
+The simulated scanner receives the release request and the report contains exactly one front.
+An independent Rust client used the Ubuntu SANE test driver through each executable from the Linux archive.
+The client dropped the first handle and waited five milliseconds on the remaining copy at each of three page callbacks.
+All three waits timed out without stopping the job.
+The snapshots matched the final pages in order.
+Poppler counted six views after splitting the three 150 DPI scans.
+
+### Visible transfer progress
+
+The [status message guidance](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html) informs the live region.
+A feeder limit does not give the total number of sides in the tray.
+The status reports the confirmed number without estimating a percentage.
+The [accessibility tests](../apps/scanna/src/desktop/layout/chrome/tests.rs) check a single polite status node with a stable identifier and unchanged keyboard focus.
+A duplex job reports two sides before the two crops per side produce four views.
+A bed preview reports no sides.
+The tests inspect the accessibility tree.
+Speech output still needs testing with screen readers.
+
+The first compact capture showed a clipped instruction, missing actions and part of the first thumbnail.
+The bottom panels still used their previous heights.
+The [layout](../apps/scanna/src/desktop/layout/mod.rs) requests [one more layout pass](https://docs.rs/egui/latest/egui/struct.Context.html#method.request_discard) when a bottom panel changes height.
+It samples pending previews and thumbnails before painting, including a transfer started by a shortcut.
+The [regression test](../apps/scanna/src/desktop/layout/tests.rs) compares the first visible frame with the next one in both themes at 100, 125, 150 and 200 percent scale.
+
+The [desktop script](../apps/scanna/examples/verify_desktop.rs) briefly holds the completed sample report to capture the incoming side and the transition to the document.
+This pause belongs to the test and cannot measure driver latency.
+The two layouts on Windows, X11, X11 at 150 percent and Wayland yielded 16 frames.
+The first capital of **Scanning** aligned with the side count and the first capital of **Pages** aligned with **Incoming**.
+The thumbnail number and the first capital of its caption also aligned.
+The first capitals of **Scan now** and **Finish series** were within half a physical pixel of their button centers.
+The lowest sampled text contrast was 6.16 to 1 in the light layout and 7.99 to 1 in the dark layout.
+
+### Console progress and recovery
+
+The [command tests](../apps/scanna/tests/commands/progress.rs) check the opt-in flag, environment setting, original dimensions and separate output streams.
+Closing the error pipe previously interrupted a manual series at the next prompt.
+The fixed command saves both pages and can also recover an early stop beside the original file.
+The [Linux interruption tests](../apps/scanna/tests/sane.rs) match each reported number to the completed scans after a timeout or interrupt.
+
+Both executables from each archive reported a side before the script supplied the next manual command.
+After two spreads, the script sent `q` and recovered four pages without changing the existing file.
+Two duplex batches produced four side messages and two four-page PDFs.
+Closing the diagnostic pipe still produced a two-page file.
+MuPDF on Windows and Poppler on Ubuntu checked the page counts.
+
 ## Sequential capture
 
 The [timing guidance](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html) informed the manual default and explicit pause control.
@@ -517,7 +573,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [Open Scanline model workers](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Application-managed child processes for local ONNX files, OCR pair installation and recognition | [Worker tests](../apps/scanna/tests/worker.rs) check crop isolation, text direction, malformed requests, model rejection and recovery. The worker runs with the operator's permissions. |
 | [Open Scanline extensions](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Local printed-text recognition with bundled ONNX models | [Inference tests](../crates/scanna/tests/inference.rs) cover user-selected models and numeric samples. JPEG XL round trips through a separate decoder. The optional Tesseract interface read the sample on Ubuntu with French and English data. |
 | [pagescan acquisition](https://docs.rs/pagescan/latest/pagescan/) | Discovery, capability checks, synchronous acquisition, background task, cancellation and device reservations | [Legacy WIA](../crates/scanna/src/scanner/wia/legacy/) tests cover source capabilities, memory bitmaps, rewritten bands and cancellation. Physical drivers still need testing. |
-| [pagescan background handles](https://docs.rs/pagescan/latest/pagescan/struct.ScanHandle.html) | [ScanTask](../crates/scanna/src/scanner/acquisition/task.rs) delivers a result once and requests cancellation when dropped. | Scanna still needs a shareable handle with a timed wait for the final callback. Dropping every copy should let the scan finish. |
+| [pagescan background handles](https://docs.rs/pagescan/latest/pagescan/struct.ScanHandle.html) | [ScanHandle](../crates/scanna/src/scanner/acquisition/handle.rs) shares progress, cancellation and timed waits through the end of one callback. The polling owner retains its separate stop behavior. | [Background acquisition](#background-acquisition) covers dropping every handle, concurrent waits, staged cancellation, network interruption and a virtual feeder. Native macOS event delivery still needs testing. |
 | [pagescan output](https://docs.rs/pagescan/latest/pagescan/output/) | Ordered snapshots, folder output and multipage PDF | [Executable tests](../apps/scanna/tests/commands.rs) run the compiled binary on synthetic images. |
 
 The custom title bar keeps acquisition in the main window.
