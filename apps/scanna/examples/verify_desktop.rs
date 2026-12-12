@@ -6,6 +6,8 @@ mod airscan;
 #[cfg(target_os = "linux")]
 #[path = "verify_desktop/linux.rs"]
 mod linux;
+#[path = "verify_desktop/recognition.rs"]
+mod recognition;
 #[path = "verify_desktop/scan_area.rs"]
 mod scan_area;
 #[path = "../tests/fixtures/airscan.rs"]
@@ -143,6 +145,9 @@ struct Arguments {
     /// Limit verification to the physical size editor and a two-page series.
     #[arg(long, conflicts_with_all = ["tiff_groups", "airscan"])]
     scan_area: bool,
+    /// Inspect the local reader menu and the system language diagnostic.
+    #[arg(long, conflicts_with_all = ["tiff_groups", "airscan", "scan_area"])]
+    ocr_languages: bool,
     /// Use the smallest supported window.
     #[arg(long)]
     compact: bool,
@@ -187,6 +192,7 @@ struct Scenario {
     tiff_groups: bool,
     airscan: bool,
     scan_area: bool,
+    ocr_languages: bool,
     child_key: ChildKey,
     idle: usize,
     released: Option<Key>,
@@ -898,6 +904,9 @@ impl Scenario {
             } else {
                 Modifiers::CTRL
             };
+        if self.ocr_languages && self.step >= 3 {
+            return self.check_languages(ctx, input, command);
+        }
         if self.scan_area && self.step >= 3 {
             return self.check_scan_area(ctx, input, command);
         }
@@ -2596,6 +2605,7 @@ fn main() -> Result<()> {
                 tiff_groups: args.tiff_groups,
                 airscan: args.airscan,
                 scan_area: args.scan_area,
+                ocr_languages: args.ocr_languages,
                 idle: 0,
                 released: None,
                 captures: Vec::new(),
