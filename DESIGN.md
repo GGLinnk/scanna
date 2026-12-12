@@ -94,6 +94,9 @@ Keep sheet count, batch count and delay in three labeled columns when they fit.
 
 Stack long numeric values before they can overlap.
 
+Show the **Feeder settings** heading from 756 points of window height.
+At 720 through 755 points, retain the group boundary and give the heading's space to the fields.
+
 Below 720 points of window height, use the feeder preview slot for the group field and keep **Profiles** on its own side of the row.
 
 Keep **Scan now** and **Finish series** in the same positions for glass and feeder sessions.
