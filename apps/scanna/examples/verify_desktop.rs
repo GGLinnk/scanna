@@ -184,6 +184,24 @@ fn check_duplex_backs(pages: &[scanna::Page], turned: bool) -> Result<()> {
     Ok(())
 }
 
+fn check_mixed_feeder(pages: &[scanna::Page]) -> Result<()> {
+    ensure!(
+        pages.iter().map(|page| page.name()).eq([
+            "Sheet 1 · Front",
+            "Sheet 2 · Front",
+            "Sheet 2 · Back",
+            "Sheet 3 · Front",
+            "Sheet 4 · Front",
+            "Sheet 4 · Back",
+        ]) && pages
+            .iter()
+            .map(scanna::Page::source_is_blank)
+            .eq([false, true, false, true, false, false]),
+        "Duplex filtering changed the fronts or removed a printed back"
+    );
+    Ok(())
+}
+
 fn check_center(input: &egui::RawInput, title: &str) -> Result<()> {
     let owner = if matches!(title, OUTPUT | PROGRAM | READER | CALIBRATION | AUTHORITIES) {
         ViewportId::from_hash_of(PROFILES)
@@ -2119,6 +2137,93 @@ impl Scenario {
                 None
             }
             215 => {
+                self.workspace = Workspace::sample(ctx);
+                None
+            }
+            216 => {
+                ensure!(
+                    self.workspace.configure_feeder_series(
+                        "duplex-mixed",
+                        60,
+                        std::num::NonZeroU32::new(2)
+                    ),
+                    "Unable to select the mixed duplex sample"
+                );
+                Some((Modifiers::ALT, Key::S))
+            }
+            217 => {
+                self.capture(ctx, "blank-back-menu", root);
+                None
+            }
+            218 => Some((Modifiers::NONE, Key::K)),
+            219 => {
+                ensure!(
+                    self.workspace.skips_blank_backs(),
+                    "Skip blank backs did not turn on"
+                );
+                self.capture(ctx, "blank-back-settings", root);
+                None
+            }
+            220 => Some((command | Modifiers::SHIFT, Key::N)),
+            221 => {
+                check_mixed_feeder(pages)?;
+                ensure!(
+                    self.workspace.series_pages() == Some(6),
+                    "Incorrect retained count"
+                );
+                self.capture(ctx, "blank-back-series", root);
+                None
+            }
+            222 => Some((command, Key::Enter)),
+            223 => Some((command, Key::Z)),
+            224 => {
+                ensure!(
+                    pages.len() == 8 && self.workspace.series().is_none(),
+                    "Undo lost blank backs"
+                );
+                Some((Modifiers::ALT, Key::T))
+            }
+            225 => {
+                self.capture(ctx, "blank-back-review-menu", root);
+                None
+            }
+            226 => Some((Modifiers::NONE, Key::K)),
+            227 => {
+                ensure!(
+                    pages.len() == 8 && self.workspace.document().selection() == Some(1),
+                    "Blank back review must select the first match without removing any pages"
+                );
+                self.capture(ctx, "blank-back-selection", root);
+                None
+            }
+            228 => Some((Modifiers::NONE, Key::Delete)),
+            229 => {
+                check_mixed_feeder(pages)?;
+                Some((command, Key::Z))
+            }
+            230 => {
+                ensure!(
+                    pages.len() == 8,
+                    "Deleting reviewed sides could not be undone"
+                );
+                Some((command | Modifiers::SHIFT, Key::H))
+            }
+            231 => {
+                ensure!(
+                    !self.workspace.skips_blank_backs(),
+                    "The shortcut did not disable filtering"
+                );
+                Some((command, Key::A))
+            }
+            232 => Some((command, Key::K)),
+            233 => Some((Modifiers::NONE, Key::Delete)),
+            234 => {
+                check_mixed_feeder(pages)?;
+                self.capture(ctx, "blank-back-result", root);
+                println!("Verified blank backs, retained fronts, review, undo and shortcuts");
+                None
+            }
+            235 => {
                 for (name, capture) in self.captures.drain(..) {
                     capture
                         .recv_timeout(Duration::from_secs(3))
