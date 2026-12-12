@@ -214,7 +214,7 @@ fn compact_workspace_keeps_the_selected_page_and_its_editing_tools_in_view() {
 }
 
 #[test]
-fn idle_panels_and_tool_groups_do_not_draw_reading_dividers() {
+fn section_boundaries_and_active_tabs_never_cross_the_reading_area() {
     for appearance in [egui::Theme::Light, egui::Theme::Dark] {
         for size in [MIN_WINDOW_SIZE, crate::desktop::WINDOW_SIZE] {
             for scale in [1., 1.25, 1.5, 2.] {
@@ -234,6 +234,8 @@ fn idle_panels_and_tool_groups_do_not_draw_reading_dividers() {
                 let output = context.run_ui(input, |ui| super::draw(&mut workspace, ui));
                 let colors = theme::palette(&context);
                 let mut active_tab = false;
+                let mut tool_boundary = false;
+                let mut pane_boundary = false;
                 for item in &output.shapes {
                     if let egui::Shape::LineSegment {
                         points: [a, b],
@@ -246,12 +248,28 @@ fn idle_panels_and_tool_groups_do_not_draw_reading_dividers() {
                         {
                             active_tab = true;
                         }
-                        assert!(
-                            stroke.color != colors.divider || a.distance(*b) < theme::SECTION_SPACE,
-                            "Idle separator at {a:?} to {b:?} in {size:?} at {scale}"
-                        );
+                        if stroke.color == colors.divider {
+                            if a.x == b.x {
+                                if a.distance(*b) > theme::CONTROL_HEIGHT {
+                                    pane_boundary = true;
+                                    assert!(
+                                        a.x >= super::COMPACT_SCANNER_WIDTH - 1.
+                                            && a.x <= super::MAX_SCANNER_WIDTH + 1.
+                                    );
+                                } else {
+                                    tool_boundary |= a.distance(*b) >= theme::SECTION_SPACE;
+                                }
+                            } else {
+                                assert!(
+                                    a.x.max(b.x) <= super::MAX_SCANNER_WIDTH,
+                                    "Line crossing the reading area at {a:?} to {b:?} in {size:?} at {scale}"
+                                );
+                            }
+                        }
                     }
                 }
+                assert!(tool_boundary, "No toolbar groups at {scale}");
+                assert!(pane_boundary, "No pane boundary at {scale}");
                 assert!(active_tab, "The active tab lost its underline at {scale}");
                 output.drop_without_applying_deltas();
             }
@@ -536,6 +554,47 @@ fn the_first_frame_after_capture_fits_the_series_controls_and_first_thumbnail() 
                 assert_eq!(first[label], next[label], "{label} moved at {scale}");
             }
             assert!(first["Finish series"].bottom() < first["Added 1 page."].top());
+        }
+    }
+}
+
+#[test]
+fn the_split_action_stays_with_its_crop_controls_in_a_compact_window() {
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            let context = egui::Context::default();
+            context.set_theme(appearance);
+            theme::configure(&context);
+            let mut workspace = Workspace::empty();
+            workspace.receive_test_scan(&context);
+            workspace.frame_book();
+            render_at(&mut workspace, &context, vec![], scale);
+            let controls = render_at(&mut workspace, &context, vec![], scale);
+            let row = controls["Paper"].center().y;
+            let mut right = controls["Paper"].right();
+            for label in [
+                "Original",
+                "Crop",
+                "Result",
+                "Reset crop",
+                "Area 1 / 2",
+                "Split",
+            ] {
+                let item = controls
+                    .get(label)
+                    .unwrap_or_else(|| panic!("Missing {label} at {scale}"));
+                assert!(
+                    item.left() - right >= theme::ITEM_SPACE,
+                    "{label} touches its neighbor at {scale}"
+                );
+                assert!(
+                    (item.center().y - row).abs() <= 1.,
+                    "{label} wrapped at {scale}"
+                );
+                right = item.right();
+            }
+            click_at(&mut workspace, &context, controls["Split"], scale);
+            assert_eq!(workspace.document.pages().len(), 2);
         }
     }
 }

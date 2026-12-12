@@ -85,6 +85,7 @@ pub(super) fn controls(w: &mut Workspace, ui: &mut egui::Ui, scan: bool) {
     };
     let mut book = false;
     ui.menu_button(label, |ui| {
+        theme::menu_list(ui);
         if ui.button("Frame book spread").clicked() {
             book = true;
             ui.close();
@@ -104,7 +105,7 @@ pub(super) fn controls(w: &mut Workspace, ui: &mut egui::Ui, scan: bool) {
             ui.close();
         }
         if count > 0 {
-            theme::separate_sections(ui);
+            theme::separate_groups(ui);
             for index in 0..count {
                 if ui
                     .selectable_label(current == index, format!("Edit area {}", index + 1))
@@ -114,6 +115,7 @@ pub(super) fn controls(w: &mut Workspace, ui: &mut egui::Ui, scan: bool) {
                     ui.close();
                 }
             }
+            theme::separate_groups(ui);
             if ui.button("Remove active area").clicked() {
                 list.remove(current);
                 selected = current.saturating_sub(1);

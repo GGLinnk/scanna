@@ -49,34 +49,46 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
             ui.set_height(TITLE_HEIGHT);
             menu::draw(workspace, ui);
         });
+    let roomy = ui.ctx().viewport_rect().height() >= ROOMY_HEIGHT;
+    let header = if roomy { ROOMY_MARGIN } else { HEADER_MARGIN };
     egui::Panel::top("toolbar")
         .show_separator_line(false)
-        .frame(theme::bar(ui.ctx(), HEADER_MARGIN))
+        .frame(theme::bar(ui.ctx(), header).fill(theme::palette(ui.ctx()).surface))
         .show(ui, |ui| chrome::toolbar(workspace, ui, active));
     let status = theme::bar(ui.ctx(), STATUS_MARGIN).fill(theme::palette(ui.ctx()).title);
     bottom_panel(ui, egui::Panel::bottom("status").frame(status), |ui| {
         chrome::status(workspace, ui)
     });
-    let scanner_width = if ui.available_width() < COMPACT_WINDOW_WIDTH {
-        COMPACT_SCANNER_WIDTH
+    let narrow = ui.available_width() < COMPACT_WINDOW_WIDTH;
+    let scanner_width = if narrow {
+        NARROW_SCANNER_WIDTH
     } else {
         SCANNER_WIDTH
     };
     let max_width =
         (ui.available_width() - MIN_PREVIEW_WIDTH).clamp(COMPACT_SCANNER_WIDTH, MAX_SCANNER_WIDTH);
-    egui::Panel::left("scan-controls")
-        .show_separator_line(false)
+    egui::Panel::left(("scan-controls", narrow))
+        .show_separator_line(true)
         .default_size(scanner_width)
         .size_range(COMPACT_SCANNER_WIDTH..=max_width)
-        .frame(theme::panel(ui.ctx()))
+        .frame(if roomy {
+            theme::panel(ui.ctx()).inner_margin(WORKSPACE_GUTTER)
+        } else {
+            theme::panel(ui.ctx())
+        })
         .show(ui, |ui| peripherals::scan::draw(workspace, ui));
-    let strip = egui::Panel::bottom("document-pages").frame(theme::bar(ui.ctx(), STRIP_MARGIN));
+    let margin = if roomy { ROOMY_MARGIN } else { STRIP_MARGIN };
+    let strip = egui::Panel::bottom("document-pages").frame(theme::bar(ui.ctx(), margin));
     bottom_panel(ui, strip, |ui| pages::draw(workspace, ui, active));
     egui::CentralPanel::default()
         .frame(
             egui::Frame::new()
                 .fill(theme::palette(ui.ctx()).background)
-                .inner_margin(theme::PADDING),
+                .inner_margin(if roomy {
+                    WORKSPACE_GUTTER
+                } else {
+                    theme::PADDING
+                }),
         )
         .show(ui, |ui| preview::draw(workspace, ui, active));
     chrome::dialogs(workspace, ui);

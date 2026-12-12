@@ -38,7 +38,7 @@ pub(super) fn toolbar(w: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         ) {
             w.open_printer(ui.ctx());
         }
-        theme::separate_sections(ui);
+        theme::separate_tools(ui);
         if action(
             ui,
             active && !w.edits.history.is_empty(),
@@ -51,7 +51,7 @@ pub(super) fn toolbar(w: &mut Workspace, ui: &mut egui::Ui, active: bool) {
             w.redo(ui.ctx());
         }
         if wide {
-            theme::separate_sections(ui);
+            theme::separate_tools(ui);
             if action(
                 ui,
                 w.can_open_reading(),
@@ -83,7 +83,11 @@ pub(super) fn toolbar(w: &mut Workspace, ui: &mut egui::Ui, active: bool) {
                 w.open_export(ui.ctx());
             }
             ui.add_enabled_ui(active, |ui| {
-                ui.spacing_mut().item_spacing.x = 1.;
+                ui.spacing_mut().item_spacing.x = if wide {
+                    theme::SECTION_SPACE
+                } else {
+                    theme::ITEM_SPACE
+                };
                 let extra = !QUICK_FORMATS.contains(&w.export_format);
                 let label = if extra {
                     w.export_format.label()
@@ -91,6 +95,7 @@ pub(super) fn toolbar(w: &mut Workspace, ui: &mut egui::Ui, active: bool) {
                     "More"
                 };
                 ui.menu_button(label, |ui| {
+                    theme::menu_list(ui);
                     for format in ExportFormat::ALL
                         .into_iter()
                         .filter(|f| !QUICK_FORMATS.contains(f))

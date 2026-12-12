@@ -4,10 +4,11 @@ mod spacing;
 mod typography;
 use defaults::*;
 pub(super) use defaults::{
-    CLOSE_HOVER, CLOSE_INK, CONTROL_HEIGHT, FIELD_HEIGHT, ITEM_SPACE, PADDING, SECTION_SPACE,
+    ACTION_PADDING, CLOSE_HOVER, CLOSE_INK, CONTROL_HEIGHT, FIELD_HEIGHT, ITEM_SPACE, PADDING,
+    SECTION_SPACE,
 };
 pub(super) use icon::Icon;
-pub(super) use spacing::{action_row, separate_sections};
+pub(super) use spacing::{action_row, separate_groups, separate_sections, separate_tools};
 pub(super) use typography::emphasis;
 
 use eframe::egui::{self, Color32, CornerRadius, Margin, RichText, Stroke};
@@ -101,6 +102,12 @@ pub(super) fn panel(ctx: &egui::Context) -> egui::Frame {
 
 pub(super) fn bar(ctx: &egui::Context, vertical_margin: i8) -> egui::Frame {
     panel(ctx).inner_margin(Margin::symmetric(PADDING, vertical_margin))
+}
+
+pub(super) fn menu_list(ui: &mut egui::Ui) {
+    ui.set_min_width(MENU_LIST_WIDTH);
+    ui.spacing_mut().interact_size.y = CONTROL_HEIGHT;
+    ui.spacing_mut().button_padding.x = SECTION_SPACE + ACTION_PADDING;
 }
 
 pub(super) fn label_width(ui: &egui::Ui, label: &str) -> f32 {

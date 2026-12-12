@@ -21,6 +21,10 @@ const GRID_PITCH: usize = 24;
 const CUSTOM_STEP_MM: f32 = 0.1;
 
 pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
+    let tall = ui.ctx().viewport_rect().height() >= super::ROOMY_HEIGHT;
+    if tall {
+        ui.spacing_mut().item_spacing.y = theme::SECTION_SPACE + theme::ACTION_PADDING;
+    }
     ui.horizontal(|ui| {
         ui.heading("Preview");
         if let Some(index) = workspace.document.selection() {
@@ -52,11 +56,17 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     }
     .cloned();
     ui.horizontal_wrapped(|ui| {
-        ui.add_enabled_ui(editable, |ui| paper_control(workspace, ui));
+        if ui.available_width() > super::MIN_PREVIEW_WIDTH {
+            ui.spacing_mut().item_spacing.x = theme::SECTION_SPACE + theme::ACTION_PADDING;
+        }
+        let compact = ui.available_width() <= super::MIN_PREVIEW_WIDTH
+            && !scan
+            && regions::active(workspace, false).is_some();
+        ui.add_enabled_ui(editable, |ui| paper_control(workspace, ui, compact));
         if texture.is_none() {
             return;
         }
-        theme::separate_sections(ui);
+        theme::separate_tools(ui);
         for (editing, label, hint) in [
             (
                 true,
@@ -224,14 +234,17 @@ fn source_pixels(workspace: &Workspace, scan: bool, texture: &TextureHandle) -> 
     }
 }
 
-fn paper_control(workspace: &mut Workspace, ui: &mut egui::Ui) {
+fn paper_control(workspace: &mut Workspace, ui: &mut egui::Ui, compact: bool) {
     let initial = workspace.paper_format();
     let mut format = initial;
-    let paper_label = ui.label("Paper size");
+    let paper_label = ui
+        .label(if compact { "Paper" } else { "Paper size" })
+        .on_hover_text("Output paper size");
     egui::ComboBox::from_id_salt("paper-format")
         .width(100.0)
         .selected_text(format.label())
         .show_ui(ui, |ui| {
+            theme::menu_list(ui);
             for preset in PaperFormat::PRESETS {
                 ui.selectable_value(&mut format, preset, preset.label());
             }

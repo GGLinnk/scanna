@@ -1,6 +1,10 @@
 use crate::document::ExportFormat;
 
-pub(super) const SCANNER_WIDTH: f32 = 268.0;
+pub(super) const SCANNER_WIDTH: f32 = 320.0;
+pub(super) const NARROW_SCANNER_WIDTH: f32 = 280.;
+pub(super) const WORKSPACE_GUTTER: i8 = 20;
+pub(super) const ROOMY_MARGIN: i8 = 12;
+pub(super) const ROOMY_HEIGHT: f32 = 720.;
 pub(super) const COMPACT_SCANNER_WIDTH: f32 = 252.0;
 pub(super) const MAX_SCANNER_WIDTH: f32 = 380.0;
 pub(super) const MIN_PREVIEW_WIDTH: f32 = 600.0;
