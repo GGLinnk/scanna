@@ -47,6 +47,8 @@ impl Workspace {
         self.dirty = true;
         self.clear_selection();
         self.edits.page_regions.clear();
+        self.edits.page_region = 0;
+        self.edits.cropping = false;
         self.edits.scroll_to_page = true;
         self.thumbnails.clear();
         self.show_scanner_preview(self.document.pages().is_empty());
@@ -188,14 +190,27 @@ impl Workspace {
         let Some(current) = self.document.selection() else {
             return;
         };
-        self.checkpoint();
-        for index in self.indices() {
+        let indices = self.indices();
+        if !self.edits.page_regions.is_empty()
+            && indices.contains(&current)
+            && let Some(page) = self.document.page()
+        {
+            let Ok(rotated) = page.rotated_regions(&self.edits.page_regions, clockwise) else {
+                self.status = Status::message("Check the crop areas before rotating the page.");
+                return;
+            };
+            self.checkpoint();
+            self.edits.page_regions = rotated;
+        } else {
+            self.checkpoint();
+        }
+        for index in indices {
             self.document.select(index);
             self.document.rotate(clockwise);
         }
         self.document.select(current);
         self.show_scanner_preview(false);
-        self.edits.page_regions.clear();
+        self.edits.cropping = false;
         self.dirty = true;
         self.canvas.reset();
         self.refresh_preview(ctx);
