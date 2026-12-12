@@ -376,3 +376,47 @@ fn color_profile_applies_before_export_and_bad_input_preserves_the_destination()
     assert!(!run(folder, &flags, b"").status.success());
     assert_eq!(fs::read(file).unwrap(), saved);
 }
+
+#[test]
+fn scan_can_reuse_a_local_image_without_consulting_a_physical_device() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Folio #1.png");
+    image::RgbImage::new(33, 17).save(&path).unwrap();
+    let uri = format!("file:{}", path.display());
+    success(
+        dir.path(),
+        &["scan", "--device", &uri, "--series", "2", "-o", "pair.pdf"],
+        b"\n",
+    );
+    assert_eq!(
+        lopdf::Document::load(dir.path().join("pair.pdf"))
+            .unwrap()
+            .get_pages()
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn portable_archive_contains_the_executable_and_notices_without_local_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let flags = ["package", "-o", "portable.zip"];
+    success(dir.path(), &flags, b"");
+    let file = fs::File::open(dir.path().join("portable.zip")).unwrap();
+    let mut archive = zip::ZipArchive::new(file).unwrap();
+    assert_eq!(archive.len(), 5);
+    for name in ["README.md", "LICENSE", "build.json", "OCR-NOTICE.txt"] {
+        assert!(archive.by_name(&format!("Scanna/{name}")).unwrap().size() > 0);
+    }
+    let stem = if cfg!(feature = "desktop") {
+        "scanna"
+    } else {
+        "scanna-cli"
+    };
+    let entry = format!("Scanna/{stem}{}", std::env::consts::EXE_SUFFIX);
+    assert_eq!(
+        archive.by_name(&entry).unwrap().size(),
+        fs::metadata(env!("CARGO_BIN_EXE_scanna")).unwrap().len()
+    );
+    assert!(!run(dir.path(), &flags, b"").status.success());
+}

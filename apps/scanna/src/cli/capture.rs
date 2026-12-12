@@ -41,6 +41,11 @@ impl Capture {
             .or_else(|| saved.map(|r| r.scanner_id.as_str()));
         let device = match id {
             Some("sample") => Scanner::sample(),
+            Some(id) if id.starts_with("file://") => Scanner::from_file_id(id)?,
+            Some(id) if id.starts_with("file:") => Scanner::from_file(std::path::Path::new(
+                id.strip_prefix("file:")
+                    .context("Expected an absolute local file")?,
+            ))?,
             Some(url) if url.starts_with("http://") || url.starts_with("https://") => {
                 Scanner::airscan(url)?
             }

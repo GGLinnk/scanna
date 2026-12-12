@@ -101,3 +101,33 @@ fn unset_driver_dpi_uses_the_nearest_document_resolution_without_changing_valid_
         Some(75)
     );
 }
+
+#[test]
+fn file_source_preserves_tiff_pages_and_limits_previews_to_one_sheet() {
+    use scanna::{ExportFormat, Page};
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("Café #2.tif");
+    let pages = [8, 12].map(|width| {
+        Page::from_image(image::DynamicImage::new_rgb8(width, 10), "Page".into()).unwrap()
+    });
+    ExportFormat::Tiff.write_new(&pages, &path).unwrap();
+    let file = Scanner::from_file(&path).unwrap();
+    let saved = Scanner::from_file_id(&file.id).unwrap();
+    assert_eq!(saved.id, file.id);
+    assert!(Scanner::from_file_id("file://remote.invalid/source.png").is_err());
+    let source = &scanner::sources(&file).unwrap()[0];
+    for (preview, expected) in [(true, vec![8]), (false, vec![8, 12])] {
+        let request = source.request(&file, source.defaults(), preview).unwrap();
+        let result = scanner::acquire(request, Arc::default(), ScanPreview::new(|_| {})).unwrap();
+        assert_eq!(
+            result
+                .batch
+                .pages
+                .iter()
+                .map(|p| p.dimensions()[0])
+                .collect::<Vec<_>>(),
+            expected
+        );
+        assert!(result.batch.failures.is_empty());
+    }
+}

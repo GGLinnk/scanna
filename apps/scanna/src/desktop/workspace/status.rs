@@ -27,7 +27,7 @@ impl Status {
         }
     }
 
-    pub(super) fn failure(text: impl Into<String>, error: &dyn Error) -> Self {
+    pub(in crate::desktop) fn failure(text: impl Into<String>, error: &dyn Error) -> Self {
         Self {
             text: text.into(),
             details: vec![describe_error(error)],

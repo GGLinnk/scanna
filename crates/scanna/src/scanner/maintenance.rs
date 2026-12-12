@@ -56,7 +56,7 @@ impl Scanner {
             return Ok(vec![Maintenance::Calibrate, Maintenance::Focus]);
         }
         let _reservation = Reservation::claim(&self.id)?;
-        if self.id.starts_with(airscan::PREFIX) {
+        if self.id.starts_with(airscan::PREFIX) || self.id.starts_with(super::file::PREFIX) {
             return unsupported(requested);
         }
         #[cfg(any(target_os = "macos", target_os = "linux"))]

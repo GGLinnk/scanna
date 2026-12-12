@@ -3,6 +3,7 @@ pub(crate) mod capture;
 mod color;
 mod host;
 mod models;
+mod package;
 
 use anyhow::{Context, Result, bail};
 pub(crate) use arguments::Arguments;
@@ -13,6 +14,9 @@ use std::path::{Path, PathBuf};
 pub(crate) fn run(args: Arguments) -> Result<()> {
     let config = args.config.as_deref();
     match args.command {
+        Some(Command::Package { output, companion }) => {
+            package::write(&output, companion.as_deref())
+        }
         Some(Command::ColorProfile { input }) => {
             let profile = scanna::ColorProfile::load(&input)?;
             println!("{}", serde_json::to_string_pretty(&profile)?);
@@ -201,7 +205,12 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             interval,
             options,
         }) => {
-            let mut profile = options.profile(device.as_deref() != Some("sample"), config)?;
+            let mut profile = options.profile(
+                !device
+                    .as_deref()
+                    .is_some_and(|id| id == "sample" || id.starts_with("file:")),
+                config,
+            )?;
             if let Some(seconds) = interval {
                 profile.interval_seconds = seconds;
             }

@@ -5,6 +5,7 @@ Use the desktop, the command line or the Rust library.
 
 - Scan a flatbed, a feeder or both sides of a sheet on supported devices.
 - Discover network scanners or connect directly to an AirScan service.
+- Use a local image or a multipage TIFF as a repeatable scan source.
 - Capture a book with one key per page or a timed delay.
 - Wait for another stack after a feeder batch.
 - Split one scan into several crop areas.
@@ -43,6 +44,21 @@ AirScan uses the scanner's HTTP or HTTPS service on all three systems.
 Discovery sends local multicast queries when requested.
 An explicit URL can be used without discovery.
 The sample scanner runs offline without a scanner driver.
+
+## Portable build
+
+Build the release executable on the target operating system.
+Run `scanna package -o Scanna.zip` to package the running build.
+Include the other executable with `--companion` when you have built and retained both variants.
+Supply the same version for the same operating system and architecture.
+The packager copies this file without executing it or checking its build metadata.
+Use a fresh destination for each archive.
+
+The ZIP contains a `Scanna` folder with the executable, manual, build information, code license and model notice.
+The desktop executable uses the name `scanna` and the console executable uses `scanna-cli`.
+Extract the entire folder before running the application.
+Scanner drivers and platform services still come from the target system.
+To keep settings alongside a portable build, run it with `--config` pointing to a writable profile file.
 
 ## First document
 
@@ -87,6 +103,7 @@ Use the underlined letters, arrows, Enter and Escape to navigate.
 | --- | --- |
 | `Alt+F`, `Alt+E`, `Alt+S`, `Alt+P`, `Alt+V` | Open File, Edit, Scan, Page or View. |
 | `Ctrl+O` | Import local images. |
+| `Ctrl+Shift+O` | Choose an image to use as the scanner. |
 | `Ctrl+S` | Export. |
 | `Ctrl+Shift+S` | Protect a PDF. |
 | `Ctrl+Shift+G` | Export by group. |
@@ -153,6 +170,7 @@ Run `scanna scan --help` or `scanna convert --help` for input ranges and accepte
 | `scanna profiles` | List saved profiles. |
 | `scanna profiles --show Book` | Print one profile as JSON. |
 | `scanna scan --profile Book --series 10 -o chapter.pdf` | Capture up to ten flatbed pages with the saved settings. |
+| `scanna scan --device file:/absolute/path/book.tif -o book.pdf` | Read all TIFF pages as a scan source. |
 | `scanna scan --device sample --series 2 --interval 1 -o test.pdf` | Capture two test sheets automatically. |
 | `scanna scan --device sample --source duplex --batches 2 --folder scans` | Save two four-page sample documents. |
 | `scanna scan --profile Feeder --repeat --folder archive` | Keep saving feeder batches until interrupted. |
@@ -171,6 +189,11 @@ Run `scanna scan --help` or `scanna convert --help` for input ranges and accepte
 | `scanna convert scan.png --deskew --trim --ocr -o text.pdf` | Straighten, trim and recognize a page. |
 | `scanna convert scan.png --password-stdin -o locked.pdf` | Read a password from the first line of piped input. |
 | `scanna convert page.png --print-to Office` | Submit a job to the named queue. |
+
+**Scan > Use image as scanner** sets a repeatable source for preview, scan and series operations.
+Each acquisition reads the current contents of the selected file.
+A TIFF preview shows its first page and a full scan returns every page in order.
+Saved profiles store the local file URL, including its path.
 
 Use `q` followed by Enter to finish a manual series early.
 Ctrl+C requests cancellation.
@@ -386,6 +409,6 @@ Use [the verification guide](docs/verification.md) for native scenarios, hardwar
 
 ## Credits
 
-The source code is licensed under MIT.
+The source code is licensed under [MIT](LICENSE).
 The [OCR models by Robert Knight](https://huggingface.co/robertknight/ocrs) are distributed unchanged under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 The [model notice](crates/scanna/assets/ocr/NOTICE) records their origins and hashes.

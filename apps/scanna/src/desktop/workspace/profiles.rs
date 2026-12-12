@@ -173,17 +173,20 @@ impl Workspace {
     }
 
     pub(in crate::desktop) fn choose_sample(&mut self, ctx: &egui::Context) {
+        self.choose_virtual(Scanner::sample(), ctx);
+    }
+
+    pub(in crate::desktop) fn choose_virtual(&mut self, device: Scanner, ctx: &egui::Context) {
         if self.scanner_busy() || self.scanner.series_pages().is_some() {
             return;
         }
-        let sample = Scanner::sample();
         let index = self
             .scanner
             .devices
             .iter()
-            .position(|device| device.id == sample.id)
+            .position(|known| known.id == device.id)
             .unwrap_or_else(|| {
-                self.scanner.devices.push(sample);
+                self.scanner.devices.push(device);
                 self.scanner.devices.len() - 1
             });
         self.preferences.pending = None;
@@ -217,6 +220,20 @@ impl Workspace {
                 .is_some_and(|r| r.scanner_id == sample.id)
         {
             network.push(sample);
+        }
+        for id in self.scanner.devices.iter().map(|d| d.id.as_str()).chain(
+            self.preferences
+                .store
+                .profiles
+                .values()
+                .filter_map(|p| p.request.as_ref().map(|r| r.scanner_id.as_str())),
+        ) {
+            if id.starts_with("file:")
+                && !network.iter().any(|d| d.id == id)
+                && let Ok(device) = Scanner::from_file_id(id)
+            {
+                network.push(device);
+            }
         }
         if network.is_empty() {
             return result;

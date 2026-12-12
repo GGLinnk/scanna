@@ -43,6 +43,7 @@ const MENUS: [(&str, Key, &[Entry]); 5] = [
             ("Cancel scan", Key::C, Cancel),
             ("Refresh scanners", Key::R, Refresh),
             ("Find AirScan devices", Key::A, Network),
+            ("Use image as scanner", Key::I, ImageSource),
             ("Use sample scanner", Key::U, Sample),
         ],
     ),

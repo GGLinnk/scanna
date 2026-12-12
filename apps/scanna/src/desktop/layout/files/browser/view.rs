@@ -235,6 +235,9 @@ impl Browser {
                 FileMode::Model(_) => {
                     ui.label(theme::muted("Select one trusted ONNX model."));
                 }
+                FileMode::Source => {
+                    ui.label(theme::muted("Reread this image or TIFF for each scan."));
+                }
                 FileMode::Import => {
                     ui.label(theme::muted(format!(
                         "{} selected   ·   Shift-click for a range",
@@ -253,7 +256,8 @@ impl Browser {
             "Replace file"
         } else {
             match mode {
-                FileMode::Import
+                FileMode::Source
+                | FileMode::Import
                 | FileMode::Model(_)
                 | FileMode::Program
                 | FileMode::Reader

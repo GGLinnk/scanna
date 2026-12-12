@@ -20,8 +20,8 @@ Use the revision in each [native run](https://github.com/GGLinnk/scanna/actions/
 The [desktop scenario](../apps/scanna/examples/verify_desktop.rs) sends input to its own event loop.
 It uses sample sheets, synthetic files and a disposable output directory.
 Frame requests capture application surfaces only.
-The script verifies series advancement, menu mnemonics, page rotation, simultaneous windows, three imported images and a five-page PDF reopened with an independent parser.
-It checks sixteen window centers with a tolerance of two physical pixels when the host exposes bounds.
+The script verifies series advancement, menu mnemonics, page rotation, a local image source, simultaneous windows, three imported images and a five-page PDF reopened with an independent parser.
+It checks seventeen window centers with a tolerance of two physical pixels when the host exposes bounds.
 The folder, post-save program, color profile and OCR program windows use a deliberately moved profile window as their parent.
 The model chooser uses a separately moved analysis window as its parent.
 The script also checks that a window stays where the operator moved it.
@@ -31,7 +31,7 @@ A missing position is reported separately on desktops that restrict positioning.
 
 | Target | Evidence | Still needed |
 | --- | --- | --- |
-| Windows x64 | [Hosted run](https://github.com/GGLinnk/scanna/actions/runs/48914211235/job/150436986807), 32 identical parent and child centers across two local runs, WIA callback and cancellation tests, PDF reopening and text extraction | Physical WIA flatbed and duplex order, printer output, mixed-scale monitors |
+| Windows x64 | [Hosted run](https://github.com/GGLinnk/scanna/actions/runs/48914211235/job/150436986807), 34 identical parent and child centers across two local runs, WIA callback and cancellation tests, PDF reopening and text extraction | Physical WIA flatbed and duplex order, printer output, mixed-scale monitors |
 | Linux x64 | [X11 run](https://github.com/GGLinnk/scanna/actions/runs/48920003135/job/150456559633) with 28 matching centers, two five-page exports and SANE test driver acquisition | Physical SANE devices, CUPS output and a Wayland session |
 | macOS ARM64 | [Native run](https://github.com/GGLinnk/scanna/actions/runs/48920003135/job/150456560089) with 28 matching centers, two five-page exports and Apple Vision text recognition | Physical Image Capture devices, driver capabilities and CUPS output |
 | AirScan | [Loopback test](../crates/scanna/tests/airscan.rs) for a duplex job and endpoint checks | Network discovery, TLS and cancellation on real devices |
@@ -50,6 +50,8 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [ScanPro integrations](https://github.com/mica-alex/ScanPro#scanpro) | Bundled recognition, Windows OCR, Apple Vision and deterministic document naming | Automatic fallback passed on unpackaged Windows. Native Apple Vision read the sample on macOS. Packaged Windows recognition still needs verification. The macOS SANE path needs hardware validation. |
 | [ScanPro post-save action](https://github.com/mica-alex/ScanPro#scanpro) | Optional trusted program after each committed file | [Workflow tests](../crates/scanna/tests/workflow.rs) check successful execution, the single filename argument and recovery after a failed program. |
 | [ScanPro naming](https://github.com/mica-alex/ScanPro#scanpro) | Per-group text, rendered image or both through a loopback service | [Protocol tests](../crates/scanna/tests/models.rs) cover Ollama and LM Studio listing and loading, compatible chat, filtering, redirect rejection and filename isolation. Installed models still need an end-to-end check. |
+| [Open Scanline file sources](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#scan-area) | Reopen a local image or a TIFF for each acquisition | [Source tests](../crates/scanna/tests/sample.rs) cover TIFF preview, multiple pages and paths containing reserved characters. |
+| [Open Scanline portable packaging](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#portable-package) | Native ZIP containing one or both builds, the manual and notices | [Command tests](../apps/scanna/tests/commands.rs) check archive entries, executable length and refusal to replace existing output. |
 | [Open Scanline host integration](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#desktop-and-host-modes) | Versioned JSON status and single-job acquisition for a local host | [Command tests](../apps/scanna/tests/commands.rs) cover isolated settings, invalid input, capture, quiet mode and collisions. A TWAIN-capable host remains external. |
 | [Open Scanline maintenance](https://github.com/sebastianspicker/open-scanline#what-you-can-do) | Inspect device actions, calibrate and focus when advertised by SANE | Library and CLI tests cover simulated actions, invalid requests and devices with no reported support. Real cycles are pending. |
 | [Open Scanline processing](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Regions, curves, balance, film, dust, grain, sharpening, descreening, orientation and cleanup | RGB dust filtering needs a physical film comparison. |

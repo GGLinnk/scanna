@@ -4,6 +4,7 @@ pub use airscan::{NetworkError, discover_airscan};
 mod controls;
 mod defaults;
 mod device;
+mod file;
 mod maintenance;
 pub use maintenance::Maintenance;
 mod sample;
@@ -29,6 +30,9 @@ pub const AVAILABLE: bool = cfg!(any(windows, target_os = "linux", target_os = "
 /// Discovery, negotiation and transfer failures.
 #[derive(Debug, thiserror::Error)]
 pub enum ScannerError {
+    /// A local image source is unavailable or has an invalid URL.
+    #[error("Choose an existing local image using an absolute file path")]
+    FileSource,
     /// A transfer already owns this device.
     #[error("The scanner is busy")]
     Busy,
@@ -138,6 +142,9 @@ pub fn discover() -> Result<Vec<Scanner>, ScannerError> {
 
 /// Reads the available sources and controls from one scanner.
 pub fn sources(scanner: &Scanner) -> Result<Vec<Source>, ScannerError> {
+    if scanner.id.starts_with(file::PREFIX) {
+        return file::sources(&scanner.id);
+    }
     if scanner.id == sample::ID {
         return Ok(sample::sources());
     }
@@ -170,6 +177,9 @@ pub fn acquire(
     cancel: Arc<AtomicBool>,
     preview: ScanPreview,
 ) -> Result<Acquisition, ScannerError> {
+    if request.scanner_id.starts_with(file::PREFIX) {
+        return file::acquire(&request, &cancel, &preview);
+    }
     if request.scanner_id == sample::ID {
         return sample::acquire(&request, &cancel, &preview);
     }

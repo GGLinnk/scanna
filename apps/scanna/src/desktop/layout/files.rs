@@ -16,6 +16,7 @@ const IMAGE_EXTENSIONS: &[&str] = &[
 
 pub(in crate::desktop) enum FileMode {
     Import,
+    Source,
     Program,
     Reader,
     Calibration,
@@ -37,6 +38,7 @@ impl FileMode {
             Self::Reader => "Choose OCR program",
             Self::Program => "Choose post-save program",
             Self::Model(_) => "Open ONNX model",
+            Self::Source => "Choose scanner image",
             Self::Import => "Import images",
             Self::Folder => "Automatic output folder",
             Self::Batch(..) => "Export to folder",
@@ -188,6 +190,15 @@ impl Workspace {
             }
             FileMode::Model(target) => {
                 self.select_model(target, path);
+                return;
+            }
+            FileMode::Source => {
+                match scanna::Scanner::from_file(&path) {
+                    Ok(device) => self.choose_virtual(device, ctx),
+                    Err(error) => {
+                        self.status = Status::failure("Cannot use this image source.", &error)
+                    }
+                }
                 return;
             }
             FileMode::Import => Operation::Import(paths),

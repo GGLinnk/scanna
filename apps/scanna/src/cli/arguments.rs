@@ -24,6 +24,15 @@ pub(crate) struct Arguments {
 
 #[derive(Subcommand)]
 pub(crate) enum Command {
+    /// Package this build, the manual and license notices in a portable ZIP.
+    Package {
+        /// New ZIP archive to create.
+        #[arg(short, long)]
+        output: PathBuf,
+        /// Optional matching console build for a desktop executable or vice versa.
+        #[arg(long)]
+        companion: Option<PathBuf>,
+    },
     /// Validate a scanner color matrix or fit one to a JSON file of RGB patch pairs.
     ColorProfile {
         /// Measured patches or a saved three-row RGB transform.
@@ -74,7 +83,7 @@ pub(crate) enum Command {
     ConfigPath,
     /// Capture one feeder batch or a sequence of flatbed pages.
     Scan {
-        /// Native device ID, AirScan service URL or sample for a built-in test sheet.
+        /// Native ID, AirScan URL, file: followed by an absolute path, or sample.
         #[arg(long, alias = "scanner")]
         device: Option<String>,
         /// Exact source ID from devices.

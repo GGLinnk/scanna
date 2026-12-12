@@ -37,6 +37,7 @@ impl Request {
             "arch": std::env::consts::ARCH,
             "desktop": cfg!(feature = "desktop"),
             "backends": {
+                "file": true,
                 "airscan": true,
                 "sample": true,
                 "wia": cfg!(windows),

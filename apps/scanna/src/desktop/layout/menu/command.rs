@@ -24,6 +24,7 @@ pub(super) enum Command {
     Refresh,
     Network,
     Sample,
+    ImageSource,
     Insert,
     Rescan,
     Left,
@@ -50,6 +51,7 @@ impl Command {
         let plain = Modifiers::NONE;
         let (mods, key) = match self {
             Open => (command, Key::O),
+            ImageSource => (shift, Key::O),
             Export => (command, Key::S),
             ExportGroups => (shift, Key::G),
             Protect => (shift, Key::S),
@@ -119,7 +121,7 @@ impl Command {
             Finish => series,
             Cancel => false,
             Details => !w.status.details.is_empty(),
-            Refresh | Network | Sample | Profiles => !series && !w.scanner_busy(),
+            Refresh | Network | Sample | ImageSource | Profiles => !series && !w.scanner_busy(),
             Insert | Rescan => {
                 has && !series
                     && !w.scanner_busy()
@@ -170,6 +172,7 @@ impl Command {
             Refresh => w.refresh_scanners(ctx),
             Network => w.discover_network(ctx),
             Sample => w.choose_sample(ctx),
+            ImageSource => w.open_files(super::super::FileMode::Source, ctx),
             Insert | Rescan => {
                 w.edits.placement = if self == Rescan {
                     Placement::Replace

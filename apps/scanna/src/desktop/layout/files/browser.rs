@@ -168,7 +168,8 @@ impl Browser {
         if let Some(folder) = self.folder()
             && matches!(
                 mode,
-                FileMode::Import
+                FileMode::Source
+                    | FileMode::Import
                     | FileMode::Model(_)
                     | FileMode::Program
                     | FileMode::Reader
@@ -180,7 +181,8 @@ impl Browser {
             return None;
         }
         match mode {
-            FileMode::Import
+            FileMode::Source
+            | FileMode::Import
             | FileMode::Model(_)
             | FileMode::Program
             | FileMode::Reader
