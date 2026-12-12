@@ -1,5 +1,6 @@
 mod print_panel;
 mod print_scope;
+mod print_viewer;
 mod scan_panel;
 
 pub(in crate::desktop) use print_panel::PrintPanel;

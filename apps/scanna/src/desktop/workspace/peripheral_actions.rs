@@ -365,6 +365,7 @@ impl Workspace {
             }
             self.printer.scope = super::PrintScope::initial(self);
             self.printer.range.clear();
+            self.printer.viewer = Default::default();
             self.printer.group = None;
             self.printer.visible = true;
             self.refresh_printers(ctx);
@@ -421,6 +422,7 @@ impl Workspace {
         match result {
             Ok(id) => {
                 self.printer.visible = false;
+                self.printer.viewer = Default::default();
                 self.status = Status::success(format!("Print job {id} queued."));
             }
             Err(error) => {

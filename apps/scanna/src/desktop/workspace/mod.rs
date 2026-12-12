@@ -130,6 +130,23 @@ impl Workspace {
         self.printer.visible.then(|| self.printer.scope.count(self))
     }
 
+    /// Returns the current print view with the live document and area numbers.
+    ///
+    /// Closing the window or clearing the requested selection yields no view.
+    pub fn print_preview_page(&self) -> Option<scanna::PrintPage<'_>> {
+        if !self.printer.visible {
+            return None;
+        }
+        let preview = self.printer.scope.preview(self).ok()?;
+        preview.views().get(self.printer.viewer.index).copied()
+    }
+
+    /// Indicates whether the print window has decoded the current crop.
+    pub fn print_preview_ready(&self) -> bool {
+        self.print_preview_page()
+            .is_some_and(|view| self.printer.viewer.ready(view.page))
+    }
+
     /// Sets the interval and optional scan count for the next flatbed series.
     ///
     /// A zero interval waits for manual advancement.

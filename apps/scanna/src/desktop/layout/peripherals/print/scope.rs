@@ -1,43 +1,49 @@
 use crate::desktop::{Workspace, theme, workspace::PrintScope};
 use eframe::egui::{self, Key, Modifiers};
 
-pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) -> usize {
+pub(super) fn take_shortcut(ui: &egui::Ui) -> Option<PrintScope> {
+    ui.input_mut(|input| {
+        super::defaults::SCOPES
+            .into_iter()
+            .find_map(|(key, scope)| input.consume_key(Modifiers::ALT, key).then_some(scope))
+    })
+}
+
+pub(super) fn draw(
+    workspace: &mut Workspace,
+    ui: &mut egui::Ui,
+    shortcut: Option<PrintScope>,
+) -> usize {
     let count = workspace.document.pages().len();
     let marked = workspace.edits.marked.len();
     let groups = workspace.document.group_counts();
     let printer = &mut workspace.printer;
     let previous = printer.scope;
-    let shortcut = if ui.is_enabled() && !ui.ctx().any_popup_open() {
-        ui.input_mut(|input| {
-            if input.consume_key(Modifiers::ALT, Key::R) {
-                Some(PrintScope::Range)
-            } else if input.consume_key(Modifiers::ALT, Key::G) && !groups.is_empty() {
-                Some(PrintScope::Group)
-            } else {
-                None
-            }
-        })
-    } else {
-        None
-    };
     if let Some(scope) = shortcut {
         printer.scope = scope;
     }
     let scope = &mut printer.scope;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().button_padding.x = super::defaults::SCOPE_PADDING;
+        let wide = ui.available_width() >= super::defaults::SETTINGS_WIDTH;
         ui.label(theme::emphasis("Pages"));
-        ui.selectable_value(scope, PrintScope::All, format!("All ({count})"));
+        if wide {
+            ui.add_space(theme::ITEM_SPACE);
+        }
+        ui.selectable_value(scope, PrintScope::All, format!("All ({count})"))
+            .on_hover_text("Print all pages  ·  Alt+A");
         ui.add_enabled_ui(marked > 0, |ui| {
             ui.selectable_value(
                 scope,
                 PrintScope::Selection,
                 format!("Selection ({marked})"),
-            );
+            )
+            .on_hover_text("Print marked pages  ·  Alt+S");
         })
         .response
         .on_disabled_hover_text("Mark pages in the main window.");
-        ui.selectable_value(scope, PrintScope::Current, "Current page");
+        ui.selectable_value(scope, PrintScope::Current, "Current page")
+            .on_hover_text("Print the current page  ·  Alt+C");
         ui.selectable_value(scope, PrintScope::Range, "Range")
             .on_hover_text("Enter a page list  ·  Alt+R");
         ui.add_enabled_ui(!groups.is_empty(), |ui| {
@@ -77,6 +83,21 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) -> usize {
             }
             group_field(ui, &groups, &mut printer.group, focus);
         }
+        PrintScope::Selection | PrintScope::Current => {
+            if let Ok(selection) = workspace.printer.scope.resolve(workspace) {
+                let numbers = selection.to_string();
+                let label = if workspace.printer.scope == PrintScope::Current {
+                    "Source page"
+                } else {
+                    "Marked pages"
+                };
+                ui.horizontal(|ui| {
+                    ui.label(theme::emphasis(label));
+                    ui.add(egui::Label::new(theme::muted(&numbers)).truncate())
+                        .on_hover_text(numbers);
+                });
+            }
+        }
         _ => {}
     }
     match workspace.printer.scope.review(workspace) {
@@ -111,6 +132,7 @@ fn group_field(
             .selected_text(&name)
             .truncate()
             .show_ui(ui, |ui| {
+                theme::menu_list(ui);
                 ui.set_max_width(width);
                 for &(entry, count) in groups {
                     let unit = if count == 1 { "page" } else { "pages" };

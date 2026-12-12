@@ -20,7 +20,10 @@ impl PrintScope {
     }
 
     // Resolve against the live document. An invalid scope must never expand to all pages.
-    fn resolve(self, workspace: &Workspace) -> Result<PageSelection, String> {
+    pub(in crate::desktop) fn resolve(
+        self,
+        workspace: &Workspace,
+    ) -> Result<PageSelection, String> {
         let pages = workspace.document.pages();
         if pages.is_empty() {
             return Err("The document is empty.".into());
@@ -49,13 +52,17 @@ impl PrintScope {
         .map_err(|error| error.to_string())
     }
 
-    pub(in crate::desktop) fn review(self, workspace: &Workspace) -> Result<usize, String> {
-        let pages = workspace.document.pages();
+    pub(in crate::desktop) fn preview(
+        self,
+        workspace: &Workspace,
+    ) -> Result<scanna::PrintPreview<'_>, String> {
         let selection = self.resolve(workspace)?;
-        let indices = selection
-            .indices(pages)
-            .map_err(|error| error.to_string())?;
-        Ok(indices.map(|i| pages[i].output_views().len()).sum())
+        scanna::PrintPreview::select(workspace.document.pages(), &selection)
+            .map_err(|error| error.to_string())
+    }
+
+    pub(in crate::desktop) fn review(self, workspace: &Workspace) -> Result<usize, String> {
+        self.preview(workspace).map(|preview| preview.views().len())
     }
 
     pub(in crate::desktop) fn count(self, workspace: &Workspace) -> usize {
@@ -63,17 +70,9 @@ impl PrintScope {
     }
 
     pub(in crate::desktop) fn pages(self, workspace: &Workspace) -> Vec<Page> {
-        let pages = workspace.document.pages();
-        let Ok(selection) = self.resolve(workspace) else {
-            return Vec::new();
-        };
-        match selection.indices(pages) {
-            Ok(indices) => indices
-                .flat_map(|i| pages[i].output_views())
-                .cloned()
-                .collect(),
-            Err(_) => Vec::new(),
-        }
+        self.preview(workspace)
+            .map(|preview| preview.to_pages())
+            .unwrap_or_default()
     }
 }
 

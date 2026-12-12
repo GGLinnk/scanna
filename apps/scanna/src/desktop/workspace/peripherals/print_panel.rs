@@ -10,6 +10,7 @@ pub(in crate::desktop) struct PrintPanel {
     pub(in crate::desktop) scope: PrintScope,
     pub(in crate::desktop) range: String,
     pub(in crate::desktop) group: Option<String>,
+    pub(in crate::desktop) viewer: super::print_viewer::PrintViewer,
 }
 
 impl Default for PrintPanel {
@@ -23,6 +24,7 @@ impl Default for PrintPanel {
             scope: PrintScope::All,
             range: String::new(),
             group: None,
+            viewer: Default::default(),
         }
     }
 }
