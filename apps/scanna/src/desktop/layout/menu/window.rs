@@ -21,18 +21,22 @@ pub(in crate::desktop::layout) fn controls(ui: &mut egui::Ui, caption: Option<St
         Sense::click_and_drag(),
     );
     if let Some(title) = caption {
-        let galley = ui.painter().layout_no_wrap(
+        let color = theme::palette(ui.ctx()).muted;
+        let width = (drag_width - theme::SECTION_SPACE * 2.).max(0.);
+        let mut job = egui::text::LayoutJob::simple_singleline(
             title,
-            egui::FontId::proportional(13.),
-            theme::palette(ui.ctx()).muted,
+            egui::TextStyle::Small.resolve(ui.style()),
+            color,
         );
-        if galley.size().x < drag_width {
-            ui.painter().galley(
-                drag.center() - galley.size() * 0.5,
-                galley,
-                theme::palette(ui.ctx()).muted,
-            );
+        job.wrap = egui::text::TextWrapping::truncate_at_width(width);
+        let galley = ui.painter().layout_job(job);
+        if galley.elided {
+            response.clone().on_hover_text(galley.text());
         }
+        let origin = drag.center() - galley.size() * 0.5;
+        ui.painter()
+            .with_clip_rect(drag)
+            .galley(origin, galley, color);
     }
     if response.double_clicked() {
         ui.ctx()
@@ -44,18 +48,25 @@ pub(in crate::desktop::layout) fn controls(ui: &mut egui::Ui, caption: Option<St
         let (rect, response) =
             ui.allocate_exact_size(vec2(CONTROL_WIDTH, ui.available_height()), Sense::click());
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, *label));
-        if response.hovered() || response.has_focus() {
+        let highlighted = response.hovered() || response.has_focus();
+        let colors = theme::palette(ui.ctx());
+        if highlighted {
             ui.painter().rect_filled(
                 rect,
                 0.,
                 if index == 2 {
-                    egui::Color32::from_rgb(181, 54, 71)
+                    theme::CLOSE_HOVER
                 } else {
-                    theme::palette(ui.ctx()).surface
+                    ui.visuals().widgets.hovered.weak_bg_fill
                 },
             );
         }
-        let stroke = Stroke::new(1.3, theme::palette(ui.ctx()).text);
+        let glyph = if highlighted && index == 2 {
+            theme::CLOSE_INK
+        } else {
+            colors.text
+        };
+        let stroke = Stroke::new(1.3, glyph);
         let icon = Rect::from_center_size(rect.center(), Vec2::splat(ICON_SIZE));
         let command = match index {
             0 => {

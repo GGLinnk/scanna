@@ -3,7 +3,9 @@ mod icon;
 mod spacing;
 mod typography;
 use defaults::*;
-pub(super) use defaults::{CONTROL_HEIGHT, FIELD_HEIGHT, PADDING, SECTION_SPACE};
+pub(super) use defaults::{
+    CLOSE_HOVER, CLOSE_INK, CONTROL_HEIGHT, FIELD_HEIGHT, PADDING, SECTION_SPACE,
+};
 pub(super) use icon::Icon;
 pub(super) use spacing::{action_row, separate_sections, separate_tools};
 pub(super) use typography::emphasis;
@@ -38,6 +40,7 @@ pub(super) fn configure(ctx: &egui::Context) {
         ctx.style_mut_of(theme, |style| {
             let visuals = &mut style.visuals;
             visuals.weak_text_color = Some(colors.muted);
+            visuals.disabled_alpha = DISABLED_OPACITY;
             visuals.panel_fill = colors.background;
             visuals.widgets.noninteractive.bg_stroke = Stroke::new(LINE_WEIGHT, colors.divider);
             visuals.widgets.inactive.fg_stroke.color = colors.text;
@@ -195,7 +198,15 @@ mod tests {
 
     #[test]
     fn enabled_text_meets_normal_size_contrast_in_both_appearances() {
-        for palette in [DARK, LIGHT] {
+        assert!(contrast(CLOSE_INK, CLOSE_HOVER) >= 4.5);
+        for (palette, selection, hover) in [
+            (DARK, SELECTED_DARK, HOVER_DARK),
+            (LIGHT, SELECTED_LIGHT, HOVER_LIGHT),
+        ] {
+            for fill in [selection, hover] {
+                assert!(contrast(palette.text, fill) >= 4.5);
+                assert!(contrast(palette.muted, fill) >= 4.5);
+            }
             for surface in [
                 palette.panel,
                 palette.title,

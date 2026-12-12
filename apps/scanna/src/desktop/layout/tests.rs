@@ -234,3 +234,27 @@ fn check_control_rows(appearance: egui::Theme, scale: f32) {
     click_at(&mut workspace, &context, labels["Profiles"], scale);
     assert!(workspace.preferences.visible);
 }
+
+#[test]
+fn long_page_titles_leave_the_menu_and_window_controls_visible() {
+    let context = egui::Context::default();
+    theme::configure(&context);
+    let mut workspace = Workspace::empty();
+    let name = format!("{}cover.png", "Expédition 2026 ".repeat(18));
+    let page = Page::from_image(image::DynamicImage::new_rgb8(48, 32), name.clone()).unwrap();
+    workspace.document.append(vec![page]);
+    workspace.dirty = true;
+    workspace.export_format = ExportFormat::SearchablePdf;
+    let title = format!("•  {name}");
+    for scale in [1.0, 1.25, 1.5, 2.0] {
+        render_at(&mut workspace, &context, vec![], scale);
+        let labels = render_at(&mut workspace, &context, vec![], scale);
+        let caption = labels[&title];
+        assert!(caption.left() > labels["View"].right());
+        let buttons = 3. * super::menu::CONTROL_WIDTH;
+        assert!(caption.right() < MIN_WINDOW_SIZE[0] - buttons);
+        assert!((caption.center().y - labels["View"].center().y).abs() <= 1.);
+        assert!(labels["File format"].right() < labels["PDF"].left());
+        assert!(labels["PDF + OCR"].right() < labels["Export"].left());
+    }
+}
