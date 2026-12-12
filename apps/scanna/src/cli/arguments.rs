@@ -8,6 +8,8 @@ mod read;
 pub(super) use read::ReadArgs;
 mod onnx;
 pub(super) use onnx::OnnxArgs;
+mod page_rotation;
+pub(super) use page_rotation::PageRotation;
 mod page_region;
 pub(super) use page_region::PageRegion;
 mod convert;

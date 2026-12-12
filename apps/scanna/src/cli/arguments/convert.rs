@@ -61,6 +61,15 @@ pub(crate) struct ConvertArgs {
         value_name = "LIST"
     )]
     pub rotate_selected_backs: Option<scanna::PageSelection>,
+    /// Turn original input pages clockwise after back correction and before crops.
+    /// Repeat with disjoint lists and angles of 90, 180 or 270 degrees.
+    #[arg(
+        long,
+        env = "SCANNA_PAGE_ROTATE",
+        hide_env_values = true,
+        value_name = "LIST=DEGREES"
+    )]
+    pub page_rotate: Vec<super::PageRotation>,
     /// Skip blank backs in this list. Pair unmarked stacks front first.
     #[arg(
         long,

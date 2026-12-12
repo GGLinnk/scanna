@@ -226,6 +226,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             select_pages,
             select_side,
             rotate_selected_backs,
+            page_rotate,
             skip_blank_backs,
             skip_selected_blank_backs,
             region,
@@ -241,8 +242,13 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             review,
             json,
         })) => {
-            let mut pages =
-                import_views(images, rotate_backs, rotate_selected_backs, &page_region)?;
+            let mut pages = import_views(
+                images,
+                rotate_backs,
+                rotate_selected_backs,
+                &page_rotate,
+                &page_region,
+            )?;
             let skipped = blank_backs::BlankBacks::identify(
                 &mut pages,
                 skip_blank_backs,
@@ -350,6 +356,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             select_pages,
             select_side,
             rotate_selected_backs,
+            page_rotate,
             skip_selected_blank_backs,
             move_pages,
             move_to,
@@ -363,6 +370,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 images,
                 options.rotate_backs,
                 rotate_selected_backs,
+                &page_rotate,
                 &page_region,
             )?;
             let skipped = blank_backs::BlankBacks::identify(
@@ -563,6 +571,7 @@ fn import_views(
     images: Vec<PathBuf>,
     rotate_backs: bool,
     selection: Option<scanna::PageSelection>,
+    rotations: &[arguments::PageRotation],
     regions: &[arguments::PageRegion],
 ) -> Result<Vec<Page>> {
     let mut pages = import(images)?;
@@ -571,6 +580,7 @@ fn import_views(
     } else if rotate_backs {
         scanna::DuplexBack::Rotate180.apply(&mut pages);
     }
+    arguments::PageRotation::apply(rotations, &mut pages)?;
     arguments::PageRegion::apply(regions, &mut pages)?;
     Ok(pages)
 }
