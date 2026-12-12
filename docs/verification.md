@@ -18,6 +18,8 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna --test corrections` | Check text revisions, isolation, word positions and Unicode extraction. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --no-default-features --test commands -- corrections::` | Apply valid revisions and verify preservation after a late failure. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --lib -- reading::apply::tests` | Exercise correction history, selection changes and unsaved content. |
+| `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop` | Check that child windows receive only their own scripted events. |
+| `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --lib -- interaction::` | Drive the menu, document history and print range through egui_kittest. |
 | `cargo test --locked --release -p scanna --test large_tiff -- --ignored --nocapture` | Write and reopen a real BigTIFF with a directory beyond 4 GiB. Keep at least 5 GiB free in the local temporary directory. |
 | `cargo test --locked --release -p scanna-app --no-default-features --test cups -- --ignored` | Exercise an isolated print queue as an unprivileged user on Linux with cups-daemon and cups-client. |
 | `cargo doc --locked --workspace --no-deps --document-private-items` | Build the workspace reference. |
@@ -35,6 +37,8 @@ A direct push has no trigger.
 New commits to an open pull request can generate a [pull request synchronization event](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request).
 
 The [desktop scenario](../apps/scanna/examples/verify_desktop.rs) sends input to its own event loop.
+It discards unscripted input in both the main window and child windows before egui processes it.
+
 It uses sample sheets, synthetic files and a disposable output directory.
 Frame requests capture application surfaces only.
 The script verifies series advancement, menu mnemonics, page rotation, a local image source, simultaneous windows, three imported images and a five-page PDF reopened with an independent parser.
@@ -80,9 +84,19 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.26 local runner passed 437 workspace tests on Windows and 424 on Ubuntu under WSL.
-The console configuration passed 86 checks on each host.
-The Windows console also passed all 76 command tests in an unoptimized build.
+The 0.2.27 local runner completed the following checks.
+
+| Configuration | Windows x64 | Ubuntu x64 under WSL |
+| --- | ---: | ---: |
+| Workspace with all features | 455 | 442 |
+| Console | 89 | 89 |
+| Driver checks | 1 | 8 |
+| Total | 545 | 539 |
+
+The separate child input isolation test passed on both hosts.
+
+The Windows console also passed all 79 command tests in an unoptimized build.
+
 The debug build previously exhausted the Windows stack on startup.
 The parser now handles scanning, conversion, reading and model analysis in separate argument types.
 The Windows run also passed the SANE library check.
@@ -92,13 +106,19 @@ Each run reopened two three-page PDFs, six five-page PDFs and two six-page PDFs 
 Each host also reopened two pairs of encrypted group PDFs.
 With X11 at 150 percent scale, each axis of all 60 comparisons differed by at most half a physical pixel.
 The scaled workspace frames measured 1830 by 1170 and 1320 by 870 pixels.
-A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 140 application frames and reopened the same fourteen PDFs and two text files.
+A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 150 application frames and reopened the same fourteen PDFs and two text files.
 The Wayland backend provided no window positions for the 60 comparisons.
 The compositor controls placement on that backend.
 The local macOS ARM64 check was a cross-target Clippy pass.
 The Windows and Linux ZIP archives were extracted and checked against both executables, the manual, the MIT license and the Inter license.
 Separate SHA-256 calculations matched both executable entries in each archive's build record.
-The extracted console builds produced two searchable pages from one sample duplex sheet.
+Each extracted program produced two searchable pages from one sample duplex sheet.
+
+MuPDF and Poppler reopened the three-page book and six-page corrected PDF in all eight layouts.
+
+All extracted words matched the corresponding text files.
+
+After accounting for the quarter turn, the word boxes that MuPDF read from the corrected page matched those on the original page within 0.02 PDF points.
 
 | Target | Evidence | Still needed |
 | --- | --- | --- |
@@ -112,13 +132,32 @@ The extracted console builds produced two searchable pages from one sample duple
 The [GNOME typography guidelines](https://developer.gnome.org/hig/guidelines/typography.html) inform the type hierarchy.
 Scanna uses [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1) with regular, medium and semibold weights.
 The default sizes are 15 logical points for controls, 14 for captions and 18 for headings.
-The [Fluent divider](https://fluent2.microsoft.design/components/web/react/core/divider/usage) and [menu guidance](https://fluent2.microsoft.design/components/web/react/core/menu/usage) inform the grouping of related actions.
-Spacing separates scanner settings, toolbar actions and the groups in the crop area menu.
-The scanner pane and toolbar have no idle dividing lines.
-The active tab retains its underline, and the scanner pane still indicates its resize edge on hover.
-The [layout test](../apps/scanna/src/desktop/layout/tests.rs) checks the idle drawing commands and the active underline at both window sizes, in both themes and at four display scales.
-In the previous Windows frames, the line at row 88 occupied 868 pixels in compact mode and 1,188 in wide mode.
-After the change, no pixel in rows 82 through 94 matched the divider color in either frame.
+
+The [desktop design](../DESIGN.md) records the current type, colors, spacing and interaction rules.
+
+The [Fluent layout](https://fluent2.microsoft.design/layout) and [toolbar guidance](https://fluent2.microsoft.design/components/web/react/core/toolbar/usage) informed the spacing between capture, editing and export.
+
+Short [separators](https://fluent2.microsoft.design/components/web/react/core/divider/usage) mark command groups inside a reserved gap.
+
+The [layout tests](../apps/scanna/src/desktop/layout/tests.rs) check the scanner edge and active tab without drawing a horizontal line across the document.
+
+The [menu checks](../apps/scanna/src/desktop/layout/menu/tests.rs) cover all six [menus](https://fluent2.microsoft.design/components/web/react/core/menu/usage) in both themes at 100, 125, 150 and 200 percent.
+
+| Measurement | Expected result |
+| --- | --- |
+| Menu content | At least 368 logical points wide with more room for long platform shortcuts. |
+| Row | A 36 point target with 2 points between adjacent rows. |
+| Text and shortcut | Reserve 40 points between columns with a one point rounding tolerance. |
+| Section boundary | Clear 12 points above and below the separator inside the menu. |
+| Command and shortcut centers | Differ by at most one logical point. |
+
+The [interaction tests](../apps/scanna/src/desktop/layout/menu/interaction.rs) open **Tools** with a click and `Alt+T`, switch to adjustments and dismiss the menu with Escape.
+
+A second test clicks **Undo** and **Redo** and verifies the page count after each action.
+
+The original history icons depended on a glyph missing from the test font set.
+
+Across eight native layouts the sampled capitals in **Print**, **Undo**, **Redo** and **Export** aligned within half a physical pixel.
 
 The [palette tests](../apps/scanna/src/desktop/theme.rs) compare enabled text against four backgrounds in both themes and check the primary action separately.
 They use the WCAG thresholds for [normal text](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) of 4.5 to 1 and [control outlines](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) of 3 to 1.
@@ -758,6 +797,40 @@ Both readers reported the same dimensions and marker order as the TIFF test.
 This verifies document processing after the source supplies face order.
 Physical feeder order still requires the device tests.
 
+## Print preview
+
+The [preview tests](../crates/scanna/tests/print_preview.rs) compare source page numbers, area order and dimensions for one copy before the printer applies its settings.
+
+The [review step](https://www.w3.org/WAI/WCAG22/Understanding/error-prevention-all.html) lets the operator check the chosen content before [submitting the job](https://learn.microsoft.com/en-us/windows/apps/develop/devices-sensors/print-from-your-app).
+
+| Case | Expected result |
+| --- | --- |
+| Single column | Preserve the red column at x = 1000 in a blue 2001 by 21 image through four orientations. |
+| Book spread | Keep both halves free of pixels from the other half after resizing. |
+| Repeated page numbers | Show each source once in document order with one view per area. |
+| Empty or invalid selection | Remove the previous preview and prevent submission. |
+| Multiple copies | Show one copy and display the copy count separately. |
+
+The print preview crops the full source before reducing the image.
+
+The [interaction test](../apps/scanna/src/desktop/layout/peripherals/print/interaction.rs) corrects a range, changes pages and returns from the enlarged preview at 150 percent scale.
+
+The [desktop scenario](../apps/scanna/examples/verify_desktop.rs) also exercises `Alt+Right`, `Alt+V`, Page Down and the current page option.
+
+The sample portrait grew from about 178 to 716 logical points wide and remained centered to within one physical pixel across all eight layouts.
+
+The [command tests](../apps/scanna/tests/commands/print_preview.rs) reject conflicting options and existing destinations before acquisition.
+
+Both programs in each extracted archive produced four rotated 820 by 660 views from a duplex sample with two areas per side.
+
+Stopping a manual series early preserved two 660 by 820 views in an encrypted PDF without running the saved profile's program.
+
+MuPDF on Windows and Poppler on Ubuntu rejected an incorrect password and found no text layer in the previews.
+
+The [private CUPS test](../apps/scanna/tests/cups.rs) verified an empty queue after preview and identical PDF bytes in the subsequent held job.
+
+Printer margins, physical output and driver scaling require separate checks.
+
 ## Print submission
 
 The [Linux print test](../apps/scanna/tests/cups.rs) starts a separate [CUPS scheduler](https://openprinting.github.io/cups/doc/man-cupsd.html) on a private Unix socket.
@@ -799,7 +872,7 @@ The script closes the window with Escape before submitting anything.
 
 The two themes on Windows, X11, X11 at 150 percent and Wayland yielded eight range frames and eight group frames.
 The first capital in the field label and the first digit or capital in the field had matching vertical ink centers in all 16 frames.
-The strongest error text pixels measured 6.91 to 6.94 against the light background and 8.51 against the dark background.
+The strongest error text pixels measured 6.91 to 6.96 against the light background and 8.51 against the dark background.
 These ratios use the [relative luminance formula](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) and exclude the partially blended glyph edges.
 These checks cover Windows discovery and CUPS submission.
 They leave physical output and Windows job submission for separate verification.
@@ -879,10 +952,10 @@ The link measured 7.09 and 8.66 to 1.
 The selected text measured at least 5.43 and 5.18 to 1.
 The sampled selection background disappeared completely after the reset.
 
-In the File menu, the two new export labels were 32 logical points apart at both tested scales.
+In the File menu, the two export labels were 38 logical points apart at both tested scales.
 The first capital in **Export searchable PDF** aligned with the initial P in PDF.
 The initial capitals in **Export** and its keyboard shortcut also aligned.
-The minimum contrast among those menu samples was 8.38 to 1 in the light theme and 9.59 to 1 in the dark theme.
+The minimum contrast among those menu samples was 8.51 to 1 in the light theme and 9.59 to 1 in the dark theme.
 
 ### Applying and restoring corrections
 
