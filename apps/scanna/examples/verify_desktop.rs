@@ -25,6 +25,7 @@ const RECEIPTS: &str = "Receipts for October 2026";
 const SELECT: &str = "Select pages";
 const MOVE: &str = "Move pages";
 const PRINT: &str = "Print document";
+const READING: &str = "Recognized text";
 const CONFIRM: &str = "Close document";
 const SECRET: &str = "scanna-synthetic-test";
 const SECURE_BATCH: &str = "Save protected PDFs";
@@ -69,6 +70,7 @@ struct Scenario {
     step: usize,
     print_step: usize,
     book_step: usize,
+    reading_step: usize,
     protection_parent: Option<egui::Pos2>,
     original: Option<PathBuf>,
     ordered_pages: Vec<PathBuf>,
@@ -138,7 +140,7 @@ impl Scenario {
         ));
     }
 
-    fn enter_page_number(&self, window: &str, value: &str) {
+    fn enter_text(&self, window: &str, value: &str) {
         *self.child_key.lock().unwrap() =
             Some((ViewportId::from_hash_of(window), Event::Text(value.into())));
     }
@@ -286,6 +288,91 @@ impl Scenario {
         Ok(false)
     }
 
+    fn check_reading(
+        &mut self,
+        ctx: &egui::Context,
+        input: &mut egui::RawInput,
+        command: Modifiers,
+    ) -> Result<bool> {
+        let id = ViewportId::from_hash_of(READING);
+        let view = self.workspace.recognized_page();
+        if self.reading_step == 21 {
+            ensure!(view.is_none(), "Reading window remained open");
+            self.send_main(input, command, Key::Z);
+            self.reading_step += 1;
+            return Ok(false);
+        }
+        if self.reading_step == 22 {
+            ensure!(
+                self.workspace.document().output_views().count() == 5,
+                "Undo lost a source"
+            );
+            println!("Verified reading navigation, correction, refresh and crop undo");
+            return Ok(true);
+        }
+        let (number, text) = view.context("No reading window")?;
+        let page = number.index();
+        match self.reading_step {
+            0 => {
+                check_center(input, READING)?;
+                ensure!(page == 0 && text.contains("Scanna"), "Missing first page");
+                self.capture(ctx, "ocr", id);
+            }
+            1 => self.send_to(READING, Modifiers::ALT, Key::E),
+            2 => self.send_to(READING, command, Key::A),
+            3 => self.enter_text(READING, "Corrected first page"),
+            4 => {
+                ensure!(text == "Corrected first page", "Text correction was lost");
+                self.send_to(READING, Modifiers::ALT, Key::ArrowRight);
+            }
+            5 => {
+                ensure!(page == 1 && !text.contains("Corrected"), "Page mix-up");
+                self.send_to(READING, Modifiers::ALT, Key::ArrowLeft);
+            }
+            6 => {
+                ensure!(
+                    page == 0 && text.contains("Corrected"),
+                    "Page edit lost on return"
+                );
+                self.send_main(input, command | Modifiers::SHIFT, Key::B);
+            }
+            7 => {
+                ensure!(
+                    self.workspace.document().output_views().count() == 6,
+                    "Missing spread"
+                );
+                self.capture(ctx, "ocr-changed", id);
+            }
+            8 => self.send_main(input, command | Modifiers::SHIFT, Key::T),
+            9 => {
+                ensure!(text.contains("Corrected"), "Repeated command erased edits");
+                self.send_to(READING, Modifiers::ALT, Key::U);
+            }
+            10 => self.capture(ctx, "ocr-replace", id),
+            11 => self.send_to(READING, Modifiers::ALT, Key::K),
+            12 => {
+                ensure!(text.contains("Corrected"), "Keep edits failed");
+                self.send_to(READING, Modifiers::ALT, Key::U);
+            }
+            13 => self.send_to(READING, Modifiers::ALT, Key::R),
+            14 => {
+                ensure!(
+                    !text.contains("Corrected"),
+                    "The new reading did not replace edits"
+                );
+                self.capture(ctx, "ocr-refreshed", id);
+            }
+            15..=19 => self.send_to(READING, Modifiers::ALT, Key::ArrowRight),
+            20 => {
+                ensure!(page == 5, "The sixth output page is unreachable");
+                self.send_to(READING, Modifiers::NONE, Key::Escape);
+            }
+            _ => anyhow::bail!("Unexpected reading step"),
+        }
+        self.reading_step += 1;
+        Ok(false)
+    }
+
     fn check_print(
         &mut self,
         ctx: &egui::Context,
@@ -301,13 +388,13 @@ impl Scenario {
                 self.capture(ctx, "print", window);
             }
             1 => self.send_to(PRINT, Modifiers::ALT, Key::R),
-            2 => self.enter_page_number(PRINT, "1, 6"),
+            2 => self.enter_text(PRINT, "1, 6"),
             3 => {
                 ensure!(count == Some(0), "An invalid range selected pages");
                 self.capture(ctx, "print-range-error", window);
             }
             4 => self.send_to(PRINT, command, Key::A),
-            5 => self.enter_page_number(PRINT, "5, 1, 3-5"),
+            5 => self.enter_text(PRINT, "5, 1, 3-5"),
             6 => {
                 ensure!(count == Some(4), "Wrong print range count {count:?}");
                 self.capture(ctx, "print-range", window);
@@ -767,8 +854,9 @@ impl Scenario {
             }
             67 => Some((command | Modifiers::SHIFT, Key::T)),
             68 => {
-                check_center(input, "Recognized text")?;
-                self.capture(ctx, "ocr", ViewportId::from_hash_of("Recognized text"));
+                if !self.check_reading(ctx, input, command)? {
+                    return Ok(false);
+                }
                 Some((command | Modifiers::SHIFT, Key::G))
             }
             69 => {
@@ -927,7 +1015,7 @@ impl Scenario {
                 None
             }
             93 => {
-                self.enter_page_number(SELECT, "1,4");
+                self.enter_text(SELECT, "1,4");
                 None
             }
             94 => {
@@ -949,7 +1037,7 @@ impl Scenario {
                 None
             }
             97 => {
-                self.enter_page_number(SELECT, "3, 1, 3");
+                self.enter_text(SELECT, "3, 1, 3");
                 None
             }
             98 => {
@@ -1014,7 +1102,7 @@ impl Scenario {
             }
             105 => {
                 check_center(input, MOVE)?;
-                self.enter_page_number(MOVE, "2");
+                self.enter_text(MOVE, "2");
                 None
             }
             106 => {
@@ -1068,7 +1156,7 @@ impl Scenario {
             113 => Some((Modifiers::NONE, Key::P)),
             114 => {
                 check_center(input, SELECT)?;
-                self.enter_page_number(SELECT, "2");
+                self.enter_text(SELECT, "2");
                 None
             }
             115 => {
@@ -1508,6 +1596,7 @@ fn main() -> Result<()> {
                 step: 0,
                 print_step: 0,
                 book_step: 0,
+                reading_step: 0,
                 protection_parent: None,
                 original: None,
                 ordered_pages: Vec::new(),
