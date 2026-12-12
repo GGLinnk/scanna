@@ -4497,6 +4497,7 @@ dependencies = [
  "hex",
  "image",
  "lopdf",
+ "rustix 1.1.6",
  "scanna",
  "serde_json",
  "sha2",

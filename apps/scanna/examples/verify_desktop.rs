@@ -1,6 +1,9 @@
 //! Exercises real native viewports with scripted, process-local egui events.
 #![forbid(unsafe_code)]
 
+#[cfg(target_os = "linux")]
+#[path = "verify_desktop/linux.rs"]
+mod linux;
 #[cfg(windows)]
 #[path = "verify_desktop/windows.rs"]
 mod windows;
@@ -118,7 +121,7 @@ fn child_input_discards_unscripted_edits_without_stealing_another_windows_event(
 
 #[derive(Parser)]
 struct Arguments {
-    /// Request a private Windows desktop or confirm a dedicated display on other systems.
+    /// Use a private Windows desktop, a headless Linux display or a dedicated macOS session.
     #[arg(long, required = true)]
     isolated_desktop: bool,
     /// Output folder for images of the synthetic session.
@@ -2488,6 +2491,8 @@ impl eframe::App for Scenario {
 fn main() -> Result<()> {
     let args = Arguments::parse();
     ensure!(args.isolated_desktop, "A private display is required");
+    #[cfg(target_os = "linux")]
+    linux::verify().context("Refusing to open windows without a confirmed headless display")?;
     let fixture = tempfile::tempdir()?;
     #[cfg(windows)]
     let _desktop = windows::isolate(&fixture)?;

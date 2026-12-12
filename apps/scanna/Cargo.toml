@@ -36,6 +36,9 @@ tempfile.workspace = true
 egui_kittest.workspace = true
 lopdf.workspace = true
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+rustix.workspace = true
+
 [target.'cfg(windows)'.dev-dependencies]
 winsafe.workspace = true
 
