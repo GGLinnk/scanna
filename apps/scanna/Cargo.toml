@@ -36,6 +36,9 @@ tempfile.workspace = true
 egui_kittest.workspace = true
 lopdf.workspace = true
 
+[target.'cfg(windows)'.dev-dependencies]
+winsafe.workspace = true
+
 [[example]]
 name = "verify_desktop"
 required-features = ["desktop"]
