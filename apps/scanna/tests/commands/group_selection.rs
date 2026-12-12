@@ -191,3 +191,84 @@ fn duplex_groups_keep_face_order_after_removing_each_blank_region() {
         }
     }
 }
+
+#[test]
+fn book_spread_keeps_odd_center_pixels_and_rotates_each_half_separately() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let image = image::RgbImage::from_fn(81, 65, |x, y| image::Rgb([x as u8, y as u8, 41]));
+    image.save(root.join("spread.png")).unwrap();
+    let original = fs::read(root.join("spread.png")).unwrap();
+    success(
+        root,
+        &[
+            "convert",
+            "spread.png",
+            "--book-spread",
+            "--rotate",
+            "270",
+            "-o",
+            "pair.tiff",
+        ],
+        b"",
+    );
+    let batch = ImportBatch::from_paths(vec![root.join("pair.tiff")]);
+    assert!(batch.failures.is_empty());
+    assert_eq!(batch.pages.len(), 2);
+    for (view, (x, width)) in batch.pages.iter().zip([(0, 41), (41, 40)]) {
+        let half = image::imageops::crop_imm(&image, x, 0, width, 65).to_image();
+        assert_eq!(
+            view.render().unwrap().into_rgb8(),
+            image::imageops::rotate270(&half)
+        );
+    }
+    let before = fs::read(root.join("pair.tiff")).unwrap();
+    let result = run(
+        root,
+        &[
+            "convert",
+            "spread.png",
+            "--book-spread",
+            "--region",
+            "0,0,1,1",
+            "-o",
+            "pair.tiff",
+        ],
+        b"",
+    );
+    assert_eq!(result.status.code(), Some(2));
+    assert_eq!(fs::read(root.join("pair.tiff")).unwrap(), before);
+    assert_eq!(fs::read(root.join("spread.png")).unwrap(), original);
+}
+
+#[test]
+fn book_spread_uses_each_page_number_once_in_a_manual_series() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    success(
+        root,
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--series",
+            "2",
+            "--book-spread",
+            "--groups",
+            "First,First,Second,Second",
+            "--folder",
+            "grouped",
+            "--name",
+            "{group}",
+            "--format",
+            "tiff",
+        ],
+        b"\n",
+    );
+    for name in ["First", "Second"] {
+        assert_eq!(
+            sizes(&root.join(format!("grouped/{name}.tiff"))),
+            [[660, 820]; 2]
+        );
+    }
+}
