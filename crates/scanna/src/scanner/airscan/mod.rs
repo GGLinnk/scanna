@@ -87,3 +87,30 @@ pub(super) fn sources(base: &str) -> Result<Vec<Source>, ScannerError> {
         .map(|input| input.source)
         .collect())
 }
+
+pub(super) fn matches(
+    source: &Source,
+    id: &str,
+    resolution: Option<i32>,
+    color: Option<i32>,
+) -> bool {
+    let same_input = source.id == id
+        || (defaults::INPUTS.iter().any(|(_, base, _)| id == *base)
+            && source
+                .id
+                .split_once('-')
+                .is_some_and(|(base, _)| base == id));
+    same_input
+        && resolution.is_none_or(|value| {
+            source
+                .resolution
+                .as_ref()
+                .is_some_and(|c| c.values.nearest(value) == value)
+        })
+        && color.is_none_or(|value| {
+            source
+                .color
+                .as_ref()
+                .is_some_and(|c| c.values.nearest(value) == value)
+        })
+}
