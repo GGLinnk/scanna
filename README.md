@@ -121,6 +121,11 @@ A preview of the scanner bed sets the frame for the next scan.
 Use **Areas** to set multiple regions in reading order.
 If a scan stops, the desktop counts the pages it kept after splitting each captured sheet.
 A sheet with two regions contributes two pages.
+The series counter shows completed scans or feeder batches separately from the pages still in the document.
+Splitting, removing or restoring pages changes only the page total.
+A partial transfer or a cleanup failure stops automatic saving of the affected series or feeder batch.
+Review the retained pages before exporting them manually.
+Earlier files stay in place.
 Open **Details** to review the error and the suggested recovery steps.
 Check both faces of the last duplex sheet before reloading the feeder.
 Open the pixel dimensions under the preview to enter the crop origin and size.
@@ -390,7 +395,10 @@ Keep deployment variables scoped to the process that needs them, especially outp
 
 **Scan > Use image as scanner** sets a repeatable source for preview, scan and series operations.
 Each acquisition reads the current contents of the selected file.
-A TIFF preview shows its first page and a full scan returns every page in order.
+A TIFF preview stops after the first page.
+A full scan reads one page at a time in file order.
+If a later page is unreadable or cannot fit the requested physical scan area, Scanna keeps the completed crops.
+The console [recovers those pages](#failed-scan-exports) and returns an error.
 Saved profiles store the local file URL, including its path.
 
 ### Scan into an existing document
@@ -979,10 +987,16 @@ Pass `std::time::Duration::ZERO` for manual cancellation only.
 Direct SANE access remains available without registration.
 Use `ScanTask::start` and poll it from a running event loop for non-blocking acquisition.
 Attach a `ScanPreview::on_page` callback to receive completed physical pages before the batch ends.
+If the worker exits without sending a result, `ScanTask::poll` returns the confirmed pages once with an interruption in `Acquisition::issue`.
+A disconnected task with no confirmed pages returns `ScannerError::Interrupted`.
+The desktop follows the same rule and never adds a scanner bed preview to the document.
+Recovery requires the application process to stay open.
 Use `ScanProfile::acquire` on a worker thread for overlapping feeder acquisition and recognition.
 Inspect the partial result before calling `ScanProfile::process` to prepare logical pages.
 Call `ScanSeries::begin_flatbed` with an optional scan limit or `ScanSeries::begin_feeder` for repeated batches.
 Call `start_transfer` before acquisition and `record` with the number of retained output pages.
+In an editor, call `ScanSeries::tag` on new pages before adding them to the document.
+After edits, pass the whole document to `ScanSeries::recount` to update the page count without changing the timer.
 Call `finish_capture` once per successful flatbed scan or nonempty feeder batch.
 If another scan is allowed, call `schedule_next` and use `remaining`, `pause` and `resume` to control the countdown.
 An empty feeder poll only needs `schedule_next`.
@@ -998,6 +1012,9 @@ Call `ModelWorker::enable` once with an absolute path to the matching Scanna exe
 Use `ImageModel::open` to reuse a model in the calling application.
 Use `ScanProfile::save_batch_protected` for grouped PDFs with a password supplied at export time.
 A local image conversion needs no scanner.
+Use `ImportBatch::visit_path` to process pages as they decode.
+Return `ControlFlow::Break` with the desired result to stop before the next TIFF directory.
+Use `ImportBatch::from_paths` to collect all readable pages and any errors across files.
 
 ```rust
 use scanna::{ExportFormat, ImportBatch};
