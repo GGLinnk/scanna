@@ -24,6 +24,7 @@ pub(super) struct Capture {
     pub dpi: Option<i32>,
     pub area: Option<scanna::ScanArea>,
     pub page_limit: Option<u32>,
+    pub back: scanna::DuplexBack,
     pub progress: Option<Progress>,
     pub group_controls: bool,
     pub color: Option<String>,
@@ -39,6 +40,9 @@ impl Capture {
         save: impl FnMut(Vec<Page>, &ScanProfile) -> Result<()>,
     ) -> Result<(Vec<Page>, Completion)> {
         let source = self.prepare(profile)?;
+        if self.back != scanna::DuplexBack::AsScanned && !(source.feeder && source.duplex) {
+            bail!("Choose a duplex feeder to use --rotate-backs");
+        }
         if let Some(edit) = edit {
             *profile = edit.prepare(profile)?;
         }
@@ -63,16 +67,16 @@ impl Capture {
         let signal = Arc::clone(&cancel);
         ctrlc::set_handler(move || signal.store(true, Ordering::Relaxed))?;
         let mut pages = Vec::new();
-        let completion = collect(
-            series,
-            profile,
-            &cancel,
-            self.progress.as_ref(),
-            Controls::new(self.group_controls),
-            &mut pages,
-            save,
-        )
-        .unwrap_or_else(Completion::Failed);
+        let completion = self
+            .collect(
+                series,
+                profile,
+                &cancel,
+                Controls::new(self.group_controls),
+                &mut pages,
+                save,
+            )
+            .unwrap_or_else(Completion::Failed);
         Ok((pages, completion))
     }
 
@@ -151,74 +155,76 @@ impl Capture {
         profile.request = Some(request);
         Ok(source)
     }
-}
 
-fn collect(
-    mut series: Option<ScanSeries>,
-    profile: &ScanProfile,
-    cancel: &Arc<AtomicBool>,
-    progress: Option<&Progress>,
-    mut controls: Controls,
-    pages: &mut Vec<Page>,
-    mut save: impl FnMut(Vec<Page>, &ScanProfile) -> Result<()>,
-) -> Result<Completion> {
-    let repeated = series.as_ref().and_then(ScanSeries::batches).is_some();
-    loop {
-        if cancel.load(Ordering::Relaxed) {
-            return Err(Interrupted.into());
-        }
-        if let Some(session) = &mut series {
-            session.start_transfer();
-        }
-        let mut empty = true;
-        let mut events = ScanPreview::new(|_| {});
-        if let Some(progress) = progress {
-            events = progress.observe(events);
-        }
-        let current = series.as_ref().map_or(profile, ScanSeries::profile);
-        match current.acquire(Arc::clone(cancel), events) {
-            Err(scanna::ScannerError::FeederEmpty) if repeated => {}
-            Err(_) if cancel.load(Ordering::Relaxed) => return Err(Interrupted.into()),
-            Err(error) => return Err(error.into()),
-            Ok(report) => {
-                empty = report.batch.pages.is_empty();
-                if !empty {
-                    let before = pages.len();
-                    current.process_into(report.batch.pages, pages)?;
-                    if let Some(session) = &mut series {
-                        session.record(pages.len() - before);
+    fn collect(
+        &self,
+        mut series: Option<ScanSeries>,
+        profile: &ScanProfile,
+        cancel: &Arc<AtomicBool>,
+        mut controls: Controls,
+        pages: &mut Vec<Page>,
+        mut save: impl FnMut(Vec<Page>, &ScanProfile) -> Result<()>,
+    ) -> Result<Completion> {
+        let repeated = series.as_ref().and_then(ScanSeries::batches).is_some();
+        loop {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(Interrupted.into());
+            }
+            if let Some(session) = &mut series {
+                session.start_transfer();
+            }
+            let mut empty = true;
+            let mut events = ScanPreview::new(|_| {});
+            if let Some(progress) = &self.progress {
+                events = progress.observe(events);
+            }
+            let current = series.as_ref().map_or(profile, ScanSeries::profile);
+            match current.acquire_with_back_side(self.back, Arc::clone(cancel), events) {
+                Err(scanna::ScannerError::FeederEmpty) if repeated => {}
+                Err(_) if cancel.load(Ordering::Relaxed) => return Err(Interrupted.into()),
+                Err(error) => return Err(error.into()),
+                Ok(report) => {
+                    empty = report.batch.pages.is_empty();
+                    if !empty {
+                        let before = pages.len();
+                        current.process_into(report.batch.pages, pages)?;
+                        if let Some(session) = &mut series {
+                            session.record(pages.len() - before);
+                        }
+                    }
+                    if report.canceled || cancel.load(Ordering::Relaxed) {
+                        return Err(Interrupted.into());
+                    }
+                    if let Some((path, error)) = report.batch.failures.into_iter().next() {
+                        return Err(error).with_context(|| path.display().to_string());
+                    }
+                    if let Some(error) = report.issue
+                        && !(repeated
+                            && empty
+                            && matches!(error, scanna::ScannerError::FeederEmpty))
+                    {
+                        return Err(error.into());
+                    }
+                    if empty && !repeated {
+                        bail!("The scanner returned no pages");
                     }
                 }
-                if report.canceled || cancel.load(Ordering::Relaxed) {
-                    return Err(Interrupted.into());
-                }
-                if let Some((path, error)) = report.batch.failures.into_iter().next() {
-                    return Err(error).with_context(|| path.display().to_string());
-                }
-                if let Some(error) = report.issue
-                    && !(repeated && empty && matches!(error, scanna::ScannerError::FeederEmpty))
-                {
-                    return Err(error.into());
-                }
-                if empty && !repeated {
-                    bail!("The scanner returned no pages");
-                }
             }
-        }
-        if repeated && !pages.is_empty() {
-            save(
-                std::mem::take(pages),
-                series.as_ref().map_or(profile, ScanSeries::profile),
-            )?;
-        }
-        let Some(session) = &mut series else {
-            return Ok(Completion::Complete);
-        };
-        if !empty && !session.finish_capture() {
-            return Ok(Completion::Complete);
-        }
-        if !controls.advance(session, cancel)? {
-            return Ok(Completion::Stopped);
+            if repeated && !pages.is_empty() {
+                save(
+                    std::mem::take(pages),
+                    series.as_ref().map_or(profile, ScanSeries::profile),
+                )?;
+            }
+            let Some(session) = &mut series else {
+                return Ok(Completion::Complete);
+            };
+            if !empty && !session.finish_capture() {
+                return Ok(Completion::Complete);
+            }
+            if !controls.advance(session, cancel)? {
+                return Ok(Completion::Stopped);
+            }
         }
     }
 }

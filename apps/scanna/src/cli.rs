@@ -197,6 +197,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             region,
             book_spread,
             page_region,
+            rotate_backs,
             rotate,
             detection,
             recognition,
@@ -207,6 +208,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             json,
         })) => {
             let mut pages = import(images)?;
+            back_side(rotate_backs).apply(&mut pages);
             arguments::PageRegion::apply(&page_region, &mut pages)?;
             if let Some(selection) = select_pages {
                 selection.retain(&mut pages)?;
@@ -309,6 +311,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
         })) => {
             let mut profile = options.profile(false, config)?;
             let mut pages = import(images)?;
+            back_side(options.rotate_backs).apply(&mut pages);
             arguments::PageRegion::apply(&page_region, &mut pages)?;
             if !input_group.is_empty() {
                 if input_group.len() != pages.len() {
@@ -385,6 +388,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             let job = capture::Capture {
                 area: scan_area,
                 page_limit: pages,
+                back: back_side(options.rotate_backs),
                 progress: progress.then(capture::Progress::start).transpose()?,
                 group_controls: profile.batch.per_group
                     && options.groups.is_empty()
@@ -655,6 +659,14 @@ impl Options {
         } else {
             result
         }
+    }
+}
+
+fn back_side(rotate: bool) -> scanna::DuplexBack {
+    if rotate {
+        scanna::DuplexBack::Rotate180
+    } else {
+        scanna::DuplexBack::AsScanned
     }
 }
 

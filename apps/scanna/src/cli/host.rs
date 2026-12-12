@@ -36,6 +36,14 @@ pub(crate) struct Request {
     /// Limit feeder faces per job. Use zero to clear a profile limit.
     #[arg(env = "SCANNA_PLUGIN_PAGES", hide_env_values = true, long, requires = "out", value_parser = clap::value_parser!(u32).range(0..=2147483647))]
     pages: Option<u32>,
+    /// Correct upside-down backs on a duplex feeder before cropping.
+    #[arg(
+        long,
+        env = "SCANNA_PLUGIN_ROTATE_BACKS",
+        hide_env_values = true,
+        requires = "out"
+    )]
+    rotate_backs: bool,
     /// Select a profile by name instead of the active one.
     #[arg(
         env = "SCANNA_PLUGIN_PROFILE",
@@ -125,6 +133,7 @@ impl Request {
         let job = Capture {
             area: None,
             page_limit: self.pages,
+            back: super::back_side(self.rotate_backs),
             progress: None,
             group_controls: false,
             device,

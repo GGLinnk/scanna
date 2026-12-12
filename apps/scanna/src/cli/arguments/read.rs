@@ -25,6 +25,9 @@ pub(crate) struct ReadArgs {
         conflicts_with = "region"
     )]
     pub book_spread: bool,
+    /// Turn even input pages 180 degrees before selection, cropping and recognition.
+    #[arg(long, env = "SCANNA_READ_ROTATE_BACKS", hide_env_values = true)]
+    pub rotate_backs: bool,
     /// Override the default crops on one original input page. Repeat in output order.
     #[arg(
         long,

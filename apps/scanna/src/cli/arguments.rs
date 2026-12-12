@@ -406,6 +406,10 @@ pub(crate) struct Options {
         conflicts_with = "region"
     )]
     pub book_spread: bool,
+    /// Turn duplex backs 180 degrees before selection, cropping and blank removal.
+    /// Input files must alternate fronts and backs, starting with a front.
+    #[arg(long, env = "SCANNA_ROTATE_BACKS", hide_env_values = true)]
+    pub rotate_backs: bool,
     /// Produce a searchable PDF with local text recognition.
     #[arg(
         env = "SCANNA_OCR",
