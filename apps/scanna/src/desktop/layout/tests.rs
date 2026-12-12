@@ -214,6 +214,52 @@ fn compact_workspace_keeps_the_selected_page_and_its_editing_tools_in_view() {
 }
 
 #[test]
+fn idle_panels_and_tool_groups_do_not_draw_reading_dividers() {
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        for size in [MIN_WINDOW_SIZE, crate::desktop::WINDOW_SIZE] {
+            for scale in [1., 1.25, 1.5, 2.] {
+                let context = egui::Context::default();
+                context.set_theme(appearance);
+                theme::configure(&context);
+                let mut workspace = Workspace::empty();
+                let mut input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size.into())),
+                    ..Default::default()
+                };
+                input
+                    .viewports
+                    .get_mut(&egui::ViewportId::ROOT)
+                    .unwrap()
+                    .native_pixels_per_point = Some(scale);
+                let output = context.run_ui(input, |ui| super::draw(&mut workspace, ui));
+                let colors = theme::palette(&context);
+                let mut active_tab = false;
+                for item in &output.shapes {
+                    if let egui::Shape::LineSegment {
+                        points: [a, b],
+                        stroke,
+                    } = &item.shape
+                    {
+                        if a.y == b.y
+                            && stroke.color == colors.accent
+                            && a.distance(*b) > theme::FIELD_HEIGHT
+                        {
+                            active_tab = true;
+                        }
+                        assert!(
+                            stroke.color != colors.divider || a.distance(*b) < theme::SECTION_SPACE,
+                            "Idle separator at {a:?} to {b:?} in {size:?} at {scale}"
+                        );
+                    }
+                }
+                assert!(active_tab, "The active tab lost its underline at {scale}");
+                output.drop_without_applying_deltas();
+            }
+        }
+    }
+}
+
+#[test]
 fn toolbar_and_capture_actions_share_a_visible_vertical_center() {
     for appearance in [egui::Theme::Light, egui::Theme::Dark] {
         for scale in [1.0, 1.25, 1.5, 2.0] {
