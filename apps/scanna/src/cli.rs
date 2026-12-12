@@ -262,12 +262,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 selection.retain(&mut pages)?;
             }
             let pages = profile.process(pages)?;
-            options.save(
-                pages,
-                &profile,
-                password.as_ref().map(|p| p.as_str()),
-                &capture::Completion::Complete,
-            )
+            options.save(pages, &profile, password.as_ref().map(|p| p.as_str()), None)
         }
         Some(Command::Scan(arguments::ScanArgs {
             device,
@@ -311,7 +306,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                     pages,
                     profile,
                     password.as_ref().map(|p| p.as_str()),
-                    &capture::Completion::Complete,
+                    Some(&capture::Completion::Complete),
                 )
             })?;
             if job.batches.is_some() && pages.is_empty() {
@@ -326,19 +321,23 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 return Err(error);
             }
             let count = pages.len();
-            options.save(
+            let saved = options.save(
                 pages,
                 &profile,
                 password.as_ref().map(|p| p.as_str()),
-                &completion,
-            )?;
+                Some(&completion),
+            );
             if let capture::Completion::Failed(error) = completion {
-                return Err(error.context(format!(
-                    "Scan incomplete. Recovered {count} {}",
-                    if count == 1 { "page" } else { "pages" }
-                )));
+                let message = match saved {
+                    Ok(()) => format!(
+                        "Scan incomplete. Recovered {count} {}",
+                        if count == 1 { "page" } else { "pages" }
+                    ),
+                    Err(failure) => format!("Scan incomplete. {failure:#}"),
+                };
+                return Err(error.context(message));
             }
-            Ok(())
+            saved
         }
     }
 }
@@ -499,9 +498,12 @@ impl Options {
         mut pages: Vec<Page>,
         profile: &ScanProfile,
         password: Option<&str>,
-        completion: &capture::Completion,
+        capture: Option<&capture::Completion>,
     ) -> Result<()> {
-        let partial = !matches!(completion, capture::Completion::Complete);
+        let partial = matches!(
+            capture,
+            Some(capture::Completion::Stopped | capture::Completion::Failed(_))
+        );
         if pages.is_empty() {
             bail!("No pages remain after processing");
         }
@@ -544,6 +546,15 @@ impl Options {
             if !self.groups.is_empty() {
                 if self.groups.len() < pages.len() || (!partial && self.groups.len() != pages.len())
                 {
+                    // Imports can be read again. A scanner may already have fed the entire stack.
+                    if capture.is_some() {
+                        let paths = profile
+                            .recover_ungrouped(&pages, password)
+                            .context("Cannot match the group names or save the completed scans")?;
+                        for path in paths {
+                            eprintln!("Recovered without groups at {}", path.display());
+                        }
+                    }
                     bail!("Supply one group name per output page");
                 }
                 for (page, name) in pages.iter_mut().zip(&self.groups) {

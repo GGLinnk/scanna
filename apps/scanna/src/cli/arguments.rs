@@ -364,6 +364,7 @@ pub(crate) struct Options {
     pub orientation: Option<String>,
     #[arg(env = "SCANNA_PROFILE", hide_env_values = true, short, long)]
     pub profile: Option<String>,
+    /// Give every output page the same group name, including pages from separate regions.
     #[arg(env = "SCANNA_GROUP", hide_env_values = true, long)]
     pub group: Option<String>,
     /// Normalized left,top,right,bottom. Repeat for multiple crops per sheet.
