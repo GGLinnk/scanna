@@ -421,3 +421,30 @@ fn shift_selection_does_not_consume_text_field_events() {
     assert!(w.edits.marked.is_empty());
     assert_eq!(w.document.selection(), Some(0));
 }
+
+#[test]
+fn the_group_finder_and_ungroup_actions_follow_live_membership() {
+    let ctx = egui::Context::default();
+    let mut w = Workspace::empty();
+    for _ in 0..3 {
+        w.receive_test_scan(&ctx);
+    }
+    send(&mut w, &ctx, Modifiers::COMMAND, Some(Key::J));
+    assert!(w.edits.group_finder.is_none());
+    w.document.assign_group(&[0, 2], "Travel");
+    w.select(1, &ctx);
+    assert!(!Ungroup.enabled(&w));
+    send(&mut w, &ctx, Modifiers::COMMAND, Some(Key::J));
+    assert!(w.edits.group_finder.take().is_some());
+    send(&mut w, &ctx, Modifiers::ALT, Some(Key::E));
+    send(&mut w, &ctx, Modifiers::NONE, Some(Key::S));
+    assert!(w.edits.group_finder.is_some());
+    assert!(w.select_group("Travel", &ctx));
+    send(&mut w, &ctx, Modifiers::ALT, Some(Key::E));
+    send(&mut w, &ctx, Modifiers::NONE, Some(Key::N));
+    assert!(w.document.groups().is_empty());
+    assert!(!SelectGroup.enabled(&w));
+    w.undo(&ctx);
+    assert_eq!(w.document.group_counts(), [("Travel", 2)]);
+    assert_eq!(w.indices(), [0, 2]);
+}
