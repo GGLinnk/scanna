@@ -32,7 +32,17 @@ fn the_received_back_turns_before_the_airscan_callback_and_the_next_front_stays_
     simulate(Some(4), 4, scanna::DuplexBack::Rotate180);
 }
 
+#[test]
+fn streamed_network_jobs_count_owned_sides_at_the_limit_and_after_an_incomplete_pair() {
+    deliver(Some(2), 2, scanna::DuplexBack::Rotate180, true);
+    deliver(None, 1, scanna::DuplexBack::AsScanned, true);
+}
+
 fn simulate(limit: Option<u32>, faces: u32, back: scanna::DuplexBack) {
+    deliver(limit, faces, back, false);
+}
+
+fn deliver(limit: Option<u32>, faces: u32, back: scanna::DuplexBack, streaming: bool) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let device = Scanner::airscan(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
     let server = std::thread::spawn(move || {
@@ -114,17 +124,35 @@ fn simulate(limit: Option<u32>, faces: u32, back: scanna::DuplexBack) {
     });
     let (sender, received) = std::sync::mpsc::channel();
     let preview = ScanPreview::new(|_| {}).on_page(move |page| sender.send(page.clone()).unwrap());
-    let result = if back == scanna::DuplexBack::AsScanned {
-        scanner::acquire(request, Arc::default(), preview).unwrap()
-    } else {
-        scanna::ScanProfile {
+    let (pages, issue) = if streaming {
+        let mut pages = Vec::new();
+        let profile = scanna::ScanProfile {
             request: Some(request),
             ..Default::default()
-        }
-        .acquire_with_back_side(back, Arc::default(), preview)
-        .unwrap()
+        };
+        let report = profile
+            .acquire_with_pages(back, Arc::default(), preview, |number, page| {
+                assert_eq!(number, pages.len() + 1);
+                pages.push(page);
+            })
+            .unwrap();
+        assert_eq!(report.delivered, faces as usize);
+        assert!(report.failures.is_empty() && !report.canceled);
+        (pages, report.issue)
+    } else {
+        let report = if back == scanna::DuplexBack::AsScanned {
+            scanner::acquire(request, Arc::default(), preview).unwrap()
+        } else {
+            scanna::ScanProfile {
+                request: Some(request),
+                ..Default::default()
+            }
+            .acquire_with_back_side(back, Arc::default(), preview)
+            .unwrap()
+        };
+        (report.batch.pages, report.issue)
     };
-    for (index, page) in result.batch.pages.iter().enumerate() {
+    for (index, page) in pages.iter().enumerate() {
         assert!(received.try_recv().unwrap().same_view(page));
         let image = page.render().unwrap().to_rgb8();
         let marker = if index % 2 == 1 && back == scanna::DuplexBack::Rotate180 {
@@ -137,19 +165,14 @@ fn simulate(limit: Option<u32>, faces: u32, back: scanna::DuplexBack) {
     assert!(received.try_recv().is_err());
     if faces == 1 {
         assert!(matches!(
-            result.issue,
+            issue,
             Some(scanna::ScannerError::IncompleteDuplex)
         ));
     } else {
-        assert!(result.issue.is_none(), "{:?}", result.issue);
+        assert!(issue.is_none(), "{issue:?}");
     }
     assert_eq!(
-        result
-            .batch
-            .pages
-            .iter()
-            .map(|p| p.dimensions())
-            .collect::<Vec<_>>(),
+        pages.iter().map(|p| p.dimensions()).collect::<Vec<_>>(),
         &[[3, 10], [4, 10], [5, 10], [6, 10]][..faces as usize]
     );
     server.join().unwrap();
