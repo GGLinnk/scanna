@@ -138,6 +138,14 @@ Open each tool and file chooser in an independent native window centered on the 
 
 Keep the main window usable during directory reads.
 
+Show **Include group names in TIFF** below the destination only for TIFF exports with named pages.
+
+Align the unchecked option, `Alt+G` and a visible privacy notice on one control row.
+
+Reserve the row height from the file list so the save and cancel actions stay in place.
+
+Clear consent after a change to the reviewed pages and cancel any pending replacement when consent changes.
+
 Open **Group for next scans** at 464 by 224 points with a visible field label and a separate pause indicator.
 
 Keep the list of existing groups scrollable after three rows and preserve full names when selected.
