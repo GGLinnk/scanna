@@ -53,7 +53,7 @@ impl ScanProfile {
         {
             return Err(ScannerError::SourceMissing);
         }
-        preview.duplex_back = back;
+        preview.duplex_back = Some(back);
         if request.preview || request.feeder_duplex.is_none() || !self.read_during_transfer() {
             return scanner::acquire(request, cancel, preview);
         }

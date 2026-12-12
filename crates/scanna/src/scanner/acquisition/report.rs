@@ -19,6 +19,7 @@ impl Acquisition {
     ///
     /// Call once after a duplex acquisition, before framing or filtering pages.
     /// Returns the number of skipped sides without changing callback counts.
+    /// A second pass never reinterprets a retained front as a back.
     /// Canceled, failed and incomplete transfers keep every received side.
     pub fn skip_blank_backs(&mut self) -> usize {
         let pages = &mut self.batch.pages;
@@ -29,11 +30,14 @@ impl Acquisition {
         {
             return 0;
         }
+        if !pages.iter().any(|page| page.sheet_side().is_some()) {
+            for (index, page) in pages.iter_mut().enumerate() {
+                page.set_sheet_side(crate::SheetSide::at(index));
+            }
+        }
         let count = pages.len();
-        let mut front = false;
         pages.retain(|page| {
-            front = !front;
-            front || !page.source_is_blank()
+            page.sheet_side() != Some(crate::SheetSide::Back) || !page.source_is_blank()
         });
         count - pages.len()
     }

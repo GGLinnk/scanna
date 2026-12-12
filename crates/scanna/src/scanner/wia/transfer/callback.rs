@@ -118,7 +118,7 @@ mod tests {
         let mut preview = ScanPreview::new(|_| {}).on_page(move |page| {
             send.send(page.dimensions()).unwrap();
         });
-        preview.duplex_back = crate::DuplexBack::Rotate180;
+        preview.duplex_back = Some(crate::DuplexBack::Rotate180);
         let callback: IWiaTransferCallback = Callback {
             streams: streams.clone(),
             cancel: Arc::new(AtomicBool::new(false)),

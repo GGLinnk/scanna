@@ -120,5 +120,6 @@ fn crop(page: Page, area: Option<ScanArea>) -> Result<Page, ScannerError> {
     let image = page.render()?.crop_imm(x, y, width, height);
     let mut cropped = Page::from_image(image, page.name().to_owned())?;
     cropped.set_dpi(Some(dpi));
+    cropped.inherit_origin(&page);
     Ok(cropped)
 }

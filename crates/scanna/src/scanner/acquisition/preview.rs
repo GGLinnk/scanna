@@ -16,7 +16,7 @@ pub type ScanFrame = (RgbaImage, [u32; 2]);
 /// Publishes bounded previews from native transfer callbacks.
 #[derive(Clone)]
 pub struct ScanPreview {
-    pub(crate) duplex_back: super::DuplexBack,
+    pub(crate) duplex_back: Option<super::DuplexBack>,
     publish: Arc<dyn Fn(ScanFrame) + Send + Sync>,
     previous: Arc<Mutex<Option<Instant>>>,
     page: Option<PageCallback>,
@@ -28,7 +28,7 @@ impl ScanPreview {
     /// Connects the scanner to its preview consumer.
     pub fn new(publish: impl Fn(ScanFrame) + Send + Sync + 'static) -> Self {
         Self {
-            duplex_back: super::DuplexBack::default(),
+            duplex_back: None,
             publish: Arc::new(publish),
             previous: Arc::default(),
             page: None,
@@ -69,8 +69,12 @@ impl ScanPreview {
 
     pub(in crate::scanner) fn completed(&self, face: usize, page: &mut Page) {
         // Count physical sides before cleanup or splitting. Each transfer starts at zero.
-        if !face.is_multiple_of(2) {
-            self.duplex_back.turn(page);
+        if let Some(orientation) = self.duplex_back {
+            let side = crate::SheetSide::at(face);
+            page.set_sheet_side(side);
+            if side == crate::SheetSide::Back {
+                orientation.turn(page);
+            }
         }
         if let Some(publish) = &self.page {
             publish(page);

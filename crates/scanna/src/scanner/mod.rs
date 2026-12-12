@@ -105,22 +105,26 @@ pub fn sources(scanner: &Scanner) -> Result<Vec<Source>, ScannerError> {
 }
 
 /// Transfers images directly from the selected scanner source.
+///
+/// Duplex jobs record the [crate::SheetSide] before publishing each completed page.
 pub fn acquire(
     request: ScanRequest,
     cancel: Arc<AtomicBool>,
-    preview: ScanPreview,
+    mut preview: ScanPreview,
 ) -> Result<Acquisition, ScannerError> {
     if !request.valid_limit() {
         return Err(ScannerError::PageLimit);
     }
     let limit = request.page_limit;
     let duplex = request.feeder_duplex == Some(true);
+    preview.duplex_back =
+        (duplex && !request.preview).then(|| preview.duplex_back.unwrap_or_default());
     let mut result = transfer(request, cancel, preview)?;
     if !result.canceled && result.issue.is_none() && result.batch.failures.is_empty() {
         let captured = result.batch.pages.len();
         if limit.is_some_and(|count| captured > count as usize) {
             result.issue = Some(ScannerError::Overrun);
-        } else if duplex && !captured.is_multiple_of(2) {
+        } else if duplex && !captured.is_multiple_of(crate::document::DUPLEX_SIDES) {
             result.issue = Some(ScannerError::IncompleteDuplex);
         }
     }
