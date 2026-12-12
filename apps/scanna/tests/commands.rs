@@ -1,0 +1,163 @@
+//! Launches the compiled binary in an isolated output directory without a desktop or device.
+
+use std::{
+    fs,
+    io::Write,
+    path::Path,
+    process::{Command, Output, Stdio},
+};
+
+fn run(dir: &Path, arguments: &[&str], input: &[u8]) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_scanna"))
+        .current_dir(dir)
+        .args(arguments)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(input).unwrap();
+    child.wait_with_output().unwrap()
+}
+
+fn success(dir: &Path, arguments: &[&str], input: &[u8]) {
+    let result = run(dir, arguments, input);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+}
+
+#[test]
+fn manual_series_stops_at_q_and_keeps_each_region_in_order() {
+    let dir = tempfile::tempdir().unwrap();
+    success(
+        dir.path(),
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--series",
+            "5",
+            "--region",
+            "0,0,0.5,1",
+            "--region",
+            "0.5,0,1,1",
+            "-o",
+            "book.pdf",
+        ],
+        b"\nq\n",
+    );
+    let pdf = lopdf::Document::load(dir.path().join("book.pdf")).unwrap();
+    assert_eq!(pdf.get_pages().len(), 4);
+}
+
+#[test]
+fn timed_flatbed_acquisition_and_grouped_companions() {
+    let dir = tempfile::tempdir().unwrap();
+    success(
+        dir.path(),
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--series",
+            "2",
+            "--interval",
+            "1",
+            "--groups",
+            "One,Two",
+            "--folder",
+            "archive",
+            "--name",
+            "{group}/File {counter:02}",
+            "--also",
+            "png",
+        ],
+        b"",
+    );
+    for entry in ["One", "Two"] {
+        let folder = dir.path().join("archive").join(entry);
+        let pdf = lopdf::Document::load(folder.join("File 01.pdf")).unwrap();
+        assert_eq!(pdf.get_pages().len(), 1);
+        assert!(image::open(folder.join("File 01.png")).is_ok());
+    }
+}
+
+#[test]
+fn two_duplex_batches_write_two_independent_files() {
+    let dir = tempfile::tempdir().unwrap();
+    success(
+        dir.path(),
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--source",
+            "duplex",
+            "--batches",
+            "2",
+            "--folder",
+            "out",
+            "--name",
+            "Batch {counter:02}",
+        ],
+        b"",
+    );
+    for name in ["Batch 01.pdf", "Batch 02.pdf"] {
+        let pdf = lopdf::Document::load(dir.path().join("out").join(name)).unwrap();
+        assert_eq!(pdf.get_pages().len(), 4);
+    }
+}
+
+#[test]
+fn invalid_capture_protects_existing_output_and_a_password_is_not_logged() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("report.pdf");
+    fs::write(&path, b"existing").unwrap();
+    let failed = run(
+        dir.path(),
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--dpi",
+            "775",
+            "-o",
+            "report.pdf",
+        ],
+        b"",
+    );
+    assert!(!failed.status.success());
+    assert_eq!(fs::read(&path).unwrap(), b"existing");
+    let result = run(
+        dir.path(),
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--password-stdin",
+            "-o",
+            "report.pdf",
+        ],
+        b"test-only\n",
+    );
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    for output in [result.stdout, result.stderr] {
+        assert!(!String::from_utf8_lossy(&output).contains("test-only"));
+    }
+    let mut pdf = lopdf::Document::load(&path).unwrap();
+    assert!(pdf.is_encrypted());
+    assert!(pdf.decrypt("wrong").is_err());
+    let pdf = lopdf::Document::load_mem_with_options(
+        &fs::read(path).unwrap(),
+        lopdf::LoadOptions::with_password("test-only"),
+    )
+    .unwrap();
+    assert_eq!(pdf.get_pages().len(), 1);
+}

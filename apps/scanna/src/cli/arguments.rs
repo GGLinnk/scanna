@@ -49,6 +49,12 @@ pub(crate) enum Command {
         /// Number of flatbed acquisitions. Enter advances between pages by default.
         #[arg(long,default_value_t=1,value_parser=clap::value_parser!(u32).range(1..))]
         series: u32,
+        /// Wait for paper after each feeder batch until interrupted.
+        #[arg(long, conflicts_with_all=["series","output","print_to","batches"])]
+        repeat: bool,
+        /// Save this many feeder batches separately, waiting for paper between jobs.
+        #[arg(long,conflicts_with_all=["series","output","print_to"],value_parser=clap::value_parser!(u32).range(1..))]
+        batches: Option<u32>,
         /// Delay in seconds between automatic captures. Zero selects manual advance.
         #[arg(long)]
         interval: Option<u32>,
@@ -93,6 +99,20 @@ pub(crate) struct Options {
     /// Filename template for folder output.
     #[arg(long, requires = "folder")]
     pub name: Option<String>,
+    /// Give each output page a group in page order and export by group.
+    #[arg(
+        long,
+        value_delimiter = ',',
+        conflicts_with = "group",
+        requires = "folder"
+    )]
+    pub groups: Vec<String>,
+    /// Limit pages per multipage output file. Zero disables the limit.
+    #[arg(long, requires = "folder")]
+    pub max_pages: Option<usize>,
+    /// Also save each batch in this format. Repeat for multiple formats.
+    #[arg(long,requires="folder",value_parser=["pdf","png","jpeg","tiff","bmp","webp","gif","txt"])]
+    pub also: Vec<String>,
     /// Native printer queue name.
     #[arg(long)]
     pub print_to: Option<String>,

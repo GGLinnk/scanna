@@ -73,6 +73,8 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             dpi,
             color,
             series,
+            batches,
+            repeat,
             interval,
             options,
         }) => {
@@ -87,8 +89,14 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 dpi,
                 color,
                 series,
+                batches: if repeat { Some(0) } else { batches },
             };
-            let (pages, issue) = job.run(&mut profile)?;
+            let (pages, issue) = job.run(&mut profile, |pages, profile| {
+                options.save(pages, profile, None)
+            })?;
+            if job.batches.is_some() && pages.is_empty() && issue.is_none() {
+                return Ok(());
+            }
             if let Some(error) = issue {
                 if pages.is_empty() {
                     return Err(error);
@@ -188,6 +196,18 @@ impl Options {
         if let Some(template) = &self.name {
             profile.output.template.clone_from(template);
         }
+        if !self.groups.is_empty() {
+            profile.batch.per_group = true;
+        }
+        if let Some(max) = self.max_pages {
+            profile.batch.max_pages = max;
+        }
+        for ext in &self.also {
+            profile
+                .batch
+                .copies
+                .push(ExportFormat::from_path(Path::new(&format!("scan.{ext}")))?);
+        }
         if self.ocr {
             if !matches!(
                 profile.format,
@@ -265,12 +285,15 @@ impl Options {
             }
             .with_context(|| path.display().to_string())?;
         } else {
-            let title = if profile.output.template.contains("{title}") {
-                scanna::LocalOcr::new()?.read(&pages[0])?.text()
-            } else {
-                String::new()
-            };
-            for path in profile.output.save(&pages, profile.format, &title)? {
+            if !self.groups.is_empty() {
+                if self.groups.len() != pages.len() {
+                    bail!("Supply one group name per output page");
+                }
+                for (page, name) in pages.iter_mut().zip(&self.groups) {
+                    page.set_group(name);
+                }
+            }
+            for path in profile.save_batch(&pages, self.profile.as_deref().unwrap_or("Default"))? {
                 println!("{}", path.display());
             }
         }

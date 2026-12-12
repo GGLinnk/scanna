@@ -14,10 +14,15 @@ pub(super) struct Capture {
     pub dpi: Option<i32>,
     pub color: Option<String>,
     pub series: u32,
+    pub batches: Option<u32>,
 }
 
 impl Capture {
-    pub fn run(&self, profile: &mut ScanProfile) -> Result<(Vec<Page>, Option<anyhow::Error>)> {
+    pub fn run(
+        &self,
+        profile: &mut ScanProfile,
+        mut save: impl FnMut(Vec<Page>, &ScanProfile) -> Result<()>,
+    ) -> Result<(Vec<Page>, Option<anyhow::Error>)> {
         let saved = profile.request.as_ref();
         let id = self
             .device
@@ -76,6 +81,49 @@ impl Capture {
         let cancel = Arc::<AtomicBool>::default();
         let signal = cancel.clone();
         ctrlc::set_handler(move || signal.store(true, Ordering::Relaxed))?;
+        if let Some(limit) = self.batches {
+            profile.batch.feeder_limit = limit;
+            let mut session = ScanSeries::begin_feeder(&source, profile.clone())
+                .context("Repeated batches require a feeder source")?;
+            while !cancel.load(Ordering::Relaxed) {
+                let report =
+                    scanner::acquire(request.clone(), cancel.clone(), ScanPreview::new(|_| {}));
+                match report {
+                    Err(scanna::ScannerError::FeederEmpty) => (),
+                    Err(error) => return Err(error.into()),
+                    Ok(report) => {
+                        let empty = report.batch.pages.is_empty();
+                        if !empty {
+                            let pages = profile.process(report.batch.pages)?;
+                            session.record(pages.len());
+                            if !pages.is_empty() {
+                                save(pages, profile)?;
+                            }
+                        }
+                        if let Some((path, error)) = report.batch.failures.into_iter().next() {
+                            return Err(error).with_context(|| path.display().to_string());
+                        }
+                        if report.canceled {
+                            break;
+                        }
+                        if let Some(error) = report.issue
+                            && !(empty && matches!(error, scanna::ScannerError::FeederEmpty))
+                        {
+                            return Err(error.into());
+                        }
+                        if !empty && !session.finish_batch() {
+                            break;
+                        }
+                    }
+                }
+                let delay = session.feeder_delay();
+                let start = std::time::Instant::now();
+                while start.elapsed() < delay && !cancel.load(Ordering::Relaxed) {
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            }
+            return Ok((Vec::new(), None));
+        }
         let mut pages = Vec::new();
         for index in 0..self.series {
             if index > 0 {
@@ -104,7 +152,11 @@ impl Capture {
                 }
                 Err(error) => return Err(error.into()),
             };
-            let batch = profile.process(result.batch.pages)?;
+            let batch = match profile.process(result.batch.pages) {
+                Ok(batch) => batch,
+                Err(error) if !pages.is_empty() => return Ok((pages, Some(error.into()))),
+                Err(error) => return Err(error.into()),
+            };
             if let Some(series) = &mut series {
                 series.record(batch.len());
             }
