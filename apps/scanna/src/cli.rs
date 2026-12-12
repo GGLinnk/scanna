@@ -29,7 +29,7 @@ impl Arguments {
 pub(crate) fn run(args: Arguments) -> Result<()> {
     if matches!(
         args.command,
-        Some(Command::Devices { .. } | Command::Scan { .. } | Command::Maintenance { .. })
+        Some(Command::Devices { .. } | Command::Scan(_) | Command::Maintenance { .. })
     ) {
         args.configure_scanner()?;
     }
@@ -175,7 +175,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             println!("{}", profile_path(config)?.display());
             Ok(())
         }
-        Some(Command::Read {
+        Some(Command::Read(arguments::ReadArgs {
             images,
             detection,
             recognition,
@@ -183,7 +183,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             tesseract,
             lang,
             json,
-        }) => {
+        })) => {
             let engine = match (detection, recognition) {
                 (Some(d), Some(r)) => scanna::LocalOcr::from_files(&d, &r)?,
                 _ => {
@@ -208,7 +208,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             }
             Ok(())
         }
-        Some(Command::Onnx {
+        Some(Command::Onnx(arguments::OnnxArgs {
             image,
             model,
             layout,
@@ -218,7 +218,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             width,
             height,
             limit,
-        }) => {
+        })) => {
             use scanna::inference::{ImageInput, ImageModel, Layout, Normalization};
             let options = ImageInput {
                 layout: match layout.as_str() {
@@ -244,11 +244,11 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             println!("{}", serde_json::to_string(&result)?);
             Ok(())
         }
-        Some(Command::Convert {
+        Some(Command::Convert(arguments::ConvertArgs {
             images,
             select_pages,
             options,
-        }) => {
+        })) => {
             let profile = options.profile(false, config)?;
             let password = options.password(&profile)?;
             let mut pages = import(images)?;
@@ -263,7 +263,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 &capture::Completion::Complete,
             )
         }
-        Some(Command::Scan {
+        Some(Command::Scan(arguments::ScanArgs {
             device,
             scan_area,
             full_bed,
@@ -276,7 +276,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             repeat,
             interval,
             options,
-        }) => {
+        })) => {
             let mut profile = options.profile(
                 !device
                     .as_deref()

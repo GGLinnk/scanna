@@ -1,0 +1,51 @@
+use super::{Options, scan_area};
+use clap::Args;
+
+#[derive(Args)]
+pub(crate) struct ScanArgs {
+    /// Native ID, AirScan URL, file: followed by an absolute path, or sample.
+    #[arg(env = "SCANNA_DEVICE", hide_env_values = true, long, alias = "scanner")]
+    pub device: Option<String>,
+    /// Physical scanner bounds as left,top,width,height in millimeters.
+    #[arg(env = "SCANNA_SCAN_AREA", hide_env_values = true, long, value_parser = scan_area)]
+    pub scan_area: Option<scanna::ScanArea>,
+    /// Ignore any saved physical scanner bounds for this scan.
+    #[arg(
+        env = "SCANNA_FULL_BED",
+        hide_env_values = true,
+        long,
+        conflicts_with = "scan_area"
+    )]
+    pub full_bed: bool,
+    /// Exact source ID from devices.
+    #[arg(env = "SCANNA_SOURCE", hide_env_values = true, long)]
+    pub source: Option<String>,
+    #[arg(env = "SCANNA_DPI", hide_env_values = true, long,value_parser=clap::value_parser!(i32).range(1..))]
+    pub dpi: Option<i32>,
+    #[arg(env = "SCANNA_COLOR", hide_env_values = true, long,value_parser=["mono","gray","rgb"])]
+    pub color: Option<String>,
+    /// Number of flatbed scans. Zero continues until q or end of input.
+    /// Press Enter to advance once. Use p and r to pause and resume the timer.
+    #[arg(
+        env = "SCANNA_SERIES",
+        hide_env_values = true,
+        long,
+        default_value_t = 1
+    )]
+    pub series: u32,
+    /// Limit faces per feeder batch before processing. Duplex needs an even count.
+    /// Use zero to clear the profile limit and scan the whole stack.
+    #[arg(env = "SCANNA_PAGES", hide_env_values = true, long, value_parser = clap::value_parser!(u32).range(0..=2147483647))]
+    pub pages: Option<u32>,
+    /// Wait for paper after each feeder batch until interrupted.
+    #[arg(env = "SCANNA_REPEAT", hide_env_values = true, long, conflicts_with_all=["series","output","print_to","batches"])]
+    pub repeat: bool,
+    /// Save this many feeder batches separately, waiting for paper between jobs.
+    #[arg(env = "SCANNA_BATCHES", hide_env_values = true, long,conflicts_with_all=["series","output","print_to"],value_parser=clap::value_parser!(u32).range(1..))]
+    pub batches: Option<u32>,
+    /// Delay in seconds between automatic captures. Zero selects manual advance.
+    #[arg(env = "SCANNA_INTERVAL", hide_env_values = true, long)]
+    pub interval: Option<u32>,
+    #[command(flatten)]
+    pub options: Options,
+}

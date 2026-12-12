@@ -1,3 +1,12 @@
+mod scan;
+pub(super) use scan::ScanArgs;
+mod read;
+pub(super) use read::ReadArgs;
+mod onnx;
+pub(super) use onnx::OnnxArgs;
+mod convert;
+pub(super) use convert::ConvertArgs;
+
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
@@ -143,154 +152,13 @@ pub(crate) enum Command {
     /// Show the shared per-user settings path.
     ConfigPath,
     /// Capture one feeder batch or a sequence of flatbed pages.
-    Scan {
-        /// Native ID, AirScan URL, file: followed by an absolute path, or sample.
-        #[arg(env = "SCANNA_DEVICE", hide_env_values = true, long, alias = "scanner")]
-        device: Option<String>,
-        /// Physical scanner bounds as left,top,width,height in millimeters.
-        #[arg(env = "SCANNA_SCAN_AREA", hide_env_values = true, long, value_parser = scan_area)]
-        scan_area: Option<scanna::ScanArea>,
-        /// Ignore any saved physical scanner bounds for this scan.
-        #[arg(
-            env = "SCANNA_FULL_BED",
-            hide_env_values = true,
-            long,
-            conflicts_with = "scan_area"
-        )]
-        full_bed: bool,
-        /// Exact source ID from devices.
-        #[arg(env = "SCANNA_SOURCE", hide_env_values = true, long)]
-        source: Option<String>,
-        #[arg(env = "SCANNA_DPI", hide_env_values = true, long,value_parser=clap::value_parser!(i32).range(1..))]
-        dpi: Option<i32>,
-        #[arg(env = "SCANNA_COLOR", hide_env_values = true, long,value_parser=["mono","gray","rgb"])]
-        color: Option<String>,
-        /// Number of flatbed scans. Zero continues until q or end of input.
-        /// Press Enter to advance once. Use p and r to pause and resume the timer.
-        #[arg(
-            env = "SCANNA_SERIES",
-            hide_env_values = true,
-            long,
-            default_value_t = 1
-        )]
-        series: u32,
-        /// Limit faces per feeder batch before processing. Duplex needs an even count.
-        /// Use zero to clear the profile limit and scan the whole stack.
-        #[arg(env = "SCANNA_PAGES", hide_env_values = true, long, value_parser = clap::value_parser!(u32).range(0..=2147483647))]
-        pages: Option<u32>,
-        /// Wait for paper after each feeder batch until interrupted.
-        #[arg(env = "SCANNA_REPEAT", hide_env_values = true, long, conflicts_with_all=["series","output","print_to","batches"])]
-        repeat: bool,
-        /// Save this many feeder batches separately, waiting for paper between jobs.
-        #[arg(env = "SCANNA_BATCHES", hide_env_values = true, long,conflicts_with_all=["series","output","print_to"],value_parser=clap::value_parser!(u32).range(1..))]
-        batches: Option<u32>,
-        /// Delay in seconds between automatic captures. Zero selects manual advance.
-        #[arg(env = "SCANNA_INTERVAL", hide_env_values = true, long)]
-        interval: Option<u32>,
-        #[command(flatten)]
-        options: Options,
-    },
+    Scan(ScanArgs),
     /// Recognize printed text locally and optionally return word coordinates.
-    Read {
-        #[arg(env = "SCANNA_READ_IMAGES", hide_env_values = true, required = true)]
-        images: Vec<PathBuf>,
-        /// Use this trusted ONNX detector with a matching recognition model.
-        #[arg(
-            env = "SCANNA_READ_DETECTION",
-            hide_env_values = true,
-            long,
-            requires = "recognition"
-        )]
-        detection: Option<PathBuf>,
-        /// Use this trusted ONNX recognition model.
-        #[arg(
-            env = "SCANNA_READ_RECOGNITION",
-            hide_env_values = true,
-            long,
-            requires = "detection"
-        )]
-        recognition: Option<PathBuf>,
-        /// Select the local reading engine.
-        #[arg(
-            env = "SCANNA_READ_ENGINE",
-            hide_env_values = true,
-            long,
-            value_enum,
-            conflicts_with = "detection"
-        )]
-        engine: Option<Reader>,
-        /// Use this absolute path to a trusted Tesseract executable.
-        #[arg(env = "SCANNA_READ_TESSERACT", hide_env_values = true, long, conflicts_with_all=["detection","engine"])]
-        tesseract: Option<PathBuf>,
-        /// Prefer a system language tag or a Tesseract language list.
-        #[arg(
-            env = "SCANNA_READ_LANG",
-            hide_env_values = true,
-            long,
-            conflicts_with = "detection"
-        )]
-        lang: Option<String>,
-        /// Emit the rotation and word boxes as JSON.
-        #[arg(env = "SCANNA_READ_JSON", hide_env_values = true, long)]
-        json: bool,
-    },
+    Read(ReadArgs),
     /// Analyze one local image with a trusted ONNX image model.
-    Onnx {
-        #[arg(
-            env = "SCANNA_ONNX_IMAGE",
-            hide_env_values = true,
-            value_name = "IMAGE"
-        )]
-        image: PathBuf,
-        #[arg(env = "SCANNA_ONNX_MODEL", hide_env_values = true, long)]
-        model: PathBuf,
-        #[arg(env = "SCANNA_ONNX_LAYOUT", hide_env_values = true, long, default_value="auto",value_parser=["auto","nchw","nhwc"])]
-        layout: String,
-        #[arg(env = "SCANNA_ONNX_NORMALIZATION", hide_env_values = true, long,default_value="zero-to-one",value_parser=["zero-to-one","minus-one-to-one","raw","imagenet"])]
-        normalization: String,
-        #[arg(env = "SCANNA_ONNX_INPUT_NAME", hide_env_values = true, long)]
-        input_name: Option<String>,
-        #[arg(env = "SCANNA_ONNX_OUTPUT_NAME", hide_env_values = true, long)]
-        output_name: Option<String>,
-        /// Override dynamic input dimensions.
-        #[arg(
-            env = "SCANNA_ONNX_WIDTH",
-            hide_env_values = true,
-            long,
-            requires = "height"
-        )]
-        width: Option<u32>,
-        #[arg(
-            env = "SCANNA_ONNX_HEIGHT",
-            hide_env_values = true,
-            long,
-            requires = "width"
-        )]
-        height: Option<u32>,
-        /// Maximum values returned for each output.
-        #[arg(
-            env = "SCANNA_ONNX_LIMIT",
-            hide_env_values = true,
-            long,
-            default_value_t = 16
-        )]
-        limit: usize,
-    },
+    Onnx(OnnxArgs),
     /// Process local images in the specified order.
-    Convert {
-        #[arg(env = "SCANNA_CONVERT_IMAGES", hide_env_values = true, required = true)]
-        images: Vec<PathBuf>,
-        /// Choose input pages before processing, for example 1,3-5.
-        #[arg(
-            long,
-            env = "SCANNA_SELECT_PAGES",
-            hide_env_values = true,
-            value_name = "LIST"
-        )]
-        select_pages: Option<scanna::PageSelection>,
-        #[command(flatten)]
-        options: Options,
-    },
+    Convert(ConvertArgs),
 }
 
 #[derive(Clone, Copy, ValueEnum)]
