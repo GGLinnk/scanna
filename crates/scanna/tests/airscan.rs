@@ -186,15 +186,13 @@ mod waiting {
         stream.write_all(data).unwrap();
     }
 
-    fn run(
-        after_front: impl FnOnce(&TcpListener, &AtomicBool) + Send + 'static,
-    ) -> scanna::Acquisition {
+    fn serve(
+        after_front: impl FnOnce(&TcpListener) + Send + 'static,
+    ) -> (scanna::ScanRequest, std::thread::JoinHandle<()>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let device =
             Scanner::airscan(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
-        let cancel = Arc::<AtomicBool>::default();
-        let flag = cancel.clone();
         let server = std::thread::spawn(move || {
             for _ in 0..2 {
                 send(
@@ -213,14 +211,61 @@ mod waiting {
                 "200 OK",
                 include_bytes!("../assets/sample.png"),
             );
-            after_front(&listener, &flag);
+            after_front(&listener);
         });
         let source = scanner::sources(&device).unwrap().remove(0);
         let mut request = source.request(&device, source.defaults(), false).unwrap();
         request.page_limit = Some(2);
+        (request, server)
+    }
+
+    fn run(
+        after_front: impl FnOnce(&TcpListener, &AtomicBool) + Send + 'static,
+    ) -> scanna::Acquisition {
+        let cancel = Arc::<AtomicBool>::default();
+        let flag = Arc::clone(&cancel);
+        let (request, server) = serve(move |listener| after_front(listener, &flag));
         let result = scanner::acquire(request, cancel, ScanPreview::new(|_| {})).unwrap();
         server.join().unwrap();
         result
+    }
+
+    #[test]
+    fn a_shared_handle_releases_a_stalled_job_and_delivers_the_front_once() {
+        use std::sync::mpsc;
+        let (ready, waiting) = mpsc::sync_channel(1);
+        let (request, server) = serve(move |listener| {
+            let mut stalled = accept(listener, NEXT);
+            stalled
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 8192\r\n\r\nabc")
+                .unwrap();
+            ready.send(()).unwrap();
+            send(accept(listener, RELEASE), "204 No Content", &[]);
+            drop(stalled);
+        });
+        let (send, reports) = mpsc::channel();
+        let handle = scanna::ScanHandle::start(request, ScanPreview::new(|_| {}), move |report| {
+            send.send(report).unwrap();
+        })
+        .unwrap();
+        let observer = handle.clone();
+        drop(handle);
+        let deadline = Duration::from_secs(8);
+        waiting.recv_timeout(deadline).unwrap();
+        assert_eq!(observer.received(), 1);
+        assert!(!observer.wait_timeout(Duration::ZERO).unwrap());
+        observer.cancel();
+        assert!(observer.wait_timeout(deadline).unwrap());
+        let report = reports.try_recv().unwrap().unwrap();
+        assert!(report.canceled && report.issue.is_none());
+        assert_eq!(report.batch.pages.len(), 1);
+        assert_eq!(report.batch.pages[0].dimensions(), [1320, 820]);
+        assert_eq!(observer.received(), 1);
+        assert!(matches!(
+            reports.try_recv(),
+            Err(mpsc::TryRecvError::Disconnected)
+        ));
+        server.join().unwrap();
     }
 
     #[test]
