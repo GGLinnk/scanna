@@ -120,18 +120,27 @@ pub(super) fn normalize(image: Rect, position: Pos2) -> Pos2 {
     ((position - image.min) / image.size()).to_pos2()
 }
 
-pub(super) fn paint(painter: &Painter, image: Rect, selection: Rect, dragging: bool) {
-    let mask = Color32::from_black_alpha(155);
-    for (min, max) in [
-        (image.min, pos2(image.right(), selection.top())),
-        (pos2(image.left(), selection.bottom()), image.max),
-        (pos2(image.left(), selection.top()), selection.left_bottom()),
-        (
-            selection.right_top(),
-            pos2(image.right(), selection.bottom()),
-        ),
-    ] {
-        painter.rect_filled(Rect::from_min_max(min, max), 0.0, mask);
+fn outside(image: Rect, selected: Rect, areas: &[[f32; 4]]) -> Vec<Rect> {
+    if areas.len() < 2 {
+        return image.subtract(&[selected]);
+    }
+    let frames: Vec<_> = areas
+        .iter()
+        .map(|&area| project(image, from_bounds(area)))
+        .collect();
+    image.subtract(&frames)
+}
+
+pub(super) fn paint(
+    painter: &Painter,
+    image: Rect,
+    selection: Rect,
+    areas: &[[f32; 4]],
+    dragging: bool,
+) {
+    // All numbered areas will be kept, including the ones without resize handles.
+    for rect in outside(image, selection, areas) {
+        painter.rect_filled(rect, 0., Color32::from_black_alpha(155));
     }
     if dragging {
         let guide = Stroke::new(1.0, Color32::from_white_alpha(120));
@@ -170,6 +179,30 @@ pub(super) fn paint(painter: &Painter, image: Rect, selection: Rect, dragging: b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_pixels_outside_every_numbered_area_are_dimmed() {
+        let image = Rect::from_min_size(pos2(-8., 4.), Vec2::splat(100.));
+        let halves = scanna::Page::BOOK_SPREAD;
+        let left = project(image, from_bounds(halves[0]));
+        assert!(outside(image, left, &halves).is_empty());
+        assert_eq!(
+            outside(image, left, &[]),
+            [project(image, from_bounds(halves[1]))]
+        );
+        let overlap = [[0., 0., 0.6, 0.6], [0.4, 0.4, 1., 1.]];
+        let mask = outside(image, project(image, from_bounds(overlap[0])), &overlap);
+        for x in 0..100 {
+            for y in 0..100 {
+                let point = image.min + eframe::egui::vec2(x as f32 + 0.5, y as f32 + 0.5);
+                let covered = mask.iter().filter(|rect| rect.contains(point)).count();
+                assert_eq!(
+                    covered,
+                    usize::from((x >= 60 && y < 40) || (x < 40 && y >= 60))
+                );
+            }
+        }
+    }
 
     #[test]
     fn crop_coordinates_remain_in_source_space_under_zoom_and_pan() {
