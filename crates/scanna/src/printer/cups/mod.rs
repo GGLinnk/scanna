@@ -1,31 +1,36 @@
 mod api;
 mod destinations;
 mod options;
+mod state;
 
 use std::{ffi::CString, os::unix::ffi::OsStrExt};
 
 use crate::{
     document::ExportFormat,
-    printer::{Orientation, PrintRequest, Printer, PrinterError},
+    printer::{Orientation, PrintQueue, PrintRequest, PrinterError},
 };
 
 use self::{api::Api, destinations::Destinations, options::Options};
 
-pub(in crate::printer) fn discover() -> Result<Vec<Printer>, PrinterError> {
+pub(in crate::printer) fn discover() -> Result<Vec<PrintQueue>, PrinterError> {
     let api = Api::load()?;
     Ok(Destinations::read(&api)?.printers())
 }
 
 pub(in crate::printer) fn submit(request: PrintRequest) -> Result<i32, PrinterError> {
     let api = Api::load()?;
-    if !Destinations::read(&api)?
+    let queue = Destinations::read(&api)?
         .printers()
-        .iter()
-        .any(|printer| printer.name == request.printer)
-    {
-        return Err(PrinterError::Cups {
+        .into_iter()
+        .find(|queue| queue.printer.name == request.printer)
+        .ok_or_else(|| PrinterError::Cups {
             action: "open the selected printer",
             reason: "The queue is no longer available. Refresh the printer list.".into(),
+        })?;
+    if queue.state.rejects_jobs() {
+        return Err(PrinterError::Cups {
+            action: "submit the print job",
+            reason: "The queue is not accepting jobs.".into(),
         });
     }
     let folder = tempfile::tempdir().map_err(PrinterError::PrintFile)?;
