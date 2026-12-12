@@ -261,6 +261,37 @@ fn save_to_profile_uses_the_marked_pages_and_never_opens_a_picker() {
 }
 
 #[test]
+fn the_back_setting_locks_during_a_series_and_resets_on_a_source_change() {
+    use scanna::DuplexBack::{AsScanned, Rotate180};
+    let context = egui::Context::default();
+    let mut workspace = Workspace::empty();
+    let device = scanna::Scanner::sample();
+    workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
+    workspace.scanner.devices.push(device);
+    workspace.scanner.reset_for_source(0);
+    assert!(!workspace.set_duplex_back(Rotate180));
+    assert!(!RotateBacks.enabled(&workspace));
+    assert!(workspace.configure_feeder_series("duplex", 60, None));
+    assert!(RotateBacks.enabled(&workspace));
+    let shortcut = Modifiers::CTRL | Modifiers::COMMAND | Modifiers::SHIFT;
+    send(&mut workspace, &context, shortcut, Some(Key::U));
+    assert_eq!(workspace.duplex_back(), Rotate180);
+    send(&mut workspace, &context, Modifiers::ALT, Some(Key::S));
+    send(&mut workspace, &context, Modifiers::NONE, Some(Key::B));
+    assert_eq!(workspace.duplex_back(), AsScanned);
+    assert!(workspace.set_duplex_back(Rotate180));
+    assert!(workspace.scanner.begin_feeder());
+    assert!(!workspace.set_duplex_back(AsScanned));
+    assert!(!RotateBacks.enabled(&workspace));
+    send(&mut workspace, &context, shortcut, Some(Key::U));
+    assert_eq!(workspace.duplex_back(), Rotate180);
+    workspace.end_series(&context);
+    assert!(workspace.configure_feeder_series("adf", 0, None));
+    assert_eq!(workspace.duplex_back(), AsScanned);
+    assert!(!RotateBacks.enabled(&workspace));
+}
+
+#[test]
 fn the_timer_accepts_both_the_accelerator_and_the_scan_menu() {
     let context = egui::Context::default();
     let mut workspace = Workspace::empty();

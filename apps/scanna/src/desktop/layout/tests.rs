@@ -414,7 +414,8 @@ fn the_compact_feeder_exposes_all_settings_and_keeps_each_row_centered() {
             let labels = render_at(&mut workspace, &ctx, vec![], scale);
             assert!(!labels.contains_key("Preview scan"));
             for row in [
-                &["Sheets", "Batches", "Delay"][..],
+                &["Limit area", "Turn backs"][..],
+                &["Sheets", "Batches", "Delay"],
                 &["All", "Any", "1"],
                 &["Group", "Optional", "Profiles"],
                 &["Scan", "Repeat"],
@@ -437,6 +438,9 @@ fn the_compact_feeder_exposes_all_settings_and_keeps_each_row_centered() {
             assert!((labels["1"].right() - seconds.left()).abs() <= 1.);
             assert!((labels["1"].center().y - seconds.center().y).abs() <= 1.);
             assert_eq!(workspace.scanner.options.interval_seconds, 0);
+            click_at(&mut workspace, &ctx, labels["Turn backs"], scale);
+            assert_eq!(workspace.duplex_back(), scanna::DuplexBack::Rotate180);
+            assert!(workspace.scanner.area.is_none());
             click_at(&mut workspace, &ctx, labels["Profiles"], scale);
             assert!(workspace.preferences.visible);
         }
