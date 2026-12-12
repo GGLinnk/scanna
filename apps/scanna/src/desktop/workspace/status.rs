@@ -39,6 +39,18 @@ impl Status {
         }
     }
 
+    pub(in crate::desktop) fn scan_progress(scan: &scanna::ScanHandle, operation: &str) -> String {
+        let label = if scan.cancellation_requested() {
+            "Stopping scan"
+        } else {
+            operation
+        };
+        match scan.received() {
+            0 => label.to_owned(),
+            count => format!("{label}  ·  {} received", Self::quantity(count, "side")),
+        }
+    }
+
     pub(in crate::desktop) fn series_progress(
         series: &scanna::ScanSeries,
         limit: Option<std::num::NonZeroU32>,

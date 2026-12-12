@@ -123,7 +123,15 @@ pub(super) fn status(workspace: &mut Workspace, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         if let Some(worker) = &workspace.worker {
             ui.add(egui::Spinner::new().size(14.0));
-            status_message(ui, worker.label(), ui.visuals().text_color(), false);
+            let progress = workspace
+                .active_scan()
+                .map(|scan| Status::scan_progress(scan, worker.label()));
+            status_message(
+                ui,
+                progress.as_deref().unwrap_or(worker.label()),
+                ui.visuals().text_color(),
+                false,
+            );
             return;
         }
         if !workspace.status.details.is_empty()

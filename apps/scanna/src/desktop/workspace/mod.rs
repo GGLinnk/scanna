@@ -115,6 +115,14 @@ impl Workspace {
         self.scanner_busy()
     }
 
+    /// Returns the current transfer until the workspace consumes its final report.
+    ///
+    /// A clone can observe physical captures or request a stop from another thread.
+    /// Keep processing desktop events until [Self::busy] returns false.
+    pub fn active_scan(&self) -> Option<&scanna::ScanHandle> {
+        self.scanner.transfer.as_ref()
+    }
+
     /// Returns the page count in the open print window before multiplying by copies.
     ///
     /// An invalid range or a missing group returns zero while the window is open.
@@ -147,6 +155,24 @@ impl Workspace {
     /// Returns the number of active series pages still in the document.
     pub fn series_pages(&self) -> Option<usize> {
         self.scanner.series_pages()
+    }
+
+    // Sample both queues just before painting, including transfers started by a shortcut.
+    pub(in crate::desktop) fn refresh_scan(&mut self, ctx: &egui::Context) {
+        if let Some(worker) = &mut self.worker {
+            worker.receive_pages(ctx);
+            if let Some((image, dimensions)) = worker.take_scan_preview() {
+                self.scanner.live_dimensions = dimensions;
+                match &mut self.scanner.live_preview {
+                    Some(texture) => {
+                        texture.set(theme::color_image(&image), egui::TextureOptions::LINEAR)
+                    }
+                    None => {
+                        self.scanner.live_preview = Some(theme::texture(ctx, "live-scan", &image))
+                    }
+                }
+            }
+        }
     }
 
     fn can_close(&mut self, ctx: &egui::Context) -> bool {
@@ -211,18 +237,6 @@ impl eframe::App for Workspace {
             }
         }
         if let Some(worker) = &mut self.worker {
-            worker.receive_pages(ctx);
-            if let Some((image, dimensions)) = worker.take_scan_preview() {
-                self.scanner.live_dimensions = dimensions;
-                match &mut self.scanner.live_preview {
-                    Some(texture) => {
-                        texture.set(theme::color_image(&image), egui::TextureOptions::LINEAR)
-                    }
-                    None => {
-                        self.scanner.live_preview = Some(theme::texture(ctx, "live-scan", &image))
-                    }
-                }
-            }
             if let Some(outcome) = worker.poll() {
                 self.worker = None;
                 self.finish(outcome, ctx);
