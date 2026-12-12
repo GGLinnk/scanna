@@ -37,6 +37,20 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
             ui.add_enabled_ui(active, |ui| {
                 groups(workspace, ui);
             });
+            let whole = workspace.export_format.is_multipage()
+                || workspace.scanner.options.batch.needs_folder();
+            let sources = if !workspace.edits.marked.is_empty() {
+                workspace.edits.marked.len()
+            } else if whole {
+                count
+            } else {
+                1
+            };
+            let outputs = workspace.export_views(whole).count();
+            if outputs > sources {
+                ui.label(theme::muted(format!("{outputs} pages on export")))
+                    .on_hover_text("Each numbered crop contributes one page, in order.");
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_enabled_ui(active, |ui| {
                     if ui.available_width() < TOOLS_MIN_WIDTH {
@@ -154,10 +168,22 @@ fn tile_caption(
     let font = egui::TextStyle::Small.resolve(ui.style());
     let color = theme::palette(ui.ctx()).text;
     let name = page.name();
-    let (label, text, rows) = if let Some(group) = page.group() {
-        // Reserve the second line for the source, even with a long group name.
+    let areas = page.areas().0.len();
+    let details = match areas {
+        0 => None,
+        1 => Some("1 area".to_owned()),
+        _ => Some(format!("{areas} areas")),
+    };
+    let lines = if let Some(group) = page.group() {
+        let subtitle = details.map_or_else(|| name.to_owned(), |count| format!("{count}   {name}"));
+        Some((group, subtitle))
+    } else {
+        details.map(|count| (name, count))
+    };
+    let (label, text, rows) = if let Some((title, subtitle)) = lines {
+        // Keep the second line visible even with a long group or file name.
         let mut heading = egui::text::LayoutJob::simple_singleline(
-            format!("{number}   {group}").replace(['\r', '\n'], " "),
+            format!("{number}   {title}").replace(['\r', '\n'], " "),
             font.clone(),
             color,
         );
@@ -165,8 +191,8 @@ fn tile_caption(
         let line = ui.painter().layout_job(heading);
         let visible = line.rows.first().map(|row| row.text()).unwrap_or_default();
         (
-            format!("{number}   {group}\n{name}"),
-            format!("{visible}\n{name}"),
+            format!("{number}   {title}\n{subtitle}"),
+            format!("{visible}\n{subtitle}"),
             2,
         )
     } else {
