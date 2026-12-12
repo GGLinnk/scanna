@@ -521,7 +521,7 @@ impl Options {
         }
         self.adjustments.configure(&mut profile.cleanup);
         if let Some(path) = &self.output {
-            if self.no_clobber {
+            if self.no_clobber || self.print_preview {
                 match path.symlink_metadata() {
                     Ok(_) => bail!("Output already exists at {}", path.display()),
                     Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -529,6 +529,9 @@ impl Options {
                 }
             }
             let format = ExportFormat::from_path(path)?;
+            if self.print_preview && format != ExportFormat::Pdf {
+                bail!("Choose a new PDF for the print preview");
+            }
             if !(format == ExportFormat::Pdf && profile.format == ExportFormat::SearchablePdf) {
                 profile.format = format;
             }
@@ -573,6 +576,14 @@ impl Options {
             && self.print_to.is_none()
         {
             bail!("Choose --output, --folder, --print-to or a profile with an output folder");
+        }
+        if self.print_preview {
+            // Keep early stops and recovery on the same image-only path as a complete preview.
+            profile.format = ExportFormat::Pdf;
+            profile.export.after_save = None;
+            profile.export.jpeg_quality = None;
+            profile.naming_model = None;
+            profile.batch.copies.clear();
         }
         if let Some(name) = &self.print_to {
             // Validate before feeding any paper. Submission rechecks for removed queues.

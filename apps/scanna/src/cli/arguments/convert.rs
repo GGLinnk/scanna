@@ -11,6 +11,7 @@ pub(crate) struct ConvertArgs {
     #[arg(
         long,
         env = "SCANNA_OCR_EDITS",
+        conflicts_with = "print_preview",
         hide_env_values = true,
         value_name = "FILE"
     )]

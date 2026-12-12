@@ -75,6 +75,10 @@ impl Options {
                         saved.display()
                     ));
                 }
+            } else if self.print_preview {
+                scanna::PrintPreview::all(pages)?
+                    .write_pdf(path, password)
+                    .with_context(|| path.display().to_string())?;
             } else {
                 profile
                     .format

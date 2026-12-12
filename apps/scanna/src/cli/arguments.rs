@@ -364,6 +364,15 @@ pub(crate) struct Options {
     /// Also save each batch in this format. Repeat for multiple formats.
     #[arg(env = "SCANNA_ALSO", hide_env_values = true, long,requires="folder",value_parser=["pdf","png","jpeg","tiff","bmp","webp","gif","jxl","txt"])]
     pub also: Vec<String>,
+    /// Write one copy of the print content to a new PDF without contacting a printer.
+    #[arg(
+        env = "SCANNA_PRINT_PREVIEW",
+        hide_env_values = true,
+        long,
+        requires = "output",
+        conflicts_with_all = ["print_to", "after_save", "ocr", "quality"]
+    )]
+    pub print_preview: bool,
     /// Native printer queue name.
     #[arg(env = "SCANNA_PRINT_TO", hide_env_values = true, long)]
     pub print_to: Option<String>,
