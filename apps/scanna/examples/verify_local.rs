@@ -94,21 +94,22 @@ fn main() -> Result<()> {
     if let Some(library) = &check.sane_library {
         let config = tempfile::tempdir().context("Create isolated SANE configuration")?;
         std::fs::write(config.path().join("dll.conf"), [])?;
-        run(cargo()
-            .env("SCANNA_SANE_LIBRARY", library)
-            .env("SANE_CONFIG_DIR", config.path())
-            .args([
-                "test",
-                "--release",
-                "--locked",
-                "-p",
-                "scanna",
-                "--lib",
-                "scanner::sane::windows::tests::enumerate_twice_with_an_empty_backend_list",
-                "--",
-                "--exact",
-                "--ignored",
-            ]))?;
+        std::fs::write(
+            config.path().join("library.txt"),
+            library.to_str().context("DLL path encoding")?,
+        )?;
+        run(cargo().env("SANE_CONFIG_DIR", config.path()).args([
+            "test",
+            "--release",
+            "--locked",
+            "-p",
+            "scanna",
+            "--lib",
+            "scanner::sane::windows::tests::enumerate_twice_with_an_empty_backend_list",
+            "--",
+            "--exact",
+            "--ignored",
+        ]))?;
     }
     #[cfg(target_os = "linux")]
     if check.linux_drivers {

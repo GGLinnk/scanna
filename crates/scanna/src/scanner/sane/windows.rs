@@ -6,11 +6,25 @@ use libloading::os::windows::{
 };
 use std::path::{Component, Path, PathBuf, Prefix};
 
-const VARIABLE: &str = "SCANNA_SANE_LIBRARY";
+static LIBRARY: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+impl crate::Scanner {
+    /// Selects a trusted local SANE DLL for Windows discovery and acquisition.
+    ///
+    /// # Errors
+    ///
+    /// Pass an absolute path on a local drive before the first scanner lookup.
+    /// The selection cannot be replaced in a running process.
+    pub fn set_sane_library(path: &Path) -> Result<(), ScannerError> {
+        LIBRARY
+            .set(checked_path(path)?)
+            .map_err(|_| ScannerError::SanePath)
+    }
+}
 const DEBUG_PREFIX: &str = "SANE_DEBUG_";
 
 pub(in crate::scanner) fn installed() -> bool {
-    std::env::var_os(VARIABLE).is_some_and(|path| !path.is_empty())
+    LIBRARY.get().is_some()
 }
 
 fn disk_dll(path: &Path) -> bool {
@@ -37,8 +51,8 @@ fn checked_path(path: &Path) -> Result<PathBuf, ScannerError> {
 }
 
 pub(super) fn load() -> Result<libloading::Library, ScannerError> {
-    let path = std::env::var_os(VARIABLE).ok_or(ScannerError::SanePath)?;
-    let path = checked_path(Path::new(&path))?;
+    let path = LIBRARY.get().ok_or(ScannerError::SanePath)?;
+    let path = checked_path(path)?;
     // MSYS2 SANE 1.4.0-4 can fault inside sane_init when debug logging is on.
     if std::env::vars_os().any(|(key, _)| {
         key.to_string_lossy()
@@ -84,9 +98,11 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "Requires SCANNA_SANE_LIBRARY and an isolated SANE_CONFIG_DIR with an empty dll.conf"]
+    #[ignore = "Requires the Windows library fixture prepared by verify_local"]
     fn enumerate_twice_with_an_empty_backend_list() {
         let config = PathBuf::from(std::env::var_os("SANE_CONFIG_DIR").unwrap());
+        let dll = std::fs::read_to_string(config.join("library.txt")).unwrap();
+        crate::Scanner::set_sane_library(Path::new(&dll)).unwrap();
         let backends = std::fs::read_to_string(config.join("dll.conf")).unwrap();
         assert!(backends.trim().is_empty());
         for _ in 0..2 {
