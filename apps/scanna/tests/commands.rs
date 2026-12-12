@@ -1,5 +1,7 @@
 //! Launches the compiled binary in an isolated output directory without a desktop or device.
 
+#[path = "commands/depth.rs"]
+mod depth;
 #[path = "commands/recovery.rs"]
 mod recovery;
 
