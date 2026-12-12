@@ -2,7 +2,7 @@ mod error;
 
 use super::Page;
 pub use error::PageSelectionError;
-use std::{ops::Range, str::FromStr};
+use std::{fmt, ops::Range, str::FromStr};
 
 /// A comma-separated list of one-based page numbers and inclusive ranges.
 ///
@@ -39,6 +39,56 @@ impl FromStr for PageSelection {
             }
             spans.push(first - 1..last);
         }
+        Ok(Self::merge(spans))
+    }
+}
+
+impl fmt::Display for PageSelection {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (index, span) in self.0.iter().enumerate() {
+            if index != 0 {
+                formatter.write_str(", ")?;
+            }
+            write!(formatter, "{}", span.start + 1)?;
+            if span.len() > 1 {
+                write!(formatter, "-{}", span.end)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl PageSelection {
+    /// Converts zero-based page positions to a compact list in document order.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for an empty list or a position without a one-based equivalent.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let pages = scanna::PageSelection::from_indices([4, 2, 0, 3, 2])?;
+    /// assert_eq!(pages.to_string(), "1, 3-5");
+    /// # Ok::<(), scanna::PageSelectionError>(())
+    /// ```
+    pub fn from_indices(
+        indices: impl IntoIterator<Item = usize>,
+    ) -> Result<Self, PageSelectionError> {
+        let mut spans = Vec::new();
+        for index in indices {
+            let end = index
+                .checked_add(1)
+                .ok_or(PageSelectionError::InvalidEntry)?;
+            spans.push(index..end);
+        }
+        if spans.is_empty() {
+            return Err(PageSelectionError::InvalidEntry);
+        }
+        Ok(Self::merge(spans))
+    }
+
+    fn merge(mut spans: Vec<Range<usize>>) -> Self {
         spans.sort_unstable_by_key(|span| span.start);
         // Keep the earlier interval and merge both overlaps and adjacent pages.
         spans.dedup_by(|later, earlier| {
@@ -48,7 +98,7 @@ impl FromStr for PageSelection {
             earlier.end = earlier.end.max(later.end);
             true
         });
-        Ok(Self(spans))
+        Self(spans)
     }
 }
 
@@ -105,6 +155,17 @@ impl PageSelection {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn page_positions_round_trip_and_reject_unrepresentable_numbers() {
+        let choice = PageSelection::from_indices([8, 1, 8, 0, 2, 4, 10, 9]).unwrap();
+        assert_eq!(choice.to_string(), "1-3, 5, 9-11");
+        assert_eq!(choice.to_string().parse::<PageSelection>().unwrap(), choice);
+        assert!(PageSelection::from_indices([]).is_err());
+        assert!(PageSelection::from_indices([1, usize::MAX]).is_err());
+        let edge = PageSelection::from_indices([usize::MAX - 1]).unwrap();
+        assert_eq!(edge.to_string(), usize::MAX.to_string());
+    }
 
     #[test]
     fn combines_adjacent_and_overlapping_entries_in_document_order() {
