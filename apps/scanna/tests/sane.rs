@@ -100,7 +100,7 @@ fn one_bit_color_matches_separate_planes_across_scanline_padding() {
     }
 }
 
-fn signal_transfer_child(app: &std::process::Child, signal: &str) {
+fn signal_transfer_child(app: &std::process::Child, signal: &str) -> std::path::PathBuf {
     let parent = app.id();
     let children = format!("/proc/{parent}/task/{parent}/children");
     let list = fs::read_to_string(children).unwrap();
@@ -124,6 +124,45 @@ fn signal_transfer_child(app: &std::process::Child, signal: &str) {
             .unwrap()
             .success()
     );
+    process
+}
+
+fn snapshot_count(root: &Path) -> usize {
+    fs::read_dir(root)
+        .unwrap()
+        .map(Result::unwrap)
+        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "png"))
+        .count()
+}
+
+fn published_pages(root: &Path, worker: &Path) -> usize {
+    use std::time::{Duration, Instant};
+
+    let deadline = Instant::now() + Duration::from_secs(1);
+    while !fs::read_to_string(worker.join("status"))
+        .unwrap()
+        .lines()
+        .any(|line| line.split_whitespace().take(2).eq(["State:", "T"]))
+    {
+        assert!(Instant::now() < deadline, "Transfer did not stop");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+
+    // The parent removes a numbered packet only after creating its snapshot.
+    // Read the highest published number first so a handoff cannot lose or double count a page.
+    let directory = fs::read_link(worker.join("cwd")).unwrap();
+    assert_eq!(directory.parent(), Some(root));
+    let last = fs::read_dir(directory)
+        .unwrap()
+        .map(Result::unwrap)
+        .filter_map(|entry| {
+            let name = entry.file_name();
+            let index = name.to_str()?.strip_prefix("page-")?;
+            Some(index.parse::<usize>().unwrap() + 1)
+        })
+        .max()
+        .unwrap_or_default();
+    last.max(snapshot_count(root))
 }
 
 #[test]
@@ -134,7 +173,7 @@ fn a_stalled_driver_preserves_the_original_and_recovers_completed_pages() {
         thread,
         time::{Duration, Instant},
     };
-    for interrupt in [false, true] {
+    for (interrupt, minimum) in [(false, 1), (true, 2)] {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path();
         fs::write(root.join("dll.conf"), b"test\n").unwrap();
@@ -172,20 +211,20 @@ fn a_stalled_driver_preserves_the_original_and_recovers_completed_pages() {
             .spawn()
             .unwrap();
         let started = Instant::now();
-        // Wait for the first parent-owned snapshot before suspending only its private driver.
-        while !fs::read_dir(root)
-            .unwrap()
-            .flatten()
-            .any(|entry| entry.path().extension().is_some_and(|ext| ext == "png"))
-        {
+        while snapshot_count(root) < minimum {
             assert!(job.try_wait().unwrap().is_none(), "No completed scan");
             assert!(
                 started.elapsed() < Duration::from_secs(15),
-                "No page after 15 seconds"
+                "Fewer than {minimum} pages after 15 seconds"
             );
             thread::sleep(Duration::from_millis(2));
         }
-        signal_transfer_child(&job, "-STOP");
+        let worker = signal_transfer_child(&job, "-STOP");
+        let published = published_pages(root, &worker);
+        assert!(
+            (minimum..10).contains(&published),
+            "Stopped after {published} pages"
+        );
         if interrupt {
             assert!(
                 Command::new("/bin/kill")
@@ -208,7 +247,7 @@ fn a_stalled_driver_preserves_the_original_and_recovers_completed_pages() {
         assert!(String::from_utf8_lossy(&output.stderr).contains("Recovered"));
         assert_eq!(fs::read(&original).unwrap(), b"preserve");
         let recovered = lopdf::Document::load(root.join("book.recovered-1.pdf")).unwrap();
-        assert_eq!(recovered.get_pages().len(), 1);
+        assert_eq!(recovered.get_pages().len(), published);
         assert!(
             fs::read_dir(root)
                 .unwrap()
