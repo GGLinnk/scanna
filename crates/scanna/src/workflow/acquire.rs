@@ -30,6 +30,28 @@ impl ScanProfile {
         self.acquire_with_back_side(DuplexBack::default(), cancel, preview)
     }
 
+    /// Streams the same physical pages as [Self::acquire_with_back_side] to the caller.
+    ///
+    /// The caller owns each page after any back-side correction and before profile framing.
+    /// Recognition can hold a bounded number of snapshots while it finishes.
+    /// The returned status contains no page collection.
+    ///
+    /// # Errors
+    ///
+    /// Request, callback and device failures follow [scanner::acquire_with_pages].
+    pub fn acquire_with_pages(
+        &self,
+        back: DuplexBack,
+        cancel: Arc<AtomicBool>,
+        preview: ScanPreview,
+        on_page: impl FnMut(usize, Page),
+    ) -> Result<crate::StreamedAcquisition, ScannerError> {
+        let profile = self.clone();
+        scanner::transfer_pages(cancel, preview, on_page, move |stop, events| {
+            profile.acquire_with_back_side(back, stop, events)
+        })
+    }
+
     /// Transfers a batch and applies a fixed back-side orientation on a duplex feeder.
     ///
     /// The returned snapshots and [ScanPreview::on_page] share the same orientation.
