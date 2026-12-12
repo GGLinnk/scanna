@@ -300,7 +300,7 @@ impl Scenario {
             }
             17 => {
                 self.capture(ctx, "adjustments", root);
-                self.send_to(OUTPUT, Modifiers::NONE, Key::Escape);
+                self.send_to(OUTPUT, Modifiers::NONE, Key::Enter);
                 None
             }
             18 => {
@@ -592,23 +592,75 @@ impl Scenario {
             69 => {
                 check_center(input, "Export to folder")?;
                 self.send_to("Export to folder", Modifiers::NONE, Key::Escape);
-                Some((command, Key::P))
+                Some((Modifiers::ALT, Key::F))
             }
             70 => {
+                self.capture(ctx, "file-menu", root);
+                None
+            }
+            71 => Some((Modifiers::NONE, Key::S)),
+            72 => {
+                let mut saved = 0;
+                let mut groups = Vec::new();
+                for entry in std::fs::read_dir(self.fixture.path())? {
+                    let path = entry?.path();
+                    if path
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .is_some_and(|name| name.starts_with("Scan ") && name.ends_with(".pdf"))
+                    {
+                        let pdf = lopdf::Document::load(&path)?;
+                        if pdf.is_encrypted() {
+                            let bytes = std::fs::read(path)?;
+                            let group = lopdf::Document::load_mem_with_options(
+                                &bytes,
+                                lopdf::LoadOptions::with_password(SECRET),
+                            )?;
+                            groups.push(group.get_pages().len());
+                            continue;
+                        }
+                        ensure!(pdf.get_pages().len() == 5, "Direct export lost a page");
+                        saved += 1;
+                    }
+                }
+                ensure!(
+                    saved == 1,
+                    "The profile folder did not receive a direct export"
+                );
+                groups.sort_unstable();
+                ensure!(groups == [2, 3], "Filing replaced a protected group");
+                println!("Reopened direct five-page profile export");
+                self.capture(ctx, "filed", root);
+                None
+            }
+            73 => Some((command, Key::P)),
+            74 => {
                 check_center(input, "Print document")?;
+                self.capture(ctx, "print", ViewportId::from_hash_of("Print document"));
+                None
+            }
+            75 => {
                 self.send_to("Print document", Modifiers::NONE, Key::Escape);
+                Some((command, Key::R))
+            }
+            76 => {
                 input.dropped_files.push(Arc::new(FixtureDrop(
                     self.fixture.path().join("not-present.png"),
                 )));
                 None
             }
-            71 => Some((command | Modifiers::SHIFT, Key::D)),
-            72 => {
+            77 => Some((command | Modifiers::SHIFT, Key::D)),
+            78 => {
                 check_center(input, "Operation details")?;
+                self.capture(
+                    ctx,
+                    "details",
+                    ViewportId::from_hash_of("Operation details"),
+                );
                 Some((command, Key::A))
             }
-            73 => Some((command, Key::Q)),
-            74 => {
+            79 => Some((command, Key::Q)),
+            80 => {
                 ensure!(
                     input
                         .viewports
@@ -617,9 +669,11 @@ impl Scenario {
                 );
                 check_center(input, CONFIRM)?;
                 ensure!(pages.len() == 5, "Pages lost while closing");
-                Some((Modifiers::NONE, Key::Delete))
+                self.capture(ctx, "close", ViewportId::from_hash_of(CONFIRM));
+                None
             }
-            75 => {
+            81 => Some((Modifiers::NONE, Key::Delete)),
+            82 => {
                 ensure!(
                     pages.is_empty(),
                     "Selection could not be removed with tools open"
