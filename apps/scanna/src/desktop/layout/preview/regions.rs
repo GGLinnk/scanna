@@ -2,7 +2,6 @@ use super::crop;
 use crate::desktop::{Workspace, theme};
 use eframe::egui::{self, Rect, Stroke, StrokeKind};
 
-const BOOK: [[f32; 4]; 2] = [[0., 0., 0.5, 1.], [0.5, 0., 1., 1.]];
 const INITIAL: [f32; 4] = [0.25, 0.25, 0.75, 0.75];
 
 fn areas(w: &Workspace, scan: bool) -> (&[[f32; 4]], usize) {
@@ -18,17 +17,6 @@ pub(super) fn active(w: &Workspace, scan: bool) -> Option<Rect> {
     regions.get(selected).copied().map(crop::from_bounds)
 }
 
-fn set(w: &mut Workspace, scan: bool, regions: Vec<[f32; 4]>, selected: usize) {
-    if scan {
-        w.scanner.use_regions(regions, selected);
-    } else {
-        w.edits.page_region = selected.min(regions.len().saturating_sub(1));
-        w.edits.page_regions = regions;
-    }
-    w.canvas.editing = true;
-    w.canvas.fit();
-}
-
 pub(super) fn controls(w: &mut Workspace, ui: &mut egui::Ui, scan: bool) {
     let (regions, current) = areas(w, scan);
     let mut list = regions.to_vec();
@@ -39,18 +27,17 @@ pub(super) fn controls(w: &mut Workspace, ui: &mut egui::Ui, scan: bool) {
     } else {
         "Areas".to_owned()
     };
-    let mut apply = false;
+    let mut book = false;
     ui.menu_button(label, |ui| {
-        if ui.button("Split book spread").clicked() {
-            list = BOOK.to_vec();
-            selected = 0;
+        if ui.button("Frame book spread").clicked() {
+            book = true;
             ui.close();
         }
         if ui.button("Add crop area").clicked() {
             if list.is_empty() {
                 let first = crop::bounds(super::current_crop(w, scan));
                 if first == crop::bounds(crop::FULL) {
-                    list = BOOK.to_vec();
+                    list = scanna::Page::BOOK_SPREAD.to_vec();
                 } else {
                     list.extend([first, INITIAL]);
                 }
@@ -85,29 +72,18 @@ pub(super) fn controls(w: &mut Workspace, ui: &mut egui::Ui, scan: bool) {
     })
     .response
     .on_hover_text("One output page per area, in numbered order.");
-    if count > 0
+    if book {
+        w.frame_book();
+    } else if count > 0
         && !scan
         && ui
             .add(theme::quiet("Split"))
-            .on_hover_text("Replace this page with the numbered crops")
+            .on_hover_text("Replace the current page with the numbered crops")
             .clicked()
     {
-        apply = true;
-    }
-    if apply {
-        let Some(index) = w.document.selection() else {
-            return;
-        };
-        if let Some(page) = w.document.page()
-            && let Ok(pages) = page.regions(&list)
-        {
-            w.checkpoint();
-            w.document.remove();
-            w.document.insert(index, pages);
-            w.changed(ui.ctx());
-        }
+        w.split_areas(ui.ctx());
     } else if current != selected || regions != list {
-        set(w, scan, list, selected);
+        w.set_areas(scan, list, selected);
     }
 }
 
