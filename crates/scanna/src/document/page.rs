@@ -222,6 +222,7 @@ impl Page {
             && self.paper_format == other.paper_format
             && self.dpi == other.dpi
             && self.group == other.group
+            && self.side == other.side
             && self.same_areas(other)
     }
 

@@ -177,6 +177,17 @@ impl Document {
         }
     }
 
+    /// Records a front-first pairing for the given pages without changing focus.
+    ///
+    /// [PageSelection::record_sides] leaves the stack alone if any side is already known.
+    ///
+    /// # Errors
+    ///
+    /// An empty document or a missing selected page rejects the whole edit.
+    pub fn record_sides(&mut self, selection: &PageSelection) -> Result<bool, PageSelectionError> {
+        selection.record_sides(&mut self.pages)
+    }
+
     /// Turns selected backs through 180 degrees and returns the number of views changed.
     ///
     /// [PageSelection::side_indices] uses recorded sides where available.
