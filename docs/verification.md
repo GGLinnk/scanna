@@ -15,6 +15,7 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` | Check every target on the host. |
 | `cargo test --locked --workspace --release` | Exercise library, CLI, GUI state and documentation examples. |
 | `cargo test --locked --release -p scanna-app --no-default-features` | Run console tests without linking the desktop. |
+| `cargo test --manifest-path Cargo.toml --release --locked -p scanna --test streaming --test airscan` | Check ownership, delivery order, cancellation and partial transfers with local sources. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna --test duplex_back` | Check physical pairing, page callbacks, cropping and interruption. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --test commands -- duplex_back::` | Compare selected pairs, feeder groups, host output and recognition. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna --test blank_backs` | Check blank fronts, incomplete pairs, transparent originals and printed sides with white crops. |
@@ -125,6 +126,46 @@ The script opens the two text export destinations with `Alt+F` followed by `B` o
 It verifies [correction, restoration and undo](#applying-and-restoring-corrections) before the final crop undo.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
+
+## Local verification for 0.2.33
+
+The [streaming checks](#streaming-completed-pages) ran with the local library and both application configurations.
+Windows ran on a private desktop with no interactive input.
+Ubuntu under WSL ran without an X11 or Wayland connection.
+Neither runner requested a native window.
+The layout is unchanged, so the existing [native evidence](#native-evidence) still applies.
+The macOS ARM64 check was limited to cross-target Clippy.
+
+| Configuration | Windows x64 | Ubuntu x64 under WSL |
+| --- | ---: | ---: |
+| Workspace with all features | 525 | 510 |
+| Console | 107 | 107 |
+| Driver checks | 1 | 8 |
+| Total | 633 | 625 |
+
+The Linux recovery test initially looked for the driver only among the main thread's children.
+Linux reports [child tasks by thread](https://man7.org/linux/man-pages/man5/proc_tid_children.5.html).
+The [fixture](../apps/scanna/tests/sane.rs) checks every thread of the test application and requires one child.
+It verifies the parent, executable, transfer command and private job directory before sending a signal.
+Only the failed console case and the remaining driver checks ran after this correction.
+Both configurations recovered all completed pages after a timeout and an interrupt.
+The original file survived both cases.
+These deliberate stops do not establish the cause of the [intermittent SANE stall](#sane-recovery).
+
+Both executables from each archive ran in headless mode.
+MuPDF on Windows and Poppler on Linux reopened each PDF.
+The readers checked the image dimensions and the position of the printed side markers.
+The first Windows check expected three channels even for a blank grayscale image.
+The reader now handles both formats.
+Only the unfinished archive checks resumed.
+
+| Sample source | Progress | Reopened PDF |
+| --- | --- | --- |
+| Duplex with a two-side limit and rotated backs | Sides 1 and 2 | Two 1320 by 820 images with the back rotated. |
+| Mixed duplex with blank backs removed, rotated backs and a book split | Sides 1 to 8 | Twelve 660 by 820 images from sides 1, 3, 4, 5, 7 and 8, including both blank fronts. |
+
+Both archives include the manual, MIT license, font license and recognition notice.
+Executable sizes and SHA-256 digests matched the build records.
 
 ## Local verification for 0.2.32
 
@@ -530,6 +571,30 @@ The desktop follows [W3C error suggestion guidance](https://www.w3.org/WAI/WCAG2
 The [operation details tests](../apps/scanna/src/desktop/layout/chrome/tests.rs) verify that a later operation does not replace the report under review.
 They check the reading order of the heading, suggested correction and long technical message at four scales in both themes.
 
+## Streaming completed pages
+
+The [streaming tests](../crates/scanna/tests/streaming.rs) check that a caller can release each snapshot during the callback.
+They check the temporary file immediately after dropping the page, including every page of a 64-page TIFF.
+The consumer borrows local state, runs on the calling thread and sees the matching progress event first.
+Canceling after two sides keeps four grouped half-page views with the back rotated.
+A narrower second page reports an area error without losing the first crop.
+Other cases cover a rejected duplex limit and a consumer that unwinds.
+
+The [AirScan fixture](../crates/scanna/tests/airscan.rs) ends after a complete pair or a single front.
+Both the page limit and the missing back depend on delivered sides.
+The [WIA fixture](../crates/scanna/src/scanner/wia/transfer/callback.rs) holds the third stream locked until the fourth side arrives.
+The deferred pair must follow the first pair without a second copy in the result.
+The [SANE worker](../crates/scanna/src/scanner/sane/worker/mod.rs) waits for the parent to remove each confirmed packet before requesting another page.
+These checks do not establish physical driver buffering limits.
+
+| Transfer path | Windows x64 | Ubuntu x64 under WSL | macOS ARM64 |
+| --- | --- | --- | --- |
+| Sample source and TIFF | Local tests | Local tests | Cross-target lint |
+| AirScan | Local HTTP fixture | Local HTTP fixture | Cross-target lint |
+| WIA | COM fixture with a locked stream | Not applicable | Not applicable |
+| SANE | Library loading with no backends | Virtual feeder, timeout and interrupt | Cross-target lint |
+| Image Capture | Not applicable | Not applicable | Cross-target lint |
+
 ## Background acquisition
 
 The [callback tests](../crates/scanna/tests/background.rs) hold the first duplex face until every handle has been dropped.
@@ -828,6 +893,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [Open Scanline extensions](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Local printed-text recognition with bundled ONNX models | [Inference tests](../crates/scanna/tests/inference.rs) cover user-selected models and numeric samples. JPEG XL round trips through a separate decoder. The optional Tesseract interface read the sample on Ubuntu with French and English data. |
 | [pagescan acquisition](https://docs.rs/pagescan/latest/pagescan/) | Discovery, capability checks, synchronous acquisition, background task, cancellation and device reservations | [Legacy WIA](../crates/scanna/src/scanner/wia/legacy/) tests cover source capabilities, memory bitmaps, rewritten bands and cancellation. Physical drivers still need testing. |
 | [pagescan background handles](https://docs.rs/pagescan/latest/pagescan/struct.ScanHandle.html) | [ScanHandle](../crates/scanna/src/scanner/acquisition/handle.rs) shares progress, cancellation and timed waits through the end of one callback. The polling owner retains its separate stop behavior. | [Background acquisition](#background-acquisition) covers dropping every handle, concurrent waits, staged cancellation, network interruption and a virtual feeder. Native macOS event delivery still needs testing. |
+| [pagescan streaming](https://docs.rs/pagescan/latest/pagescan/fn.scan_with_pages.html) | Deliver one-based physical pages by value on the calling thread and report the count separately. | [Streaming completed pages](#streaming-completed-pages) covers snapshot lifetime, cancellation, observer order, incomplete pairs and late crop errors. Physical driver staging still needs measurement. |
 | [pagescan output](https://docs.rs/pagescan/latest/pagescan/output/) | Ordered snapshots, folder output and multipage PDF | [Executable tests](../apps/scanna/tests/commands.rs) run the compiled binary on synthetic images. |
 
 The custom title bar keeps acquisition in the main window.
