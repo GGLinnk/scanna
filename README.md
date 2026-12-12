@@ -213,6 +213,8 @@ Use the underlined letters, arrows, Enter and Escape to navigate.
 | `Ctrl+Left`, `Ctrl+Right` | Move the current page earlier or later. |
 | `Page Up`, `Page Down` | Navigate the document. |
 | `Ctrl+E` | Switch between capture and adjustments. |
+| `Ctrl+Shift+E` or `Alt+P`, then `C` | Open the tone curve and focus **Add point** when a free input remains. |
+| `Ctrl+Shift+Enter` or `Alt+P`, then `Y` | Apply adjustments to the marked pages or the current page. |
 | `Ctrl+Shift+I` | Analyze the current page with a local model. |
 | `Ctrl+Shift+D` | Show details for the latest operation error. |
 | `Ctrl+Shift+T` | Read text from the selection. |
@@ -646,6 +648,41 @@ Scanna lists calibration and focus only when SANE advertises active, writable co
 Follow the device instructions before activating an action.
 The sample scanner simulates both operations without touching a device.
 
+### Channel depth and tone curves
+
+Open **Adjust** to see how many bits each channel of the current page uses.
+Hover over a thumbnail for the dimensions and depth of that page.
+The preview uses eight bits per channel.
+Scanna processes the original snapshot when applying edits.
+
+1. Choose **Page > Tone curve** or use `Ctrl+Shift+E`.
+2. Press Enter to add a point in the widest gap.
+3. Tab to **Input** and **Output** to edit the coordinates.
+4. Use **Remove** to delete one point or **Reset curve** to clear all points.
+5. Press `Ctrl+Shift+Enter` to apply the settings to the selection.
+
+You can also click the graph to add a point, drag to move it and right-click to remove it.
+A new input must stay between its neighbors.
+A point at either end replaces the default black or white endpoint.
+Use **Apply all** to process every page.
+Undo restores the original snapshots.
+
+Brightness, channel shifts, black and white points and curve coordinates share a profile scale across 8-bit and 16-bit originals.
+The interval from 0 to 255 maps to the full input range.
+A brightness increase of 1 adds 257 to a 16-bit sample, up to 65,535.
+A straight curve through equal input and output values preserves every intermediate sample.
+Automatic levels discard half a percent at each end of the histogram when estimating the range.
+White balance estimates each channel's white point after excluding the brightest one percent.
+Clipping and rounding can still change individual values.
+
+```text
+scanna convert photo.tiff --curves 64:48,128:128,192:210 -o edited.png
+scanna convert book.tiff --auto-levels --white-balance --quality auto -o book.pdf
+```
+
+Rust callers can inspect [`Page::bits_per_channel`](crates/scanna/src/document/page.rs) before and after applying a [`Cleanup`](crates/scanna/src/document/processing/cleanup.rs).
+Use [`ColorProfile::correct16`](crates/scanna/src/document/processing/calibration/mod.rs) for individual 16-bit RGB pixels.
+
 ### Scanner color correction
 
 Choose **Profiles and devices > Devices > Load color profile** or press `Alt+C` in the profile window.
@@ -720,8 +757,8 @@ The same rules apply to searchable and protected PDFs.
 
 PDF output composites transparency over white.
 The encoder can preserve only the precision left by earlier edits.
-Cropping, quarter turns, mirroring, flipping, trimming, resizing, grayscale conversion and inversion support 16-bit input.
-Color corrections such as levels and white balance currently use 8-bit channels.
+Geometry, color adjustments, scanner corrections and restoration filters retain 16-bit channels from high-depth input.
+PNG, TIFF and automatic PDF export can store these samples.
 **Paper** deliberately reduces the image to black and white.
 
 Enable recompression or set `--quality` from 1 through 100 to force lossy 8-bit JPEG across every PDF page and JPEG export.
