@@ -363,16 +363,16 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                     if command == SaveToProfile && !w.scanner.options.output.can_save() {
                                         response.on_disabled_hover_text("In Profiles and devices, choose an output folder and a valid filename.")
                                     } else if command == SelectedBacks {
-                                        response.on_hover_text("Turn every second marked page in document order. The first marked page is a front.")
-                                            .on_disabled_hover_text("Select at least two pages in front and back order.")
+                                        response.on_hover_text("Turn marked backs. If no sides are recorded, pair marked pages front first.")
+                                            .on_disabled_hover_text("Select a recorded back or a front and back pair.")
                                     } else if command == SelectBlankBacks {
                                         let hint = if w.edits.marked.is_empty() {
-                                            "Review blank backs in the whole document. Page 1 is a front."
+                                            "Review blank backs in the whole document. Without recorded sides, page 1 is a front."
                                         } else {
-                                            "Review blank backs among marked pages in document order. The first marked page is a front."
+                                            "Review marked blank backs. Without recorded sides, the first marked page is a front."
                                         };
                                         response.on_hover_text(hint)
-                                            .on_disabled_hover_text("Use at least two pages in front and back order.")
+                                            .on_disabled_hover_text("Include a recorded back or a front and back pair.")
                                     } else if command == SkipBlankBacks {
                                         let hint = if keep_blanks {
                                             "Keep blank backs on future scans."
