@@ -217,6 +217,46 @@ fn grouped_output_preserves_order_caps_document_size_and_emits_companions() {
 }
 
 #[test]
+fn recovery_keeps_capture_order_and_skips_automatic_filing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut profile = ScanProfile::default();
+    profile.output.directory = dir.path().to_owned();
+    profile.output.template = "{group}/{title}".into();
+    profile.format = ExportFormat::Tiff;
+    profile.batch.per_group = true;
+    profile.batch.max_pages = 2;
+    profile.batch.copies = vec![ExportFormat::Png];
+    profile.export.after_save = Some(dir.path().join("unavailable-handler.exe"));
+    let mut pages = [sheet(), sheet(), sheet()];
+    pages[1].rotate(true);
+    for (page, name) in pages.iter_mut().zip(["A", "B", "A"]) {
+        page.set_group(name);
+    }
+    assert!(
+        profile
+            .recover_ungrouped(&pages, Some("protected"))
+            .is_err()
+    );
+    assert_eq!(dir.path().read_dir().unwrap().count(), 0);
+    let paths = profile.recover_ungrouped(&pages, None).unwrap();
+    assert_eq!(paths.len(), 2);
+    assert_eq!(dir.path().read_dir().unwrap().count(), 2);
+    assert!(paths[0].ends_with("Recovered 0001.tiff"));
+    assert!(paths[1].ends_with("Recovered 0002.tiff"));
+    let decoded = ImportBatch::from_paths(paths);
+    assert!(decoded.failures.is_empty());
+    assert_eq!(
+        decoded
+            .pages
+            .iter()
+            .map(Page::dimensions)
+            .collect::<Vec<_>>(),
+        [[160, 80], [80, 160], [160, 80]]
+    );
+    assert_eq!(pages[1].group(), Some("B"));
+}
+
+#[test]
 fn scanned_text_cannot_supply_extra_template_components() {
     let dir = tempfile::tempdir().unwrap();
     let mut plan = OutputPlan {
