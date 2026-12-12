@@ -8,6 +8,8 @@ mod batch_report;
 #[cfg(target_os = "linux")]
 #[path = "verify_desktop/linux.rs"]
 mod linux;
+#[path = "verify_desktop/page_copies.rs"]
+mod page_copies;
 #[path = "verify_desktop/recognition.rs"]
 mod recognition;
 #[path = "verify_desktop/save_conflict.rs"]
@@ -158,6 +160,9 @@ struct Arguments {
     /// Keep a numbered copy, reject an intervening edit and replace a reviewed file.
     #[arg(long, conflicts_with_all = ["tiff_groups", "airscan", "scan_area", "ocr_languages", "batch_report"])]
     save_conflict: bool,
+    /// Save a TIFF at each manual pause and verify the next scan is independent.
+    #[arg(long, conflicts_with_all = ["tiff_groups", "airscan", "scan_area", "ocr_languages", "batch_report", "save_conflict"])]
+    page_copies: bool,
     /// Use the smallest supported window.
     #[arg(long)]
     compact: bool,
@@ -202,6 +207,7 @@ struct Scenario {
     tiff_groups: bool,
     batch_report: bool,
     save_conflict: bool,
+    page_copies: bool,
     airscan: bool,
     scan_area: bool,
     ocr_languages: bool,
@@ -918,6 +924,9 @@ impl Scenario {
             };
         if self.batch_report && self.step >= 4 {
             return self.check_batch_report(ctx, input, command);
+        }
+        if self.page_copies && self.step >= 3 {
+            return self.check_page_copies(ctx, input, command);
         }
         if self.ocr_languages && self.step >= 3 {
             return self.check_languages(ctx, input, command);
@@ -2558,6 +2567,9 @@ fn main() -> Result<()> {
     println!("Verified a private Windows desktop before starting the event loop.");
     std::fs::create_dir_all(&args.output)?;
     std::fs::create_dir(fixture.path().join("Receipts"))?;
+    if args.page_copies {
+        std::fs::write(fixture.path().join("Scan 0001"), b"keep")?;
+    }
     if args.save_conflict {
         save_conflict::prepare(fixture.path())?;
     }
@@ -2629,6 +2641,7 @@ fn main() -> Result<()> {
                 tiff_groups: args.tiff_groups,
                 batch_report: args.batch_report,
                 save_conflict: args.save_conflict,
+                page_copies: args.page_copies,
                 airscan: args.airscan,
                 scan_area: args.scan_area,
                 ocr_languages: args.ocr_languages,
