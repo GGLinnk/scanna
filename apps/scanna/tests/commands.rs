@@ -408,6 +408,14 @@ fn portable_archive_contains_the_executable_and_notices_without_local_settings()
     for name in ["README.md", "LICENSE", "build.json", "OCR-NOTICE.txt"] {
         assert!(archive.by_name(&format!("Scanna/{name}")).unwrap().size() > 0);
     }
+    let mut license = Vec::new();
+    std::io::Read::read_to_end(
+        &mut archive.by_name("Scanna/LICENSE").unwrap(),
+        &mut license,
+    )
+    .unwrap();
+    assert_eq!(license, include_bytes!("../../../LICENSE"));
+    assert!(license.starts_with(b"MIT License"));
     let stem = if cfg!(feature = "desktop") {
         "scanna"
     } else {
@@ -511,4 +519,28 @@ fn feeder_limit_counts_faces_and_rejects_half_a_sheet() {
     success(dir.path(), &args, b"");
     let pdf = lopdf::Document::load(dir.path().join("whole.pdf")).unwrap();
     assert_eq!(pdf.get_pages().len(), 4);
+}
+
+#[test]
+fn print_settings_require_a_queue_and_valid_values_before_scanning() {
+    let dir = tempfile::tempdir().unwrap();
+    for settings in [
+        ["--copies", "0"],
+        ["--copies", "1000"],
+        ["--copies", "2"],
+        ["--orientation", "landscape"],
+        ["--orientation", "sideways"],
+    ] {
+        let args = [
+            "scan",
+            "--device",
+            "sample",
+            settings[0],
+            settings[1],
+            "-o",
+            "page.pdf",
+        ];
+        assert!(!run(dir.path(), &args, b"").status.success());
+    }
+    assert!(!dir.path().join("page.pdf").exists());
 }
