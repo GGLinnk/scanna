@@ -195,6 +195,25 @@ An export window keeps a snapshot of the pages that were selected when it opened
 A grouped thumbnail reserves its second line for the page name.
 Hover over a shortened title or thumbnail to read the full text.
 
+### Turn upside-down backs
+
+Choose a duplex feeder and select **Turn backs** when every second side arrives upside down.
+Use **Scan > Keep original backs** to turn the correction off.
+The choice stays fixed during a series and resets when you switch sources.
+Saved profiles stay unchanged.
+
+The feeder sends a front, then a back for each sheet.
+Scanna turns each completed back by 180 degrees before framing, blank removal and recognition.
+A blank front still counts when matching the pair.
+Live strips show the image as it arrives from the scanner.
+
+For an existing document, mark the pages of a front-first stack and choose **Page > Turn selected backs 180°**.
+Use `Ctrl+A` for the whole stack or `Ctrl+J` for one group.
+Scanna pairs marked pages in document order and leaves the rest in place.
+For example, marking pages 2, 4 and 5 turns only page 4.
+The last front has no partner.
+Press `Ctrl+Z` once to undo the whole edit.
+
 ### Select a group
 
 1. Open **Edit > Select group** with `Ctrl+J`.
@@ -317,6 +336,7 @@ The previous **Page** mnemonics for these tools still work.
 | `Ctrl+,` | Open profiles and devices. |
 | `Ctrl+N` | Start a scan. |
 | `Ctrl+Shift+P` | Preview the flatbed. |
+| `Ctrl+Shift+U` or `Alt+S`, then `B` | Toggle back rotation for the next duplex scans. |
 | `Ctrl+Shift+N` | Start a series or repeat feeder batches. |
 | `Ctrl+Shift+J` | Change the next group with the timer paused, also available through `Alt+S` then `G`. |
 | `Ctrl+Shift+L` | Pause or resume the timer, also available through `Alt+S` then `T`. |
@@ -335,6 +355,7 @@ The previous **Page** mnemonics for these tools still work.
 | `Ctrl+Z` | Undo. |
 | `Ctrl+Shift+Z` | Redo. |
 | `Ctrl+R` | Rotate right. |
+| `Ctrl+U` or `Alt+P`, then `K` | Turn every second marked page by 180 degrees. |
 | `Ctrl+Shift+R` | Rotate left. |
 | `Ctrl+Shift+B` or `Alt+P`, then `B` | Frame a book spread on the current page or scanner bed. |
 | `Alt+P`, then `N` | Select the next numbered area. |
@@ -470,6 +491,34 @@ A full scan reads one page at a time in file order.
 If a later page is unreadable or cannot fit the requested physical scan area, Scanna keeps the completed crops.
 The console [recovers those pages](#failed-scan-exports) and returns an error.
 Saved profiles store the local file URL, including its path.
+
+### Correct duplex orientation
+
+Use `--rotate-backs` with a duplex feeder in `scan` or `plugin`.
+A flatbed or single-sided source rejects this option before acquisition.
+The scanner applies `--scan-area` first.
+Each new batch starts with a front.
+When inserting scans into a document, only the new backs turn.
+
+With `convert` and `read`, the same option turns input pages 2, 4, 6 and so on across all files.
+For a stack within a larger document, use `--rotate-selected-backs LIST` instead.
+List both faces of each sheet, starting with a front.
+The numbers refer to the original input before selection, moves or software crops.
+Use `--select-pages` separately to restrict output.
+The ordinary `--rotate` option turns each resulting crop afterwards.
+
+| Command | Result |
+| --- | --- |
+| `scanna scan --device sample --source duplex --rotate-backs -o stack.tiff` | Turn the back of each of two sample sheets. |
+| `scanna convert input.tiff --rotate-selected-backs 2-5 -o fixed.tiff` | Keep the cover and turn pages 3 and 5. |
+| `scanna read input.tiff --rotate-backs --select-pages 2 --json` | Read the first back in its corrected orientation. |
+
+| Command | Whole stack | Selected pairs |
+| --- | --- | --- |
+| `scan` | `SCANNA_ROTATE_BACKS=true` | Use a duplex feeder for the complete batch. |
+| `plugin` | `SCANNA_PLUGIN_ROTATE_BACKS=true` | Use a duplex feeder for the complete batch. |
+| `convert` | `SCANNA_ROTATE_BACKS=true` | `SCANNA_ROTATE_SELECTED_BACKS=2-5` |
+| `read` | `SCANNA_READ_ROTATE_BACKS=true` | `SCANNA_READ_ROTATE_SELECTED_BACKS=2-5` |
 
 ### Scan into an existing document
 
@@ -1240,6 +1289,12 @@ Call `wait` or `wait_timeout` on a worker thread outside the callbacks.
 A timeout returns `Ok(false)` and leaves the job running.
 A blocking wait on a pending transfer returns `ScanWaitError::Callback` inside a scan callback or `ScanWaitError::MainThread` on the macOS main thread.
 Keep the macOS event loop running for Image Capture.
+
+Pass [`DuplexBack::Rotate180`](crates/scanna/src/scanner/acquisition/duplex_back.rs) to `ScanProfile::acquire_with_back_side` or `ScanHandle::start_profile_with_back_side` for a front-first duplex feeder.
+The page callback and recovery report share the corrected orientation.
+For an uncorrected import, call `DuplexBack::Rotate180.apply(&mut pages)` once before processing.
+Use `PageSelection::rotate_backs` for a subset of a slice or `Document::rotate_backs` for an editing session.
+Both validate the entire list before turning any page.
 
 Attach a `ScanPreview::on_page` callback to receive completed physical pages before the batch ends.
 If the worker exits without sending a result, `ScanTask::poll` returns the confirmed pages once with an interruption in `Acquisition::issue`.

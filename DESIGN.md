@@ -78,6 +78,11 @@ Keep horizontal rules out of reading lines, images and adjacent panes.
 
 ## Scanner controls
 
+Show **Turn backs** beside **Limit area** only for duplex sources.
+Keep both labels vertically centered with their checkboxes.
+Show the active 180 degree correction beside the resolution and color mode during a series.
+Keep the feeder setting in **Scan** and the reversible edit for marked pages in **Page**.
+
 Keep sheet count, batch count and delay in three labeled columns when they fit.
 
 Stack long numeric values before they can overlap.
