@@ -18,6 +18,7 @@ Scanna's source code is available under the [MIT License](LICENSE).
 - Run trusted local ONNX image models and inspect their numeric output.
 - Organize output by group, page count, document date and sender.
 - Create numbered contact sheets for each group.
+- Review the files saved before an export stopped.
 - Preview and print the document, marked pages, one page, a range or a named group.
 
 ## Start
@@ -520,7 +521,9 @@ The previous **Page** mnemonics for these tools still work.
 | `Ctrl+Shift+E` or `Alt+T`, then `C` | Open the tone curve and focus **Add point** when a free input remains. |
 | `Ctrl+Shift+Enter` or `Alt+T`, then `Y` | Apply adjustments to the marked pages or the current page. |
 | `Ctrl+Shift+I` | Analyze the current page with a local model. |
-| `Ctrl+Shift+D` | Show details for the latest operation error. |
+| `Ctrl+Shift+D` | Open the current operation report or return to the last saved files. |
+| `Alt+N` in Output | Edit the filename template. |
+| `Alt+G` in Output | Toggle **Separate document for each group**. |
 | `Ctrl+Shift+T` | Read the selection or reopen the recognized text window. |
 | `Ctrl+0` | Fit to view. |
 | `Ctrl+B` | Show the scanner bed. |
@@ -983,7 +986,29 @@ A failed `convert` does not generate scan recovery files.
 In the desktop application, unsaved pages remain open for another export.
 Choose **View > Operation details** or press `Ctrl+Shift+D` to see the cause and any recovery guidance.
 The independent details window keeps its report while you edit the document.
-Open the details of a newer failure to replace that report.
+Request another report to replace the one on screen.
+
+### Find files after an export
+
+Choose **Saved files** in the status bar after a successful export or **Details** after a failure.
+The report separates **Not saved** from the files already written.
+The list shows the actual filenames after Scanna skipped any occupied numbers.
+The full path below the list follows your selection.
+
+| In Operation details | Result |
+| --- | --- |
+| Click a row or press Up or Down | Select a file in write order. |
+| Home or End | Reach the first or last file. |
+| **Copy path** or `Alt+P` | Copy the selected path. |
+| **Copy all paths** or `Alt+C` | Copy all saved paths, one per line, when several files were saved. |
+
+After an edit, reopen the last export that saved files with `Ctrl+Shift+D`.
+This list lasts for the current session.
+A post-save program can move a file after Scanna records its path.
+
+For a successful folder export, `scan` and `convert` print the saved paths on standard output.
+On failure, check standard error for saved paths, the failed destination when known and any scan recovery files.
+A post-save error names the file that the program received.
 
 ### Protected PDF batches
 
@@ -1127,9 +1152,10 @@ When a source resolution is known, Scanna updates it to retain the physical dime
 
 ## Contact sheets and large TIFFs
 
-Open **Profiles and devices > Output > Folders and batch formats**.
+Open **Profiles and devices > Output**.
+Enable **Separate document for each group** to restart numbering for each group.
+Expand **Naming fields, contact sheet and extra formats**.
 Choose **Add a numbered PNG contact sheet** and set the grid.
-Enable **Separate document for each group** to start numbering again for each group.
 The thumbnails follow the document order and show only the edited, visible pixels.
 Each overview ends in `.contact.png` and uses a free filename in the output folder.
 Extra pages continue on another sheet.
@@ -1147,7 +1173,10 @@ For older readers, split a batch into smaller files with `--max-pages`.
 
 ## Folder naming
 
-Choose **Profiles > Output** or press `Ctrl+,` to set the folder and filename.
+Press `Ctrl+,` and select **Output**.
+Choose the destination folder and enter a filename template.
+For example, `{group}/Scan {counter:02}` creates a subfolder per group when **Separate document for each group** is enabled.
+Set **Pages per file** to zero to keep each group together in one PDF or TIFF.
 
 The example shows the first file using previously recognized text.
 New recognition, a naming model or an existing file can change the final name.
@@ -1723,6 +1752,16 @@ Serialize concurrent writes in the calling application when the check and replac
 Call `ModelWorker::enable` once with an absolute path to the matching Scanna executable to run file-based OCR and `ImageModel::analyze_file` in a separate process.
 Use `ImageModel::open` to reuse a model in the calling application.
 Use `ScanProfile::save_batch_protected` for grouped PDFs with a password supplied at export time.
+
+| Rust export method | Result |
+| --- | --- |
+| `OutputPlan::save_report` | Save directly with a template and return the actual paths in write order. |
+| `ScanProfile::save_batch_report` | Apply grouping, page limits, companion formats and an optional PDF password. |
+| `Workspace::saved_files` | Read the last nonempty list of saved paths in the desktop workspace. |
+
+Both report methods return [`BatchFailure`](crates/scanna/src/workflow/output/error/mod.rs) on failure.
+Inspect `committed` for files already written, `destination` for the failed path when known and `reason` for the original `DocumentError`.
+
 A local image conversion needs no scanner.
 Use `ImportBatch::visit_path` to process pages as they decode.
 Use [`ImportBatch::visit_encoded`](crates/scanna/src/document/batch.rs) for the same ownership and early stop behavior on a byte slice.
