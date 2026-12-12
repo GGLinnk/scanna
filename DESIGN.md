@@ -76,6 +76,18 @@ Use one physical pixel for an inset separator between distinct command groups.
 
 Keep horizontal rules out of reading lines, images and adjacent panes.
 
+## Scanner controls
+
+Keep sheet count, batch count and delay in three labeled columns when they fit.
+
+Stack long numeric values before they can overlap.
+
+Below 720 points of window height, use the feeder preview slot for the group field and keep **Profiles** on its own side of the row.
+
+Keep **Scan now** and **Finish series** in the same positions for glass and feeder sessions.
+
+Show **Next group** above the locked settings and align **Change…** with its label.
+
 ## Commands
 
 Use the filled accent for the principal action of each work area.
@@ -99,6 +111,10 @@ Measure the [menu entries](apps/scanna/src/desktop/layout/menu/defaults.rs) usin
 Open each tool and file chooser in an independent native window centered on the invoking window when the platform exposes its bounds.
 
 Keep the main window usable during directory reads.
+
+Open **Group for next scans** at 464 by 224 points with a visible field label and a separate pause indicator.
+
+Keep the list of existing groups scrollable after three rows and preserve full names when selected.
 
 Respect subsequent moves and never add a modal overlay.
 
