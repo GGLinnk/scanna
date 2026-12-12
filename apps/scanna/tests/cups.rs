@@ -132,6 +132,27 @@ fn duplex_capture_submits_two_pages_with_the_requested_queue_options() {
     run(admin("/usr/sbin/cupsaccept").arg(&queue));
     assert!(run(admin("lpstat").args(["-p", &queue])).contains("disabled"));
     assert_eq!(run(command(APP, root).arg("printers")).trim(), queue);
+    let status = || run(command(APP, root).args(["printers", "--status"]));
+    assert!(status().starts_with(&format!("{queue}\tStopped\t")));
+    run(admin("/usr/sbin/cupsreject").arg(&queue));
+    assert!(status().starts_with(&format!("{queue}\tNot accepting jobs\t")));
+    let blocked = command(APP, root)
+        .args([
+            "--config",
+            "home/isolated.json",
+            "scan",
+            "--device",
+            "file:missing.png",
+            "--print-to",
+            &queue,
+        ])
+        .output()
+        .unwrap();
+    assert!(!blocked.status.success());
+    assert!(String::from_utf8_lossy(&blocked.stderr).contains("not accepting jobs"));
+    assert!(run(admin("lpstat").args(["-o", &queue])).trim().is_empty());
+    run(admin("/usr/sbin/cupsaccept").arg(&queue));
+    assert!(status().starts_with(&format!("{queue}\tStopped\t")));
     let output = run(command(APP, root).args([
         "--config",
         "home/isolated.json",
