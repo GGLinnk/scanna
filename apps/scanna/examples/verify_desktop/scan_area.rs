@@ -73,12 +73,37 @@ impl Scenario {
                 }
                 self.capture(ctx, "area-pages", root);
             }
-            24 => ensure!(
+            24 => self.send_main(input, command | Modifiers::SHIFT, Key::C),
+            25 => {
+                check_center(input, WINDOW)?;
+                self.send_to(WINDOW, Modifiers::ALT, Key::H);
+            }
+            26 => self.capture(ctx, "max-height", area),
+            27 => self.send_to(WINDOW, command, Key::Enter),
+            28 => self.send_main(input, command, Key::N),
+            29 => {
+                let pages = self.workspace.document().pages();
+                ensure!(
+                    pages.len() == 3 && pages[2].dimensions() == [874, 820],
+                    "Maximum height did not reach the bottom edge"
+                );
+                self.capture(ctx, "strip", root);
+            }
+            30 => self.send_main(input, command | Modifiers::SHIFT, Key::C),
+            31 => {
+                check_center(input, WINDOW)?;
+                self.send_to(WINDOW, Modifiers::ALT, Key::W);
+            }
+            32 => self.capture(ctx, "both-edges", area),
+            33 => self.send_to(WINDOW, Modifiers::ALT, Key::H),
+            34 => self.capture(ctx, "max-width", area),
+            35 => self.send_to(WINDOW, Modifiers::NONE, Key::Escape),
+            36 => ensure!(
                 self.workspace.configure_feeder_series("duplex", 0, None),
                 "Missing sample feeder"
             ),
-            25 => self.capture(ctx, "duplex-area", root),
-            26 => return self.finish_captures(),
+            37 => self.capture(ctx, "duplex-area", root),
+            38 => return self.finish_captures(),
             _ => anyhow::bail!("Unexpected scan area step"),
         }
         self.step += 1;
