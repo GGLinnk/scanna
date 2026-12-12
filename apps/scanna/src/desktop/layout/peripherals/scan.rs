@@ -8,7 +8,11 @@ use defaults::*;
 use eframe::egui::{self, RichText};
 
 use crate::{
-    desktop::{Workspace, layout::chrome, theme},
+    desktop::{
+        Workspace,
+        layout::{FEEDER_HEADING_MIN_WINDOW_HEIGHT, ROOMY_HEIGHT, chrome},
+        theme,
+    },
     scanner::{self, Control, Values, color_label},
 };
 
@@ -43,7 +47,7 @@ pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui:
                 }
                 return;
             }
-            let tall = ui.ctx().viewport_rect().height() >= COMPACT_HEIGHT;
+            let tall = ui.ctx().viewport_rect().height() >= ROOMY_HEIGHT;
             ui.spacing_mut().item_spacing = egui::vec2(
                 theme::SECTION_SPACE + theme::ACTION_PADDING,
                 theme::ACTION_PADDING,
@@ -109,7 +113,7 @@ fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
         .labelled_by(group.id);
     };
     if scanner.can_start_series() {
-        let tall = ui.ctx().viewport_rect().height() >= COMPACT_HEIGHT;
+        let tall = ui.ctx().viewport_rect().height() >= ROOMY_HEIGHT;
         if tall {
             group_editor(ui, &mut scanner.options.group);
             theme::separate_groups(ui);
@@ -169,11 +173,13 @@ fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
         group_editor(ui, &mut scanner.options.group);
         return;
     }
-    if ui.ctx().viewport_rect().height() >= COMPACT_HEIGHT {
+    if ui.ctx().viewport_rect().height() >= ROOMY_HEIGHT {
         group_editor(ui, &mut scanner.options.group);
         theme::separate_groups(ui);
-        ui.label(theme::emphasis("Feeder settings").heading());
-        ui.add_space(theme::SECTION_SPACE);
+        if ui.ctx().viewport_rect().height() >= FEEDER_HEADING_MIN_WINDOW_HEIGHT {
+            ui.label(theme::emphasis("Feeder settings").heading());
+            ui.add_space(theme::SECTION_SPACE);
+        }
     }
     feeder_controls(workspace, ui);
 }
@@ -295,7 +301,7 @@ fn source_label(workspace: &mut Workspace, ui: &mut egui::Ui) -> egui::Response 
     if !workspace.scanner.can_edit_duplex() {
         return ui.label(theme::emphasis("Source"));
     }
-    let height = if ui.ctx().viewport_rect().height() < COMPACT_HEIGHT {
+    let height = if ui.ctx().viewport_rect().height() < ROOMY_HEIGHT {
         COMPACT_SOURCE_HEIGHT
     } else {
         theme::FIELD_HEIGHT
@@ -371,7 +377,7 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
             |value| color_label(value).to_owned(),
         )
     };
-    let tall = ui.ctx().viewport_rect().height() >= COMPACT_HEIGHT;
+    let tall = ui.ctx().viewport_rect().height() >= ROOMY_HEIGHT;
     ui.add_space(if tall {
         theme::SECTION_SPACE + theme::ACTION_PADDING
     } else {
@@ -639,7 +645,7 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     let feeder = workspace.scanner.can_repeat_feeder();
     if feeder {
         theme::action_row(ui, |ui| {
-            if ui.ctx().viewport_rect().height() < COMPACT_HEIGHT {
+            if ui.ctx().viewport_rect().height() < ROOMY_HEIGHT {
                 let label = ui.label(theme::emphasis("Group"));
                 let width = ui.available_width() - PROFILE_WIDTH - theme::SECTION_SPACE * 2.;
                 ui.add_enabled_ui(active, |ui| {

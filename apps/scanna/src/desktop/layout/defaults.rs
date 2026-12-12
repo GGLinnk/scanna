@@ -11,6 +11,8 @@ pub(super) const NARROW_SCANNER_WIDTH: f32 = 280.;
 pub(super) const WORKSPACE_GUTTER: i8 = 20;
 pub(super) const ROOMY_MARGIN: i8 = 12;
 pub(super) const ROOMY_HEIGHT: f32 = 720.;
+// Reserve the extra line and its spacing only above the feeder fields' full height.
+pub(super) const FEEDER_HEADING_MIN_WINDOW_HEIGHT: f32 = 756.;
 pub(super) const COMPACT_SCANNER_WIDTH: f32 = 252.0;
 pub(super) const MAX_SCANNER_WIDTH: f32 = 380.0;
 pub(super) const MIN_PREVIEW_WIDTH: f32 = 600.0;
