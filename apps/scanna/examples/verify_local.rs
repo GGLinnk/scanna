@@ -14,6 +14,9 @@ struct Check {
     /// Run console and library checks on a host without a desktop session.
     #[arg(long)]
     console_only: bool,
+    /// Also run native scenarios on an isolated desktop. Use a private display outside Windows.
+    #[arg(long, conflicts_with = "console_only")]
+    isolated_desktop: bool,
     /// Exercise the SANE test driver and a stopped private print queue on Linux.
     #[cfg(target_os = "linux")]
     #[arg(long)]
@@ -35,6 +38,26 @@ fn run(command: &mut Command) -> Result<()> {
     let status = command.status().context("Start local Cargo check")?;
     ensure!(status.success(), "Local check failed with {status}");
     Ok(())
+}
+
+#[test]
+fn normal_checks_do_not_open_windows() {
+    for options in [
+        vec![],
+        vec!["--console-only"],
+        vec!["--target", "aarch64-apple-darwin"],
+    ] {
+        let args = std::iter::once("verify_local").chain(options);
+        assert!(!Check::try_parse_from(args).unwrap().isolated_desktop);
+    }
+    assert!(
+        Check::try_parse_from(["verify_local", "--isolated-desktop"])
+            .unwrap()
+            .isolated_desktop
+    );
+    assert!(
+        Check::try_parse_from(["verify_local", "--console-only", "--isolated-desktop"]).is_err()
+    );
 }
 
 fn main() -> Result<()> {
@@ -119,7 +142,7 @@ fn main() -> Result<()> {
         }
     }
 
-    if !check.console_only {
+    if check.isolated_desktop {
         for compact in [false, true] {
             let folder = if compact {
                 "native-compact"
@@ -139,6 +162,7 @@ fn main() -> Result<()> {
                     "--example",
                     "verify_desktop",
                     "--",
+                    "--isolated-desktop",
                 ])
                 .arg(output);
             if compact {
@@ -146,6 +170,9 @@ fn main() -> Result<()> {
             }
             run(&mut scenario)?;
         }
+    }
+    if !check.isolated_desktop {
+        println!("Native window scenarios were not requested.");
     }
     println!(
         "Local checks passed on {} {}.",
