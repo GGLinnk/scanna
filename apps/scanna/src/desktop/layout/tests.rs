@@ -433,3 +433,40 @@ fn adjustments_keep_the_current_depth_centered_and_the_numeric_limits_readable()
         }
     }
 }
+
+#[test]
+fn the_curve_shortcut_reveals_its_target_before_the_first_edit() {
+    for mode in [egui::Theme::Light, egui::Theme::Dark] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            let ctx = egui::Context::default();
+            ctx.set_theme(mode);
+            theme::configure(&ctx);
+            let mut workspace = Workspace::empty();
+            workspace.edits.adjusting = true;
+            render_at(&mut workspace, &ctx, vec![], scale);
+            workspace.edits.focus_curve = true;
+            for _ in 0..3 {
+                render_at(&mut workspace, &ctx, vec![], scale);
+            }
+            let controls = render_at(&mut workspace, &ctx, vec![], scale);
+            for item in ["Tone curve", "Add point"] {
+                assert!(
+                    controls.contains_key(item),
+                    "Missing {item} at {scale} in {mode:?}"
+                );
+            }
+            click_at(&mut workspace, &ctx, controls["Add point"], scale);
+            assert_eq!(workspace.scanner.options.cleanup.levels.curve, [[128, 128]]);
+            let controls = render_at(&mut workspace, &ctx, vec![], scale);
+            for item in ["Tone curve", "Input", "Output", "Remove", "Reset curve"] {
+                assert!(
+                    controls.contains_key(item),
+                    "Missing {item} at {scale} in {mode:?}"
+                );
+            }
+            assert!(controls["Input"].right() < controls["Output"].left());
+            click_at(&mut workspace, &ctx, controls["Remove"], scale);
+            assert!(workspace.scanner.options.cleanup.levels.curve.is_empty());
+        }
+    }
+}
