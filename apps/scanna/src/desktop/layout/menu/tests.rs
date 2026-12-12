@@ -293,6 +293,37 @@ fn reviewing_blank_backs_uses_whole_or_marked_pairs_without_mutating_the_documen
 }
 
 #[test]
+fn a_single_recorded_back_can_be_reviewed_and_turned_without_a_matching_front() {
+    let ctx = egui::Context::default();
+    let mut w = Workspace::empty();
+    w.receive_mixed_stack(&ctx);
+    let mut pages = w.document.pages().to_vec();
+    scanna::PageSelection::all(&pages)
+        .unwrap()
+        .record_sides(&mut pages)
+        .unwrap();
+    w.document = Default::default();
+    w.document.append(pages);
+    let command = Modifiers::COMMAND | Modifiers::CTRL;
+    w.select_indices([0, 2, 4].into(), &ctx);
+    assert!(!SelectBlankBacks.enabled(&w));
+    assert!(!SelectedBacks.enabled(&w));
+    w.select_indices([1].into(), &ctx);
+    assert!(SelectBlankBacks.enabled(&w));
+    assert!(SelectedBacks.enabled(&w));
+    send(&mut w, &ctx, command, Some(Key::K));
+    assert_eq!(w.edits.marked, [1].into());
+    let original = w.document.pages()[1].clone();
+    send(&mut w, &ctx, command, Some(Key::U));
+    assert!(!w.document.pages()[1].same_view(&original));
+    send(&mut w, &ctx, command, Some(Key::Z));
+    assert!(w.document.pages()[1].same_view(&original));
+    w.select_indices([1, 8].into(), &ctx);
+    assert!(!SelectedBacks.enabled(&w));
+    assert!(!SelectBlankBacks.enabled(&w));
+}
+
+#[test]
 fn turning_selected_backs_is_one_reversible_edit_in_document_order() {
     for shortcut in [false, true] {
         let ctx = egui::Context::default();
