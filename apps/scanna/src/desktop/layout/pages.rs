@@ -79,17 +79,27 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
                     } else {
                         format!("{}   {}", index + 1, page.name())
                     };
+                    let marked = if workspace.edits.marked.is_empty() {
+                        selected == Some(index)
+                    } else {
+                        workspace.edits.marked.contains(&index)
+                    };
                     let tile = egui::Button::image_and_text(image, label)
-                        .selected(if workspace.edits.marked.is_empty() {
-                            selected == Some(index)
-                        } else {
-                            workspace.edits.marked.contains(&index)
-                        })
+                        .selected(marked)
+                        .frame_when_inactive(marked)
                         .sense(egui::Sense::click_and_drag())
                         .truncate();
                     let tile = ui
                         .add_enabled_ui(active, |ui| ui.add_sized([TILE_WIDTH, TILE_HEIGHT], tile))
                         .inner;
+                    if selected == Some(index) {
+                        ui.painter().rect_stroke(
+                            tile.rect,
+                            5.,
+                            egui::Stroke::new(1.5, theme::palette(ui.ctx()).accent),
+                            egui::StrokeKind::Inside,
+                        );
+                    }
                     let [width, height] = page.dimensions();
                     if tile.drag_started() {
                         workspace.edits.dragged = Some(index);

@@ -1,3 +1,6 @@
+mod icon;
+pub(super) use icon::Icon;
+
 use eframe::egui::{
     self, Color32, CornerRadius, FontFamily, FontId, Margin, RichText, Stroke, TextStyle,
 };
@@ -128,11 +131,39 @@ pub(super) fn button(label: &str) -> egui::Button<'_> {
 
 pub(super) fn primary(ui: &egui::Ui, label: &str) -> egui::Button<'static> {
     let colors = palette(ui.ctx());
-    egui::Button::new(RichText::new(label).strong().color(colors.accent_ink))
+    let text = RichText::new(label).strong().color(colors.accent_ink);
+    let button = match label {
+        "Scan" => egui::Button::new((Icon::Scan.atom(), text)),
+        "Export" => egui::Button::new((Icon::Save.atom(), text)),
+        _ => egui::Button::new(text),
+    };
+    button
         .fill(colors.accent)
         .stroke(Stroke::new(1.0, colors.accent))
         .corner_radius(RADIUS)
         .min_size(egui::vec2(0.0, CONTROL_HEIGHT))
+}
+
+pub(super) fn tool(icon: Icon, label: &str) -> egui::Button<'_> {
+    egui::Button::new((icon.atom(), label)).frame_when_inactive(false)
+}
+
+pub(super) fn tab(ui: &mut egui::Ui, active: bool, label: &str) -> egui::Response {
+    let colors = palette(ui.ctx());
+    let text = RichText::new(label).color(if active { colors.accent } else { colors.muted });
+    let tab = ui.add(
+        egui::Button::new(text)
+            .selected(active)
+            .frame_when_inactive(false),
+    );
+    if active {
+        ui.painter().hline(
+            tab.rect.x_range(),
+            tab.rect.bottom(),
+            Stroke::new(2., colors.accent),
+        );
+    }
+    tab
 }
 
 pub(super) fn muted(label: impl Into<String>) -> RichText {

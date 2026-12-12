@@ -1,3 +1,4 @@
+use crate::desktop::theme::Icon;
 use std::sync::atomic::Ordering;
 
 use eframe::egui::{self, RichText};
@@ -15,8 +16,12 @@ pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui:
         .show_separator_line(false)
         .show(ui, |ui| actions(workspace, ui, active));
     ui.horizontal(|ui| {
-        ui.selectable_value(&mut workspace.edits.adjusting, false, "Capture");
-        ui.selectable_value(&mut workspace.edits.adjusting, true, "Adjust");
+        if theme::tab(ui, !workspace.edits.adjusting, "Capture").clicked() {
+            workspace.edits.adjusting = false;
+        }
+        if theme::tab(ui, workspace.edits.adjusting, "Adjust").clicked() {
+            workspace.edits.adjusting = true;
+        }
     });
     ui.separator();
     egui::ScrollArea::vertical()
@@ -77,7 +82,7 @@ fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
         .as_deref()
         .unwrap_or("Profiles and devices");
     if ui
-        .add(theme::quiet(name).truncate())
+        .add(theme::tool(Icon::Adjust, name).truncate())
         .on_hover_text("Profiles, AirScan and automatic output")
         .clicked()
     {
@@ -362,7 +367,7 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         return;
     }
     let source = workspace.scanner.sources.get(workspace.scanner.source);
-    let preview = theme::button("Preview scan")
+    let preview = theme::tool(Icon::Preview, "Preview scan")
         .min_size(egui::vec2(ui.available_width(), theme::CONTROL_HEIGHT));
     if scan_button(
         ui,
@@ -397,7 +402,11 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
             &mut columns[1],
             "start-series",
             active && (feeder || workspace.scanner.can_start_series()),
-            theme::button(if feeder { "Repeat" } else { "Scan series" }).min_size(size),
+            egui::Button::new((
+                Icon::Stack.atom(),
+                if feeder { "Repeat" } else { "Scan series" },
+            ))
+            .min_size(size),
         )
         .on_hover_text(if feeder {
             "Repeat feeder batches, waiting for paper when empty"

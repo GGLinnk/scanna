@@ -25,16 +25,16 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         ui.heading("Preview");
         if let Some(index) = workspace.document.selection() {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui
-                    .selectable_label(!workspace.show_scan_preview, format!("Page {}", index + 1))
-                    .clicked()
+                if theme::tab(
+                    ui,
+                    !workspace.show_scan_preview,
+                    &format!("Page {}", index + 1),
+                )
+                .clicked()
                 {
                     workspace.show_scanner_preview(false);
                 }
-                if ui
-                    .selectable_label(workspace.show_scan_preview, "Scanner bed")
-                    .clicked()
-                {
+                if theme::tab(ui, workspace.show_scan_preview, "Scanner bed").clicked() {
                     workspace.show_scanner_preview(true);
                 }
             });
@@ -81,7 +81,7 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         if ui
             .add_enabled(
                 editable && texture.is_some() && bounds != crop::FULL,
-                egui::Button::new("Reset crop"),
+                theme::quiet("Reset crop"),
             )
             .on_hover_text("Restore the full image area")
             .clicked()
@@ -309,7 +309,11 @@ fn footer(
         ui.label(RichText::new("Zoom").color(theme::palette(ui.ctx()).muted));
         ui.add_enabled_ui(zoom.is_some(), |ui| {
             let value = zoom.unwrap_or(1.0);
-            if ui.button("−").on_hover_text("Zoom out").clicked() {
+            if ui
+                .add(theme::quiet("−"))
+                .on_hover_text("Zoom out")
+                .clicked()
+            {
                 workspace
                     .canvas
                     .zoom_to(value, value / ZOOM_STEP, Vec2::ZERO);
@@ -319,20 +323,20 @@ fn footer(
             if ui
                 .add_sized(
                     [55.0, ui.spacing().interact_size.y],
-                    egui::Button::new(percent),
+                    egui::Button::new(percent).frame_when_inactive(false),
                 )
                 .on_hover_text("Actual size (100%)")
                 .clicked()
             {
                 workspace.canvas.zoom_to(value, 1.0, Vec2::ZERO);
             }
-            if ui.button("+").on_hover_text("Zoom in").clicked() {
+            if ui.add(theme::quiet("+")).on_hover_text("Zoom in").clicked() {
                 workspace
                     .canvas
                     .zoom_to(value, value * ZOOM_STEP, Vec2::ZERO);
             }
             if ui
-                .selectable_label(workspace.canvas.zoom.is_none(), "Fit")
+                .add(theme::tool(theme::Icon::Fit, "Fit").selected(workspace.canvas.zoom.is_none()))
                 .on_hover_text("Fit to view")
                 .clicked()
             {

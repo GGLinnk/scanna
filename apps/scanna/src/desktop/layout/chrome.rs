@@ -1,3 +1,4 @@
+use crate::desktop::theme::Icon;
 use eframe::egui::{self, Align, Layout, RichText};
 
 use crate::{
@@ -18,7 +19,13 @@ pub(super) fn toolbar(w: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         let has_pages = w.document.page().is_some();
         let wide = ui.available_width() > 1000.;
         let action = |ui: &mut egui::Ui, enabled: bool, title: &str, tip: &str| {
-            ui.add_enabled(enabled, theme::quiet(title))
+            let control = match title {
+                "Import images" => theme::tool(Icon::Open, title),
+                "Print" => theme::tool(Icon::Print, title),
+                "Read text" => theme::tool(Icon::Text, title),
+                _ => theme::quiet(title),
+            };
+            ui.add_enabled(enabled, control)
                 .on_hover_text(tip)
                 .clicked()
         };
@@ -95,7 +102,9 @@ pub(super) fn toolbar(w: &mut Workspace, ui: &mut egui::Ui, active: bool) {
                     }
                 });
                 for format in QUICK_FORMATS.into_iter().rev() {
-                    ui.selectable_value(&mut w.export_format, format, format.label());
+                    if theme::tab(ui, w.export_format == format, format.label()).clicked() {
+                        w.export_format = format;
+                    }
                 }
             });
             ui.label(theme::muted("File format"));
@@ -128,6 +137,15 @@ pub(super) fn status(workspace: &mut Workspace, ui: &mut egui::Ui) {
         } else {
             theme::palette(ui.ctx()).muted
         };
+        if workspace.status.success || !workspace.status.details.is_empty() {
+            let indicator = if workspace.status.success {
+                Icon::Done
+            } else {
+                Icon::Alert
+            };
+            let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(18.), egui::Sense::hover());
+            indicator.paint(ui, rect, tint);
+        }
         let message = if workspace.status.text.is_empty() {
             "Ready"
         } else {
