@@ -215,21 +215,31 @@ impl Browser {
         theme::separate_sections(ui);
         if let Some(name) = &mut self.creating {
             ui.horizontal(|ui| {
-                ui.label("New folder");
-                ui.add(theme::field(name).desired_width(f32::INFINITY));
+                let label = ui.label("New folder");
+                ui.add(theme::field(name).desired_width(f32::INFINITY))
+                    .labelled_by(label.id);
             });
         } else {
             match mode {
                 FileMode::Export(format, pages, ..) => {
                     ui.horizontal(|ui| {
-                        ui.label(format.label());
+                        let label = ui.label("File name");
                         let count = pages.len();
                         let unit = if count == 1 { "page" } else { "pages" };
-                        ui.label(theme::muted(format!("{count} {unit}")));
-                        if ui
-                            .add(theme::field(&mut self.name).desired_width(f32::INFINITY))
-                            .changed()
-                        {
+                        let summary = format!("{}  ·  {count} {unit}", format.label());
+                        let width = ui.available_width()
+                            - theme::label_width(ui, &summary)
+                            - ui.spacing().item_spacing.x
+                            - theme::SECTION_SPACE;
+                        let name = ui
+                            .add_sized(
+                                [width.max(theme::FIELD_HEIGHT), theme::FIELD_HEIGHT],
+                                theme::field(&mut self.name).desired_width(f32::INFINITY),
+                            )
+                            .labelled_by(label.id);
+                        ui.add_space(theme::SECTION_SPACE);
+                        ui.label(theme::muted(summary));
+                        if name.changed() {
                             self.current = None;
                             self.selection.clear();
                             self.message.clear();
