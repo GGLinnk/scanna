@@ -305,6 +305,34 @@ fn the_flatbed_stops_after_two_spreads_and_files_all_four_pages() {
 }
 
 #[test]
+fn an_interrupted_feeder_keeps_completed_pages_without_starting_another_batch() {
+    let context = egui::Context::default();
+    let mut workspace = flatbed();
+    workspace.scanner.sources[0].feeder = true;
+    workspace.scanner.options.batch.feeder_limit = 3;
+    assert!(workspace.scanner.begin_feeder());
+    workspace.finished_scan(false, Ok(scan_result(12, 10)), &context);
+    assert!(workspace.scanner.countdown().is_some());
+    let mut partial = scan_result(20, 15);
+    partial.issue = Some(scanna::ScannerError::Interrupted);
+    workspace.finished_scan(false, Ok(partial), &context);
+    assert!(workspace.scanner.series.is_none());
+    assert!(workspace.scanner.countdown().is_none());
+    assert!(workspace.worker.is_none());
+    assert!(workspace.status.text.contains("Kept 1"));
+    assert!(!workspace.status.success);
+    assert_eq!(
+        workspace
+            .document
+            .pages()
+            .iter()
+            .map(Page::dimensions)
+            .collect::<Vec<_>>(),
+        [[12, 10], [20, 15]]
+    );
+}
+
+#[test]
 fn empty_feeder_retries_without_advancing_or_reexporting_completed_batches() {
     let ctx = egui::Context::default();
     let mut w = flatbed();
