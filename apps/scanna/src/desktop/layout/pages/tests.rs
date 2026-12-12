@@ -286,3 +286,51 @@ fn long_group_captions_keep_the_page_name_on_the_second_line() {
         }
     }
 }
+
+#[test]
+fn the_source_and_area_count_fit_on_two_lines_at_fractional_scale() {
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            let ctx = Context::default();
+            ctx.set_theme(appearance);
+            theme::configure(&ctx);
+            let mut workspace = document(&ctx);
+            workspace.select(1, &ctx);
+            workspace.frame_book();
+            let mut input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(790., 132.))),
+                ..Default::default()
+            };
+            input
+                .viewports
+                .get_mut(&egui::ViewportId::ROOT)
+                .unwrap()
+                .native_pixels_per_point = Some(scale);
+            let frame = ctx.run_ui(input, |ui| draw(&mut workspace, ui, true));
+            let bounds = |label: &str| {
+                frame
+                    .shapes
+                    .iter()
+                    .find_map(|clipped| match &clipped.shape {
+                        egui::Shape::Text(text) if text.galley.text() == label => {
+                            let rect = text.visual_bounding_rect();
+                            assert!(clipped.clip_rect.contains_rect(rect));
+                            Some(rect)
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| panic!("Missing {label} at {scale}"))
+            };
+            let two = bounds("2   South\n2 areas");
+            let one = bounds("4   West");
+            assert!((two.center().y - one.center().y).abs() <= 1.);
+            assert!(two.height() <= TILE_HEIGHT);
+            let total = bounds("6 pages on export");
+            let menu = bounds("Groups");
+            let actions = bounds("Page actions");
+            assert!(menu.right() < total.left() && total.right() < actions.left());
+            assert!((menu.center().y - total.center().y).abs() <= 1.);
+            frame.drop_without_applying_deltas();
+        }
+    }
+}
