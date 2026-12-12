@@ -55,6 +55,7 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
                 ui.add_enabled_ui(active, |ui| {
                     if ui.available_width() < TOOLS_MIN_WIDTH {
                         ui.menu_button("Page actions", |ui| {
+                            theme::menu_list(ui);
                             page_actions(workspace, ui, true);
                         });
                     } else {
@@ -72,6 +73,7 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         return;
     }
 
+    ui.add_space(theme::ACTION_PADDING);
     let selected = workspace.document.selection();
     let mut clicked = None;
     let mut drop_at = None;
@@ -94,6 +96,7 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
             let end = ((viewport.max.x / stride).ceil() as usize).min(count);
             ui.set_min_width(extent);
             ui.horizontal(|ui| {
+                ui.spacing_mut().icon_spacing = theme::SECTION_SPACE + theme::ACTION_PADDING;
                 ui.add_space(first as f32 * stride);
                 for index in first..end {
                     let page = &workspace.document.pages()[index];
@@ -213,6 +216,7 @@ fn groups(workspace: &mut Workspace, ui: &mut egui::Ui) {
         "Groups".into()
     };
     let menu = ui.menu_button(label, |ui| {
+        theme::menu_list(ui);
         if ui.button("Group selection").clicked() {
             workspace.open_group(ui.ctx());
             ui.close();
@@ -224,6 +228,7 @@ fn groups(workspace: &mut Workspace, ui: &mut egui::Ui) {
             workspace.ungroup();
             ui.close();
         }
+        theme::separate_groups(ui);
         if ui.button("Select all").clicked() {
             workspace.select_all();
             ui.close();
@@ -250,7 +255,7 @@ fn groups(workspace: &mut Workspace, ui: &mut egui::Ui) {
         if names.is_empty() {
             return;
         }
-        theme::separate_sections(ui);
+        theme::separate_groups(ui);
         if ui.button("Select group…").clicked() {
             workspace.open_group_finder(ui.ctx());
             ui.close();
@@ -279,37 +284,47 @@ fn groups(workspace: &mut Workspace, ui: &mut egui::Ui) {
 
 fn page_actions(workspace: &mut Workspace, ui: &mut egui::Ui, menu: bool) {
     let button = |label: &'static str| egui::Button::new(label).frame_when_inactive(false);
-    let mut acted = true;
-    if ui
-        .add(button("Remove"))
-        .on_hover_text("Remove the selected pages")
-        .clicked()
-    {
-        workspace.remove(ui.ctx());
-    } else if ui
+    let remove = |ui: &mut egui::Ui| {
+        ui.add(button("Remove"))
+            .on_hover_text("Remove the selected pages")
+            .clicked()
+    };
+    // The toolbar flows right to left. Keep Remove last in the vertical menu as well.
+    let mut removed = false;
+    if !menu {
+        removed = remove(ui);
+        theme::separate_tools(ui);
+    }
+    let later = ui
         .add_enabled(
             workspace.can_move(scanna::PageMove::Later),
             button("Move later"),
         )
-        .clicked()
-    {
-        workspace.move_selected(scanna::PageMove::Later, ui.ctx());
-    } else if ui
+        .clicked();
+    let earlier = ui
         .add_enabled(
             workspace.can_move(scanna::PageMove::Earlier),
             button("Move earlier"),
         )
-        .clicked()
-    {
-        workspace.move_selected(scanna::PageMove::Earlier, ui.ctx());
-    } else if ui.add(button("Rotate right")).clicked() {
-        workspace.rotate(true, ui.ctx());
-    } else if ui.add(button("Rotate left")).clicked() {
-        workspace.rotate(false, ui.ctx());
-    } else {
-        acted = false;
+        .clicked();
+    let right = ui.add(button("Rotate right")).clicked();
+    let left = ui.add(button("Rotate left")).clicked();
+    if menu {
+        theme::separate_groups(ui);
+        removed = remove(ui);
     }
-    if menu && acted {
+    if removed {
+        workspace.remove(ui.ctx());
+    } else if later {
+        workspace.move_selected(scanna::PageMove::Later, ui.ctx());
+    } else if earlier {
+        workspace.move_selected(scanna::PageMove::Earlier, ui.ctx());
+    } else if right || left {
+        workspace.rotate(right, ui.ctx());
+    } else {
+        return;
+    }
+    if menu {
         ui.close();
     }
 }
