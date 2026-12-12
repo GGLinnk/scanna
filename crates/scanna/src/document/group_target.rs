@@ -1,4 +1,6 @@
+mod error;
 use super::{Document, Page, PageSelection, PageSelectionError};
+pub use error::GroupTargetChanged;
 
 /// A group edit tied to the selected positions and their original page views.
 ///
@@ -85,14 +87,17 @@ impl GroupTarget {
         document: &mut Document,
         current: &PageSelection,
         name: &str,
-    ) -> Result<bool, PageSelectionError> {
+    ) -> Result<bool, GroupTargetChanged> {
         if !self.matches(document, current) {
-            return Err(PageSelectionError::Changed);
+            return Err(GroupTargetChanged);
         }
         if !self.would_change(name) {
             return Ok(false);
         }
-        let indices: Vec<_> = current.indices(document.pages())?.collect();
+        let indices: Vec<_> = current
+            .indices(document.pages())
+            .map_err(|_| GroupTargetChanged)?
+            .collect();
         document.assign_group(&indices, name);
         Ok(true)
     }
@@ -122,12 +127,12 @@ mod tests {
         let different = "2-3".parse().unwrap();
         assert_eq!(
             target.apply(&mut document, &different, "Book"),
-            Err(PageSelectionError::Changed)
+            Err(GroupTargetChanged)
         );
         document.rotate(true);
         assert_eq!(
             target.apply(&mut document, &pages, "Book"),
-            Err(PageSelectionError::Changed)
+            Err(GroupTargetChanged)
         );
         document.rotate(false);
         assert!(target.matches(&document, &pages));
@@ -137,7 +142,7 @@ mod tests {
         document.remove();
         assert_eq!(
             target.apply(&mut document, &pages, "Book"),
-            Err(PageSelectionError::Changed)
+            Err(GroupTargetChanged)
         );
         assert!(document.groups().is_empty());
     }
@@ -152,7 +157,7 @@ mod tests {
         assert_eq!(document.groups(), ["Book", "Other"]);
         assert_eq!(
             target.apply(&mut document, &pages, "Old"),
-            Err(PageSelectionError::Changed)
+            Err(GroupTargetChanged)
         );
         let target = GroupTarget::capture(&document, &pages).unwrap();
         assert_eq!(target.apply(&mut document, &pages, "Book"), Ok(false));
@@ -173,7 +178,7 @@ mod tests {
         document.replace(0, regions[1].clone());
         assert_eq!(
             target.apply(&mut document, &pages, "Left"),
-            Err(PageSelectionError::Changed)
+            Err(GroupTargetChanged)
         );
         assert!(document.groups().is_empty());
     }

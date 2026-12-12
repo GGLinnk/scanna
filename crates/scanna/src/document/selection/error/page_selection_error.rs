@@ -7,9 +7,6 @@ pub enum PageSelectionError {
     /// The end of a range precedes its start.
     #[error("Start each range with the smaller page number")]
     Descending,
-    /// One or more views or positions changed while a group edit was pending.
-    #[error("The selected pages changed")]
-    Changed,
     /// The document is empty.
     #[error("Add pages before making a selection")]
     EmptyDocument,
