@@ -20,6 +20,8 @@ const ANALYZE: &str = "Analyze page";
 const MODEL: &str = "Open ONNX model";
 const PROFILES: &str = "Profiles and devices";
 const GROUP: &str = "Group pages";
+const FINDER: &str = "Select group";
+const RECEIPTS: &str = "Receipts for October 2026";
 const SELECT: &str = "Select pages";
 const MOVE: &str = "Move pages";
 const CONFIRM: &str = "Close document";
@@ -925,7 +927,7 @@ impl Scenario {
                 check_center(input, GROUP)?;
                 *self.child_key.lock().unwrap() = Some((
                     ViewportId::from_hash_of(GROUP),
-                    Event::Text("Receipts".into()),
+                    Event::Text(RECEIPTS.into()),
                 ));
                 None
             }
@@ -959,7 +961,7 @@ impl Scenario {
             }
             126 => {
                 ensure!(
-                    pages.len() == 3 && pages.iter().all(|page| page.group() == Some("Receipts")),
+                    pages.len() == 3 && pages.iter().all(|page| page.group() == Some(RECEIPTS)),
                     "The reviewed group lost its name or pages"
                 );
                 ensure!(
@@ -972,7 +974,7 @@ impl Scenario {
                 ensure!(
                     pages.len() == 3
                         && pages[0].snapshot_path() != self.ordered_pages[0]
-                        && pages.iter().all(|page| page.group() == Some("Receipts"))
+                        && pages.iter().all(|page| page.group() == Some(RECEIPTS))
                         && pages[1..]
                             .iter()
                             .map(|page| page.snapshot_path())
@@ -1019,13 +1021,85 @@ impl Scenario {
                         .iter()
                         .map(|page| page.snapshot_path())
                         .eq(&self.ordered_pages)
-                        && pages.iter().all(|page| page.group() == Some("Receipts")),
+                        && pages.iter().all(|page| page.group() == Some(RECEIPTS)),
                     "Undo did not restore the original group after insertion"
                 );
                 println!("Verified rescan, insertion and undo on three grouped scans");
+                Some((command, Key::D))
+            }
+            135 => Some((Modifiers::SHIFT, Key::ArrowRight)),
+            136 => Some((Modifiers::ALT, Key::E)),
+            137 => {
+                self.capture(ctx, "range-menu", root);
+                None
+            }
+            138 => Some((Modifiers::NONE, Key::F)),
+            139 => {
+                ensure!(
+                    self.workspace.document().selection() == Some(2),
+                    "Extending the range did not reach page 3"
+                );
+                Some((Modifiers::SHIFT, Key::ArrowLeft))
+            }
+            140 => {
+                self.capture(ctx, "range-reversed", root);
+                None
+            }
+            141 => Some((Modifiers::NONE, Key::Delete)),
+            142 => {
+                ensure!(
+                    pages.len() == 1 && pages[0].snapshot_path() == self.ordered_pages[2],
+                    "The reversed range should contain exactly pages 1 and 2"
+                );
                 Some((command, Key::Z))
             }
-            135 => {
+            143 => {
+                ensure!(pages.len() == 3, "Undo lost a page in the reversed range");
+                Some((command, Key::J))
+            }
+            144 => {
+                check_center(input, FINDER)?;
+                *self.child_key.lock().unwrap() = Some((
+                    ViewportId::from_hash_of(FINDER),
+                    Event::Text("octOBER".into()),
+                ));
+                None
+            }
+            145 => {
+                self.capture(ctx, "group-finder", ViewportId::from_hash_of(FINDER));
+                None
+            }
+            146 => {
+                self.send_to(FINDER, Modifiers::NONE, Key::Enter);
+                None
+            }
+            147 => {
+                ensure!(
+                    self.workspace.document().selection() == Some(0)
+                        && !input
+                            .viewports
+                            .contains_key(&ViewportId::from_hash_of(FINDER)),
+                    "The group finder did not select the first matching page"
+                );
+                Some((Modifiers::ALT, Key::E))
+            }
+            148 => Some((Modifiers::NONE, Key::N)),
+            149 => {
+                ensure!(
+                    pages.iter().all(|page| page.group().is_none()),
+                    "Ungroup missed a selected page"
+                );
+                Some((command, Key::Z))
+            }
+            150 => {
+                ensure!(
+                    pages.iter().all(|page| page.group() == Some(RECEIPTS)),
+                    "Undo did not restore all group names"
+                );
+                println!("Verified keyboard range reversal, group filtering and ungrouping");
+                Some((command, Key::Z))
+            }
+            151 => {
                 ensure!(
                     pages.len() == 3 && pages.iter().all(|page| page.group().is_none()),
                     "Grouping was not a single undo step"
@@ -1039,7 +1113,7 @@ impl Scenario {
                 input.dropped_files.push(Arc::new(FixtureDrop(path)));
                 None
             }
-            136 => {
+            152 => {
                 let page = self
                     .workspace
                     .document()
@@ -1052,15 +1126,15 @@ impl Scenario {
                 self.original = Some(page.snapshot_path().to_owned());
                 Some((command | Modifiers::SHIFT, Key::E))
             }
-            137 => None,
-            138 => Some((Modifiers::NONE, Key::Enter)),
-            139 => None,
-            140 => {
+            153 => None,
+            154 => Some((Modifiers::NONE, Key::Enter)),
+            155 => None,
+            156 => {
                 self.capture(ctx, "tone-curve", root);
                 None
             }
-            141 => Some((command | Modifiers::SHIFT, Key::Enter)),
-            142 => {
+            157 => Some((command | Modifiers::SHIFT, Key::Enter)),
+            158 => {
                 let page = self
                     .workspace
                     .document()
@@ -1081,8 +1155,8 @@ impl Scenario {
                 );
                 Some((command, Key::E))
             }
-            143 => Some((command, Key::Z)),
-            144 => {
+            159 => Some((command, Key::Z)),
+            160 => {
                 let page = self
                     .workspace
                     .document()
