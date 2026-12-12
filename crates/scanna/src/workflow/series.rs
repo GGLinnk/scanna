@@ -1,7 +1,7 @@
 mod timer;
 
 use super::ScanProfile;
-use crate::{Page, ScanRequest, Source};
+use crate::{GroupName, Page, ScanRequest, Source};
 use std::{num::NonZeroU32, sync::Arc, time::Duration};
 use timer::Timer;
 
@@ -123,7 +123,45 @@ impl ScanSeries {
         self.profile.request.clone()
     }
 
-    /// Returns the locked processing and output preferences.
+    /// Returns the group for subsequent captures, including every side and region.
+    pub fn group(&self) -> Option<GroupName<'_>> {
+        GroupName::new(&self.profile.group)
+    }
+
+    /// Changes the group for future scans in this series only.
+    ///
+    /// Call between transfers before framing the next pages with [Self::profile].
+    /// Passing `None` stops assigning a group.
+    /// Existing pages, the saved profile, capture settings and timer are unaffected.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use scanna::{GroupName, ScanProfile, ScanSeries, Scanner, scanner};
+    ///
+    /// let device = Scanner::sample();
+    /// let source = &scanner::sources(&device)?[0];
+    /// let profile = ScanProfile {
+    ///     request: source.request(&device, source.defaults(), false),
+    ///     group: "Orders".into(),
+    ///     ..Default::default()
+    /// };
+    /// let mut series = ScanSeries::begin(source, profile.clone()).unwrap();
+    /// series.set_group(GroupName::new("Receipts"));
+    /// assert_eq!(series.profile().group, "Receipts");
+    /// assert_eq!(profile.group, "Orders");
+    /// series.set_group(None);
+    /// assert!(series.group().is_none());
+    /// # Ok::<(), scanna::ScannerError>(())
+    /// ```
+    pub fn set_group(&mut self, group: Option<GroupName<'_>>) {
+        self.profile.group.clear();
+        if let Some(name) = group {
+            self.profile.group.push_str(name.as_str());
+        }
+    }
+
+    /// Returns the fixed acquisition and processing settings with the current group.
     pub fn profile(&self) -> &ScanProfile {
         &self.profile
     }
