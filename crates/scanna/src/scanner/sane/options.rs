@@ -238,7 +238,9 @@ impl Session<'_> {
         let unit = self.option("tl-x").ok_or(ScannerError::Area)?.1.unit;
         let scale = match unit {
             MILLIMETERS => 1.,
-            PIXELS => f64::from(dpi.ok_or(ScannerError::Area)?) / 25.4,
+            PIXELS => {
+                f64::from(dpi.ok_or(ScannerError::Area)?) / crate::document::MILLIMETERS_PER_INCH
+            }
             _ => return Err(ScannerError::Area),
         };
         let axes = [

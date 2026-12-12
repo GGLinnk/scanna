@@ -1,4 +1,4 @@
-const MILLIMETERS_PER_INCH: f64 = 25.4;
+pub(crate) const MILLIMETERS_PER_INCH: f64 = 25.4;
 const PDF_POINTS_PER_INCH: f64 = 72.0;
 const DEFAULT_IMAGE_DPI: f32 = 300.0;
 

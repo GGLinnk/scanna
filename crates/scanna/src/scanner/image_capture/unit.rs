@@ -191,7 +191,7 @@ fn physical_area(
         5 if resolution > 0 => resolution as f64,
         _ => return Err(ScannerError::Area),
     };
-    let convert = |mm| f64::from(mm) * units_per_inch / 25.4;
+    let convert = |mm| f64::from(mm) * units_per_inch / crate::document::MILLIMETERS_PER_INCH;
     Ok(NSRect::new(
         NSPoint::new(convert(area.left), convert(area.top)),
         NSSize::new(convert(area.width), convert(area.height)),
