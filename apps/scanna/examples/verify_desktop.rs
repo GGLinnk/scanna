@@ -20,6 +20,7 @@ const ANALYZE: &str = "Analyze page";
 const MODEL: &str = "Open ONNX model";
 const PROFILES: &str = "Profiles and devices";
 const GROUP: &str = "Group pages";
+const SELECT: &str = "Select pages";
 const CONFIRM: &str = "Close document";
 const SECRET: &str = "scanna-synthetic-test";
 const SECURE_BATCH: &str = "Save protected PDFs";
@@ -127,6 +128,11 @@ impl Scenario {
                 modifiers: mods,
             },
         ));
+    }
+
+    fn enter_page_list(&self, value: &str) {
+        *self.child_key.lock().unwrap() =
+            Some((ViewportId::from_hash_of(SELECT), Event::Text(value.into())));
     }
 
     fn fill_test_password(&self) {
@@ -732,6 +738,98 @@ impl Scenario {
                 }
                 ensure!(pages.len() == 3, "The timed series missed its stop count");
                 println!("Completed three scans with a pause, a manual step and a timed resume");
+                Some((command | Modifiers::SHIFT, Key::A))
+            }
+            92 => {
+                check_center(input, SELECT)?;
+                self.capture(ctx, "selection", ViewportId::from_hash_of(SELECT));
+                None
+            }
+            93 => {
+                self.enter_page_list("1,4");
+                None
+            }
+            94 => {
+                self.send_to(SELECT, Modifiers::NONE, Key::Enter);
+                None
+            }
+            95 => {
+                ensure!(
+                    input
+                        .viewports
+                        .contains_key(&ViewportId::from_hash_of(SELECT)),
+                    "An invalid page list closed the window"
+                );
+                self.capture(ctx, "selection-error", ViewportId::from_hash_of(SELECT));
+                None
+            }
+            96 => {
+                self.send_to(SELECT, command, Key::A);
+                None
+            }
+            97 => {
+                self.enter_page_list("3, 1, 3");
+                None
+            }
+            98 => {
+                self.capture(ctx, "selection-valid", ViewportId::from_hash_of(SELECT));
+                None
+            }
+            99 => {
+                self.send_to(SELECT, Modifiers::NONE, Key::Enter);
+                None
+            }
+            100 => {
+                ensure!(
+                    !input
+                        .viewports
+                        .contains_key(&ViewportId::from_hash_of(SELECT)),
+                    "A corrected page list did not submit"
+                );
+                ensure!(
+                    self.workspace.document().selection() == Some(0),
+                    "Expected focus on the first marked page"
+                );
+                self.capture(ctx, "selected-pages", root);
+                None
+            }
+            101 => Some((Modifiers::ALT, Key::E)),
+            102 => {
+                self.capture(ctx, "edit-menu", root);
+                None
+            }
+            103 => Some((Modifiers::NONE, Key::P)),
+            104 => {
+                check_center(input, SELECT)?;
+                self.enter_page_list("2");
+                None
+            }
+            105 => {
+                self.send_to(SELECT, Modifiers::NONE, Key::Escape);
+                None
+            }
+            106 => {
+                ensure!(
+                    !input
+                        .viewports
+                        .contains_key(&ViewportId::from_hash_of(SELECT)),
+                    "Escape left the selector open"
+                );
+                Some((Modifiers::NONE, Key::Delete))
+            }
+            107 => {
+                ensure!(
+                    pages.len() == 1,
+                    "The original selection did not survive cancellation"
+                );
+                Some((command, Key::Z))
+            }
+            108 => {
+                ensure!(
+                    pages.len() == 3,
+                    "Undo did not restore the page selection edit"
+                );
+                println!("Verified page ranges, cancellation and undo");
                 for (name, capture) in self.captures.drain(..) {
                     capture
                         .recv_timeout(Duration::from_secs(3))
