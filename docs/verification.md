@@ -60,7 +60,7 @@ It clears the marks and extends the range from page 1 to page 3 using Shift+Righ
 Shift+Left shortens the range to pages 1 and 2.
 After a removal and undo, the script opens **Select group** with `Ctrl+J`, filters by part of a name and confirms with Enter.
 It removes the group from all three pages with `Alt+E` and `N` and checks both levels of group history.
-It checks twenty-seven window centers with a tolerance of two physical pixels when the host exposes bounds.
+It checks twenty-eight window centers with a tolerance of two physical pixels when the host exposes bounds.
 The folder, post-save program, color profile, private HTTPS authority and OCR program windows use a deliberately moved profile window as their parent.
 The model chooser uses a separately moved analysis window as its parent.
 The protected destination uses the last center of the password window after a deliberate move.
@@ -75,20 +75,20 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.22 local runner passed 389 workspace tests on Windows and 376 on Ubuntu under WSL.
-The console configuration passed 74 checks on each host.
-The Windows console also passed all 64 command tests in an unoptimized build.
+The 0.2.23 local runner passed 399 workspace tests on Windows and 386 on Ubuntu under WSL.
+The console configuration passed 77 checks on each host.
+The Windows console also passed all 67 command tests in an unoptimized build.
 The debug build previously exhausted the Windows stack on startup.
 The parser now handles scanning, conversion, reading and model analysis in separate argument types.
 The Windows run also passed the SANE library check.
 The Linux runner passed three SANE checks and one CUPS check in each build.
-Windows and X11 each measured 54 identical window centers across the two window sizes.
+Windows and X11 each measured 56 identical window centers across the two window sizes.
 Each run reopened two three-page PDFs and six five-page PDFs.
 Each host also reopened two pairs of encrypted group PDFs.
-With X11 at 150 percent scale, each axis of all 54 comparisons differed by at most half a physical pixel.
+With X11 at 150 percent scale, each axis of all 56 comparisons differed by at most half a physical pixel.
 The scaled workspace frames measured 1830 by 1170 and 1320 by 870 pixels.
-A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 116 application frames and reopened the same twelve documents.
-The Wayland backend provided no window positions for the 54 comparisons.
+A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 124 application frames and reopened the same twelve documents.
+The Wayland backend provided no window positions for the 56 comparisons.
 The compositor controls placement on that backend.
 The local macOS ARM64 check was a cross-target Clippy pass.
 The Windows and Linux ZIP archives were extracted and checked against both executables, the manual, the MIT license and the Inter license.
@@ -760,6 +760,53 @@ The [LM Studio format](https://lmstudio.ai/docs/developer/openai-compat/structur
 Filing accuracy and response time depend on the document, model and host.
 
 ## Searchable text
+
+The [reader tests](../crates/scanna/tests/recognition.rs) check a separate layer for each crop, including empty areas.
+The [console tests](../apps/scanna/tests/commands/group_selection.rs) read two selected scans from three inputs.
+The first retained scan has two custom areas.
+The second uses both sides of the spread.
+After a 90 degree turn, the four records contain an empty layer, the heading, the full text and another empty layer.
+The two populated layers report three clockwise quarter turns and word coordinates within the upright crop.
+Invalid page numbers, conflicting options and invalid rectangles produce no partial output.
+
+Both executables from each Windows and Linux archive reproduced those four records.
+The [model test](../apps/scanna/tests/commands.rs) compares the model output for the rotated left half against a separate image cropped to 660 by 820 pixels and turned 270 degrees.
+The samples matched the prepared image and differed from those for the rotated whole page.
+The four packaged executables repeated the comparison with a PNG from `convert`.
+The original image digest stayed unchanged.
+
+### Reading window
+
+The [GNOME guidance on destructive actions](https://developer.gnome.org/hig/patterns/feedback/dialogs.html) informed the choice between undo and confirmation.
+The main window lets the operator undo a page removal.
+The reading window asks before replacing edited text and emphasizes **Keep edits**.
+The [Fluent guidance on message content](https://fluent2.microsoft.design/components/web/react/core/messagebar/usage) informed the short explanation next to the copy controls when the document is empty.
+
+The [desktop scenario](../apps/scanna/examples/verify_desktop.rs) corrects the first page of five and visits the second.
+It returns to the first, frames a spread in the main window and closes the reading window.
+It removes every page and uses `Ctrl+Shift+T` to reopen the edited text.
+The second opening checks the child center against the main window again.
+A refresh attempt with an empty document leaves the correction intact.
+The script restores all six output pages with undo and issues the reading command again.
+Both the command and **Keep edits** preserve the correction.
+After **Replace edits**, the scenario checks the new reading, reaches page six and undoes the crop in the main window.
+The [workspace test](../apps/scanna/src/desktop/workspace/reading.rs) also checks reopening edited text and retaining it after a failed reading.
+The [menu test](../apps/scanna/src/desktop/layout/menu/tests.rs) checks the accelerator and the Page menu after removing the last source.
+The [window tests](../apps/scanna/src/desktop/layout/tools/reading/tests.rs) intercept the copy commands before they reach the system clipboard.
+An empty document cancels a pending replacement and leaves copying enabled.
+Corrections apply to copied text for the current session.
+They do not change the stored word positions or searchable exports.
+
+The layout checks cover 500 by 370 and 580 by 460 in both themes at 100, 125, 150 and 200 percent.
+Across eight native layouts, the first capitals in **Page**, **Book** and **Next** shared the same vertical center.
+The initial capitals in **Copy page** and **Read again** also aligned.
+The header, guidance and secondary actions measured at least 8.51 to 1 in the light theme and 9.59 to 1 in the dark theme.
+A second check sampled the primary and secondary actions in five states across the eight layouts.
+The initial capitals aligned in all 40 frames.
+Including the primary action, the lowest measured ratios were 7.09 to 1 in light mode and 8.60 to 1 in dark mode.
+The text in the editor measured 14.17 and 14.93 to 1 respectively.
+
+### Recognition engines
 
 The [model installer](../crates/scanna/src/document/ocr/pack.rs) checks regular files, limits their sizes and validates the copied bytes before changing the current pair.
 The [workspace test](../apps/scanna/src/desktop/workspace/tests.rs) installs the sample models on a background worker, reselects them and checks that a damaged record leaves the current reader intact.
