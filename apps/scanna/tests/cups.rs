@@ -368,4 +368,65 @@ fn duplex_capture_submits_two_pages_with_the_requested_queue_options() {
     ] {
         assert!(bytes.windows(attribute.len()).any(|data| data == attribute));
     }
+    check_group_print(root, &queue);
+}
+
+fn check_group_print(root: &Path, queue: &str) {
+    use scanna::{ExportFormat, Page};
+
+    let pages = [120, 116, 112, 108].map(|width| {
+        let gray = if width == 116 { 255 } else { 0 };
+        let face = image::GrayImage::from_pixel(width, 60, image::Luma([gray]));
+        Page::from_image(face.into(), format!("Face {width}")).unwrap()
+    });
+    let path = root.join("faces.tiff");
+    ExportFormat::Tiff.write_new(&pages, &path).unwrap();
+    let original = fs::read(&path).unwrap();
+    let print = |group: &str| {
+        let mut job = command(APP, root);
+        job.args([
+            "--config",
+            "home/isolated.json",
+            "convert",
+            "faces.tiff",
+            "--input-group",
+            "Travel, Lyon",
+            "--input-group",
+            "Travel, Lyon",
+            "--input-group",
+            "travel, lyon",
+            "--input-group",
+            "Travel, Lyon",
+            "--select-group",
+            group,
+            "--skip-blank=true",
+            "--print-to",
+            queue,
+        ]);
+        job
+    };
+    for mut rejected in [print("Travel"), {
+        let mut blank = print("Travel, Lyon");
+        blank.args(["--select-pages", "2"]);
+        blank
+    }] {
+        let output = rejected.output().unwrap();
+        assert!(!output.status.success());
+        assert!(output.stdout.is_empty());
+        assert_eq!(
+            run(command("lpstat", root).args(["-o", queue]))
+                .lines()
+                .count(),
+            2
+        );
+    }
+    assert_eq!(run(&mut print("Travel, Lyon")).trim(), "Print job 3");
+    let pdf = lopdf::Document::load(root.join("spool/d00003-001")).unwrap();
+    let widths: Vec<_> = pdf
+        .get_pages()
+        .into_values()
+        .map(|id| pdf.get_page_images(id).unwrap()[0].width)
+        .collect();
+    assert_eq!(widths, [120, 108]);
+    assert_eq!(fs::read(path).unwrap(), original);
 }
