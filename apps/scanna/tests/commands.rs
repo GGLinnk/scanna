@@ -344,3 +344,35 @@ fn host_acquisition_publishes_one_json_record_and_never_replaces_files() {
     assert!(quiet.status.success());
     assert!(quiet.stdout.is_empty());
 }
+
+#[test]
+fn color_profile_applies_before_export_and_bad_input_preserves_the_destination() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path();
+    image::RgbImage::from_pixel(8, 8, image::Rgb([7, 42, 141]))
+        .save(folder.join("input.png"))
+        .unwrap();
+    let patches = br#"{"patches":[[[0,0,0],[0,0,0]],[[255,0,0],[0,0,255]],[[0,255,0],[0,255,0]],[[0,0,255],[255,0,0]]]}"#;
+    fs::write(folder.join("patches.json"), patches).unwrap();
+    let result = run(folder, &["color-profile", "patches.json"], b"");
+    assert!(result.status.success());
+    fs::write(folder.join("rgb.json"), result.stdout).unwrap();
+    let flags = [
+        "convert",
+        "input.png",
+        "--scanner-profile",
+        "rgb.json",
+        "-o",
+        "output.png",
+    ];
+    success(folder, &flags, b"");
+    let file = folder.join("output.png");
+    assert_eq!(
+        image::open(&file).unwrap().to_rgb8().get_pixel(0, 0).0,
+        [141, 42, 7]
+    );
+    let saved = fs::read(&file).unwrap();
+    fs::write(folder.join("rgb.json"), b"[[0,0,0,0],[0,0,0,0],[0,0,0,0]]").unwrap();
+    assert!(!run(folder, &flags, b"").status.success());
+    assert_eq!(fs::read(file).unwrap(), saved);
+}

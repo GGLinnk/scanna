@@ -56,6 +56,18 @@ impl Workspace {
 
     pub(super) fn finish(&mut self, outcome: Outcome, ctx: &egui::Context) {
         match outcome {
+            Outcome::ColorProfile(result) => match result {
+                Ok(transform) => {
+                    self.scanner.options.cleanup.color_profile = Some(transform);
+                    self.preferences.message =
+                        "Loaded color correction. Save the profile to retain it.".into();
+                    self.status = Status::success("Scanner color correction ready.");
+                }
+                Err(error) => {
+                    self.preferences.message = describe_error(&error);
+                    self.status = Status::failure("Cannot use this scanner color profile.", &error);
+                }
+            },
             Outcome::Adjusted(result) => self.finish_adjustments(result, ctx),
             Outcome::Maintenance(id, action, result) => {
                 self.preferences.maintenance = None;

@@ -172,6 +172,7 @@ impl Browser {
                     | FileMode::Model(_)
                     | FileMode::Program
                     | FileMode::Reader
+                    | FileMode::Calibration
                     | FileMode::Export(..)
             )
         {
@@ -179,7 +180,11 @@ impl Browser {
             return None;
         }
         match mode {
-            FileMode::Import | FileMode::Model(_) | FileMode::Program | FileMode::Reader => {
+            FileMode::Import
+            | FileMode::Model(_)
+            | FileMode::Program
+            | FileMode::Reader
+            | FileMode::Calibration => {
                 let paths: Vec<_> = self
                     .selection
                     .iter()

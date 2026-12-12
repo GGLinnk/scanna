@@ -282,6 +282,36 @@ Scanna lists calibration and focus only when SANE advertises active, writable co
 Follow the device instructions before activating an action.
 The sample scanner simulates both operations without touching a device.
 
+### Scanner color correction
+
+Choose **Profiles and devices > Devices > Load color profile** or press `Alt+C` in the profile window.
+Choose a JSON file containing RGB measurements or a three-row correction matrix.
+Save the profile to retain the computed coefficients without depending on the original file.
+Use **Adjust** to apply the correction to existing pages.
+The correction runs after levels, before final toning and recognition.
+
+Each pair contains the measured scanner RGB value followed by the desired reference RGB value.
+Use samples spanning the color volume, with each component from 0 to 255.
+This small example increases the red gain by five percent.
+
+```json
+{
+  "patches": [
+    [[0, 0, 0], [0, 0, 0]],
+    [[200, 0, 0], [210, 0, 0]],
+    [[0, 200, 0], [0, 200, 0]],
+    [[0, 0, 200], [0, 0, 200]]
+  ]
+}
+```
+
+Run `scanna color-profile patches.json` to print the fitted matrix.
+Each row contains red, green and blue gains followed by a channel offset.
+Use `scanna convert input.tif --scanner-profile patches.json -o corrected.tif` to apply the correction.
+Pass `--no-scanner-profile` to ignore the stored matrix for one scan or conversion.
+A singular matrix, dependent samples or a file over one MiB fails validation before scanning.
+The RGB fit assumes that the source and reference values use the same encoding.
+
 ## Data and recognition
 
 Scanna keeps page snapshots in temporary files during editing.

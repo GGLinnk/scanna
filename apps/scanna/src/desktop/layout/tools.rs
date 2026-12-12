@@ -46,6 +46,9 @@ pub(super) fn adjustments(w: &mut Workspace, ui: &mut egui::Ui) {
         ] {
             ui.checkbox(setting, label);
         }
+        if cleanup.color_profile.is_some() {
+            ui.label(theme::muted("Scanner color correction enabled"));
+        }
         color::controls(ui, cleanup);
         if ui.add(theme::quiet("Reset adjustments")).clicked() {
             *cleanup = Cleanup::default();

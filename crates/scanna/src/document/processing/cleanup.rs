@@ -14,6 +14,8 @@ const WHITE_PERCENTILE: usize = 100;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Cleanup {
+    /// Optional scanner color correction applied before final toning and text recognition.
+    pub color_profile: Option<super::ColorProfile>,
     /// Final color treatment.
     pub tone: Tone,
     /// Per-channel levels and curves.
@@ -154,6 +156,11 @@ impl Cleanup {
             balance(&mut image);
         }
         self.levels.apply(&mut image);
+        if let Some(profile) = &self.color_profile {
+            for pixel in image.pixels_mut() {
+                pixel.0 = profile.correct(pixel.0);
+            }
+        }
         let mut image = DynamicImage::ImageRgb8(image);
         if self.mirror {
             image = image.fliph();

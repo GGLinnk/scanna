@@ -21,8 +21,8 @@ The [desktop scenario](../apps/scanna/examples/verify_desktop.rs) sends input to
 It uses sample sheets, synthetic files and a disposable output directory.
 Frame requests capture application surfaces only.
 The script verifies series advancement, menu mnemonics, page rotation, simultaneous windows, three imported images and a five-page PDF reopened with an independent parser.
-It checks fifteen window centers with a tolerance of two physical pixels when the host exposes bounds.
-The folder, post-save program and OCR program windows use a deliberately moved profile window as their parent.
+It checks sixteen window centers with a tolerance of two physical pixels when the host exposes bounds.
+The folder, post-save program, color profile and OCR program windows use a deliberately moved profile window as their parent.
 The model chooser uses a separately moved analysis window as its parent.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
@@ -31,7 +31,7 @@ A missing position is reported separately on desktops that restrict positioning.
 
 | Target | Evidence | Still needed |
 | --- | --- | --- |
-| Windows x64 | [Hosted run](https://github.com/GGLinnk/scanna/actions/runs/48914211235/job/150436986807), 30 identical parent and child centers across two local runs, WIA callback and cancellation tests, PDF reopening and text extraction | Physical WIA flatbed and duplex order, printer output, mixed-scale monitors |
+| Windows x64 | [Hosted run](https://github.com/GGLinnk/scanna/actions/runs/48914211235/job/150436986807), 32 identical parent and child centers across two local runs, WIA callback and cancellation tests, PDF reopening and text extraction | Physical WIA flatbed and duplex order, printer output, mixed-scale monitors |
 | Linux x64 | [X11 run](https://github.com/GGLinnk/scanna/actions/runs/48920003135/job/150456559633) with 28 matching centers, two five-page exports and SANE test driver acquisition | Physical SANE devices, CUPS output and a Wayland session |
 | macOS ARM64 | [Native run](https://github.com/GGLinnk/scanna/actions/runs/48920003135/job/150456560089) with 28 matching centers, two five-page exports and Apple Vision text recognition | Physical Image Capture devices, driver capabilities and CUPS output |
 | AirScan | [Loopback test](../crates/scanna/tests/airscan.rs) for a duplex job and endpoint checks | Network discovery, TLS and cancellation on real devices |
@@ -53,6 +53,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [Open Scanline host integration](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#desktop-and-host-modes) | Versioned JSON status and single-job acquisition for a local host | [Command tests](../apps/scanna/tests/commands.rs) cover isolated settings, invalid input, capture, quiet mode and collisions. A TWAIN-capable host remains external. |
 | [Open Scanline maintenance](https://github.com/sebastianspicker/open-scanline#what-you-can-do) | Inspect device actions, calibrate and focus when advertised by SANE | Library and CLI tests cover simulated actions, invalid requests and devices with no reported support. Real cycles are pending. |
 | [Open Scanline processing](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Regions, curves, balance, film, dust, grain, sharpening, descreening, orientation and cleanup | RGB dust filtering needs a physical film comparison. |
+| [Open Scanline scanner profiles](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#pdf-and-scanner-profile-export) | Fit or load an affine RGB transform shared across the desktop, library and CLI | [Calibration tests](../crates/scanna/src/document/processing/calibration/) cover channel mixing, offsets and singular inputs. An executable test verifies pixels and preservation of the destination. A physical reference chart is pending. |
 | [Open Scanline export](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Multipage PDF and TIFF, raster formats, batch conversion and password protection | [Protection tests](../crates/scanna/tests/protected.rs) verify decryption and invalid passwords. |
 | [Open Scanline extensions](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Local printed-text recognition with bundled ONNX models | [Inference tests](../crates/scanna/tests/inference.rs) cover user-selected models and numeric samples. JPEG XL round trips through a separate decoder. The optional Tesseract interface read the sample on Ubuntu with French and English data. |
 | [pagescan acquisition](https://docs.rs/pagescan/latest/pagescan/) | Discovery, capability checks, synchronous acquisition, background task, cancellation and device reservations | [Legacy WIA](../crates/scanna/src/scanner/wia/legacy/) tests cover source capabilities, memory bitmaps, rewritten bands and cancellation. Physical drivers still need testing. |

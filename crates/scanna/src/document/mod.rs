@@ -10,7 +10,7 @@ mod paper;
 mod pixels;
 pub(crate) mod processing;
 mod program;
-pub use processing::{Cleanup, Film, Levels, Reduction, Tone};
+pub use processing::{Cleanup, ColorProfile, Film, Levels, Reduction, Tone};
 mod session;
 #[cfg(test)]
 mod tests;

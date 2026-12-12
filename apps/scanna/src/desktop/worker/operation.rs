@@ -12,6 +12,7 @@ use crate::{
 use super::Outcome;
 
 pub(in crate::desktop) enum Operation {
+    ColorProfile(PathBuf),
     Import(Vec<PathBuf>),
     DiscoverNetwork,
     Maintenance(Scanner, Option<scanna::Maintenance>),
@@ -58,6 +59,7 @@ impl Operation {
             Self::ListModels(_, None) => "Reading model list",
             Self::DiscoverNetwork => "Finding AirScan devices",
             Self::BatchExport { .. } => "Saving files",
+            Self::ColorProfile(_) => "Loading scanner color profile",
             Self::Import(_) => "Importing images",
             Self::DiscoverScanners => "Finding scanners",
             Self::ReadScanSources(_) => "Reading scanner settings",
@@ -113,6 +115,7 @@ impl Operation {
                 profile,
                 name,
             } => Outcome::BatchExport(profile.save_batch(&pages, &name)),
+            Self::ColorProfile(path) => Outcome::ColorProfile(scanna::ColorProfile::load(&path)),
             Self::Import(paths) => Outcome::Imported(ImportBatch::from_paths(paths)),
             Self::DiscoverScanners => Outcome::Scanners(scanner::discover()),
             Self::ReadScanSources(device) => Outcome::Sources(scanner::sources(&device)),

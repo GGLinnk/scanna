@@ -20,6 +20,10 @@ pub(super) fn show(w: &mut Workspace, ui: &mut egui::Ui) {
                 w.preferences.section = ProfileSection::Filing;
                 w.open_files(FileMode::Folder, ui.ctx());
             }
+            if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::C)) {
+                w.preferences.section = ProfileSection::Devices;
+                w.open_files(FileMode::Calibration, ui.ctx());
+            }
             if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::T)) {
                 w.preferences.section = ProfileSection::Recognition;
                 w.open_files(FileMode::Reader, ui.ctx());
@@ -264,6 +268,28 @@ fn devices(w: &mut Workspace, ui: &mut egui::Ui) {
         });
     }
 
+    ui.separator();
+    ui.strong("Scanner color correction");
+    ui.horizontal_wrapped(|ui| {
+        let loaded = w.scanner.options.cleanup.color_profile.is_some();
+        let label = if loaded {
+            "Change color profile…"
+        } else {
+            "Load color profile…"
+        };
+        if ui.add(theme::quiet(label)).on_hover_text("Alt+C").clicked() {
+            w.open_files(FileMode::Calibration, ui.ctx());
+        }
+        if loaded {
+            ui.label("RGB correction enabled");
+            if ui.add(theme::quiet("Remove")).clicked() {
+                w.scanner.options.cleanup.color_profile = None;
+                w.preferences.message = "Color correction removed.".into();
+            }
+        } else {
+            ui.label(theme::muted("JSON matrix or RGB patch pairs"));
+        }
+    });
     ui.separator();
     ui.strong("Scanner maintenance");
     let Some(scanner) = w.scanner.devices.get(w.scanner.device) else {

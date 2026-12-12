@@ -54,6 +54,7 @@ impl Entry {
             FileMode::Program | FileMode::Reader => {
                 !cfg!(windows) || ext.eq_ignore_ascii_case("exe")
             }
+            FileMode::Calibration => ext.eq_ignore_ascii_case("json"),
             FileMode::Model(_) => ext.eq_ignore_ascii_case("onnx"),
             FileMode::Import => IMAGE_EXTENSIONS.iter().any(|e| e.eq_ignore_ascii_case(ext)),
             FileMode::Export(format, ..) => scanna::ExportFormat::from_path(&self.path)

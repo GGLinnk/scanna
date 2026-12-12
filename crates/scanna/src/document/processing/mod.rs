@@ -1,3 +1,5 @@
+mod calibration;
+pub use calibration::ColorProfile;
 mod cleanup;
 mod film;
 mod geometry;

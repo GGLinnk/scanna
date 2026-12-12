@@ -4,6 +4,12 @@ use scanna::{Cleanup, Film, Reduction};
 
 #[derive(Args, Default)]
 pub(super) struct Color {
+    /// Correct the scanner response with a JSON matrix or a set of RGB patch pairs.
+    #[arg(long, alias = "color-profile")]
+    scanner_profile: Option<std::path::PathBuf>,
+    /// Ignore the color correction in the saved profile for this run.
+    #[arg(long, conflicts_with = "scanner_profile")]
+    no_scanner_profile: bool,
     /// Stretch input levels per color channel.
     #[arg(long)]
     auto_levels: bool,
@@ -76,6 +82,11 @@ fn film(value: &str) -> Result<Film, &'static str> {
 
 impl Color {
     pub(super) fn configure(&self, cleanup: &mut Cleanup) -> Result<()> {
+        if self.no_scanner_profile {
+            cleanup.color_profile = None;
+        } else if let Some(path) = &self.scanner_profile {
+            cleanup.color_profile = Some(scanna::ColorProfile::load(path)?);
+        }
         let levels = &mut cleanup.levels;
         levels.automatic |= self.auto_levels;
         if let Some(value) = self.levels_black {

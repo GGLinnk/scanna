@@ -13,6 +13,11 @@ use std::path::{Path, PathBuf};
 pub(crate) fn run(args: Arguments) -> Result<()> {
     let config = args.config.as_deref();
     match args.command {
+        Some(Command::ColorProfile { input }) => {
+            let profile = scanna::ColorProfile::load(&input)?;
+            println!("{}", serde_json::to_string_pretty(&profile)?);
+            Ok(())
+        }
         Some(Command::Plugin(request)) => request.run(config),
         Some(Command::Config { init, .. }) => {
             let path = profile_path(config)?;

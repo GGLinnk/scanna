@@ -24,6 +24,11 @@ pub(crate) struct Arguments {
 
 #[derive(Subcommand)]
 pub(crate) enum Command {
+    /// Validate a scanner color matrix or fit one to a JSON file of RGB patch pairs.
+    ColorProfile {
+        /// Measured patches or a saved three-row RGB transform.
+        input: PathBuf,
+    },
     /// Inspect capabilities or acquire one document for a local host as JSON.
     #[command(visible_alias = "info")]
     Plugin(super::host::Request),

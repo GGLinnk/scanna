@@ -46,6 +46,12 @@ pub enum DocumentError {
     /// No encoder matches the destination extension.
     #[error("Unsupported export extension")]
     UnsupportedExtension,
+    /// A scanner color profile could not be opened or read.
+    #[error("Cannot read the scanner color profile")]
+    ReadCalibration(#[source] io::Error),
+    /// The patch readings or the correction matrix do not describe a usable transform.
+    #[error("Choose a valid RGB matrix or at least four independent color patches")]
+    InvalidCalibration,
     /// A processing parameter lies outside its accepted range.
     #[error("Processing settings are outside their supported range")]
     InvalidProcessing,

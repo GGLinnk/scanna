@@ -219,6 +219,11 @@ impl Browser {
                         }
                     });
                 }
+                FileMode::Calibration => {
+                    ui.label(theme::muted(
+                        "Choose a JSON matrix or a measured RGB target.",
+                    ));
+                }
                 FileMode::Reader => {
                     ui.label(theme::muted("Choose an installed Tesseract executable."));
                 }
@@ -248,9 +253,11 @@ impl Browser {
             "Replace file"
         } else {
             match mode {
-                FileMode::Import | FileMode::Model(_) | FileMode::Program | FileMode::Reader => {
-                    "Open"
-                }
+                FileMode::Import
+                | FileMode::Model(_)
+                | FileMode::Program
+                | FileMode::Reader
+                | FileMode::Calibration => "Open",
                 FileMode::Export(..) if self.folder().is_some() => "Open folder",
                 FileMode::Export(..) => "Save",
                 FileMode::Folder | FileMode::Batch(..) => "Choose folder",
