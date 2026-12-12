@@ -140,3 +140,84 @@ fn status_updates_have_one_stable_live_region_and_leave_focus_alone() {
         frame.drop_without_applying_deltas();
     }
 }
+
+#[test]
+fn live_progress_counts_physical_sides_before_splitting_and_keeps_keyboard_focus() {
+    use egui::accesskit::{Live, Role};
+    let context = egui::Context::default();
+    context.enable_accesskit();
+    theme::configure(&context);
+    let mut workspace = Workspace::empty();
+    let device = scanna::Scanner::sample();
+    workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
+    workspace.scanner.devices.push(device);
+    workspace.scanner.reset_for_source(2);
+    workspace.scanner.page_limit = 2;
+    workspace.scanner.options.regions = scanna::Page::BOOK_SPREAD.to_vec();
+    workspace.run_scan(false, &context);
+    let transfer = workspace.active_scan().unwrap().clone();
+    assert!(
+        transfer
+            .wait_timeout(std::time::Duration::from_secs(8))
+            .unwrap()
+    );
+    assert_eq!(transfer.received(), 2);
+
+    let input = egui::Id::unique("focus-before-transfer");
+    let mut text = String::new();
+    let mut previous = None;
+    for label in [
+        "Scanning  ·  2 sides received",
+        "Stopping scan  ·  2 sides received",
+    ] {
+        let frame = context.run_ui(Default::default(), |ui| {
+            let field = ui.add(egui::TextEdit::singleline(&mut text).id(input));
+            if previous.is_none() {
+                field.request_focus();
+            }
+            status(&mut workspace, ui);
+        });
+        let tree = frame.platform_output.accesskit_update.as_ref().unwrap();
+        let mut updates = tree
+            .nodes
+            .iter()
+            .filter(|(_, node)| node.role() == Role::Status);
+        let (id, node) = updates.next().unwrap();
+        assert!(updates.next().is_none());
+        assert_eq!(*id, *previous.get_or_insert(*id));
+        assert_eq!(node.live(), Some(Live::Polite));
+        assert!(node.is_live_atomic());
+        assert_eq!(node.label(), Some(label));
+        assert!(context.memory(|m| m.has_focus(input)));
+        frame.drop_without_applying_deltas();
+        transfer.cancel();
+    }
+    workspace.finish_pending_for_test(&context);
+    assert!(workspace.active_scan().is_none());
+    assert_eq!(workspace.document().output_views().count(), 4);
+}
+
+#[test]
+fn a_bed_preview_does_not_contribute_a_physical_side() {
+    let context = egui::Context::default();
+    let mut workspace = Workspace::empty();
+    let device = scanna::Scanner::sample();
+    workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
+    workspace.scanner.devices.push(device);
+    workspace.scanner.reset_for_source(0);
+    workspace.run_scan(true, &context);
+    let transfer = workspace.active_scan().unwrap().clone();
+    assert!(
+        transfer
+            .wait_timeout(std::time::Duration::from_secs(8))
+            .unwrap()
+    );
+    assert_eq!(transfer.received(), 0);
+    assert_eq!(
+        Status::scan_progress(&transfer, "Scanning preview"),
+        "Scanning preview"
+    );
+    workspace.finish_pending_for_test(&context);
+    assert!(workspace.document().pages().is_empty());
+    assert!(workspace.scanner.preview.is_some());
+}
