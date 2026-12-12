@@ -91,19 +91,24 @@ pub(crate) enum Command {
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     #[command(name = scanna::SaneWorker::COMMAND, hide = true)]
     SaneWorker,
+    /// List system OCR availability and supported language tags as JSON.
+    OcrLanguages,
     /// Install or check trusted local detection and recognition models.
     OcrModel {
         #[command(subcommand)]
         action: PackAction,
     },
-    /// Package this build, the manual and license notices in a portable ZIP.
+    /// Package this build with the manual and notices as ZIP or unsigned Windows MSIX.
     Package {
-        /// New ZIP archive to create.
+        /// New .zip or .msix archive to create.
         #[arg(env = "SCANNA_PACKAGE_OUTPUT", hide_env_values = true, short, long)]
         output: PathBuf,
         /// Optional matching console build for a desktop executable or vice versa.
         #[arg(env = "SCANNA_PACKAGE_COMPANION", hide_env_values = true, long)]
         companion: Option<PathBuf>,
+        /// Signing certificate subject for MSIX, for example CN=Example.
+        #[arg(env = "SCANNA_PACKAGE_PUBLISHER", hide_env_values = true, long)]
+        publisher: Option<String>,
     },
     /// Validate a scanner color matrix or fit one to a JSON file of RGB patch pairs.
     ColorProfile {

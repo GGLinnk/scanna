@@ -61,6 +61,13 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             scanna::ModelWorker::serve(std::io::stdin().lock(), std::io::stdout().lock())?;
             Ok(())
         }
+        Some(Command::OcrLanguages) => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&scanna::SystemOcr::discover()?)?
+            );
+            Ok(())
+        }
         Some(Command::OcrModel { action }) => {
             use arguments::PackAction;
             let directory = scanna::OcrPack::directory_for(&profile_path(config)?);
@@ -74,9 +81,11 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&pack)?);
             Ok(())
         }
-        Some(Command::Package { output, companion }) => {
-            package::write(&output, companion.as_deref())
-        }
+        Some(Command::Package {
+            output,
+            companion,
+            publisher,
+        }) => package::write(&output, companion.as_deref(), publisher.as_deref()),
         Some(Command::ColorProfile { input }) => {
             let profile = scanna::ColorProfile::load(&input)?;
             println!("{}", serde_json::to_string_pretty(&profile)?);
