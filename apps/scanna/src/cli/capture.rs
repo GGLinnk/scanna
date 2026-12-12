@@ -8,6 +8,17 @@ use std::{
     time::Duration,
 };
 
+#[derive(Debug)]
+pub(crate) struct Interrupted;
+
+impl std::fmt::Display for Interrupted {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Scan canceled")
+    }
+}
+
+impl std::error::Error for Interrupted {}
+
 pub(super) struct Capture {
     pub device: Option<String>,
     pub source: Option<String>,
@@ -171,12 +182,12 @@ impl Capture {
                 ));
             }
             if result.canceled {
-                return Ok((pages, Some(anyhow::anyhow!("Scan canceled"))));
+                return Ok((pages, Some(anyhow::Error::new(Interrupted))));
             }
         }
         let issue = cancel
             .load(Ordering::Relaxed)
-            .then(|| anyhow::anyhow!("Scan canceled"));
+            .then(|| anyhow::Error::new(Interrupted));
         Ok((pages, issue))
     }
 }

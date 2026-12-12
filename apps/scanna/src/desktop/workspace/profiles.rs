@@ -14,6 +14,7 @@ pub(in crate::desktop) enum ProfileSection {
 
 #[derive(Default)]
 pub(in crate::desktop) struct Preferences {
+    pub config: Option<std::path::PathBuf>,
     pub store: ProfileStore,
     pub name: String,
     pub address: String,
@@ -26,9 +27,19 @@ pub(in crate::desktop) struct Preferences {
     pub models: Option<(scanna::ModelServer, Vec<scanna::ModelInfo>)>,
 }
 
+impl Preferences {
+    fn path(&self) -> Result<std::path::PathBuf, scanna::ProfileError> {
+        self.config.clone().map_or_else(ProfileStore::path, Ok)
+    }
+}
+
 impl Workspace {
     pub(super) fn load_preferences(&mut self) {
-        match ProfileStore::path().and_then(|path| ProfileStore::load(&path)) {
+        match self
+            .preferences
+            .path()
+            .and_then(|path| ProfileStore::load(&path))
+        {
             Ok(store) => {
                 if let Some(name) = &store.active {
                     self.preferences.name = name.clone();
@@ -54,7 +65,7 @@ impl Workspace {
         if self.preferences.read_only {
             return false;
         }
-        match ProfileStore::path().and_then(|path| store.save(&path)) {
+        match self.preferences.path().and_then(|path| store.save(&path)) {
             Ok(()) => {
                 self.preferences.store = store;
                 self.preferences.message = "Saved locally.".into();

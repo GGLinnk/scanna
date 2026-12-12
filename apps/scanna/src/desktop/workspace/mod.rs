@@ -61,8 +61,18 @@ pub struct Workspace {
 impl Workspace {
     /// Starts a new workspace and queues any files provided on the command line.
     pub fn new(creation: &eframe::CreationContext<'_>, images: Vec<PathBuf>) -> Self {
+        Self::with_config(creation, images, None)
+    }
+
+    /// Starts a workspace with an optional profile store shared by its read and save operations.
+    pub fn with_config(
+        creation: &eframe::CreationContext<'_>,
+        images: Vec<PathBuf>,
+        config: Option<PathBuf>,
+    ) -> Self {
         theme::configure(&creation.egui_ctx);
         let mut workspace = Self::empty();
+        workspace.preferences.config = config;
         workspace.load_preferences();
         if crate::scanner::AVAILABLE {
             workspace.refresh_scanners(&creation.egui_ctx);

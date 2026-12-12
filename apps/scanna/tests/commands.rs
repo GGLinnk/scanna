@@ -281,3 +281,66 @@ fn maintenance_lists_then_runs_only_a_requested_sample_action() {
         .success()
     );
 }
+
+#[test]
+fn isolated_profile_store_refuses_replacement_and_reports_corrupt_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let init = ["--config", "book.json", "config", "--init"];
+    success(dir.path(), &init, b"");
+    let file = dir.path().join("book.json");
+    let settings = br#"{"profiles":{"Book":{"group":"Archive"}},"active":"Book"}"#;
+    fs::write(&file, settings).unwrap();
+    assert!(!run(dir.path(), &init, b"").status.success());
+    assert_eq!(fs::read(&file).unwrap(), settings);
+    let status = ["--config", "book.json", "info", "--no-probe"];
+    let result = run(dir.path(), &status, b"");
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(report["active"], "Book");
+    assert_eq!(report["ok"], true);
+    assert!(report["devices"].is_null());
+    fs::write(&file, b"invalid").unwrap();
+    let result = run(dir.path(), &status, b"");
+    assert_eq!(result.status.code(), Some(1));
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(report["ok"], false);
+    assert!(report["error"].is_string());
+}
+
+#[test]
+fn host_acquisition_publishes_one_json_record_and_never_replaces_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let flags = [
+        "plugin",
+        "--config",
+        "empty.json",
+        "--no-probe",
+        "--out",
+        "test.pdf",
+        "--source",
+        "duplex",
+    ];
+    let result = run(dir.path(), &flags, b"");
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(report["ok"], true);
+    assert_eq!(report["device"], "scanna:sample");
+    assert_eq!(report["pages"], 4);
+    let output = dir.path().join("test.pdf");
+    assert_eq!(report["bytes"], output.metadata().unwrap().len());
+    assert_eq!(lopdf::Document::load(&output).unwrap().get_pages().len(), 4);
+    let original = fs::read(&output).unwrap();
+    let again = run(dir.path(), &flags, b"");
+    assert_eq!(again.status.code(), Some(1));
+    assert_eq!(fs::read(output).unwrap(), original);
+    let quiet = run(
+        dir.path(),
+        &["plugin", "--quiet", "--no-probe", "--config", "empty.json"],
+        b"",
+    );
+    assert!(quiet.status.success());
+    assert!(quiet.stdout.is_empty());
+}

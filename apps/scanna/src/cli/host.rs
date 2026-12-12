@@ -1,0 +1,125 @@
+//! One invocation exchanges one JSON document with a local host application.
+
+use super::{capture::Capture, profile_path};
+use anyhow::{Context, Result, ensure};
+use scanna::{ExportFormat, ProfileStore, scanner};
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+
+#[derive(clap::Args)]
+pub(crate) struct Request {
+    /// Capture one document at this new path. Omit to inspect status only.
+    #[arg(long, short = 'o', alias = "output")]
+    out: Option<PathBuf>,
+    /// Select a scanner ID, AirScan URL or the sample scanner.
+    #[arg(long, requires = "out")]
+    device: Option<String>,
+    /// Select the scanner input by ID.
+    #[arg(long, requires = "out")]
+    source: Option<String>,
+    /// Select a profile by name instead of the active one.
+    #[arg(long, requires = "out")]
+    profile: Option<String>,
+    /// Skip native device enumeration in the status report.
+    #[arg(long)]
+    no_probe: bool,
+    /// Suppress JSON output and use the exit code alone.
+    #[arg(long)]
+    quiet: bool,
+}
+
+impl Request {
+    pub(super) fn run(self, config: Option<&Path>) -> Result<()> {
+        let mut report = json!({
+            "protocol": 1,
+            "version": env!("CARGO_PKG_VERSION"),
+            "os": std::env::consts::OS,
+            "arch": std::env::consts::ARCH,
+            "desktop": cfg!(feature = "desktop"),
+            "backends": {
+                "airscan": true,
+                "sample": true,
+                "wia": cfg!(windows),
+                "sane": cfg!(any(target_os = "linux", target_os = "macos")),
+                "image_capture": cfg!(target_os = "macos"),
+            },
+            "formats": ExportFormat::ALL,
+            "devices": null,
+        });
+        let result = self.execute(config, &mut report);
+        report["ok"] = json!(result.is_ok());
+        if let Err(error) = &result {
+            report["error"] = json!(format!("{error:#}"));
+        }
+        if !self.quiet {
+            println!("{report}");
+        }
+        result
+    }
+
+    fn execute(&self, config: Option<&Path>, report: &mut Value) -> Result<()> {
+        let path = profile_path(config)?;
+        report["config"] = json!(path);
+        let store = ProfileStore::load(&path)?;
+        report["active"] = json!(store.active);
+        if !self.no_probe {
+            match scanner::discover() {
+                Ok(list) => report["devices"] = json!(list),
+                Err(error) => report["discovery_error"] = json!(error.to_string()),
+            }
+        }
+        let Some(out) = &self.out else {
+            return Ok(());
+        };
+        ensure!(!out.try_exists()?, "Output already exists");
+        let mut format = ExportFormat::from_path(out)?;
+        let name = self.profile.as_ref().or_else(|| {
+            if self.device.is_some() {
+                None
+            } else {
+                store.active.as_ref()
+            }
+        });
+        let mut profile = match name {
+            Some(name) => store
+                .profiles
+                .get(name)
+                .context("Unknown scan profile")?
+                .clone(),
+            None => scanna::ScanProfile::default(),
+        };
+        if format == ExportFormat::Pdf && profile.format == ExportFormat::SearchablePdf {
+            format = profile.format;
+        }
+        // An unconfigured host must never start the first physical device by accident.
+        let device = self
+            .device
+            .clone()
+            .or_else(|| profile.request.is_none().then(|| "sample".to_owned()));
+        let job = Capture {
+            device,
+            source: self.source.clone(),
+            dpi: None,
+            color: None,
+            series: 1,
+            batches: None,
+        };
+        let (pages, issue) = job.run(&mut profile, |_, _| Ok(()))?;
+        let request = profile.request.context("Missing acquisition settings")?;
+        report["device"] = json!(request.scanner_id);
+        report["source"] = json!(request.source_id);
+        report["pages"] = json!(pages.len());
+        // Publication belongs to the host. A scan must not launch its profile's export hook.
+        profile.export.after_save = None;
+        if !pages.is_empty() {
+            format.write_with(&pages, out, &profile.export, false, None)?;
+            report["output"] = json!(out);
+            report["bytes"] = json!(out.metadata()?.len());
+        }
+        if let Some(error) = issue {
+            return Err(error);
+        }
+        ensure!(!pages.is_empty(), "No pages to export");
+        Ok(())
+    }
+}

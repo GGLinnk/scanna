@@ -144,6 +144,11 @@ Run `scanna scan --help` or `scanna convert --help` for input ranges and accepte
 | `scanna --export book.tif front.png back.jpg` | Write one TIFF in input order. |
 | `scanna devices` | List local IDs, sources and resolutions. |
 | `scanna devices --network` | Include discovered AirScan services. |
+| `scanna --config studio.json config --init` | Create a separate store without replacing an existing file. |
+| `scanna --config studio.json config --show` | Check and display that store as JSON. |
+| `scanna --config studio.json` | Open the desktop with that store for both reading and saving. |
+| `scanna info --no-probe` | Report the host, build and configured profile without enumerating devices. |
+| `scanna plugin --device sample --out job.pdf` | Capture one document and report its page count and size as JSON. |
 | `scanna config-path` | Show the per-user settings path. |
 | `scanna profiles` | List saved profiles. |
 | `scanna profiles --show Book` | Print one profile as JSON. |
@@ -172,6 +177,26 @@ Ctrl+C requests cancellation.
 Direct output paths can replace an existing file after successful encoding.
 Folder exports choose a free filename and never replace an existing file.
 Treat the printed output paths as the record of completed folder exports.
+
+### Local host integration
+
+Run `scanna plugin` from a separate local host or scanner bridge.
+Use the console build for a process that reads standard output on Windows.
+A status request returns one JSON object with protocol version 1, build information, platform, configuration path, compiled backends and discovered devices.
+Device enumeration failures appear in `discovery_error`.
+Use `--no-probe` to skip enumeration or `--quiet` to suppress the JSON record.
+Keep diagnostic output private because it may include device identifiers and local paths.
+
+Supply `--out` for one capture and choose a new filename.
+An explicit device overrides the scanner from the selected profile.
+Without a named profile or device, Scanna uses the active profile and falls back to the sample source when no scanner is configured.
+Add `--source` to select an input.
+A feeder can return multiple pages, so use PDF or TIFF for a stack.
+The host owns subsequent processing and Scanna skips the profile's post-save command.
+A partial result can include the output path, page count and byte count alongside an error.
+Check `ok` and the exit code before accepting the document.
+Success returns 0, processing errors return 1, argument errors return 2 and a canceled scan returns 130.
+The separate host must provide any TWAIN interface it needs.
 
 ## Folder naming
 

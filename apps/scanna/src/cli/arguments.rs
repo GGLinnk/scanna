@@ -6,9 +6,12 @@ use std::path::PathBuf;
     version,
     about,
     subcommand_negates_reqs = true,
-    args_conflicts_with_subcommands = true
+    subcommand_precedence_over_arg = true
 )]
 pub(crate) struct Arguments {
+    /// Use a specific profile store in the desktop or a command.
+    #[arg(long, global = true, value_name = "FILE")]
+    pub config: Option<PathBuf>,
     #[command(subcommand)]
     pub command: Option<Command>,
     /// Export ordered input images without opening the desktop.
@@ -21,6 +24,18 @@ pub(crate) struct Arguments {
 
 #[derive(Subcommand)]
 pub(crate) enum Command {
+    /// Inspect capabilities or acquire one document for a local host as JSON.
+    #[command(visible_alias = "info")]
+    Plugin(super::host::Request),
+    /// Inspect the validated settings or create an empty store.
+    Config {
+        /// Create a new settings file without replacing an existing one.
+        #[arg(long, conflicts_with = "show")]
+        init: bool,
+        /// Display all settings as JSON.
+        #[arg(long)]
+        show: bool,
+    },
     /// List device identifiers, source identifiers and available resolutions.
     Devices {
         /// Also discover AirScan devices on the local network.

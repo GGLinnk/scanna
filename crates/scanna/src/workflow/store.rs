@@ -71,8 +71,27 @@ impl ProfileStore {
         Ok(store)
     }
 
+    /// Writes a new settings file without replacing an existing configuration.
+    ///
+    /// # Errors
+    ///
+    /// Invalid profiles, a name collision or a storage failure leave existing data intact.
+    pub fn create(&self, path: &Path) -> Result<(), ProfileError> {
+        self.stage(path)?
+            .persist_noclobber(path)
+            .map_err(|error| error.error)?;
+        Ok(())
+    }
+
     /// Replaces the settings file only after validation and a complete write.
     pub fn save(&self, path: &Path) -> Result<(), ProfileError> {
+        self.stage(path)?
+            .persist(path)
+            .map_err(|error| error.error)?;
+        Ok(())
+    }
+
+    fn stage(&self, path: &Path) -> Result<tempfile::NamedTempFile, ProfileError> {
         self.validate()?;
         let directory = path
             .parent()
@@ -83,7 +102,6 @@ impl ProfileStore {
         serde_json::to_writer_pretty(&mut file, self)?;
         file.flush()?;
         file.as_file().sync_all()?;
-        file.persist(path).map_err(|error| error.error)?;
-        Ok(())
+        Ok(file)
     }
 }

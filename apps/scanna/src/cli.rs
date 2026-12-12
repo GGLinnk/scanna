@@ -1,6 +1,7 @@
 mod arguments;
-mod capture;
+pub(crate) mod capture;
 mod color;
+mod host;
 mod models;
 
 use anyhow::{Context, Result, bail};
@@ -10,7 +11,19 @@ use scanna::{ExportFormat, ImportBatch, Page, ProfileStore, ScanProfile, Tone, s
 use std::path::{Path, PathBuf};
 
 pub(crate) fn run(args: Arguments) -> Result<()> {
+    let config = args.config.as_deref();
     match args.command {
+        Some(Command::Plugin(request)) => request.run(config),
+        Some(Command::Config { init, .. }) => {
+            let path = profile_path(config)?;
+            if init {
+                ProfileStore::default().create(&path)?;
+            }
+            let store = ProfileStore::load(&path)?;
+            eprintln!("{}", path.display());
+            println!("{}", serde_json::to_string_pretty(&store)?);
+            Ok(())
+        }
         None => export_images(args.images, &args.export.context("Missing export path")?),
         Some(Command::Devices { network }) => {
             let mut devices = match scanner::discover() {
@@ -40,7 +53,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             Ok(())
         }
         Some(Command::Profiles { show }) => {
-            let profiles = ProfileStore::load(&ProfileStore::path()?)?;
+            let profiles = ProfileStore::load(&profile_path(config)?)?;
             if let Some(name) = show {
                 println!(
                     "{}",
@@ -95,7 +108,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             Ok(())
         }
         Some(Command::ConfigPath) => {
-            println!("{}", ProfileStore::path()?.display());
+            println!("{}", profile_path(config)?.display());
             Ok(())
         }
         Some(Command::Read {
@@ -167,7 +180,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             Ok(())
         }
         Some(Command::Convert { images, options }) => {
-            let profile = options.profile(false)?;
+            let profile = options.profile(false, config)?;
             let password = options.password(&profile)?;
             let pages = profile.process(import(images)?)?;
             options.save(pages, &profile, password.as_ref().map(|p| p.as_str()))
@@ -183,7 +196,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             interval,
             options,
         }) => {
-            let mut profile = options.profile(device.as_deref() != Some("sample"))?;
+            let mut profile = options.profile(device.as_deref() != Some("sample"), config)?;
             if let Some(seconds) = interval {
                 profile.interval_seconds = seconds;
             }
@@ -218,6 +231,12 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
     }
 }
 
+fn profile_path(path: Option<&Path>) -> Result<PathBuf> {
+    Ok(path
+        .map(Path::to_owned)
+        .map_or_else(ProfileStore::path, Ok)?)
+}
+
 fn import(images: Vec<PathBuf>) -> Result<Vec<Page>> {
     let batch = ImportBatch::from_paths(images);
     if !batch.failures.is_empty() {
@@ -241,9 +260,9 @@ fn export_images(images: Vec<PathBuf>, destination: &Path) -> Result<()> {
 }
 
 impl Options {
-    fn profile(&self, active: bool) -> Result<ScanProfile> {
+    fn profile(&self, active: bool, config: Option<&Path>) -> Result<ScanProfile> {
         let mut profile = if self.profile.is_some() || active {
-            let store = ProfileStore::load(&ProfileStore::path()?)?;
+            let store = ProfileStore::load(&profile_path(config)?)?;
             match self.profile.as_ref().or(store.active.as_ref()) {
                 Some(name) => store
                     .profiles

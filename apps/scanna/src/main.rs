@@ -14,6 +14,7 @@ use scanna_app::desktop;
 fn main() -> std::process::ExitCode {
     match run() {
         Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) if error.is::<cli::capture::Interrupted>() => std::process::ExitCode::from(130),
         Err(error) => {
             eprintln!("Scanna: {error:#}");
             std::process::ExitCode::FAILURE
@@ -23,6 +24,15 @@ fn main() -> std::process::ExitCode {
 
 fn run() -> anyhow::Result<()> {
     let arguments = Arguments::parse();
+    if arguments.command.is_some() && (!arguments.images.is_empty() || arguments.export.is_some()) {
+        use clap::CommandFactory;
+        Arguments::command()
+            .error(
+                clap::error::ErrorKind::ArgumentConflict,
+                "Pass images and export options after the selected command",
+            )
+            .exit();
+    }
     if arguments.command.is_some() || arguments.export.is_some() {
         return cli::run(arguments);
     }
@@ -43,9 +53,10 @@ fn run() -> anyhow::Result<()> {
             "Scanna",
             options,
             Box::new(move |creation| {
-                Ok(Box::new(desktop::Workspace::new(
+                Ok(Box::new(desktop::Workspace::with_config(
                     creation,
                     arguments.images,
+                    arguments.config,
                 )))
             }),
         )
