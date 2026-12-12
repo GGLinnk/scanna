@@ -26,6 +26,8 @@ const SELECT: &str = "Select pages";
 const MOVE: &str = "Move pages";
 const PRINT: &str = "Print document";
 const READING: &str = "Recognized text";
+const SEARCHABLE: &str = "Export searchable PDF";
+const TEXT_EXPORT: &str = "Export text";
 const CONFIRM: &str = "Close document";
 const SECRET: &str = "scanna-synthetic-test";
 const SECURE_BATCH: &str = "Save protected PDFs";
@@ -71,6 +73,8 @@ struct Scenario {
     print_step: usize,
     book_step: usize,
     reading_step: usize,
+    correction_step: usize,
+    correction: String,
     protection_parent: Option<egui::Pos2>,
     original: Option<PathBuf>,
     ordered_pages: Vec<PathBuf>,
@@ -288,6 +292,130 @@ impl Scenario {
         Ok(false)
     }
 
+    fn check_corrections(
+        &mut self,
+        ctx: &egui::Context,
+        input: &mut egui::RawInput,
+        command: Modifiers,
+    ) -> Result<bool> {
+        let id = ViewportId::from_hash_of(READING);
+        let pdf_path = self.fixture.path().join("Scanna searchable.pdf");
+        let text_path = self.fixture.path().join("Scanna.txt");
+        let (_, text) = self
+            .workspace
+            .recognized_page()
+            .context("No reading to correct")?;
+        let corrected = self
+            .workspace
+            .document()
+            .output_views()
+            .filter(|view| view.corrected_text().is_some())
+            .count();
+        match self.correction_step {
+            0 => {
+                self.correction = text.replace("42871", "90210");
+                ensure!(self.correction.contains("90210"), "Missing source number");
+                self.send_to(READING, Modifiers::ALT, Key::E);
+            }
+            1 | 6 => self.send_to(READING, command, Key::A),
+            2 => self.enter_text(READING, "Wrong layout"),
+            3 => self.send_to(READING, Modifiers::ALT, Key::A),
+            4 => {
+                ensure!(
+                    text == "Wrong layout" && corrected == 0,
+                    "Invalid draft changed the document"
+                );
+                self.capture(ctx, "ocr-invalid", id);
+            }
+            5 => self.send_to(READING, Modifiers::ALT, Key::E),
+            7 => self.enter_text(READING, &self.correction),
+            8 => {
+                ensure!(
+                    text == self.correction,
+                    "Correction did not reach the editor"
+                );
+                self.workspace
+                    .set_file_directory(self.fixture.path().to_owned());
+                self.send_main(input, Modifiers::ALT, Key::F);
+            }
+            9 => self.capture(ctx, "ocr-file-menu", ViewportId::ROOT),
+            10 => self.send_main(input, Modifiers::NONE, Key::B),
+            11 => {
+                check_center(input, SEARCHABLE)?;
+                self.send_to(READING, Modifiers::ALT, Key::A);
+            }
+            12 => {
+                ensure!(
+                    corrected == 1,
+                    "The correction did not stay on the first output"
+                );
+                self.capture(ctx, "ocr-applied", id);
+            }
+            13 => self.send_to(SEARCHABLE, Modifiers::NONE, Key::Enter),
+            14 => {
+                ensure!(!pdf_path.exists(), "A stale destination saved old text");
+                self.send_to(SEARCHABLE, Modifiers::ALT, Key::U);
+            }
+            15 => self.send_to(SEARCHABLE, Modifiers::NONE, Key::Enter),
+            16 => {
+                let pdf = lopdf::Document::load(&pdf_path).context("No corrected PDF")?;
+                let first = pdf.extract_text(&[1])?;
+                ensure!(
+                    pdf.get_pages().len() == 6
+                        && first.contains("90210")
+                        && !first.contains("42871"),
+                    "Unexpected corrected PDF text {first}"
+                );
+                ensure!(
+                    !pdf.extract_text(&[2, 3, 4, 5, 6])?.contains("90210"),
+                    "A second page received the correction"
+                );
+                std::fs::copy(&pdf_path, self.output.join("ocr-corrected.pdf"))?;
+                self.send_main(input, Modifiers::ALT, Key::F);
+            }
+            17 => self.send_main(input, Modifiers::NONE, Key::T),
+            18 => {
+                check_center(input, TEXT_EXPORT)?;
+                self.send_to(TEXT_EXPORT, Modifiers::NONE, Key::Enter);
+            }
+            19 => {
+                let exported = std::fs::read_to_string(&text_path)?;
+                ensure!(
+                    exported.split('\x0c').count() == 6
+                        && exported.starts_with(&self.correction)
+                        && exported.matches("90210").count() == 1,
+                    "Unexpected corrected text"
+                );
+                std::fs::copy(&text_path, self.output.join("ocr-corrected.txt"))?;
+                self.send_to(READING, Modifiers::ALT, Key::O);
+            }
+            20 => {
+                ensure!(
+                    corrected == 0 && text.contains("42871"),
+                    "Automatic recognition not restored"
+                );
+                self.send_main(input, command, Key::Z);
+            }
+            21 => {
+                ensure!(corrected == 1, "Undo did not recover the correction");
+                self.send_main(input, command, Key::Z);
+            }
+            22 => {
+                ensure!(
+                    corrected == 0 && self.workspace.document().output_views().count() == 6,
+                    "Undo crossed the page edit"
+                );
+                println!(
+                    "Reopened corrected six-page PDF and text exports and verified restoration and undo"
+                );
+                return Ok(true);
+            }
+            _ => anyhow::bail!("Unexpected correction step"),
+        }
+        self.correction_step += 1;
+        Ok(false)
+    }
+
     fn check_reading(
         &mut self,
         ctx: &egui::Context,
@@ -295,6 +423,9 @@ impl Scenario {
         command: Modifiers,
     ) -> Result<bool> {
         let id = ViewportId::from_hash_of(READING);
+        if self.reading_step == 22 && !self.check_corrections(ctx, input, command)? {
+            return Ok(false);
+        }
         let view = self.workspace.recognized_page();
         let Some((number, text)) = view else {
             match self.reading_step {
@@ -1626,6 +1757,8 @@ fn main() -> Result<()> {
                 print_step: 0,
                 book_step: 0,
                 reading_step: 0,
+                correction_step: 0,
+                correction: String::new(),
                 protection_parent: None,
                 original: None,
                 ordered_pages: Vec::new(),
