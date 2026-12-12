@@ -496,3 +496,102 @@ fn an_overview_alone_requires_a_folder_but_a_feeder_limit_does_not() {
     batch.contact_sheet = Some(scanna::ContactSheet::default());
     assert!(batch.needs_folder());
 }
+
+#[test]
+fn a_blocked_group_reports_only_committed_files_in_write_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut profile = ScanProfile::default();
+    profile.output.directory = root.into();
+    profile.output.template = "{group}/Scan {counter:02}".into();
+    profile.batch.per_group = true;
+    profile.batch.max_pages = 1;
+    profile.batch.copies = vec![ExportFormat::Png, ExportFormat::Png];
+    profile.batch.contact_sheet = Some(scanna::ContactSheet::default());
+    std::fs::create_dir(root.join("North")).unwrap();
+    std::fs::write(root.join("North/Scan 01.pdf"), b"keep").unwrap();
+    std::fs::write(root.join("South"), b"blocked").unwrap();
+    let pages = ["North", "South", "North", "East"].map(|group| {
+        let mut page = sheet();
+        page.set_group(group);
+        page
+    });
+
+    let failure = profile.save_batch_report(&pages, "Test", None).unwrap_err();
+    assert!(matches!(
+        failure.reason,
+        scanna::DocumentError::InvalidDestination
+    ));
+    assert_eq!(failure.destination, Some(root.join("South/Scan 01.pdf")));
+    assert_eq!(
+        failure.committed.as_ref(),
+        [
+            "North/Scan 02.pdf",
+            "North/Scan 03.pdf",
+            "North/Scan 01.png",
+            "North/Scan 02.png",
+            "North/Scan 01.contact.png",
+        ]
+        .map(|name| root.join(name))
+    );
+    assert!(failure.committed.iter().all(|path| path.is_file()));
+    assert_eq!(
+        std::fs::read(root.join("North/Scan 01.pdf")).unwrap(),
+        b"keep"
+    );
+    assert_eq!(std::fs::read(root.join("South")).unwrap(), b"blocked");
+    assert!(!root.join("East").exists());
+    assert_eq!(
+        root.join("North").read_dir().unwrap().count(),
+        failure.committed.len() + 1
+    );
+}
+
+#[test]
+fn a_failed_program_counts_the_final_file_and_never_promises_a_second() {
+    let root = tempfile::tempdir().unwrap();
+    let mut profile = ScanProfile::default();
+    profile.output.directory = root.path().to_owned();
+    profile.output.template = "Scan {counter:02}".into();
+    profile.batch.max_pages = 1;
+    profile.export.after_save = Some(root.path().join("missing-handler.exe"));
+    let failure = profile
+        .save_batch_report(&[sheet(), sheet()], "Test", None)
+        .unwrap_err();
+    let saved = root.path().join("Scan 01.pdf");
+    assert_eq!(failure.committed.as_ref(), std::slice::from_ref(&saved));
+    assert!(
+        matches!(failure.reason, scanna::DocumentError::AfterSave { file, .. } if file == saved)
+    );
+    assert!(failure.destination.is_none());
+    assert!(saved.is_file());
+    assert!(!root.path().join("Scan 02.pdf").exists());
+}
+
+#[test]
+fn rejected_copies_and_invalid_paths_never_appear_as_saved() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut profile = ScanProfile::default();
+    profile.output.directory = folder.path().to_owned();
+    profile.batch.copies.push(ExportFormat::Png);
+    let issue = profile
+        .save_batch_report(&[sheet()], "", Some("fixture-password"))
+        .unwrap_err();
+    assert!(matches!(
+        issue.reason,
+        scanna::DocumentError::UnprotectedCopies
+    ));
+    assert!(issue.committed.is_empty() && issue.destination.is_none());
+    assert!(!format!("{issue:?}").contains("fixture-password"));
+    profile.output.template = "../bad".into();
+    let issue = profile
+        .output
+        .save_report(&[sheet()], ExportFormat::Png, "")
+        .unwrap_err();
+    assert!(matches!(
+        issue.reason,
+        scanna::DocumentError::InvalidDestination
+    ));
+    assert!(issue.committed.is_empty() && issue.destination.is_none());
+    assert_eq!(folder.path().read_dir().unwrap().count(), 0);
+}
