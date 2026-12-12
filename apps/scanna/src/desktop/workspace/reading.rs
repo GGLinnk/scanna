@@ -1,20 +1,24 @@
-//! Keep the editable reading separate from the OCR layers used by document export.
+//! Keep text drafts independent of document changes until the operator applies them.
+
+mod apply;
 
 use super::{Operation, Workspace, layout};
 use eframe::egui;
-use scanna::{DocumentError, Page, PageNumber, Recognition};
+use scanna::{DocumentError, Page, PageNumber, Recognition, TextReview};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::desktop) enum ReadingState {
     Ready,
     Confirm,
     Pending,
+    Restoring,
     Failed,
 }
 
 pub(in crate::desktop) struct Reading {
-    sources: Vec<Page>,
+    reviews: Vec<TextReview>,
     settings: Recognition,
+    pub problem: Option<String>,
     pub text: Vec<String>,
     pub index: usize,
     pub edited: bool,
@@ -31,22 +35,16 @@ impl Reading {
         if sources.is_empty() {
             return Err(DocumentError::EmptyExport);
         }
-        let sources = if sources.iter().any(|page| !page.areas().0.is_empty()) {
-            sources
-                .iter()
-                .flat_map(Page::output_views)
-                .cloned()
-                .collect()
-        } else {
-            sources
-        };
         let reader = settings.engine()?;
-        let text = reader
-            .read_views(&sources)
-            .map(|layer| layer.map(|layer| layer.text()))
+        let reviews = sources
+            .iter()
+            .flat_map(Page::output_views)
+            .map(|view| reader.review(view))
             .collect::<Result<Vec<_>, _>>()?;
+        let text = reviews.iter().map(|review| review.layer().text()).collect();
         Ok(Box::new(Self {
-            sources,
+            reviews,
+            problem: None,
             settings,
             text,
             index: 0,
@@ -61,19 +59,30 @@ impl Reading {
     pub(in crate::desktop) fn current(&self, workspace: &Workspace) -> bool {
         let mut views = workspace.output_selection();
         self.settings == workspace.scanner.options.export.recognition
-            && self
-                .sources
-                .iter()
-                .all(|source| views.next().is_some_and(|view| view.same_view(source)))
+            && self.reviews.iter().all(|review| {
+                views
+                    .next()
+                    .is_some_and(|view| view.same_view(review.source()))
+            })
             && views.next().is_none()
     }
 
     pub(in crate::desktop) fn title(&self) -> String {
-        let source = &self.sources[self.index];
+        let source = self.reviews[self.index].source();
         match source.group() {
             Some(group) => format!("{group}   {}", source.name()),
             None => source.name().to_owned(),
         }
+    }
+
+    pub(in crate::desktop) fn busy(&self) -> bool {
+        matches!(self.state, ReadingState::Pending | ReadingState::Restoring)
+    }
+
+    pub(in crate::desktop) fn applied(&self) -> bool {
+        self.reviews
+            .iter()
+            .any(|review| review.source().corrected_text().is_some())
     }
 
     pub(in crate::desktop) fn can_step(&self, step: isize) -> bool {
@@ -92,7 +101,7 @@ impl Reading {
 impl Workspace {
     /// Returns the visible output page number and its editable text in the reading window.
     ///
-    /// Text corrections affect copying only.
+    /// Draft corrections affect only copies until explicitly applied.
     /// The window can still contain an earlier selection until the operator requests a fresh read.
     pub fn recognized_page(&self) -> Option<(PageNumber, &str)> {
         let reading = self
@@ -148,7 +157,7 @@ impl Workspace {
 
     pub(super) fn reading_failed(&mut self) {
         if let Some(reading) = &mut self.edits.reading
-            && reading.state == ReadingState::Pending
+            && reading.busy()
         {
             reading.state = ReadingState::Failed;
         }

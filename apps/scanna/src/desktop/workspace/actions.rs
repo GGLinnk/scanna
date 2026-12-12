@@ -153,15 +153,7 @@ impl Workspace {
                 }
             },
             Outcome::Recognized(result) => match result {
-                Ok(reading) => {
-                    let closed = self
-                        .edits
-                        .reading
-                        .as_ref()
-                        .is_some_and(|previous| !previous.visible);
-                    self.edits.reading = (!closed).then_some(reading);
-                    self.status = Status::success("Recognition finished.");
-                }
+                Ok(reading) => self.finish_reading(reading),
                 Err(error) => {
                     self.reading_failed();
                     self.status = Status::failure("Recognition failed.", &error);
