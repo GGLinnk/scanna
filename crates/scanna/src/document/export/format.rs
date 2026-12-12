@@ -5,7 +5,7 @@ use std::{
 
 use image::{DynamicImage, ImageFormat, codecs::jpeg::JpegEncoder};
 
-use super::{pdf, tiff};
+use super::{pdf, protected, tiff};
 use crate::document::{DocumentError, LocalOcr, Page, processing::flatten};
 
 const JPEG_QUALITY: u8 = 94;
@@ -109,12 +109,38 @@ impl ExportFormat {
 
     /// Writes a complete export before replacing the destination.
     pub fn write(self, pages: &[Page], destination: &Path) -> Result<(), DocumentError> {
-        self.persist(pages, destination, true)
+        self.persist(pages, destination, true, None)
     }
 
     /// Refuses to replace an existing file even when another process wins a save race.
     pub fn write_new(self, pages: &[Page], destination: &Path) -> Result<(), DocumentError> {
-        self.persist(pages, destination, false)
+        self.persist(pages, destination, false, None)
+    }
+
+    /// Returns whether a PDF password fits the supported encoding and length.
+    pub fn valid_password(password: &str) -> bool {
+        !password.trim().is_empty()
+            && password.len() <= protected::MAX_PASSWORD_BYTES
+            && !password.chars().any(char::is_control)
+    }
+
+    /// Writes a PDF with an opening password and an optional searchable text layer.
+    ///
+    /// The password applies only to this export and is never part of a scan profile.
+    ///
+    /// # Errors
+    ///
+    /// Non-PDF formats, invalid passwords and encoder failures preserve the previous file.
+    pub fn write_protected(
+        self,
+        pages: &[Page],
+        destination: &Path,
+        password: &str,
+    ) -> Result<(), DocumentError> {
+        if !matches!(self, Self::Pdf | Self::SearchablePdf) || !Self::valid_password(password) {
+            return Err(DocumentError::InvalidPassword);
+        }
+        self.persist(pages, destination, true, Some(password))
     }
 
     fn persist(
@@ -122,6 +148,7 @@ impl ExportFormat {
         pages: &[Page],
         destination: &Path,
         replace: bool,
+        password: Option<&str>,
     ) -> Result<(), DocumentError> {
         let Some(page) = pages.first() else {
             return Err(DocumentError::EmptyExport);
@@ -149,15 +176,17 @@ impl ExportFormat {
                             .map_err(DocumentError::Write)?;
                     }
                 }
-                Self::Pdf | Self::SearchablePdf => writer
-                    .write_all(&pdf::render(
-                        pages,
-                        (self == Self::SearchablePdf)
-                            .then(LocalOcr::new)
-                            .transpose()?
-                            .as_ref(),
-                    )?)
-                    .map_err(DocumentError::Write)?,
+                Self::Pdf | Self::SearchablePdf => {
+                    let engine = (self == Self::SearchablePdf)
+                        .then(LocalOcr::new)
+                        .transpose()?;
+                    let bytes = pdf::render(pages, engine.as_ref())?;
+                    if let Some(password) = password {
+                        protected::write(&bytes, password, &mut writer)?;
+                    } else {
+                        writer.write_all(&bytes).map_err(DocumentError::Write)?;
+                    }
+                }
                 Self::Tiff => tiff::write(pages, &mut writer)?,
                 Self::Png | Self::WebP | Self::Bmp | Self::Gif => page
                     .render()?

@@ -3,6 +3,15 @@ use std::io;
 /// Failures while importing, editing, recognizing or exporting a page.
 #[derive(Debug, thiserror::Error)]
 pub enum DocumentError {
+    /// Password protection requires a PDF and a nonempty password within the PDF limit.
+    #[error("Choose PDF output and a password of 1 to 127 UTF-8 bytes")]
+    InvalidPassword,
+    /// The operating system could not supply a random PDF key.
+    #[error("Could not generate an encryption key")]
+    Random(#[from] getrandom::Error),
+    /// The PDF security handler could not protect the document.
+    #[error("Could not protect this PDF")]
+    Protection(#[from] lopdf::Error),
     /// An embedded OCR model could not be loaded.
     #[error("Could not load a local text recognition model")]
     Model(#[from] rten::LoadError),

@@ -17,6 +17,9 @@ directories = "6.0.0"
 eframe = { version = "0.38.0", features = ["persistence"] }
 image = { version = "0.25.10", default-features = false, features = ["bmp", "jpeg", "png", "tiff", "webp", "pnm", "gif"] }
 imageproc = { version = "0.27.0", default-features = false }
+getrandom = { version = "0.4.4", features = ["std"] }
+lopdf = { version = "0.48.0", default-features = false }
+zeroize = "1.9.2"
 mdns-sd = { version = "0.22.1", default-features = false }
 ocrs = { version = "0.14.0", default-features = false, features = ["onnx"] }
 pdf-writer = "0.15.0"
