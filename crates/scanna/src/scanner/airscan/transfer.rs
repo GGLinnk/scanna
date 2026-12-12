@@ -89,10 +89,11 @@ pub(in crate::scanner) fn acquire(
                 .with_config()
                 .limit(MAX_PAGE_BYTES)
                 .read_to_vec()?;
-            let image = image::load_from_memory(&bytes)?;
             let mut page =
-                Page::from_image(image, format!("Scan {:03}", result.batch.pages.len() + 1))?;
-            page.set_dpi(request.resolution.map(|dpi| [dpi as f32; 2]));
+                Page::from_encoded(&bytes, format!("Scan {:03}", result.batch.pages.len() + 1))?;
+            if let Some(dpi) = request.resolution {
+                page.set_dpi(Some([dpi as f32; 2]));
+            }
             preview.update(|| Some((page.preview(), page.dimensions())));
             result.batch.pages.push(page);
             if !input.source.feeder {

@@ -1,16 +1,41 @@
 mod density;
 mod exif;
+mod jpeg;
 mod tiff;
 
 use std::{
     fs::File,
-    io::{BufReader, Seek},
+    io::{BufRead, BufReader, Cursor, Read, Seek},
     path::Path,
 };
 
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
 
 use super::{DocumentError, Page};
+
+// Larger files keep the streaming decode path instead of allocating a second full input.
+const JPEG_CACHE_LIMIT: u64 = 64 * 1024 * 1024;
+
+impl Page {
+    /// Decodes a single image, preserving safe JPEGs for unedited PDF and JPEG exports.
+    ///
+    /// # Errors
+    ///
+    /// Invalid image data and temporary storage failures return a document error.
+    pub fn from_encoded(bytes: &[u8], name: String) -> Result<Self, DocumentError> {
+        let reader = ImageReader::new(Cursor::new(bytes))
+            .with_guessed_format()
+            .map_err(DocumentError::Read)?;
+        let dpi = match reader.format() {
+            Some(ImageFormat::Png) => density::png(Cursor::new(bytes)),
+            Some(ImageFormat::Jpeg) => density::jfif(Cursor::new(bytes)),
+            _ => None,
+        };
+        let original =
+            (bytes.len() as u64 <= JPEG_CACHE_LIMIT && jpeg::reusable(bytes)).then_some(bytes);
+        decode_one(reader, name, dpi, original)
+    }
+}
 
 pub(super) fn append(path: &Path, pages: &mut Vec<Page>) -> Result<(), DocumentError> {
     let reader = open(path)?;
@@ -20,10 +45,29 @@ pub(super) fn append(path: &Path, pages: &mut Vec<Page>) -> Result<(), DocumentE
         .unwrap_or_else(|| "Image".into());
 
     let Some(format) = reader.format() else {
-        pages.push(decode_one(reader, name, None)?);
+        pages.push(decode_one(reader, name, None, None)?);
         return Ok(());
     };
     let mut input = reader.into_inner();
+    if format == ImageFormat::Jpeg
+        && input
+            .get_ref()
+            .metadata()
+            .map_err(DocumentError::Read)?
+            .len()
+            <= JPEG_CACHE_LIMIT
+    {
+        let mut bytes = Vec::new();
+        (&mut input)
+            .take(JPEG_CACHE_LIMIT + 1)
+            .read_to_end(&mut bytes)
+            .map_err(DocumentError::Read)?;
+        if bytes.len() as u64 <= JPEG_CACHE_LIMIT {
+            pages.push(Page::from_encoded(&bytes, name)?);
+            return Ok(());
+        }
+        input.rewind().map_err(DocumentError::Read)?;
+    }
     let dpi = match format {
         ImageFormat::Tiff => {
             let mut decoder = ::tiff::decoder::Decoder::new(&mut input)?;
@@ -41,6 +85,7 @@ pub(super) fn append(path: &Path, pages: &mut Vec<Page>) -> Result<(), DocumentE
         ImageReader::with_format(input, format),
         name,
         dpi,
+        None,
     )?);
     Ok(())
 }
@@ -51,10 +96,11 @@ fn open(path: &Path) -> Result<ImageReader<BufReader<File>>, DocumentError> {
         .map_err(DocumentError::Read)
 }
 
-fn decode_one(
-    reader: ImageReader<BufReader<File>>,
+fn decode_one<R: BufRead + Seek>(
+    reader: ImageReader<R>,
     name: String,
     mut dpi: Option<[f32; 2]>,
+    original: Option<&[u8]>,
 ) -> Result<Page, DocumentError> {
     let uses_exif = matches!(reader.format(), Some(ImageFormat::Jpeg | ImageFormat::WebP));
     let mut decoder = reader.into_decoder().map_err(DocumentError::Decode)?;
@@ -64,7 +110,7 @@ fn decode_one(
     let orientation = decoder.orientation().map_err(DocumentError::Decode)?;
     let mut image = DynamicImage::from_decoder(decoder).map_err(DocumentError::Decode)?;
     image.apply_orientation(orientation);
-    let mut page = Page::from_image(image, name)?;
+    let mut page = Page::snapshot(image, name, original)?;
     page.set_dpi(density::oriented(dpi, orientation));
     Ok(page)
 }

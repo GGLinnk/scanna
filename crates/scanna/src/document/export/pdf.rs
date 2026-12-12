@@ -26,12 +26,19 @@ pub(super) fn render(pages: &[Page], ocr: Option<&LocalOcr>) -> Result<Vec<u8>, 
         .count(page_refs.len() as i32);
 
     for (page, page_ref) in pages.iter().zip(page_refs) {
-        let image = page.render()?;
-        let mut bytes = Vec::new();
-        encode_jpeg(&image, &mut bytes)?;
+        let mut image = None;
+        let bytes = if let Some(original) = page.original_jpeg()? {
+            original
+        } else {
+            let rendered = page.render()?;
+            let mut encoded = Vec::new();
+            encode_jpeg(&rendered, &mut encoded)?;
+            image = Some(rendered);
+            encoded
+        };
         let image_ref = next.bump();
         let content_ref = next.bump();
-        let pixels = [image.width(), image.height()];
+        let pixels = page.dimensions();
         let [width, height] = PaperFormat::Original.pdf_points(pixels, page.dpi());
         let [paper_width, paper_height] = page.paper_format().pdf_points(pixels, page.dpi());
         if [paper_width, paper_height]
@@ -45,8 +52,8 @@ pub(super) fn render(pages: &[Page], ocr: Option<&LocalOcr>) -> Result<Vec<u8>, 
 
         let mut image_object = pdf.image_xobject(image_ref, &bytes);
         image_object.filter(Filter::DctDecode);
-        image_object.width(image.width() as i32);
-        image_object.height(image.height() as i32);
+        image_object.width(pixels[0] as i32);
+        image_object.height(pixels[1] as i32);
         image_object.color_space().device_rgb();
         image_object.bits_per_component(CHANNEL_BITS);
         image_object.finish();
@@ -75,7 +82,10 @@ pub(super) fn render(pages: &[Page], ocr: Option<&LocalOcr>) -> Result<Vec<u8>, 
         ]);
         content.x_object(IMAGE_NAME).restore_state();
         if let Some(engine) = ocr {
-            let layer = engine.read_image(image)?;
+            let layer = match image {
+                Some(rendered) => engine.read_image(rendered)?,
+                None => engine.read(page)?,
+            };
             text::write(
                 &mut content,
                 &layer,

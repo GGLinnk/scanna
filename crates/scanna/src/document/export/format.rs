@@ -212,7 +212,10 @@ impl ExportFormat {
                             .ok_or(DocumentError::UnsupportedExtension)?,
                     )
                     .map_err(DocumentError::Encode)?,
-                Self::Jpeg => encode_jpeg(&page.render()?, &mut writer)?,
+                Self::Jpeg => match page.original_jpeg()? {
+                    Some(bytes) => writer.write_all(&bytes).map_err(DocumentError::Write)?,
+                    None => encode_jpeg(&page.render()?, &mut writer)?,
+                },
             }
             writer.flush().map_err(DocumentError::Write)?;
         }
@@ -231,8 +234,11 @@ impl ExportFormat {
 }
 
 pub(super) fn encode_jpeg(image: &DynamicImage, writer: impl Write) -> Result<(), DocumentError> {
-    let flattened = flatten(image.clone());
+    let flattened = image
+        .as_rgb8()
+        .map(std::borrow::Cow::Borrowed)
+        .unwrap_or_else(|| std::borrow::Cow::Owned(flatten(image.clone())));
     JpegEncoder::new_with_quality(writer, JPEG_QUALITY)
-        .encode_image(&flattened)
+        .encode_image(flattened.as_ref())
         .map_err(DocumentError::Encode)
 }

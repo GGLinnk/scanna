@@ -1,4 +1,8 @@
-use std::{io::BufWriter, path::Path, sync::Arc};
+use std::{
+    io::{BufWriter, Write},
+    path::Path,
+    sync::Arc,
+};
 
 use image::{DynamicImage, ImageFormat, RgbaImage, imageops};
 use tempfile::NamedTempFile;
@@ -28,15 +32,28 @@ pub struct Page {
 impl Page {
     /// Creates a page snapshot from a decoded image.
     pub fn from_image(image: DynamicImage, name: String) -> Result<Self, DocumentError> {
+        Self::snapshot(image, name, None)
+    }
+
+    pub(super) fn snapshot(
+        image: DynamicImage,
+        name: String,
+        jpeg: Option<&[u8]>,
+    ) -> Result<Self, DocumentError> {
         if image.width() == 0 || image.height() == 0 {
             return Err(DocumentError::InvalidPreviewRegion);
         }
-        let source = NamedTempFile::with_suffix(".png").map_err(DocumentError::TemporaryFile)?;
+        let source = NamedTempFile::with_suffix(if jpeg.is_some() { ".jpg" } else { ".png" })
+            .map_err(DocumentError::TemporaryFile)?;
         let mut writer = BufWriter::new(source.as_file());
-        image
-            .write_to(&mut writer, ImageFormat::Png)
-            .map_err(DocumentError::Encode)?;
-        std::io::Write::flush(&mut writer).map_err(DocumentError::Write)?;
+        if let Some(bytes) = jpeg {
+            writer.write_all(bytes).map_err(DocumentError::Write)?;
+        } else {
+            image
+                .write_to(&mut writer, ImageFormat::Png)
+                .map_err(DocumentError::Encode)?;
+        }
+        writer.flush().map_err(DocumentError::Write)?;
         drop(writer);
 
         let dimensions = [image.width(), image.height()];
@@ -116,6 +133,22 @@ impl Page {
     /// Returns the identity of this page's temporary snapshot.
     pub fn snapshot_path(&self) -> &Path {
         self.source.path()
+    }
+
+    pub(super) fn original_jpeg(&self) -> Result<Option<Vec<u8>>, DocumentError> {
+        if self.quarter_turns == 0
+            && self.crop == PixelRegion::entire(self.dimensions)
+            && self
+                .source
+                .path()
+                .extension()
+                .is_some_and(|ext| ext == "jpg")
+        {
+            return std::fs::read(self.source.path())
+                .map(Some)
+                .map_err(DocumentError::Read);
+        }
+        Ok(None)
     }
 
     /// Returns the edited dimensions in pixels.
