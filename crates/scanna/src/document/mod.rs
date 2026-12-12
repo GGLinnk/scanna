@@ -17,6 +17,8 @@ mod pixels;
 pub(crate) mod processing;
 pub(crate) mod program;
 pub use processing::{Cleanup, ColorProfile, Film, Levels, Reduction, Resize, Tone};
+mod scan_target;
+pub use scan_target::{ScanTarget, ScanTargetError};
 mod selection;
 pub use selection::{PageMove, PageNumber, PageSelection, PageSelectionError};
 mod session;

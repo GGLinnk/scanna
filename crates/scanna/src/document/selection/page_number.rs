@@ -1,6 +1,6 @@
 use std::num::NonZeroUsize;
 
-/// A one-based page number in the document before a move.
+/// A one-based page number in the document before an edit.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PageNumber(NonZeroUsize);
 

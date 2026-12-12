@@ -1,6 +1,7 @@
 mod acquire;
 mod models;
 mod output;
+mod placement;
 mod profile;
 mod series;
 mod store;
