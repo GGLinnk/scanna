@@ -51,39 +51,38 @@ fn encode<W: Write + Seek, K: TiffKind>(pages: &[Page], writer: W) -> Result<(),
     for page in pages {
         let pixels = page.render()?;
         let size = pixels.dimensions();
-        let dpi = page.dpi();
         match pixels {
             DynamicImage::ImageLuma8(image) => {
-                plane::<colortype::Gray8, _, K>(&mut encoder, size, dpi, image.as_raw())
+                plane::<colortype::Gray8, _, K>(&mut encoder, size, page, image.as_raw())
             }
             DynamicImage::ImageLuma16(image) => {
-                plane::<colortype::Gray16, _, K>(&mut encoder, size, dpi, image.as_raw())
+                plane::<colortype::Gray16, _, K>(&mut encoder, size, page, image.as_raw())
             }
             DynamicImage::ImageRgb8(image) => {
-                plane::<colortype::RGB8, _, K>(&mut encoder, size, dpi, image.as_raw())
+                plane::<colortype::RGB8, _, K>(&mut encoder, size, page, image.as_raw())
             }
             DynamicImage::ImageRgb16(image) => {
-                plane::<colortype::RGB16, _, K>(&mut encoder, size, dpi, image.as_raw())
+                plane::<colortype::RGB16, _, K>(&mut encoder, size, page, image.as_raw())
             }
             DynamicImage::ImageRgba16(image) => {
-                plane::<colortype::RGBA16, _, K>(&mut encoder, size, dpi, image.as_raw())
+                plane::<colortype::RGBA16, _, K>(&mut encoder, size, page, image.as_raw())
             }
             DynamicImage::ImageLumaA16(_) => plane::<colortype::RGBA16, _, K>(
                 &mut encoder,
                 size,
-                dpi,
+                page,
                 pixels.into_rgba16().as_raw(),
             ),
             DynamicImage::ImageRgb32F(image) => {
-                plane::<colortype::RGB32Float, _, K>(&mut encoder, size, dpi, image.as_raw())
+                plane::<colortype::RGB32Float, _, K>(&mut encoder, size, page, image.as_raw())
             }
             DynamicImage::ImageRgba32F(image) => {
-                plane::<colortype::RGBA32Float, _, K>(&mut encoder, size, dpi, image.as_raw())
+                plane::<colortype::RGBA32Float, _, K>(&mut encoder, size, page, image.as_raw())
             }
             other => plane::<colortype::RGBA8, _, K>(
                 &mut encoder,
                 size,
-                dpi,
+                page,
                 other.into_rgba8().as_raw(),
             ),
         }
@@ -95,7 +94,7 @@ fn encode<W: Write + Seek, K: TiffKind>(pages: &[Page], writer: W) -> Result<(),
 fn plane<C: colortype::ColorType, W: Write + Seek, K: TiffKind>(
     encoder: &mut TiffEncoder<W, K>,
     (width, height): (u32, u32),
-    dpi: Option<[f32; 2]>,
+    page: &Page,
     data: &[C::Inner],
 ) -> Result<(), TiffError>
 where
@@ -106,7 +105,12 @@ where
         let alpha = [ExtraSamples::UnassociatedAlpha.to_u16()];
         image.encoder().write_tag(Tag::ExtraSamples, &alpha[..])?;
     }
-    if let Some([x, y]) = dpi {
+    if let Some(name) = page.tiff_side_name() {
+        image
+            .encoder()
+            .write_tag(crate::document::page::PAGE_NAME, name)?;
+    }
+    if let Some([x, y]) = page.dpi() {
         let rational = |v: f32| Rational {
             n: (v * 100.0).round().max(1.0) as u32,
             d: 100,
@@ -121,7 +125,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use crate::document::{ExportFormat, ImportBatch, Page};
+    use crate::document::{ExportFormat, ImportBatch, Page, SheetSide};
     use image::{DynamicImage, Rgb, RgbImage};
 
     #[test]
@@ -140,6 +144,8 @@ mod tests {
         let mut first = Page::from_image(DynamicImage::new_luma16(12, 9), "Cover".into()).unwrap();
         first.set_dpi(Some([300., 200.]));
         let mut second = first.clone();
+        first.set_sheet_side(SheetSide::Front);
+        second.set_sheet_side(SheetSide::Back);
         second.rotate(true);
         super::encode::<_, super::TiffKindBig>(
             &[first, second],
@@ -151,10 +157,33 @@ mod tests {
         let batch = ImportBatch::from_paths(vec![path]);
         assert!(batch.failures.is_empty(), "{:?}", batch.failures);
         assert_eq!(batch.pages.len(), 2);
+        assert_eq!(batch.pages[0].sheet_side(), Some(SheetSide::Front));
+        assert_eq!(batch.pages[1].sheet_side(), Some(SheetSide::Back));
         assert_eq!(batch.pages[0].dimensions(), [12, 9]);
         assert_eq!(batch.pages[0].dpi(), Some([300., 200.]));
         assert_eq!(batch.pages[1].dimensions(), [9, 12]);
         assert_eq!(batch.pages[1].dpi(), Some([200., 300.]));
+    }
+
+    #[test]
+    fn only_known_names_restore_sides_and_a_false_blank_claim_cannot_hide_ink() {
+        for (name, expected) in [
+            ("Scanna duplex blank back", Some(SheetSide::Back)),
+            ("Scanna duplex blank test", None),
+            ("An unrelated page name", None),
+        ] {
+            let mut data = std::io::Cursor::new(Vec::new());
+            let mut encoder = super::TiffEncoder::new(&mut data).unwrap();
+            let mut image = encoder.new_image::<super::colortype::Gray8>(8, 8).unwrap();
+            image
+                .encoder()
+                .write_tag(crate::document::page::PAGE_NAME, name)
+                .unwrap();
+            image.write_data(&[0_u8; 64]).unwrap();
+            let page = Page::from_encoded(data.get_ref(), "Source".into()).unwrap();
+            assert_eq!(page.sheet_side(), expected);
+            assert!(!page.source_is_blank());
+        }
     }
 
     #[test]
