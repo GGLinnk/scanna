@@ -18,7 +18,7 @@ Scanna's source code is available under the [MIT License](LICENSE).
 - Run trusted local ONNX image models and inspect their numeric output.
 - Organize output by group, page count, document date and sender.
 - Create numbered contact sheets for each group.
-- Send the current selection to a print queue.
+- Print the document, marked pages, one page, a range or a named group.
 
 ## Start
 
@@ -372,6 +372,7 @@ Keep deployment variables scoped to the process that needs them, especially outp
 | `scanna convert book.tiff --select-pages "1, 3-5" -o sample.pdf` | Save four pages in document order. |
 | `scanna convert book.tiff --move-pages "1, 3-4" --move-to after:5 -o sorted.pdf` | Place pages 1, 3 and 4 after the original fifth page. |
 | `scanna convert cover.png book.tiff --select-pages 1,3 --print-to Office` | Print the cover and the second page of the TIFF. |
+| `scanna convert pair.tiff --input-group Front --input-group Back --select-group Back --print-to Office` | Print only the back of a two-page TIFF. |
 | `scanna convert book.tiff --input-group A --input-group B --input-group A --select-group A -o receipts.pdf` | Export pages 1 and 3 of a three-page TIFF. |
 | `scanna convert a.png b.png --groups A,B --folder out --name "{group}/Scan {counter:02}" --also png` | Write PDFs and individual PNGs in two folders. |
 | `scanna scan --device sample --source duplex --folder scans --contact-sheet=2x2` | Save the PDF and a numbered overview of four faces. |
@@ -482,6 +483,7 @@ A conversion with a group count error leaves the output folder untouched.
 When a series stops early, an occupied `-o book.pdf` stays intact.
 The console reports the first free recovery name, such as `book.recovered-1.pdf`.
 A password also protects the recovery copy.
+If acquisition fails, Scanna skips model-based naming and the post-save program for the incomplete document.
 
 ### Failed scan exports
 
@@ -536,8 +538,18 @@ The password remains scoped to the current invocation.
 | All | Every page in document order. |
 | Selection | Only marked pages, even if the marks change with the print window open. |
 | Current page | The page visible when you choose **Print**. |
+| Range (`Alt+R`) | The page numbers you enter, in document order without duplicates. |
+| Group (`Alt+G`) | All pages with the exact selected group name, in document order. |
+
+Press `Ctrl+P` to open the independent print window.
+Use `Alt+R` and enter a list such as `5, 1, 3-5` to print pages 1, 3, 4 and 5 once each.
+Use `Alt+G` and the up or down arrow to choose a group.
+Scanna starts with the current page's group or the first named group if the page has none.
+Changing the print range leaves the marks in the main window intact.
 
 Clearing the marks disables a pending selection print.
+Removing the chosen group or entering a page outside the document also disables printing.
+Correct the field or choose another range to continue.
 
 Check the page and copy counts at the bottom of the window before printing.
 Use **Refresh** to read the current queue state.
@@ -559,6 +571,21 @@ The default is one copy with the printer's preferred orientation.
 Use `--copies` from 1 through 999 and `--orientation portrait` or `--orientation landscape` to override these settings.
 A job number confirms acceptance by the queue.
 Check the printer separately for paper or driver errors.
+
+### Interrupted scan to printer
+
+If `scan --print-to` fails during acquisition or processing, Scanna sends no partial job.
+A deliberate finish with `q` still submits the completed pages.
+If submission itself fails, check the queue before trying again.
+An unconfirmed job may already be there.
+
+When completed pages are available, the command attempts to save them as `Recovered.pdf` in a new system temporary folder.
+Read the path on standard error and move the file before temporary storage is cleaned up.
+The PDF is unencrypted and contains one image per finished page, regardless of the requested copy count.
+Scanna never submits the recovery copy automatically.
+A failed `convert --print-to` leaves the input files in place.
+
+Rust clients can call `PrintRequest::submit` by reference and pass the retained pages to `scanna::printer::recover` after a failure.
 
 ### Feeder limits
 
