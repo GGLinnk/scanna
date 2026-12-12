@@ -214,6 +214,38 @@ For example, marking pages 2, 4 and 5 turns only page 4.
 The last front has no partner.
 Press `Ctrl+Z` once to undo the whole edit.
 
+### Skip blank backs
+
+Choose a duplex source and check **Skip blank backs** to keep every front.
+Scanna checks the entire side received from the scanner, before software crops.
+A blank crop on a printed back stays in the document.
+A physical scan area limits what the scanner sends.
+
+The setting stays fixed during a series.
+Switching sources or applying a profile resets it.
+Saved profiles stay unchanged.
+To use the setting, turn off **Adjust > Remove blank pages**, which removes blank fronts as well.
+
+The progress counter includes every received side.
+Scanna skips backs only after a complete transfer with an even number of sides.
+Canceled or failed transfers keep all completed sides.
+Use **Undo** to restore the missing backs before undoing the scan or insertion.
+If cleanup produced a separate edit, undo that edit first.
+Undo changes the open document and leaves saved files alone.
+
+### Review blank backs
+
+Use **Tools > Select blank backs** on a front-first document before removing any pages.
+For a stack within the document, mark its pages or select its group first.
+Scanna checks every second marked page in document order.
+With no marks it checks pages 2, 4, 6 and so on.
+An unmatched last front stays in place.
+
+Check the highlighted pages before pressing Delete.
+If Scanna finds no matches, it leaves the previous selection unchanged.
+Use this review for faint originals or small handwritten marks.
+Scanna treats a side as blank when fewer than 0.01 percent of pixels have a color channel below 225 out of 255.
+
 ### Select a group
 
 1. Open **Edit > Select group** with `Ctrl+J`.
@@ -240,7 +272,7 @@ The other areas stay available for the next scan.
 A replacement keeps the original group if one exists, including for automatic filing.
 A blank discarded by cleanup leaves the original in place.
 
-**Insert scan after** keeps the order of every captured face and crop area, including both sides of a duplex sheet.
+**Insert scan after** keeps the order of retained faces and crop areas, including both sides of a duplex sheet.
 The first new page receives focus.
 Use `Ctrl+Z` once to undo the insertion or replacement, including its adjustments.
 Undo affects the open document.
@@ -337,6 +369,7 @@ The previous **Page** mnemonics for these tools still work.
 | `Ctrl+N` | Start a scan. |
 | `Ctrl+Shift+P` | Preview the flatbed. |
 | `Ctrl+Shift+U` or `Alt+S`, then `B` | Toggle back rotation for the next duplex scans. |
+| `Ctrl+Shift+H` or `Alt+S`, then `K` | Toggle **Skip blank backs** for future duplex scans. |
 | `Ctrl+Shift+N` | Start a series or repeat feeder batches. |
 | `Ctrl+Shift+J` | Change the next group with the timer paused, also available through `Alt+S` then `G`. |
 | `Ctrl+Shift+L` | Pause or resume the timer, also available through `Alt+S` then `T`. |
@@ -348,6 +381,7 @@ The previous **Page** mnemonics for these tools still work.
 | `Shift+Left`, `Shift+Right` | Adjust the range endpoint, also available through `Alt+E` then `B` or `F`. |
 | `Ctrl+J` or `Alt+E`, then `S` | Find and select a group. |
 | `Alt+E`, then `N` | Ungroup the selection. |
+| `Ctrl+K` or `Alt+T`, then `K` | Select blank backs in the marked stack or the whole document for review. |
 | `Ctrl+D` | Clear the selection. |
 | `Ctrl+G` | Group selected pages. |
 | `Alt+U` in Group pages | Use the revised selection without losing the draft name. |
@@ -520,6 +554,33 @@ The ordinary `--rotate` option turns each resulting crop afterwards.
 | `convert` | `SCANNA_ROTATE_BACKS=true` | `SCANNA_ROTATE_SELECTED_BACKS=2-5` |
 | `read` | `SCANNA_READ_ROTATE_BACKS=true` | `SCANNA_READ_ROTATE_SELECTED_BACKS=2-5` |
 
+### Filter blank backs from the command line
+
+Use `--skip-blank-backs` with a duplex feeder in `scan` or `plugin`.
+Each batch starts with a front.
+With `--progress`, the reported count includes the skipped backs.
+To retain blank fronts, disable any saved all-page filter with `--skip-blank=false`.
+For a host application, set `SCANNA_PLUGIN_SKIP_BLANK=false` to override the profile for one call.
+Scanna rejects conflicting filters before starting the scan.
+
+With `convert` or `read`, specify either the whole stack or selected pairs.
+Use `--skip-selected-blank-backs LIST` to include both faces of each pair in the list.
+The numbers start at 1 across all input files, before selection, moves or software crops.
+If only skipped backs remain in the output selection, the command fails without changing the destination.
+
+| Command | Result |
+| --- | --- |
+| `scanna scan --device sample --source duplex-mixed --skip-blank-backs --progress -o kept.pdf` | Report eight sides and save sides 1, 3, 4, 5, 7 and 8. |
+| `scanna convert input.tiff --skip-selected-blank-backs 2-5 -o kept.tiff` | Check pages 3 and 5 while keeping the cover. |
+| `scanna read input.tiff --skip-blank-backs --select-pages 2-4 --json` | Check backs 2 and 4 and always read front 3. |
+
+| Command | Whole stack | Selected pairs |
+| --- | --- | --- |
+| `scan` | `SCANNA_SKIP_BLANK_BACKS=true` | Use a duplex feeder for the complete batch. |
+| `plugin` | `SCANNA_PLUGIN_SKIP_BLANK_BACKS=true` | Use a duplex feeder for the complete batch. |
+| `convert` | `SCANNA_SKIP_BLANK_BACKS=true` | `SCANNA_SKIP_SELECTED_BLANK_BACKS=2-5` |
+| `read` | `SCANNA_READ_SKIP_BLANK_BACKS=true` | `SCANNA_READ_SKIP_SELECTED_BLANK_BACKS=2-5` |
+
 ### Scan into an existing document
 
 Use `--document FILE` with either `--insert-after PAGE` or `--rescan-page PAGE`.
@@ -549,7 +610,7 @@ Two crop regions can produce four pages from two scans.
 Use `--book-spread` for left and right halves or repeat `--region` for custom areas.
 Either option replaces the saved regions for this invocation.
 For an odd image width, the center column belongs to the left half.
-The split precedes blank removal, cleanup and `--rotate`.
+The split follows `--skip-blank-backs` and precedes per-page cleanup, `--skip-blank` and `--rotate`.
 The desktop keeps the scan count separate from saved profiles.
 An empty feeder check consumes no batch.
 
@@ -1295,6 +1356,11 @@ The page callback and recovery report share the corrected orientation.
 For an uncorrected import, call `DuplexBack::Rotate180.apply(&mut pages)` once before processing.
 Use `PageSelection::rotate_backs` for a subset of a slice or `Document::rotate_backs` for an editing session.
 Both validate the entire list before turning any page.
+
+Call [`Acquisition::skip_blank_backs`](crates/scanna/src/scanner/acquisition/report.rs) once per duplex transfer before framing.
+It returns the number of skipped sides and leaves incomplete transfers intact.
+For a document, [`PageSelection::blank_backs`](crates/scanna/src/document/selection/mod.rs) yields zero-based page indices for review.
+Both use [`Page::source_is_blank`](crates/scanna/src/document/page.rs), which checks the original snapshot even after a software crop.
 
 Attach a `ScanPreview::on_page` callback to receive completed physical pages before the batch ends.
 If the worker exits without sending a result, `ScanTask::poll` returns the confirmed pages once with an interruption in `Acquisition::issue`.

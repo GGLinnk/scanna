@@ -78,6 +78,13 @@ Keep horizontal rules out of reading lines, images and adjacent panes.
 
 ## Scanner controls
 
+Show **Skip blank backs** opposite **Source** only for a duplex feeder.
+Reserve 24 points for this row below 720 points of window height and 30 otherwise.
+Keep the full outline of every feeder field visible above the fixed capture actions.
+Show **All blanks skipped** when the general cleanup filter applies.
+Keep the locked series summary on one line for the original paper size and the active back filter.
+Use **Tools > Select blank backs** to mark matches for review without deleting pages.
+
 Show **Turn backs** beside **Limit area** only for duplex sources.
 Keep both labels vertically centered with their checkboxes.
 Show the active 180 degree correction beside the resolution and color mode during a series.
