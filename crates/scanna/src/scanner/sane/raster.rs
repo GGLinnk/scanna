@@ -1,3 +1,6 @@
+mod constants;
+
+use constants::{BLUE, GRAY, GREEN, RED, RGB, RGB_CHANNELS};
 use image::{DynamicImage, GrayImage, ImageBuffer, RgbImage, Rgba, RgbaImage};
 
 use crate::scanner::{
@@ -12,13 +15,6 @@ pub(super) struct Frame {
     pub(super) bytes: Vec<u8>,
 }
 
-const GRAY: i32 = 0;
-const RGB: i32 = 1;
-const RED: i32 = 2;
-const GREEN: i32 = 3;
-const BLUE: i32 = 4;
-const RGB_CHANNELS: usize = 3;
-
 impl Frame {
     fn preview_row(&self, y: u32) -> Option<&[u8]> {
         let stride = usize::try_from(self.params.bytes_per_line).ok()?;
@@ -26,17 +22,25 @@ impl Frame {
         self.bytes.get(start..start.checked_add(stride)?)
     }
 
+    // Each group of eight RGB pixels occupies a red byte, a green byte and a blue byte.
+    fn binary_sample(&self, row: &[u8], index: usize) -> Option<u8> {
+        let channels = if self.params.format == RGB {
+            RGB_CHANNELS
+        } else {
+            1
+        };
+        let pixel = index / channels;
+        let bits = u8::BITS as usize;
+        let offset = pixel / bits * channels + index % channels;
+        let bit = row.get(offset)? >> (bits - 1 - pixel % bits) & 1;
+        // Only a one-bit gray frame encodes black as one.
+        let level = bit ^ u8::from(self.params.format == GRAY);
+        Some(level * u8::MAX)
+    }
+
     fn preview_sample(&self, row: &[u8], index: usize) -> Option<u8> {
         match self.params.depth {
-            1 => {
-                let bit = row.get(index / 8)? >> (7 - index % 8) & 1;
-                let level = if self.params.format == GRAY {
-                    bit ^ 1
-                } else {
-                    bit
-                };
-                Some(level * u8::MAX)
-            }
+            1 => self.binary_sample(row, index),
             8 => row.get(index).copied(),
             16 => {
                 let offset = index.checked_mul(size_of::<u16>())?;
@@ -67,16 +71,11 @@ impl Frame {
         let mut output = Vec::new();
         for line in self.bytes.chunks_exact(stride) {
             if self.params.depth == 1 {
-                let bits = u8::BITS as usize;
-                let data = line
-                    .get(..row_samples.div_ceil(bits))
-                    .ok_or(ScannerError::Raster)?;
-                for bit in 0..row_samples {
-                    let mut active = (data[bit / bits] >> (bits - 1 - bit % bits)) & 1;
-                    if self.params.format == GRAY {
-                        active ^= 1;
-                    }
-                    output.push(u16::from(active) * u16::from(u8::MAX));
+                for index in 0..row_samples {
+                    let sample = self
+                        .binary_sample(line, index)
+                        .ok_or(ScannerError::Raster)?;
+                    output.push(u16::from(sample));
                 }
             } else if self.params.depth == u8::BITS as i32 {
                 let data = line.get(..row_samples).ok_or(ScannerError::Raster)?;
