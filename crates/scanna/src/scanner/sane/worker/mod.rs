@@ -108,8 +108,15 @@ impl SaneWorker {
         let api = super::Api::load();
         let result = match api {
             Ok(ref api) => super::transfer(api, &request, &cancel, &preview, |image, dpi| {
-                packets::send_page(Path::new(&packets::page_name(index)), image, dpi)?;
+                let packet = PathBuf::from(packets::page_name(index));
+                packets::send_page(&packet, image, dpi)?;
                 index += 1;
+                // The parent removes a packet after accepting it, including any page callback.
+                while !cancel.load(Ordering::Relaxed)
+                    && packet.try_exists().map_err(ScannerError::Start)?
+                {
+                    std::thread::sleep(defaults::POLL);
+                }
                 Ok(())
             }),
             Err(error) => Err(error),

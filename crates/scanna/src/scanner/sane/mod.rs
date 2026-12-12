@@ -161,7 +161,7 @@ pub(super) fn acquire(
     let issue = transfer(&api, &request, cancel, &preview, |image, dpi| {
         append(&mut batch, &preview, image, dpi)
     })?;
-    Ok(finish(batch, cancel, issue))
+    Ok(finish(batch, &preview, cancel, issue))
 }
 
 fn append(
@@ -170,18 +170,23 @@ fn append(
     image: image::DynamicImage,
     dpi: Option<i32>,
 ) -> Result<(), ScannerError> {
-    let number = batch.pages.len() + 1;
+    let number = preview.received(batch) + 1;
     let mut page = Page::from_image(image, format!("Scan {number:03}"))?;
     page.set_dpi(dpi.map(|value| [value as f32; 2]));
-    preview.completed(batch.pages.len(), &mut page);
-    batch.pages.push(page);
+    preview.accept(batch, page);
     Ok(())
 }
 
-fn finish(batch: ImportBatch, cancel: &AtomicBool, issue: Option<ScannerError>) -> Acquisition {
+fn finish(
+    batch: ImportBatch,
+    preview: &ScanPreview,
+    cancel: &AtomicBool,
+    issue: Option<ScannerError>,
+) -> Acquisition {
     let canceled = cancel.load(Ordering::Relaxed);
-    let issue =
-        issue.or_else(|| (!canceled && batch.pages.is_empty()).then_some(ScannerError::EmptyScan));
+    let issue = issue.or_else(|| {
+        (!canceled && preview.received(&batch) == 0).then_some(ScannerError::EmptyScan)
+    });
     Acquisition {
         batch,
         issue,

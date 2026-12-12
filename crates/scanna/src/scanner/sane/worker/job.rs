@@ -35,14 +35,14 @@ impl SaneWorker {
     ) -> Result<Acquisition, ScannerError> {
         let mut batch = ImportBatch::default();
         if cancel.load(Ordering::Relaxed) {
-            return Ok(super::super::finish(batch, cancel, None));
+            return Ok(super::super::finish(batch, &preview, cancel, None));
         }
         let mut job = Job::start(self, &request).map_err(ScannerError::Start)?;
         let issue = match job.receive(&mut batch, &preview, cancel, self.idle) {
             Ok(outcome) => outcome,
             Err(error) => Some(error),
         };
-        Ok(super::super::finish(batch, cancel, issue))
+        Ok(super::super::finish(batch, &preview, cancel, issue))
     }
 }
 
@@ -140,7 +140,7 @@ impl Job {
             let path = self
                 .directory
                 .path()
-                .join(packets::page_name(batch.pages.len()));
+                .join(packets::page_name(preview.received(batch)));
             if path.try_exists().map_err(ScannerError::Start)? {
                 let (image, dpi) = packets::read_page(&path)?;
                 preview.finish_page(|| {
@@ -159,7 +159,7 @@ impl Job {
                     return Err(ScannerError::Interrupted);
                 }
                 result?;
-                return Outcome::read(&report, batch.pages.len());
+                return Outcome::read(&report, preview.received(batch));
             }
             if let Some(status) = self.child.try_wait().map_err(ScannerError::Start)? {
                 exited = Some(if status.success() {
