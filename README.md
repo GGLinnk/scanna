@@ -191,6 +191,8 @@ Run `scanna scan --help` or `scanna convert --help` for input ranges and accepte
 | `scanna convert sheet.png --region 0,0,0.5,1 --region 0.5,0,1,1 -o spread.pdf` | Split one sheet into left and right pages. |
 | `scanna maintenance --device sample` | List simulated calibration and focus operations. |
 | `scanna maintenance --device sample focus` | Exercise one action on the sample scanner. |
+| `scanna convert page.png --crop 10,20,800,400 --width 400 -o detail.png` | Crop the visible area in pixels and fit it to 400 by 200 pixels. |
+| `scanna convert sheet.png --profile Book --skip-blank=false --sharpen=3 -o page.png` | Override selected adjustments for one job. |
 | `scanna convert a.png b.png --groups A,B --folder out --name "{group}/Scan {counter:02}" --also png` | Write PDFs and individual PNGs in two folders. |
 | `scanna read scan.png --json` | Print recognized word coordinates and rotation as one JSON record per page. |
 | `scanna read scan.png --engine auto --lang fr-FR` | Try a system language before falling back to bundled models. |
@@ -233,6 +235,23 @@ A partial result can include the output path, page count and byte count alongsid
 Check `ok` and the exit code before accepting the document.
 Success returns 0, processing errors return 1, argument errors return 2 and a canceled scan returns 130.
 The separate host must provide any TWAIN interface it needs.
+
+### Image geometry
+
+Select **Adjust > Crop and output size** to apply a pixel crop and fit each framed page to a target size.
+The visible page is cropped before the other corrections.
+Fitting follows trimming and preserves the aspect ratio.
+When a source resolution is known, Scanna updates it to retain the physical dimensions.
+
+| Option | Effect |
+| --- | --- |
+| `--crop x,y,width,height` | Use a nonempty pixel rectangle within each framed page. |
+| `--width`, `--height` | Fix one axis or fit within both axes, up to 65,535 pixels per edge and 100 megapixels. |
+| `--sharpen` | Apply the first sharpening level. |
+| `--sharpen=0` to `--sharpen=5` | Disable sharpening or select a strength. |
+| `--deskew=false`, `--auto-orient=false`, `--trim=false` | Disable saved geometry corrections for one job. |
+| `--skip-blank=false`, `--white-balance=false`, `--auto-levels=false` | Disable saved filtering or automatic corrections. |
+| `--mirror=false`, `--flip=false` | Disable saved reflections. |
 
 ## Folder naming
 

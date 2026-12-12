@@ -76,6 +76,14 @@ pub enum DocumentError {
     /// An image encoder rejected the page.
     #[error("Could not encode the image")]
     Encode(#[source] image::ImageError),
+    /// A pixel rectangle does not fit the active page.
+    #[error("Crop {bounds:?} is outside the visible page {size:?}")]
+    InvalidCrop {
+        /// Requested origin and size in pixels.
+        bounds: [u32; 4],
+        /// Available pixel dimensions.
+        size: [u32; 2],
+    },
     /// A crop or a display region has no usable area.
     #[error("The preview region must cover part of the page and have a positive display size")]
     InvalidPreviewRegion,

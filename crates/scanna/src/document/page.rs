@@ -180,6 +180,44 @@ impl Page {
             .normalized(self.uncropped_dimensions())
     }
 
+    /// Returns an exact pixel crop relative to the visible, oriented page.
+    ///
+    /// # Errors
+    ///
+    /// The nonempty rectangle must fit entirely inside the current crop.
+    pub fn cropped_pixels(
+        &self,
+        [left, top, width, height]: [u32; 4],
+    ) -> Result<Self, DocumentError> {
+        let view = self.crop.rotated(self.dimensions, self.quarter_turns);
+        if width == 0
+            || height == 0
+            || left
+                .checked_add(width)
+                .is_none_or(|right| right > view.width)
+            || top
+                .checked_add(height)
+                .is_none_or(|bottom| bottom > view.height)
+        {
+            return Err(DocumentError::InvalidCrop {
+                bounds: [left, top, width, height],
+                size: [view.width, view.height],
+            });
+        }
+        let mut page = self.clone();
+        let region = PixelRegion {
+            x: view.x + left,
+            y: view.y + top,
+            width,
+            height,
+        };
+        page.crop = region.rotated(
+            self.uncropped_dimensions(),
+            (MAX_QUARTER_TURNS - self.quarter_turns) % MAX_QUARTER_TURNS,
+        );
+        Ok(page)
+    }
+
     /// Sets the normalized oriented crop and reports whether any source pixel edge changed.
     pub fn set_crop(&mut self, bounds: [f32; 4]) -> bool {
         if let Some(region) = self.source_region(bounds)

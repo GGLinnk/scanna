@@ -11,8 +11,8 @@ pub(super) struct Color {
     #[arg(long, conflicts_with = "scanner_profile")]
     no_scanner_profile: bool,
     /// Stretch input levels per color channel.
-    #[arg(long)]
-    auto_levels: bool,
+    #[arg(long, num_args=0..=1, require_equals=true, default_missing_value="true")]
+    auto_levels: Option<bool>,
     #[arg(long)]
     levels_black: Option<u8>,
     #[arg(long)]
@@ -88,7 +88,9 @@ impl Color {
             cleanup.color_profile = Some(scanna::ColorProfile::load(path)?);
         }
         let levels = &mut cleanup.levels;
-        levels.automatic |= self.auto_levels;
+        if let Some(automatic) = self.auto_levels {
+            levels.automatic = automatic;
+        }
         if let Some(value) = self.levels_black {
             levels.black = value;
         }

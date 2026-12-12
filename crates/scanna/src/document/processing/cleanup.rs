@@ -14,6 +14,12 @@ const WHITE_PERCENTILE: usize = 100;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Cleanup {
+    /// Pixel origin and size within each framed page before enhancements.
+    pub pixel_crop: Option<[u32; 4]>,
+    /// Proportional output bounds after trimming and before automatic orientation.
+    pub resize: super::Resize,
+    /// Optional edge strength from one through five when sharpening is enabled.
+    pub sharpness: Option<u8>,
     /// Optional scanner color correction applied before final toning and text recognition.
     pub color_profile: Option<super::ColorProfile>,
     /// Final color treatment.
@@ -61,6 +67,11 @@ impl Cleanup {
     /// Checks profile values before decoding a page.
     pub fn valid(&self) -> bool {
         self.levels.valid()
+            && self.resize.valid()
+            && self.sharpness.is_none_or(|v| (1..=5).contains(&v))
+            && self.pixel_crop.is_none_or(|[x, y, w, h]| {
+                w > 0 && h > 0 && x.checked_add(w).is_some() && y.checked_add(h).is_some()
+            })
             && (-450..=450).contains(&self.angle_tenths)
             && self
                 .descreen_dpi
@@ -129,9 +140,16 @@ impl Cleanup {
     }
 
     fn apply_pixels(&self, page: &Page) -> Result<Option<Page>, DocumentError> {
+        let view = self
+            .pixel_crop
+            .map(|bounds| page.cropped_pixels(bounds))
+            .transpose()?;
+        let page = view.as_ref().unwrap_or(page);
         let no_enhancement = *self
             == Self {
                 auto_orient: self.auto_orient,
+                pixel_crop: self.pixel_crop,
+                sharpness: self.sharpness,
                 skip_blank: self.skip_blank,
                 ..Self::default()
             };
@@ -181,14 +199,20 @@ impl Cleanup {
             image = image.adjust_contrast(self.contrast.into());
         }
         if self.sharpen {
-            image = image.unsharpen(SHARPEN_SIGMA, SHARPEN_THRESHOLD);
+            let strength = self.sharpness.unwrap_or(1);
+            image = image.unsharpen(
+                SHARPEN_SIGMA * f32::from(strength),
+                SHARPEN_THRESHOLD / i32::from(strength),
+            );
         }
         image = self.tone.apply(image);
         if self.trim {
             image = geometry::trim(image);
         }
+        let mut dpi = page.dpi();
+        let image = self.resize.apply(image, &mut dpi)?;
         let mut result = Page::from_image(image, page.name().to_owned())?;
-        result.set_dpi(page.dpi());
+        result.set_dpi(dpi);
         result.set_paper_format(page.paper_format());
         result.series.clone_from(&page.series);
         result.rotation_locked = page.rotation_locked;

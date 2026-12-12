@@ -331,14 +331,33 @@ impl Options {
                 arguments::Mode::Blue => Tone::Blue,
             };
         }
-        profile.cleanup.deskew |= self.deskew;
-        profile.cleanup.auto_orient |= self.auto_orient;
-        profile.cleanup.trim |= self.trim;
-        profile.cleanup.skip_blank |= self.skip_blank;
-        profile.cleanup.sharpen |= self.sharpen;
-        profile.cleanup.white_balance |= self.white_balance;
-        profile.cleanup.mirror |= self.mirror;
-        profile.cleanup.flip |= self.flip;
+        let process = &mut profile.cleanup;
+        for (setting, requested) in [
+            (&mut process.deskew, self.deskew),
+            (&mut process.auto_orient, self.auto_orient),
+            (&mut process.trim, self.trim),
+            (&mut process.skip_blank, self.skip_blank),
+            (&mut process.white_balance, self.white_balance),
+            (&mut process.mirror, self.mirror),
+            (&mut process.flip, self.flip),
+        ] {
+            if let Some(value) = requested {
+                *setting = value;
+            }
+        }
+        if let Some(strength) = self.sharpen {
+            process.sharpen = strength != 0;
+            process.sharpness = process.sharpen.then_some(strength);
+        }
+        if self.width.is_some() || self.height.is_some() {
+            process.resize = scanna::Resize {
+                width: self.width,
+                height: self.height,
+            };
+        }
+        if self.crop.is_some() {
+            process.pixel_crop = self.crop;
+        }
         if let Some(value) = self.brightness {
             profile.cleanup.brightness = value;
         }

@@ -448,3 +448,42 @@ fn acquisition_bounds_use_millimeters_before_normalized_split_regions() {
         assert!(!run(dir.path(), &invalid, b"").status.success());
     }
 }
+
+#[test]
+fn per_job_switches_override_a_saved_profile_and_invalid_crops_do_not_replace_output() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    image::RgbImage::from_pixel(100, 50, image::Rgb([255; 3]))
+        .save(path.join("blank.png"))
+        .unwrap();
+    fs::write(path.join("profile.json"), br#"{"profiles":{"Archive":{"cleanup":{"skip_blank":true,"sharpen":true,"auto_orient":true}}}}"#).unwrap();
+    let flags = [
+        "--config",
+        "profile.json",
+        "convert",
+        "blank.png",
+        "--profile",
+        "Archive",
+        "--skip-blank=false",
+        "--auto-orient=false",
+        "--sharpen=0",
+        "--crop",
+        "10,5,80,40",
+        "--width",
+        "20",
+        "--height",
+        "20",
+        "-o",
+        "fit.png",
+    ];
+    success(path, &flags, b"");
+    let file = path.join("fit.png");
+    assert_eq!(image::image_dimensions(&file).unwrap(), (20, 10));
+    let bytes = fs::read(&file).unwrap();
+    for crop in ["50,0,500,40", "10,10,0,10", "1,0,4294967295,1"] {
+        let mut bad = flags;
+        bad[10] = crop;
+        assert!(!run(path, &bad, b"").status.success());
+        assert_eq!(fs::read(&file).unwrap(), bytes);
+    }
+}

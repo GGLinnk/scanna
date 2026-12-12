@@ -293,3 +293,29 @@ fn post_save_failure_preserves_completed_file_and_stops_before_the_next_part() {
         [dir.path().join("Test & Co 02.png")]
     );
 }
+
+#[test]
+fn pixel_crops_follow_a_rotated_view_and_fit_preserves_physical_size() {
+    let mut page = sheet();
+    page.set_dpi(Some([320., 160.]));
+    page.set_crop([0.25, 0.25, 0.75, 0.75]);
+    page.rotate(true);
+    let view = page.cropped_pixels([10, 15, 20, 40]).unwrap();
+    let expected = page.render().unwrap().crop_imm(10, 15, 20, 40);
+    assert_eq!(view.render().unwrap(), expected);
+    assert!(page.cropped_pixels([20, 15, 21, 40]).is_err());
+    let corrected = Cleanup {
+        pixel_crop: Some([10, 15, 20, 40]),
+        resize: scanna::Resize {
+            width: Some(10),
+            height: None,
+        },
+        ..Default::default()
+    }
+    .apply(&page)
+    .unwrap()
+    .unwrap();
+    assert_eq!(corrected.dimensions(), [10, 20]);
+    assert_eq!(corrected.dpi(), Some([80., 160.]));
+    assert_eq!(page.dimensions(), [40, 80]);
+}

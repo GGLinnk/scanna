@@ -3,6 +3,55 @@ use eframe::egui::{self, Color32, ComboBox, DragValue, Sense, Stroke, Ui};
 use scanna::{Cleanup, Film, Levels, Reduction};
 
 pub(super) fn controls(ui: &mut Ui, cleanup: &mut Cleanup) {
+    if cleanup.sharpen {
+        let mut sharpness = cleanup.sharpness.unwrap_or(1);
+        ui.label(theme::muted("Sharpening strength"));
+        if ui.add(egui::Slider::new(&mut sharpness, 1..=5)).changed() {
+            cleanup.sharpness = Some(sharpness);
+        }
+    } else {
+        cleanup.sharpness = None;
+    }
+    ui.collapsing("Crop and output size", |ui| {
+        let mut cropped = cleanup.pixel_crop.is_some();
+        if ui.checkbox(&mut cropped, "Crop each page").changed() {
+            cleanup.pixel_crop = cropped.then_some([0, 0, 100, 100]);
+        }
+        if let Some(bounds) = &mut cleanup.pixel_crop {
+            for (index, label) in ["Left", "Top", "Width", "Height"].into_iter().enumerate() {
+                ui.horizontal(|ui| {
+                    let caption = ui.label(label);
+                    ui.add(
+                        DragValue::new(&mut bounds[index])
+                            .range(u32::from(index >= 2)..=u32::MAX)
+                            .suffix(" px"),
+                    )
+                    .labelled_by(caption.id);
+                });
+            }
+        }
+        ui.label(theme::muted("Fit without stretching"));
+        for (name, setting, default) in [
+            ("Width", &mut cleanup.resize.width, 1600),
+            ("Height", &mut cleanup.resize.height, 1200),
+        ] {
+            ui.horizontal(|ui| {
+                let mut enabled = setting.is_some();
+                let label = ui.checkbox(&mut enabled, name);
+                if label.changed() {
+                    *setting = enabled.then_some(default);
+                }
+                if let Some(value) = setting {
+                    ui.add(
+                        DragValue::new(value)
+                            .range(1..=scanna::Resize::MAX_EDGE)
+                            .suffix(" px"),
+                    )
+                    .labelled_by(label.id);
+                }
+            });
+        }
+    });
     ui.collapsing("Levels and color", |ui| {
         let levels = &mut cleanup.levels;
         ui.checkbox(&mut levels.automatic, "Auto levels");
