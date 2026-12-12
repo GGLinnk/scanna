@@ -496,7 +496,7 @@ fn the_compact_feeder_exposes_all_settings_and_keeps_each_row_centered() {
             assert!(!labels.contains_key("Preview scan"));
             for row in [
                 &["Source", "Skip blank backs"][..],
-                &["Limit area", "Turn backs"],
+                &["Area", "Full bed…", "Turn backs"],
                 &["Sheets", "Batches", "Delay"],
                 &["All", "Any", "1"],
                 &["Group", "Optional", "Profiles"],

@@ -131,6 +131,29 @@ fn moving_a_selection_retains_groups_focus_and_the_undo_boundary() {
 }
 
 #[test]
+fn the_scan_area_accelerator_and_mnemonic_open_the_editor_outside_a_series() {
+    let ctx = egui::Context::default();
+    let mut workspace = Workspace::empty();
+    assert!(!ScanArea.enabled(&workspace));
+    let device = scanna::Scanner::sample();
+    workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
+    workspace.scanner.devices.push(device);
+    workspace.scanner.reset_for_source(0);
+    send(&mut workspace, &ctx, Modifiers::ALT, Some(Key::S));
+    send(&mut workspace, &ctx, Modifiers::NONE, Some(Key::E));
+    assert!(workspace.area_draft.take().is_some());
+    send(
+        &mut workspace,
+        &ctx,
+        Modifiers::CTRL | Modifiers::COMMAND | Modifiers::SHIFT,
+        Some(Key::C),
+    );
+    assert!(workspace.area_draft.is_some());
+    assert!(workspace.scanner.begin_series());
+    assert!(!ScanArea.enabled(&workspace));
+}
+
+#[test]
 fn access_keys_and_accelerators_are_unique_within_their_scope() {
     let mut keys = std::collections::HashSet::new();
     let mut shortcuts = Vec::new();
