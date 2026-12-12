@@ -50,9 +50,12 @@ impl PrintScope {
     }
 
     pub(in crate::desktop) fn review(self, workspace: &Workspace) -> Result<usize, String> {
-        self.resolve(workspace)?
-            .count(workspace.document.pages())
-            .map_err(|error| error.to_string())
+        let pages = workspace.document.pages();
+        let selection = self.resolve(workspace)?;
+        let indices = selection
+            .indices(pages)
+            .map_err(|error| error.to_string())?;
+        Ok(indices.map(|i| pages[i].output_views().len()).sum())
     }
 
     pub(in crate::desktop) fn count(self, workspace: &Workspace) -> usize {
@@ -65,7 +68,10 @@ impl PrintScope {
             return Vec::new();
         };
         match selection.indices(pages) {
-            Ok(indices) => indices.map(|i| pages[i].clone()).collect(),
+            Ok(indices) => indices
+                .flat_map(|i| pages[i].output_views())
+                .cloned()
+                .collect(),
             Err(_) => Vec::new(),
         }
     }
@@ -75,6 +81,36 @@ impl PrintScope {
 mod tests {
     use super::*;
     use image::DynamicImage;
+
+    #[test]
+    fn print_counts_expand_only_the_sources_in_the_requested_scope() {
+        let mut w = Workspace::empty();
+        let page = Page::from_image(DynamicImage::new_luma8(9, 7), "Leaf".into()).unwrap();
+        w.document.append(vec![page; 3]);
+        w.document
+            .page_mut()
+            .unwrap()
+            .set_areas(&Page::BOOK_SPREAD, scanna::AreaIndex(1))
+            .unwrap();
+        w.document.assign_group(&[0, 2], "Book");
+        w.printer.group = Some("Book".into());
+        w.printer.range = "1, 3".into();
+        w.edits.marked = [0, 2].into();
+        for scope in [PrintScope::Range, PrintScope::Group, PrintScope::Selection] {
+            assert_eq!(scope.count(&w), 3);
+            let views = scope.pages(&w);
+            assert!(views.iter().all(|p| p.group() == Some("Book")));
+            assert_eq!(
+                views.iter().map(Page::dimensions).collect::<Vec<_>>(),
+                [[5, 7], [4, 7], [9, 7]]
+            );
+        }
+        assert_eq!(PrintScope::All.count(&w), 4);
+        assert_eq!(PrintScope::Current.count(&w), 2);
+        w.printer.range = "4".into();
+        assert!(PrintScope::Range.review(&w).is_err());
+        assert!(PrintScope::Range.pages(&w).is_empty());
+    }
 
     #[test]
     fn print_scope_is_explicit_when_marks_change_in_another_window() {
