@@ -448,3 +448,53 @@ fn the_group_finder_and_ungroup_actions_follow_live_membership() {
     assert_eq!(w.document.group_counts(), [("Travel", 2)]);
     assert_eq!(w.indices(), [0, 2]);
 }
+
+#[test]
+fn book_areas_follow_rotation_and_split_from_the_menu_and_the_keyboard() {
+    for shortcut in [false, true] {
+        let ctx = egui::Context::default();
+        let mut w = Workspace::empty();
+        assert!(!Book.enabled(&w));
+        assert!(!Split.enabled(&w));
+        w.receive_test_scan(&ctx);
+        w.receive_test_scan(&ctx);
+        w.document.assign_group(&[1], "Travel");
+        let original = w.document.clone();
+        let command = Modifiers::COMMAND | Modifiers::CTRL;
+        let action = |w: &mut Workspace, key: Key, access: Key| {
+            if shortcut {
+                send(w, &ctx, command | Modifiers::SHIFT, Some(key));
+            } else {
+                send(w, &ctx, Modifiers::ALT, Some(Key::P));
+                send(w, &ctx, Modifiers::NONE, Some(access));
+            }
+        };
+        assert!(Book.enabled(&w));
+        action(&mut w, Key::B, Key::B);
+        assert!(Split.enabled(&w));
+        assert_eq!(w.edits.page_regions, scanna::Page::BOOK_SPREAD);
+        send(&mut w, &ctx, command, Some(Key::R));
+        let rotated = w.edits.page_regions.clone();
+        assert_eq!(rotated, [[0., 0., 1., 0.5], [0., 0.5, 1., 1.]]);
+        action(&mut w, Key::X, Key::G);
+        assert!(!Split.enabled(&w));
+        assert_eq!(w.document.pages().len(), 3);
+        assert!(w.document.pages()[0].same_view(&original.pages()[0]));
+        for view in &w.document.pages()[1..] {
+            assert_eq!(view.dimensions(), [60, 40]);
+            assert_eq!(view.group(), Some("Travel"));
+        }
+        send(&mut w, &ctx, command, Some(Key::Z));
+        assert_eq!(w.document.pages().len(), 2);
+        assert_eq!(w.edits.page_regions, rotated);
+        assert!(Split.enabled(&w));
+        send(&mut w, &ctx, command | Modifiers::SHIFT, Some(Key::Z));
+        assert_eq!(w.document.pages().len(), 3);
+        assert!(!Split.enabled(&w));
+        for _ in 0..3 {
+            send(&mut w, &ctx, command, Some(Key::Z));
+        }
+        assert!(w.document.pages()[1].same_view(&original.pages()[1]));
+        assert!(w.edits.page_regions.is_empty());
+    }
+}
