@@ -164,7 +164,7 @@ fn capture(
     let mut image = raster((!blank).then_some(index), dpi, color)?;
     if let Some(area) = request.area {
         let [x, y, width, height] =
-            area.within([image.width(), image.height()], [dpi as f32; 2])?;
+            area.pixels_within([image.width(), image.height()], [dpi as f32; 2])?;
         image = image.crop_imm(x, y, width, height);
     }
     let name = match request.source_id.as_str() {

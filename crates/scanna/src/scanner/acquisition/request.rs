@@ -30,7 +30,7 @@ pub struct ScanRequest {
 impl ScanRequest {
     /// Estimates the scan rectangle in pixels at the chosen device resolution.
     ///
-    /// The order is left, top, width, height. A full bed or unknown DPI returns `None`.
+    /// The order is left, top, width, height. Full bed, unknown DPI or a pending edge returns `None`.
     /// This does not open the driver. Physical devices check their own limits during setup.
     ///
     /// # Errors
@@ -49,7 +49,10 @@ impl ScanRequest {
         };
         let axes = [dpi as f32; 2];
         if self.scanner_id == sample::ID {
-            area.within(sample::dimensions(dpi)?, axes).map(Some)
+            area.pixels_within(sample::dimensions(dpi)?, axes).map(Some)
+        } else if area.uses_edge() {
+            area.pixel_axes(axes)?;
+            Ok(None)
         } else {
             area.pixels(axes).map(Some)
         }
