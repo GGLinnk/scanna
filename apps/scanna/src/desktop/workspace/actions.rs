@@ -232,6 +232,8 @@ impl Workspace {
             self.document.append(batch.pages);
             self.clear_selection();
             self.edits.page_regions.clear();
+            self.edits.page_region = 0;
+            self.edits.cropping = false;
             self.edits.scroll_to_page = true;
             self.dirty = true;
             self.show_scanner_preview(false);
@@ -268,6 +270,8 @@ impl Workspace {
         if self.document.selection() != Some(index) {
             self.document.select(index);
             self.edits.page_regions.clear();
+            self.edits.page_region = 0;
+            self.edits.cropping = false;
             self.edits.scroll_to_page = true;
             self.canvas.reset();
             self.refresh_preview(ctx);
