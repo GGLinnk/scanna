@@ -1,7 +1,7 @@
 use super::{Operation, Status, Workspace};
 use crate::desktop::worker::AdjustmentResult;
 use eframe::egui;
-use scanna::{Cleanup, Document, ImportBatch, Page};
+use scanna::{Cleanup, Document, GroupTarget, ImportBatch, Page, PageSelection};
 use std::collections::BTreeSet;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -16,8 +16,8 @@ pub(in crate::desktop) enum Placement {
 pub(in crate::desktop) struct Edits {
     pub marked: BTreeSet<usize>,
     pub page_list: Option<String>,
-    pub group: String,
-    pub group_dialog: bool,
+    pub group_name: String,
+    pub group_target: Option<GroupTarget>,
     pub text: Option<String>,
     pub adjusting: bool,
     pub placement: Placement,
@@ -34,7 +34,11 @@ pub(in crate::desktop) struct Edits {
 
 impl Workspace {
     pub(in crate::desktop) fn checkpoint(&mut self) {
-        self.edits.history.push(self.document.clone());
+        self.remember(self.document.clone());
+    }
+
+    fn remember(&mut self, original: Document) {
+        self.edits.history.push(original);
         self.edits.future.clear();
         self.edits.removed = false;
         self.thumbnails.clear();
@@ -132,15 +136,33 @@ impl Workspace {
         self.edits.marked = selected;
     }
 
-    pub(in crate::desktop) fn group_pages(&mut self, name: &str) {
-        self.checkpoint();
-        self.document.assign_group(&self.indices(), name);
+    pub(in crate::desktop) fn group_selection(&self) -> Option<PageSelection> {
+        let indices = self.indices();
+        if *indices.last()? >= self.document.pages().len() {
+            return None;
+        }
+        PageSelection::from_indices(indices).ok()
+    }
+
+    pub(in crate::desktop) fn group_pages(&mut self, target: &GroupTarget, name: &str) -> bool {
+        let Some(current) = self.group_selection() else {
+            return false;
+        };
+        if self.worker.is_some() || !target.would_change(name) {
+            return false;
+        }
+        let original = self.document.clone();
+        if target.apply(&mut self.document, &current, name) != Ok(true) {
+            return false;
+        }
+        self.remember(original);
         self.dirty = true;
-        self.status = Status::success(if name.is_empty() {
+        self.status = Status::success(if name.trim().is_empty() {
             "Group cleared."
         } else {
             "Pages grouped."
         });
+        true
     }
 
     pub(in crate::desktop) fn select_group(&mut self, name: &str, ctx: &egui::Context) {

@@ -71,59 +71,8 @@ pub(super) fn adjustments(w: &mut Workspace, ui: &mut egui::Ui) {
     });
 }
 
-impl Workspace {
-    pub(super) fn open_group(&mut self, ctx: &egui::Context) {
-        if self.edits.group_dialog {
-            super::focus(ctx, "Group pages");
-        } else {
-            self.edits.group.clear();
-            self.edits.group_dialog = true;
-        }
-    }
-}
-
 pub(super) fn dialogs(w: &mut Workspace, ui: &mut egui::Ui) {
     profiles::show(w, ui);
-    if w.edits.group_dialog {
-        let close = super::auxiliary(ui, "Group pages", [410., 190.], |ui| {
-            let enabled = w.worker.is_none() && w.document.page().is_some();
-            let count = w.indices().len();
-            ui.label(if count == 1 {
-                "1 page selected".to_owned()
-            } else {
-                format!("{count} pages selected")
-            });
-            let field = ui.add(
-                theme::field(&mut w.edits.group)
-                    .hint_text("Group name")
-                    .desired_width(f32::INFINITY),
-            );
-            // Enter surrenders the text field's focus. Test it before restoring focus.
-            let submit = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if !submit && ui.ctx().memory(|m| m.focused().is_none()) {
-                field.request_focus();
-            }
-            let name = w.edits.group.trim().to_owned();
-            ui.horizontal(|ui| {
-                if (ui
-                    .add_enabled(enabled && !name.is_empty(), theme::primary(ui, "Group"))
-                    .clicked()
-                    || submit)
-                    && enabled
-                    && !name.is_empty()
-                {
-                    w.group_pages(&name);
-                    w.edits.group_dialog = false;
-                }
-                if ui.add(theme::quiet("Cancel")).clicked() {
-                    w.edits.group_dialog = false;
-                }
-            });
-        });
-        if close {
-            w.edits.group_dialog = false;
-        }
-    }
     if let Some(text) = &mut w.edits.text {
         let close = super::auxiliary(ui, "Recognized text", [580., 460.], |ui| {
             if text.trim().is_empty() {

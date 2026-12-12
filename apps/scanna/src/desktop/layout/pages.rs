@@ -3,8 +3,10 @@ use eframe::egui;
 use crate::desktop::{Workspace, theme};
 
 mod defaults;
+mod grouping;
 mod selection;
 use defaults::*;
+pub(super) use grouping::show as grouping;
 pub(super) use selection::show as selection;
 
 pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
@@ -165,8 +167,20 @@ fn groups(workspace: &mut Workspace, ui: &mut egui::Ui, count: usize) {
             workspace.open_group(ui.ctx());
             ui.close();
         }
-        if ui.button("Ungroup").clicked() {
-            workspace.group_pages("");
+        let can_ungroup = workspace.indices().into_iter().any(|index| {
+            workspace
+                .document
+                .pages()
+                .get(index)
+                .is_some_and(|page| page.group().is_some())
+        });
+        if ui
+            .add_enabled(can_ungroup, egui::Button::new("Ungroup"))
+            .clicked()
+        {
+            if let Some(target) = workspace.capture_group() {
+                workspace.group_pages(&target, "");
+            }
             ui.close();
         }
         if ui.button("Select all").clicked() {

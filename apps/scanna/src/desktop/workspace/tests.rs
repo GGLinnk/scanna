@@ -156,10 +156,10 @@ fn closing_from_the_title_or_shortcut_keeps_all_tools_live() {
     let mut workspace = flatbed();
     workspace.finished_scan(false, Ok(scan_result(80, 60)), &ctx);
     workspace.preferences.visible = true;
-    workspace.edits.group_dialog = true;
+    workspace.open_group(&ctx);
     workspace.request_close(&ctx);
     assert!(workspace.close_dialog && !workspace.allow_close);
-    assert!(workspace.preferences.visible && workspace.edits.group_dialog);
+    assert!(workspace.preferences.visible && workspace.edits.group_target.is_some());
     workspace.rotate(true, &ctx);
     assert_eq!(workspace.document.page().unwrap().dimensions(), [60, 80]);
 }
