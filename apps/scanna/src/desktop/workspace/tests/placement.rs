@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 impl Workspace {
     pub(in crate::desktop) fn finish_pending_for_test(&mut self, ctx: &egui::Context) {
         let deadline = Instant::now() + Duration::from_secs(8);
-        while let Some(worker) = self.worker.take() {
+        while let Some(mut worker) = self.worker.take() {
             loop {
                 if let Some(result) = worker.poll() {
                     self.finish(result, ctx);

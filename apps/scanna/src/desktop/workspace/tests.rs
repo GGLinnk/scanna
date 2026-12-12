@@ -278,7 +278,7 @@ fn a_timed_series_exports_the_final_order_without_removed_or_unrelated_pages() {
     w.move_selected(scanna::PageMove::Earlier, &ctx);
     w.end_series(&ctx);
     assert!(w.scanner.countdown().is_none());
-    let worker = w.worker.take().unwrap();
+    let mut worker = w.worker.take().unwrap();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
     loop {
         if let Some(result) = worker.poll() {
@@ -319,7 +319,7 @@ fn the_flatbed_stops_after_two_spreads_and_files_all_four_pages() {
     w.finished_scan(false, Ok(scan_result(100, 60)), &ctx);
     assert!(w.series().is_none());
     assert_eq!(w.document.pages().len(), 5);
-    let worker = w.worker.take().unwrap();
+    let mut worker = w.worker.take().unwrap();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
     loop {
         if let Some(result) = worker.poll() {
@@ -516,7 +516,7 @@ fn the_profile_worker_selects_only_verified_ocr_models() {
             &ctx,
         );
         let deadline = Instant::now() + Duration::from_secs(30);
-        let worker = workspace.worker.take().unwrap();
+        let mut worker = workspace.worker.take().unwrap();
         loop {
             if let Some(result) = worker.poll() {
                 workspace.finish(result, &ctx);

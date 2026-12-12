@@ -193,7 +193,7 @@ impl Workspace {
 
 impl eframe::App for Workspace {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if let Some(worker) = &self.scanner_worker {
+        if let Some(worker) = &mut self.scanner_worker {
             if let Some(outcome) = worker.poll() {
                 self.scanner_worker = None;
                 self.finish_discovery(outcome, ctx);

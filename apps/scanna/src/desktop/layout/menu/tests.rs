@@ -188,7 +188,7 @@ fn save_to_profile_uses_the_marked_pages_and_never_opens_a_picker() {
         } else {
             send(&mut workspace, &context, shortcut, Some(Key::F));
         }
-        let worker = workspace
+        let mut worker = workspace
             .worker
             .take()
             .expect("Both shortcuts start an export");
@@ -273,7 +273,7 @@ fn tone_curve_and_apply_use_the_same_selection_from_the_menu_and_the_keyboard() 
         assert!(Apply.enabled(&w));
         invoke(&mut w, Key::Enter, Key::Y);
         assert!(!Apply.enabled(&w));
-        let worker = w.worker.take().unwrap();
+        let mut worker = w.worker.take().unwrap();
         let end = Instant::now() + Duration::from_secs(8);
         let result = loop {
             if let Some(result) = worker.poll() {

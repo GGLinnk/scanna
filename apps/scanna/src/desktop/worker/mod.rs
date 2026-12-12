@@ -1,12 +1,14 @@
 mod operation;
 mod outcome;
+#[cfg(test)]
+mod tests;
 
 use std::sync::{
     Arc, Mutex,
     mpsc::{self, Receiver, TryRecvError},
 };
 
-use crate::scanner::{ScanFrame, ScanPreview};
+use crate::scanner::{Acquisition, ScanFrame, ScanPreview};
 use eframe::egui;
 
 pub(super) use operation::Operation;
@@ -14,10 +16,10 @@ pub(super) use outcome::{AdjustmentResult, Outcome};
 
 pub(super) struct Worker {
     label: &'static str,
-    result: Receiver<Outcome>,
+    result: Option<Receiver<Outcome>>,
     incoming: Receiver<scanna::Page>,
     pub(super) recent: std::collections::VecDeque<egui::TextureHandle>,
-    pub(super) received: usize,
+    completed: Vec<scanna::Page>,
     scan_preview: Arc<Mutex<Option<ScanFrame>>>,
 }
 
@@ -35,12 +37,19 @@ impl Worker {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(image);
             redraw.request_repaint();
-        })
-        .on_page(move |page| {
-            if pages.send(page.clone()).is_ok() {
-                refresh.request_repaint_of(egui::ViewportId::ROOT);
-            }
         });
+        // A bed preview must never enter the document, even on a lost result channel.
+        let preview = if matches!(&operation, Operation::Scan { profile, .. }
+            if profile.request.as_ref().is_some_and(|request| !request.preview))
+        {
+            preview.on_page(move |page| {
+                if pages.send(page.clone()).is_ok() {
+                    refresh.request_repaint_of(egui::ViewportId::ROOT);
+                }
+            })
+        } else {
+            preview
+        };
         let ctx = ctx.clone();
         std::thread::Builder::new()
             .name("scanna-document".into())
@@ -50,19 +59,22 @@ impl Worker {
             })?;
         Ok(Self {
             label,
-            result,
+            result: Some(result),
             scan_preview,
             incoming,
             recent: Default::default(),
-            received: 0,
+            completed: Vec::new(),
         })
     }
 
-    /// Keeps the most recent thumbnails while a feeder transfer is in progress.
+    pub(super) fn received(&self) -> usize {
+        self.completed.len()
+    }
+
+    /// Retains completed snapshots while bounding the number of GPU textures.
     pub(super) fn receive_pages(&mut self, ctx: &egui::Context) {
         const LIMIT: usize = 4;
         for page in self.incoming.try_iter() {
-            self.received += 1;
             if self.recent.len() >= LIMIT {
                 self.recent.pop_front();
             }
@@ -71,6 +83,7 @@ impl Worker {
                 "incoming-page",
                 &page.thumbnail(),
             ));
+            self.completed.push(page);
         }
     }
 
@@ -86,11 +99,28 @@ impl Worker {
         self.label
     }
 
-    pub(super) fn poll(&self) -> Option<Outcome> {
-        match self.result.try_recv() {
-            Ok(result) => Some(result),
-            Err(TryRecvError::Empty) => None,
-            Err(TryRecvError::Disconnected) => Some(Outcome::Interrupted),
-        }
+    pub(super) fn poll(&mut self) -> Option<Outcome> {
+        let outcome = match self.result.as_ref()?.try_recv() {
+            Ok(result) => result,
+            Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Disconnected) => {
+                // A page may arrive between the last thumbnail refresh and disconnection.
+                self.completed.extend(self.incoming.try_iter());
+                if self.completed.is_empty() {
+                    Outcome::Interrupted
+                } else {
+                    Outcome::Scanned {
+                        preview: false,
+                        result: Acquisition::interrupted(
+                            std::mem::take(&mut self.completed),
+                            false,
+                        ),
+                    }
+                }
+            }
+        };
+        self.result = None;
+        self.completed.clear();
+        Some(outcome)
     }
 }
