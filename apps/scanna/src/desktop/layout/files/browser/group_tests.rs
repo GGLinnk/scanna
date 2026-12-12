@@ -41,11 +41,15 @@ fn disclosure_requires_a_fresh_choice_after_review_and_only_changes_the_export()
     view.run();
     assert!(!view.state().2.keep_groups);
     view.get_by_label("File name");
-    view.state_mut().2.replace = Some("folder/scan.tiff".into());
+    view.state_mut().2.conflict = Some(super::Conflict::Blocked {
+        path: "folder/scan.tiff".into(),
+        reason: "File moved".into(),
+    });
+    view.run();
     view.get_by_label(OPTION).click();
     view.run();
     assert!(view.state().2.keep_groups);
-    assert!(view.state().2.replace.is_none());
+    assert!(view.state().2.conflict.is_none());
     view.state_mut().0.document.assign_group(&[0], "Receipts");
     view.run();
     assert!(!view.state().2.keep_groups);
@@ -121,6 +125,118 @@ fn tiff_consent_stays_between_the_destination_and_the_actions() {
                 assert!((name.center().y - summary.center().y).abs() <= 1.);
                 assert!(name.bottom() < check.top());
                 assert!(check.bottom() < labels["Save"].top());
+            }
+        }
+    }
+}
+
+#[test]
+fn existing_files_require_a_separate_choice_and_keep_the_reviewed_tiff_settings() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("scan.tiff");
+    std::fs::write(&path, b"saved").unwrap();
+    for shortcut in [Key::K, Key::R] {
+        let (workspace, mode, mut browser) = export();
+        browser.directory = folder.path().to_owned();
+        browser.keep_groups = true;
+        browser.conflict = Some(super::Conflict::Ready(
+            scanna::ExportTarget::review(&path).unwrap(),
+        ));
+        let mut view = Harness::builder()
+            .with_size([728., 424.])
+            .with_context_setup(theme::configure)
+            .build_ui_state(
+                |ui, (workspace, mode, browser, saved)| {
+                    if saved.is_none() {
+                        *saved = browser.show(ui, mode, true, workspace);
+                    }
+                },
+                (workspace, mode, browser, None::<super::Selection>),
+            );
+        view.run();
+        view.get_by_label("File already exists");
+        for _ in 0..2 {
+            view.key_press(Key::Enter);
+            view.run();
+            assert!(view.state().3.is_none());
+        }
+        view.key_press_modifiers(Modifiers::ALT, shortcut);
+        view.run();
+        let (chosen, target) = view.state().3.as_ref().unwrap();
+        assert_eq!(chosen, std::slice::from_ref(&path));
+        let target = target.as_ref().unwrap();
+        assert_eq!(target.path(), path);
+        assert_eq!(target.existing_bytes(), (shortcut == Key::R).then_some(5));
+        assert_eq!(
+            view.state_mut().1.tiff_pages().unwrap()[0].tiff_group(),
+            Some("Invoices")
+        );
+        assert_eq!(view.state().0.document.pages()[0].tiff_group(), None);
+    }
+}
+
+#[test]
+fn unavailable_replacement_allows_a_copy_or_return_to_the_name() {
+    let (workspace, mode, mut browser) = export();
+    browser.conflict = Some(super::Conflict::Blocked {
+        path: "folder/scan.tiff".into(),
+        reason: "File moved".into(),
+    });
+    let mut view = Harness::builder()
+        .with_size([728., 424.])
+        .with_context_setup(theme::configure)
+        .build_ui_state(
+            |ui, (workspace, mode, browser)| {
+                assert!(browser.show(ui, mode, true, workspace).is_none());
+            },
+            (workspace, mode, browser),
+        );
+    view.run();
+    view.key_press_modifiers(Modifiers::ALT, Key::R);
+    view.run();
+    view.get_by_label("Cannot replace file");
+    view.get_by_label("Keep both");
+    view.get_by_label("Cancel").click();
+    view.run();
+    assert!(view.state().2.conflict.is_none() && !view.state().2.cancelled);
+    view.get_by_label("Save");
+}
+
+#[test]
+fn conflict_actions_stay_visible_below_tiff_consent_at_every_scale() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("scan.tiff");
+    std::fs::write(&file, b"previous").unwrap();
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            for size in [[500., 370.], [760., 494.]] {
+                let context = egui::Context::default();
+                context.set_theme(appearance);
+                theme::configure(&context);
+                let (workspace, mut mode, mut browser) = export();
+                browser.directory = folder.path().to_owned();
+                browser.conflict = Some(super::Conflict::Ready(
+                    scanna::ExportTarget::review(&file).unwrap(),
+                ));
+                let mut draw = |ui: &mut egui::Ui| {
+                    assert!(browser.show(ui, &mut mode, true, &workspace).is_none())
+                };
+                tool_labels(&context, scale, size, &mut draw);
+                let labels = tool_labels(&context, scale, size, &mut draw);
+                let notice = labels["File already exists"];
+                assert!(labels[OPTION].bottom() < notice.top());
+                let mut right = 0.;
+                for caption in ["Cancel", "Alt+R", "Replace file", "Alt+K", "Keep both"] {
+                    let rect = labels.get(caption).unwrap_or_else(|| {
+                        panic!("{caption} missing at {size:?} and {scale}: {labels:?}")
+                    });
+                    assert!(
+                        notice.bottom() < rect.top() && right < rect.left(),
+                        "{caption} overlaps at {size:?} and {scale}: {labels:?}"
+                    );
+                    assert!((rect.center().y - labels["Keep both"].center().y).abs() <= 1.);
+                    right = rect.right();
+                }
             }
         }
     }

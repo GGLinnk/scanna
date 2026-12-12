@@ -10,6 +10,8 @@ mod batch_report;
 mod linux;
 #[path = "verify_desktop/recognition.rs"]
 mod recognition;
+#[path = "verify_desktop/save_conflict.rs"]
+mod save_conflict;
 #[path = "verify_desktop/scan_area.rs"]
 mod scan_area;
 #[path = "../tests/fixtures/airscan.rs"]
@@ -153,6 +155,9 @@ struct Arguments {
     /// File a series by group, inspect a partial export and retry in a fresh directory.
     #[arg(long, conflicts_with_all = ["tiff_groups", "airscan", "scan_area", "ocr_languages"])]
     batch_report: bool,
+    /// Keep a numbered copy, reject an intervening edit and replace a reviewed file.
+    #[arg(long, conflicts_with_all = ["tiff_groups", "airscan", "scan_area", "ocr_languages", "batch_report"])]
+    save_conflict: bool,
     /// Use the smallest supported window.
     #[arg(long)]
     compact: bool,
@@ -196,6 +201,7 @@ struct Scenario {
     compact: bool,
     tiff_groups: bool,
     batch_report: bool,
+    save_conflict: bool,
     airscan: bool,
     scan_area: bool,
     ocr_languages: bool,
@@ -921,6 +927,9 @@ impl Scenario {
         }
         if self.airscan && self.step >= 3 {
             return self.check_airscan(ctx, input, command);
+        }
+        if self.save_conflict && self.step >= 7 {
+            return self.check_save_conflict(ctx, input, command);
         }
         if self.tiff_groups && self.step >= 7 {
             return self.check_tiff_groups(ctx, input, command);
@@ -2549,6 +2558,9 @@ fn main() -> Result<()> {
     println!("Verified a private Windows desktop before starting the event loop.");
     std::fs::create_dir_all(&args.output)?;
     std::fs::create_dir(fixture.path().join("Receipts"))?;
+    if args.save_conflict {
+        save_conflict::prepare(fixture.path())?;
+    }
     if args.batch_report {
         batch_report::prepare(fixture.path())?;
     }
@@ -2616,6 +2628,7 @@ fn main() -> Result<()> {
                 compact: args.compact,
                 tiff_groups: args.tiff_groups,
                 batch_report: args.batch_report,
+                save_conflict: args.save_conflict,
                 airscan: args.airscan,
                 scan_area: args.scan_area,
                 ocr_languages: args.ocr_languages,
