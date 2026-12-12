@@ -1,6 +1,10 @@
 //! Exercises real native viewports with scripted, process-local egui events.
 #![forbid(unsafe_code)]
 
+#[cfg(windows)]
+#[path = "verify_desktop/windows.rs"]
+mod windows;
+
 use anyhow::{Context, Result, ensure};
 use clap::Parser;
 use eframe::egui::{self, Event, Key, Modifiers, ViewportCommand, ViewportId};
@@ -114,11 +118,22 @@ fn child_input_discards_unscripted_edits_without_stealing_another_windows_event(
 
 #[derive(Parser)]
 struct Arguments {
+    /// Request a private Windows desktop or confirm a dedicated display on other systems.
+    #[arg(long, required = true)]
+    isolated_desktop: bool,
     /// Output folder for images of the synthetic session.
     output: PathBuf,
     /// Use the smallest supported window.
     #[arg(long)]
     compact: bool,
+}
+
+#[test]
+fn a_destination_alone_cannot_start_a_native_scenario() {
+    assert!(Arguments::try_parse_from(["verify_desktop", "frames"]).is_err());
+    let args =
+        Arguments::try_parse_from(["verify_desktop", "--isolated-desktop", "frames"]).unwrap();
+    assert!(args.isolated_desktop);
 }
 
 #[derive(Debug)]
@@ -2472,8 +2487,13 @@ impl eframe::App for Scenario {
 
 fn main() -> Result<()> {
     let args = Arguments::parse();
-    std::fs::create_dir_all(&args.output)?;
+    ensure!(args.isolated_desktop, "A private display is required");
     let fixture = tempfile::tempdir()?;
+    #[cfg(windows)]
+    let _desktop = windows::isolate(&fixture)?;
+    #[cfg(windows)]
+    println!("Verified a private Windows desktop before starting the event loop.");
+    std::fs::create_dir_all(&args.output)?;
     std::fs::create_dir(fixture.path().join("Receipts"))?;
     std::fs::write(
         fixture.path().join("Detector.onnx"),
