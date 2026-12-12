@@ -544,3 +544,104 @@ fn print_settings_require_a_queue_and_valid_values_before_scanning() {
     }
     assert!(!dir.path().join("page.pdf").exists());
 }
+
+#[cfg(windows)]
+#[test]
+fn explicit_sane_ids_never_fall_back_to_wia_or_search_the_current_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let dll = dir.path().join("libsane-1.dll");
+    fs::write(&dll, b"No native code").unwrap();
+    for (path, message) in [
+        (Path::new("libsane-1.dll"), "SCANNA_SANE_LIBRARY"),
+        (dll.as_path(), "SANE_DEBUG_"),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_scanna"))
+            .current_dir(dir.path())
+            .env("SCANNA_SANE_LIBRARY", path)
+            .env("SANE_DEBUG_DLL", "3")
+            .args([
+                "plugin",
+                "--config",
+                "book.json",
+                "--no-probe",
+                "--device",
+                "sane+test:0",
+                "-o",
+                "scan.pdf",
+            ])
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["backends"]["sane"], true);
+        assert!(report["error"].as_str().unwrap().contains(message));
+        assert!(!dir.path().join("scan.pdf").exists());
+    }
+}
+
+#[test]
+fn installed_ocr_pair_survives_failed_updates_and_detects_changed_copies() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/scanna/assets/ocr");
+    let detector = assets.join("text-detection.onnx");
+    let recognizer = assets.join("text-recognition.onnx");
+    let config = ["--config", "book.json"];
+    let command = |args: &[&str]| run(root, &[&config[..], args].concat(), b"");
+    let status = ["ocr-model", "status"];
+    assert!(!command(&status).status.success());
+    let install = [
+        "ocr-model",
+        "install",
+        "--detection",
+        detector.to_str().unwrap(),
+        "--recognition",
+        recognizer.to_str().unwrap(),
+    ];
+    let installed = command(&install);
+    assert!(
+        installed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&installed.stderr)
+    );
+    let pack: scanna::OcrPack = serde_json::from_slice(&installed.stdout).unwrap();
+    assert_eq!(command(&status).stdout, installed.stdout);
+    let mut invalid = install;
+    invalid[3] = "bad.onnx";
+    fs::write(root.join("bad.onnx"), b"invalid model").unwrap();
+    assert!(!command(&invalid).status.success());
+    assert_eq!(command(&status).stdout, installed.stdout);
+    let scan = [
+        "scan",
+        "--device",
+        "sample",
+        "--source",
+        "duplex",
+        "--pages",
+        "2",
+        "--ocr",
+        "--ocr-engine",
+        "pack",
+        "-o",
+        "verified.pdf",
+    ];
+    let output = command(&scan);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let pdf = root.join("verified.pdf");
+    assert_eq!(lopdf::Document::load(&pdf).unwrap().get_pages().len(), 2);
+    let copy = root
+        .join("book.json.ocr")
+        .join(format!("{}.onnx", pack.digests()[0]));
+    fs::write(&copy, b"tampered").unwrap();
+    assert!(!command(&status).status.success());
+    let mut retry = scan;
+    *retry.last_mut().unwrap() = "failed.pdf";
+    assert!(!command(&retry).status.success());
+    assert!(!root.join("failed.pdf").exists());
+    assert!(command(&install).status.success());
+    assert_eq!(command(&status).stdout, installed.stdout);
+}
