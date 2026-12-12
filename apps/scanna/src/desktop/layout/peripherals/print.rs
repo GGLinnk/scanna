@@ -1,4 +1,6 @@
 mod defaults;
+#[cfg(test)]
+mod tests;
 
 use crate::{
     desktop::{Workspace, theme, workspace::PrintScope},
@@ -11,42 +13,52 @@ use eframe::egui;
 pub(super) fn draw(workspace: &mut Workspace, parent: &mut egui::Ui) {
     let active = workspace.worker.is_none();
     let close = super::super::auxiliary(parent, PRINT_WINDOW, WINDOW_SIZE, |ui| {
-        let controls = theme::CONTROL_HEIGHT + theme::SECTION_SPACE;
-        egui::ScrollArea::vertical()
-            .max_height((ui.available_height() - controls).max(theme::FIELD_HEIGHT))
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                ui.add_enabled_ui(active, |ui| settings(workspace, ui));
-                theme::separate_sections(ui);
-                super::status(workspace, ui);
-            });
-        let count = workspace.printer.scope.count(workspace);
-        let ready = active && !workspace.printer.devices.is_empty() && count > 0;
-        theme::action_row(ui, |ui| {
-            if count == 0 {
-                ui.colored_label(
-                    theme::palette(ui.ctx()).error,
-                    "Select pages or change the range.",
-                );
-            } else {
-                let pages = if count == 1 { "page" } else { "pages" };
-                let copies = workspace.printer.copies;
-                let unit = if copies == 1 { "copy" } else { "copies" };
-                ui.label(theme::muted(format!("{count} {pages} × {copies} {unit}")));
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add_enabled(ready, theme::primary(ui, "Print")).clicked() {
-                    workspace.run_print(ui.ctx());
-                }
-                if ui.add(theme::quiet("Close")).clicked() {
-                    workspace.printer.visible = false;
-                }
-            });
-        });
+        content(workspace, ui, active);
     });
     if close {
         workspace.printer.visible = false;
     }
+}
+
+fn content(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
+    let controls = theme::CONTROL_HEIGHT + theme::SECTION_SPACE;
+    egui::ScrollArea::vertical()
+        .max_height((ui.available_height() - controls).max(theme::FIELD_HEIGHT))
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.add_enabled_ui(active, |ui| settings(workspace, ui));
+            theme::separate_sections(ui);
+            super::status(workspace, ui);
+        });
+    let count = workspace.printer.scope.count(workspace);
+    let queue = workspace.printer.selected();
+    let ready = active && count > 0 && queue.is_some_and(|q| !q.state.rejects_jobs());
+    let action = if queue.is_some_and(|q| q.state.delayed()) {
+        "Queue job"
+    } else {
+        "Print"
+    };
+    theme::action_row(ui, |ui| {
+        if count == 0 {
+            ui.colored_label(
+                theme::palette(ui.ctx()).error,
+                "Select pages or change the range.",
+            );
+        } else {
+            let pages = if count == 1 { "page" } else { "pages" };
+            let copies = workspace.printer.copies;
+            let unit = if copies == 1 { "copy" } else { "copies" };
+            ui.label(theme::muted(format!("{count} {pages} × {copies} {unit}")));
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.add_enabled(ready, theme::primary(ui, action)).clicked() {
+                workspace.run_print(ui.ctx());
+            }
+            if ui.add(theme::quiet("Close")).clicked() {
+                workspace.printer.visible = false;
+            }
+        });
+    });
 }
 
 fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
@@ -55,16 +67,25 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
         let printer = &mut workspace.printer;
         let name = printer
             .devices
-            .get(printer.device)
-            .map_or("Select a printer", |device| device.name.as_str());
+            .iter()
+            .find(|queue| printer.selection.as_ref() == Some(&queue.printer.name))
+            .map_or("Select a printer", |queue| queue.printer.name.as_str());
         let width = (ui.available_width() - theme::button_width(ui, "Refresh")).max(MINIMUM_COLUMN);
         egui::ComboBox::from_id_salt("print-device")
             .width(width)
             .selected_text(name)
             .truncate()
             .show_ui(ui, |ui| {
-                for (index, device) in printer.devices.iter().enumerate() {
-                    ui.selectable_value(&mut printer.device, index, &device.name);
+                for device in &printer.devices {
+                    let queue = &device.printer.name;
+                    let selected = printer.selection.as_ref() == Some(queue);
+                    if ui
+                        .selectable_label(selected, queue)
+                        .on_hover_text(device.state.label())
+                        .clicked()
+                    {
+                        printer.selection = Some(queue.clone());
+                    }
                 }
             })
             .response
@@ -74,6 +95,27 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
             workspace.refresh_printers(ui.ctx());
         }
     });
+    if let Some(queue) = workspace.printer.selected() {
+        let condition = queue.state.label();
+        let summary = match queue.jobs {
+            None => condition.to_owned(),
+            Some(1) => format!("{condition}  ·  1 job"),
+            Some(jobs) => format!("{condition}  ·  {jobs} jobs"),
+        };
+        if queue.state.rejects_jobs() {
+            ui.colored_label(theme::palette(ui.ctx()).error, summary);
+        } else if queue.state.delayed() {
+            ui.label(theme::emphasis(summary));
+            ui.label(theme::muted("The job may wait in the queue."));
+        } else {
+            ui.label(theme::muted(summary));
+        }
+    } else if workspace.printer.selection.is_some() && !workspace.printer.devices.is_empty() {
+        ui.colored_label(
+            theme::palette(ui.ctx()).error,
+            "The previous printer is unavailable. Choose a printer.",
+        );
+    }
     theme::separate_sections(ui);
     egui::Grid::new("print-settings")
         .num_columns(LABEL_COLUMNS)
