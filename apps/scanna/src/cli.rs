@@ -243,6 +243,8 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
         }
         Some(Command::Onnx(arguments::OnnxArgs {
             image,
+            region,
+            rotate,
             model,
             layout,
             normalization,
@@ -269,10 +271,16 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 output_name,
                 size: width.zip(height).map(|(w, h)| [w, h]),
             };
-            let pages = import(vec![image])?;
-            let [page] = pages.as_slice() else {
+            let mut pages = import(vec![image])?;
+            let [page] = pages.as_mut_slice() else {
                 bail!("Choose a single page for image analysis");
             };
+            if let Some(bounds) = region {
+                page.set_areas(&[bounds], scanna::AreaIndex::default())?;
+            }
+            for _ in 0..rotate / 90 {
+                page.rotate(true);
+            }
             let result = ImageModel::analyze_file(&model, page, &options, limit)?;
             println!("{}", serde_json::to_string(&result)?);
             Ok(())
