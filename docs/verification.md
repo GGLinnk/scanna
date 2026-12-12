@@ -61,9 +61,9 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.12 local runner passed 245 workspace tests on Windows and 232 on Ubuntu under WSL.
-The console configuration passed 48 checks on each host.
-The Windows console also passed all 38 command tests in an unoptimized build.
+The 0.2.13 local runner passed 260 workspace tests on Windows and 247 on Ubuntu under WSL.
+The console configuration passed 55 checks on each host.
+The Windows console also passed all 45 command tests in an unoptimized build.
 The debug build previously exhausted the Windows stack on startup.
 The parser now handles scanning, conversion, reading and model analysis in separate argument types.
 The Windows run also passed the SANE library check.
@@ -93,9 +93,12 @@ The [GNOME typography guidelines](https://developer.gnome.org/hig/guidelines/typ
 Scanna uses [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1) with regular, medium and semibold weights.
 The default sizes are 15 logical points for controls, 14 for captions and 18 for headings.
 The [Fluent divider](https://fluent2.microsoft.design/components/web/react/core/divider/usage) and [menu guidance](https://fluent2.microsoft.design/components/web/react/core/menu/usage) inform the grouping of related actions.
-Spacing separates the scanner settings and menu groups.
-Short vertical dividers separate adjacent toolbar groups.
-An underline identifies the active tab.
+Spacing separates scanner settings, toolbar actions and the groups in the crop area menu.
+The scanner pane and toolbar have no idle dividing lines.
+The active tab retains its underline, and the scanner pane still indicates its resize edge on hover.
+The [layout test](../apps/scanna/src/desktop/layout/tests.rs) checks the idle drawing commands and the active underline at both window sizes, in both themes and at four display scales.
+In the previous Windows frames, the line at row 88 occupied 868 pixels in compact mode and 1,188 in wide mode.
+After the change, no pixel in rows 82 through 94 matched the divider color in either frame.
 
 The [palette tests](../apps/scanna/src/desktop/theme.rs) compare enabled text against four backgrounds in both themes and check the primary action separately.
 They use the WCAG thresholds for [normal text](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) of 4.5 to 1 and [control outlines](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) of 3 to 1.
@@ -125,7 +128,7 @@ A password-protected searchable page excludes the colored margins outside a rota
 The [precision tests](../crates/scanna/tests/precision.rs) check 16-bit grayscale conversion, reflection, inversion, resizing and blank removal.
 The [command tests](../apps/scanna/tests/commands.rs) reset a saved quality for one job and verify that the stored profile stays byte-identical.
 
-The previous Windows console changed 9,784 of 12,079 pixels in a 257 by 47 grayscale ramp.
+The 0.2.11 Windows console changed 9,784 of 12,079 pixels in a 257 by 47 grayscale ramp.
 The largest difference was nine levels.
 Both extracted consoles now reproduce every sample of that page.
 A mixed PDF contained a binary page, 8-bit and 16-bit grayscale pages, a 16-bit RGB page and a neutral 8-bit RGB page.
@@ -177,6 +180,32 @@ The Linux virtual feeder returned three pages for two names.
 With a two-page file limit, both Linux programs recovered one encrypted two-page PDF and one encrypted single-page PDF.
 A separate Unix test interrupted a two-region scan and verified exit status 130 and both recovered pages.
 
+## Failed scan exports
+
+A two-sided scan to a single PNG previously left no file for either face.
+A failed text reader or a blocked naming subfolder also left completed pages without a file.
+The [library tests](../crates/scanna/tests/scan_recovery.rs) check ordered recovery, password enforcement and the boundary of the last successful crop.
+The [console tests](../apps/scanna/tests/commands/recovery.rs) exercise inaccessible destinations, protected reader failure and a repeated feeder job.
+A blocked parent can return a missing path on Windows and a non-directory error on Linux.
+Both paths identify the obstructing file before scanner discovery.
+A finished file with a failed post-save program needs no second copy when it contains the whole job.
+A failed conversion leaves the input available and creates no scan recovery files.
+
+Both executables extracted from each Windows and Linux package recovered two encrypted faces after a missing reader failed.
+MuPDF and Poppler rejected the wrong password and opened the recovery copy with the original password.
+Both previous files stayed byte-identical.
+A second process created a document between the first and second captures of a two-page series.
+With `--no-clobber`, the new document stayed intact and both scans went to a protected sibling.
+A blocked subfolder stopped a repeated feed after the first batch.
+On Linux, the SANE test driver returned three pages and the two-page limit produced encrypted files of two pages and one page.
+A single-image request for two regions recovered PNGs of 990 by 820 and 330 by 820 pixels in that order.
+An invalid second crop retained only the first 500 by 500 view.
+
+The [workspace tests](../apps/scanna/src/desktop/workspace/tests.rs) check that failed exports leave the pages open and preserve the close guard.
+The desktop follows [W3C error suggestion guidance](https://www.w3.org/WAI/WCAG22/Understanding/error-suggestion.html) when a correction is known.
+The [operation details tests](../apps/scanna/src/desktop/layout/chrome/tests.rs) verify that a later operation does not replace the report under review.
+They check the reading order of the heading, suggested correction and long technical message at four scales in both themes.
+
 ## Sequential capture
 
 The [timing guidance](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html) informed the manual default and explicit pause control.
@@ -217,6 +246,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [Open Scanline processing](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Regions, curves, balance, film, dust, grain, sharpening, descreening, orientation and cleanup | RGB dust filtering needs a physical film comparison. |
 | [Open Scanline scanner profiles](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#pdf-and-scanner-profile-export) | Fit or load an affine RGB transform shared across the desktop, library and CLI | [Calibration tests](../crates/scanna/src/document/processing/calibration/) cover channel mixing, offsets and singular inputs. An executable test verifies pixels and preservation of the destination. A physical reference chart is pending. |
 | [Open Scanline batch output](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Numbered contact sheets, TIFF compression and automatic BigTIFF | [Batch tests](../crates/scanna/tests/workflow.rs) cover group order and collisions. [Sheet tests](../crates/scanna/src/document/contact.rs) exclude hidden crop pixels. [TIFF tests](../crates/scanna/src/document/export/tiff.rs) verify offset selection, page order and resolution. |
+| [Open Scanline batch recovery](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#batch-output) | Keep completed pages when a later crop, reader or export fails | [Scan recovery](#failed-scan-exports) checks ordered files and protected fallback after acquisition. A full or inaccessible destination can still prevent recovery. |
 | [Open Scanline PDF compression](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#batch-output) | Automatic lossless grayscale, packed monochrome and 16-bit image streams | [Sample comparisons](#pdf-image-precision) cover automatic selection and an explicit JPEG override. |
 | [Open Scanline export](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Multipage PDF and TIFF, raster formats, batch conversion, piped and file-based PDF passwords | [Protection tests](../crates/scanna/tests/protected.rs) verify decryption, Unicode handling, group limits and rejection of unprotected companion files. |
 | [Open Scanline OCR models](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#ocr) | Install a local OCR pair, inspect it and pin its hashes in a profile | [Command tests](../apps/scanna/tests/commands.rs) cover first use, invalid updates, two-sided PDF export, damage detection and repair. [Profile tests](../crates/scanna/tests/recognition.rs) verify a saved pair after the current selection changes. |
