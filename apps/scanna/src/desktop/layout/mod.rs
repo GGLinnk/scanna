@@ -38,6 +38,7 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
             menu::draw(workspace, ui);
         });
     egui::Panel::top("toolbar")
+        .show_separator_line(false)
         .frame(theme::bar(ui.ctx(), HEADER_MARGIN))
         .show(ui, |ui| chrome::toolbar(workspace, ui, active));
     egui::Panel::bottom("status")
@@ -52,6 +53,7 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
     let max_width =
         (ui.available_width() - MIN_PREVIEW_WIDTH).clamp(COMPACT_SCANNER_WIDTH, MAX_SCANNER_WIDTH);
     egui::Panel::left("scan-controls")
+        .show_separator_line(false)
         .default_size(scanner_width)
         .size_range(COMPACT_SCANNER_WIDTH..=max_width)
         .frame(theme::panel(ui.ctx()))

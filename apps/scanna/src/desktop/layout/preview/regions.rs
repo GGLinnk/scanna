@@ -61,7 +61,7 @@ pub(super) fn controls(w: &mut Workspace, ui: &mut egui::Ui, scan: bool) {
             ui.close();
         }
         if count > 0 {
-            ui.separator();
+            theme::separate_sections(ui);
             for index in 0..count {
                 if ui
                     .selectable_label(current == index, format!("Edit area {}", index + 1))

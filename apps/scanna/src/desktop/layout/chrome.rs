@@ -38,7 +38,7 @@ pub(super) fn toolbar(w: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         ) {
             w.open_printer(ui.ctx());
         }
-        theme::separate_tools(ui);
+        theme::separate_sections(ui);
         if action(
             ui,
             active && !w.edits.history.is_empty(),
@@ -51,7 +51,7 @@ pub(super) fn toolbar(w: &mut Workspace, ui: &mut egui::Ui, active: bool) {
             w.redo(ui.ctx());
         }
         if wide {
-            theme::separate_tools(ui);
+            theme::separate_sections(ui);
             if action(
                 ui,
                 active && has_pages,

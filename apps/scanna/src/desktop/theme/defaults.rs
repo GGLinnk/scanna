@@ -47,7 +47,6 @@ pub(super) const CAPTION: f32 = 14.0;
 pub(super) const READING: f32 = 15.0;
 pub(super) const HEADING: f32 = 18.0;
 pub(super) const SCROLL_REST_OPACITY: f32 = 0.55;
-pub(super) const RULE_HEIGHT: f32 = 18.0;
 pub(super) const LINE_WEIGHT: f32 = 1.0;
 pub(super) const SELECTED_DARK: Color32 = Color32::from_rgb(44, 73, 107);
 pub(super) const SELECTED_LIGHT: Color32 = Color32::from_rgb(205, 228, 251);

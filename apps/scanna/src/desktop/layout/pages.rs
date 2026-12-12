@@ -17,7 +17,7 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         if let Some(worker) = &workspace.worker
             && worker.received > 0
         {
-            theme::separate_tools(ui);
+            theme::separate_sections(ui);
             ui.label(theme::muted(format!("Received {}", worker.received)));
             for item in &worker.recent {
                 ui.add(egui::Image::new(item).max_width(28.).max_height(28.));

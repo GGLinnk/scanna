@@ -7,7 +7,7 @@ pub(super) use defaults::{
     CLOSE_HOVER, CLOSE_INK, CONTROL_HEIGHT, FIELD_HEIGHT, PADDING, SECTION_SPACE,
 };
 pub(super) use icon::Icon;
-pub(super) use spacing::{action_row, separate_sections, separate_tools};
+pub(super) use spacing::{action_row, separate_sections};
 pub(super) use typography::emphasis;
 
 use eframe::egui::{self, Color32, CornerRadius, Margin, RichText, Stroke};
