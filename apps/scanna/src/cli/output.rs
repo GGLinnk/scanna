@@ -1,0 +1,153 @@
+//! Keep completed scans available when a file export fails.
+
+use std::{io::ErrorKind, path::Path};
+
+use anyhow::{Context, Result, bail};
+use scanna::{DocumentError, Page, ScanProfile};
+
+use super::{Options, capture};
+
+impl Options {
+    pub(super) fn check_scan_destination(&self, profile: &ScanProfile) -> Result<()> {
+        if self.print_to.is_some() {
+            return Ok(());
+        }
+        if let Some(file) = &self.output {
+            let directory = file
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or(Path::new("."));
+            if !directory.is_dir() {
+                bail!(
+                    "Choose an existing output directory before scanning: {}",
+                    directory.display()
+                );
+            }
+            if file.is_dir() {
+                bail!("Choose a file as the scan destination: {}", file.display());
+            }
+        } else {
+            // A new folder is allowed if the closest existing ancestor is a directory.
+            for path in profile
+                .output
+                .directory
+                .ancestors()
+                .filter(|p| !p.as_os_str().is_empty())
+            {
+                match path.metadata() {
+                    Ok(metadata) if metadata.is_dir() => break,
+                    Ok(_) => bail!(
+                        "A file blocks the scan output directory at {}",
+                        path.display()
+                    ),
+                    Err(error) if error.kind() == ErrorKind::NotFound => {}
+                    Err(error) => return Err(error).with_context(|| path.display().to_string()),
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn save_files(
+        &self,
+        pages: &mut [Page],
+        profile: &ScanProfile,
+        password: Option<&str>,
+        capture: Option<&capture::Completion>,
+    ) -> Result<()> {
+        let partial = matches!(
+            capture,
+            Some(capture::Completion::Stopped | capture::Completion::Failed(_))
+        );
+        if let Some(path) = &self.output {
+            if partial {
+                let saved = profile
+                    .format
+                    .write_recovered(pages, path, &profile.export, password)
+                    .with_context(|| path.display().to_string())?;
+                if saved != *path {
+                    eprintln!(
+                        "Kept the original. Saved completed pages to {}",
+                        saved.display()
+                    );
+                }
+            } else {
+                profile
+                    .format
+                    .write_with(pages, path, &profile.export, !self.no_clobber, password)
+                    .with_context(|| path.display().to_string())?;
+            }
+        } else {
+            if !self.groups.is_empty() {
+                if self.groups.len() < pages.len() || (!partial && self.groups.len() != pages.len())
+                {
+                    // Imports can be read again. A scanner may already have fed the entire stack.
+                    if capture.is_some() {
+                        let paths = profile
+                            .recover_ungrouped(pages, password)
+                            .context("Cannot match the group names or save the completed scans")?;
+                        for path in paths {
+                            eprintln!("Recovered without groups at {}", path.display());
+                        }
+                    }
+                    bail!("Supply one group name per output page");
+                }
+                for (page, name) in pages.iter_mut().zip(&self.groups) {
+                    page.set_group(name);
+                }
+            }
+            let name = self.profile.as_deref().unwrap_or("Default");
+            let saved = match password {
+                Some(password) => profile.save_batch_protected(pages, name, password)?,
+                None => profile.save_batch(pages, name)?,
+            };
+            for path in saved {
+                println!("{}", path.display());
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn recover_file_error(
+        &self,
+        error: anyhow::Error,
+        pages: &[Page],
+        profile: &ScanProfile,
+        password: Option<&str>,
+    ) -> anyhow::Error {
+        let Some(reason) = error.downcast_ref::<DocumentError>() else {
+            // A group count mismatch with successful recovery is reported separately.
+            return error;
+        };
+        if matches!(reason, DocumentError::AfterSave { .. })
+            && (self.output.is_some() || one_primary_file(profile, pages))
+        {
+            return error;
+        }
+        match profile.recover_after_failure(pages, self.output.as_deref(), password) {
+            Ok(paths) => {
+                for path in paths {
+                    eprintln!("Recovered scan at {}", path.display());
+                }
+                let count = pages.len();
+                let noun = if count == 1 { "page" } else { "pages" };
+                error.context(format!(
+                    "Export failed. Recovered {count} completed {noun} without OCR"
+                ))
+            }
+            Err(failure) => error.context(format!(
+                "Export failed for {} completed pages. Recovery also failed: {failure:#}",
+                pages.len()
+            )),
+        }
+    }
+}
+
+fn one_primary_file(profile: &ScanProfile, pages: &[Page]) -> bool {
+    if pages.len() <= 1 {
+        return true;
+    }
+    profile.format.is_multipage()
+        && (profile.batch.max_pages == 0 || pages.len() <= profile.batch.max_pages)
+        && (!profile.batch.per_group || pages.windows(2).all(|p| p[0].group() == p[1].group()))
+}

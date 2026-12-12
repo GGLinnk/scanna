@@ -4,6 +4,7 @@ pub(crate) mod capture;
 mod color;
 mod host;
 mod models;
+mod output;
 mod package;
 mod password;
 
@@ -291,6 +292,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             if full_bed && let Some(request) = &mut profile.request {
                 request.area = None;
             }
+            options.check_scan_destination(&profile)?;
             let job = capture::Capture {
                 area: scan_area,
                 page_limit: pages,
@@ -503,10 +505,6 @@ impl Options {
         password: Option<&str>,
         capture: Option<&capture::Completion>,
     ) -> Result<()> {
-        let partial = matches!(
-            capture,
-            Some(capture::Completion::Stopped | capture::Completion::Failed(_))
-        );
         if pages.is_empty() {
             bail!("No pages remain after processing");
         }
@@ -527,53 +525,14 @@ impl Options {
                 },
             })?;
             println!("Print job {job}");
-        } else if let Some(path) = &self.output {
-            if partial {
-                let saved = profile
-                    .format
-                    .write_recovered(&pages, path, &profile.export, password)
-                    .with_context(|| path.display().to_string())?;
-                if saved != *path {
-                    eprintln!(
-                        "Kept the original. Saved completed pages to {}",
-                        saved.display()
-                    );
-                }
-            } else {
-                profile
-                    .format
-                    .write_with(&pages, path, &profile.export, !self.no_clobber, password)
-                    .with_context(|| path.display().to_string())?;
-            }
-        } else {
-            if !self.groups.is_empty() {
-                if self.groups.len() < pages.len() || (!partial && self.groups.len() != pages.len())
-                {
-                    // Imports can be read again. A scanner may already have fed the entire stack.
-                    if capture.is_some() {
-                        let paths = profile
-                            .recover_ungrouped(&pages, password)
-                            .context("Cannot match the group names or save the completed scans")?;
-                        for path in paths {
-                            eprintln!("Recovered without groups at {}", path.display());
-                        }
-                    }
-                    bail!("Supply one group name per output page");
-                }
-                for (page, name) in pages.iter_mut().zip(&self.groups) {
-                    page.set_group(name);
-                }
-            }
-            let name = self.profile.as_deref().unwrap_or("Default");
-            let saved = match password {
-                Some(password) => profile.save_batch_protected(&pages, name, password)?,
-                None => profile.save_batch(&pages, name)?,
-            };
-            for path in saved {
-                println!("{}", path.display());
-            }
+            return Ok(());
         }
-        Ok(())
+        let result = self.save_files(&mut pages, profile, password, capture);
+        if capture.is_some() {
+            result.map_err(|error| self.recover_file_error(error, &pages, profile, password))
+        } else {
+            result
+        }
     }
 }
 
