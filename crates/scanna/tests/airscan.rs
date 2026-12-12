@@ -14,20 +14,25 @@ const CAPS: &str = r#"<scan:ScannerCapabilities xmlns:scan="urn:scanner" xmlns:p
 
 #[test]
 fn simulated_duplex_job_preserves_front_and_back_then_releases_device() {
-    simulate(None, 2);
+    simulate(None, 2, scanna::DuplexBack::AsScanned);
 }
 
 #[test]
 fn duplex_limit_deletes_the_job_without_requesting_another_sheet() {
-    simulate(Some(2), 2);
+    simulate(Some(2), 2, scanna::DuplexBack::AsScanned);
 }
 
 #[test]
 fn a_missing_back_side_is_reported_without_discarding_the_front() {
-    simulate(None, 1);
+    simulate(None, 1, scanna::DuplexBack::AsScanned);
 }
 
-fn simulate(limit: Option<u32>, faces: u32) {
+#[test]
+fn the_received_back_turns_before_the_airscan_callback_and_the_next_front_stays_upright() {
+    simulate(Some(4), 4, scanna::DuplexBack::Rotate180);
+}
+
+fn simulate(limit: Option<u32>, faces: u32, back: scanna::DuplexBack) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let device = Scanner::airscan(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
     let server = std::thread::spawn(move || {
@@ -71,7 +76,9 @@ fn simulate(limit: Option<u32>, faces: u32) {
                 }
                 index if index < 3 + faces => {
                     let mut pixels = std::io::Cursor::new(Vec::new());
-                    image::RgbImage::new(step, 10)
+                    let mut image = image::RgbImage::new(step, 10);
+                    image.put_pixel(0, 0, image::Rgb([step as u8, 0, 0]));
+                    image
                         .write_to(&mut pixels, image::ImageFormat::Png)
                         .unwrap();
                     (
@@ -105,7 +112,29 @@ fn simulate(limit: Option<u32>, faces: u32) {
         width: 50.8,
         height: 25.4,
     });
-    let result = scanner::acquire(request, Arc::default(), ScanPreview::new(|_| {})).unwrap();
+    let (sender, received) = std::sync::mpsc::channel();
+    let preview = ScanPreview::new(|_| {}).on_page(move |page| sender.send(page.clone()).unwrap());
+    let result = if back == scanna::DuplexBack::AsScanned {
+        scanner::acquire(request, Arc::default(), preview).unwrap()
+    } else {
+        scanna::ScanProfile {
+            request: Some(request),
+            ..Default::default()
+        }
+        .acquire_with_back_side(back, Arc::default(), preview)
+        .unwrap()
+    };
+    for (index, page) in result.batch.pages.iter().enumerate() {
+        assert!(received.try_recv().unwrap().same_view(page));
+        let image = page.render().unwrap().to_rgb8();
+        let marker = if index % 2 == 1 && back == scanna::DuplexBack::Rotate180 {
+            image.get_pixel(image.width() - 1, image.height() - 1)
+        } else {
+            image.get_pixel(0, 0)
+        };
+        assert_eq!(marker.0, [index as u8 + 3, 0, 0]);
+    }
+    assert!(received.try_recv().is_err());
     if faces == 1 {
         assert!(matches!(
             result.issue,
@@ -121,7 +150,7 @@ fn simulate(limit: Option<u32>, faces: u32) {
             .iter()
             .map(|p| p.dimensions())
             .collect::<Vec<_>>(),
-        &[[3, 10], [4, 10]][..faces as usize]
+        &[[3, 10], [4, 10], [5, 10], [6, 10]][..faces as usize]
     );
     server.join().unwrap();
 }
