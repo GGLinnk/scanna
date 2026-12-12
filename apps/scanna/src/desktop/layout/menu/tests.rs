@@ -47,6 +47,47 @@ fn send(w: &mut Workspace, ctx: &egui::Context, modifiers: Modifiers, key: Optio
 }
 
 #[test]
+fn the_read_shortcut_reopens_edits_after_the_last_source_is_removed() {
+    let ctx = egui::Context::default();
+    let mut w = Workspace::empty();
+    assert!(!Read.enabled(&w));
+    w.receive_test_scan(&ctx);
+    w.scanner.options.export.recognition.provider = scanna::OcrProvider::Block;
+    Read.run(&mut w, &ctx);
+    w.finish_pending_for_test(&ctx);
+    let reading = w.edits.reading.as_mut().unwrap();
+    reading.text[0] = "Corrected number".into();
+    reading.edited = true;
+    reading.visible = false;
+    w.remove(&ctx);
+    assert!(w.document.page().is_none());
+    assert!(w.recognized_page().is_none());
+    send(
+        &mut w,
+        &ctx,
+        Modifiers::COMMAND | Modifiers::SHIFT,
+        Some(Key::T),
+    );
+    assert_eq!(
+        w.recognized_page().map(|(_, text)| text),
+        Some("Corrected number")
+    );
+    w.read_selection(&ctx);
+    assert!(w.worker.is_none());
+    assert!(
+        w.edits.reading.as_ref().unwrap().state == crate::desktop::workspace::ReadingState::Ready
+    );
+    w.edits.reading.as_mut().unwrap().visible = false;
+    send(&mut w, &ctx, Modifiers::ALT, Some(Key::P));
+    send(&mut w, &ctx, Modifiers::NONE, Some(Key::T));
+    assert_eq!(
+        w.recognized_page().map(|(_, text)| text),
+        Some("Corrected number")
+    );
+    assert!(w.worker.is_none());
+}
+
+#[test]
 fn moving_a_selection_retains_groups_focus_and_the_undo_boundary() {
     let ctx = egui::Context::default();
     let mut w = Workspace::empty();

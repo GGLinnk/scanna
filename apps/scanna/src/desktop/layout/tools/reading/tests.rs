@@ -2,6 +2,19 @@ use super::*;
 use crate::desktop::layout::tests::tool_labels;
 use scanna::{OcrProvider, Page, Recognition};
 
+fn alt_key(key: Key) -> egui::RawInput {
+    egui::RawInput {
+        events: vec![egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::ALT,
+        }],
+        ..Default::default()
+    }
+}
+
 fn blank_pair() -> Box<Reading> {
     let source = Page::from_image(image::DynamicImage::new_luma8(50, 20), "Book".into()).unwrap();
     Reading::read(
@@ -34,9 +47,10 @@ fn actions_fit_the_smallest_and_default_windows_without_covering_text() {
                 ] {
                     reading.state = state;
                     reading.edited = state != ReadingState::Ready;
-                    let message = feedback(&reading, false);
-                    let mut draw =
-                        |ui: &mut egui::Ui| assert!(!content(ui, &mut reading, false, true));
+                    let message = feedback(&reading, Source::Changed);
+                    let mut draw = |ui: &mut egui::Ui| {
+                        assert!(!content(ui, &mut reading, Source::Changed, true))
+                    };
                     tool_labels(&context, scale, size, &mut draw);
                     let labels = tool_labels(&context, scale, size, &mut draw);
                     let actions: &[&str] = if state == ReadingState::Confirm {
@@ -70,24 +84,36 @@ fn actions_fit_the_smallest_and_default_windows_without_covering_text() {
 }
 
 #[test]
+fn an_empty_document_cancels_replacement_and_keeps_copying_available() {
+    let ctx = egui::Context::default();
+    let mut reading = blank_pair();
+    reading.text[0] = "Corrected".into();
+    reading.edited = true;
+    reading.state = ReadingState::Confirm;
+    for key in [Key::R, Key::U, Key::P] {
+        let frame = ctx.run_ui(alt_key(key), |ui| {
+            assert!(!content(ui, &mut reading, Source::Empty, true));
+        });
+        assert!(reading.state == ReadingState::Ready);
+        assert!(feedback(&reading, Source::Empty).contains("still copy"));
+        let copied =
+            frame.platform_output.commands.iter().any(
+                |cmd| matches!(cmd, egui::OutputCommand::CopyText(text) if text == "Corrected"),
+            );
+        assert_eq!(copied, key == Key::P);
+        frame.drop_without_applying_deltas();
+    }
+}
+
+#[test]
 fn copy_shortcuts_keep_the_page_boundaries_and_use_the_corrected_text() {
     let ctx = egui::Context::default();
     let mut reading = blank_pair();
     reading.text = vec!["corrected".into(), "next".into()];
     reading.edited = true;
     for (key, expected) in [(Key::P, "corrected"), (Key::C, "corrected\n\nnext")] {
-        let input = egui::RawInput {
-            events: vec![egui::Event::Key {
-                key,
-                physical_key: Some(key),
-                pressed: true,
-                repeat: false,
-                modifiers: Modifiers::ALT,
-            }],
-            ..Default::default()
-        };
-        let frame = ctx.run_ui(input, |ui| {
-            content(ui, &mut reading, true, true);
+        let frame = ctx.run_ui(alt_key(key), |ui| {
+            content(ui, &mut reading, Source::Current, true);
         });
         assert!(
             frame
