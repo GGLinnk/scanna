@@ -1,4 +1,4 @@
-//! Review one output page at a time without changing the saved OCR layer.
+//! Review numbered output pages and apply corrections as one undoable edit.
 
 use crate::desktop::{
     Workspace, layout, theme,
@@ -16,6 +16,14 @@ enum Source {
     Empty,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Action {
+    None,
+    Refresh,
+    Apply,
+    Restore,
+}
+
 pub(super) fn show(workspace: &mut Workspace, parent: &egui::Ui) {
     let Some(reading) = workspace.edits.reading.as_ref().filter(|item| item.visible) else {
         return;
@@ -28,15 +36,15 @@ pub(super) fn show(workspace: &mut Workspace, parent: &egui::Ui) {
         Source::Changed
     };
     let idle = workspace.worker.is_none();
-    let mut refresh = false;
+    let mut action = Action::None;
     let Some(reading) = &mut workspace.edits.reading else {
         return;
     };
     let close = layout::auxiliary(parent, layout::READING_WINDOW, layout::READING_SIZE, |ui| {
-        refresh = content(ui, reading, source, idle);
+        action = content(ui, reading, source, idle);
     });
     if close {
-        if reading.edited || reading.state == ReadingState::Pending {
+        if reading.edited || reading.busy() {
             reading.visible = false;
             if reading.state == ReadingState::Confirm {
                 reading.state = ReadingState::Ready;
@@ -44,8 +52,13 @@ pub(super) fn show(workspace: &mut Workspace, parent: &egui::Ui) {
         } else {
             workspace.edits.reading = None;
         }
-    } else if refresh {
-        workspace.read_selection(parent.ctx());
+    } else {
+        match action {
+            Action::Refresh => workspace.read_selection(parent.ctx()),
+            Action::Apply => workspace.apply_reading(),
+            Action::Restore => workspace.restore_reading(parent.ctx()),
+            Action::None => {}
+        }
     }
 }
 
@@ -91,10 +104,11 @@ fn navigation(ui: &mut egui::Ui, reading: &mut Reading) {
     });
 }
 
-fn feedback(reading: &Reading, source: Source) -> &'static str {
+fn feedback(reading: &Reading, source: Source) -> &str {
     match reading.state {
         ReadingState::Confirm => "Replace your edits with a new reading?",
         ReadingState::Pending => "Reading the current pages locally…",
+        ReadingState::Restoring => "Reading the original images before removing corrections…",
         ReadingState::Failed => "Reading failed. The earlier text is still available.",
         ReadingState::Ready if source == Source::Empty => {
             "The document is empty. You can still copy this text."
@@ -105,8 +119,12 @@ fn feedback(reading: &Reading, source: Source) -> &'static str {
         ReadingState::Ready if source == Source::Changed => {
             "Pages or settings changed. Press Alt+U to read again."
         }
-        ReadingState::Ready if reading.edited => {
-            "Edits apply to copies only. The PDF text stays unchanged."
+        ReadingState::Ready if reading.edited => reading
+            .problem
+            .as_deref()
+            .unwrap_or("Apply edits for text and searchable PDF exports (Alt+A)."),
+        ReadingState::Ready if reading.applied() => {
+            "Edits applied. Export as text or searchable PDF."
         }
         ReadingState::Ready if reading.text[reading.index].trim().is_empty() => {
             "No text detected on this page."
@@ -115,11 +133,11 @@ fn feedback(reading: &Reading, source: Source) -> &'static str {
     }
 }
 
-fn content(ui: &mut egui::Ui, reading: &mut Reading, source: Source, idle: bool) -> bool {
+fn content(ui: &mut egui::Ui, reading: &mut Reading, source: Source, idle: bool) -> Action {
     if source == Source::Empty && reading.state == ReadingState::Confirm {
         reading.state = ReadingState::Ready;
     }
-    let enabled = idle && source != Source::Empty;
+    let enabled = idle && !reading.busy() && source != Source::Empty;
     navigation(ui, reading);
     let height = (ui.available_height()
         - theme::CONTROL_HEIGHT
@@ -132,20 +150,22 @@ fn content(ui: &mut egui::Ui, reading: &mut Reading, source: Source, idle: bool)
         .max_height(height)
         .auto_shrink([false, false])
         .show(ui, |ui| {
+            let editable = !reading.busy();
             let edit = egui::TextEdit::multiline(&mut reading.text[reading.index])
                 .id(id.with("text"))
                 .desired_width(f32::INFINITY)
                 .desired_rows(1);
             let response = ui
-                .add_enabled_ui(reading.state != ReadingState::Pending, |ui| {
+                .add_enabled_ui(editable, |ui| {
                     ui.add_sized([ui.available_width(), height], edit)
                 })
                 .inner;
-            if reading.state != ReadingState::Pending && shortcut(ui, Key::E) {
+            if editable && shortcut(ui, Key::E) {
                 response.request_focus();
             }
             if response.changed() {
                 reading.edited = true;
+                reading.problem = None;
                 reading.state = ReadingState::Ready;
             }
         });
@@ -155,7 +175,7 @@ fn content(ui: &mut egui::Ui, reading: &mut Reading, source: Source, idle: bool)
         ui.add(egui::Label::new(theme::muted(hint)).truncate())
             .on_hover_text(hint);
     });
-    let mut read = false;
+    let mut action = Action::None;
     ui.horizontal(|ui| {
         ui.set_height(theme::CONTROL_HEIGHT);
         if reading.state == ReadingState::Confirm {
@@ -166,12 +186,13 @@ fn content(ui: &mut egui::Ui, reading: &mut Reading, source: Source, idle: bool)
                 || shortcut(ui, Key::K)
             {
                 reading.state = ReadingState::Ready;
-            } else {
-                read = ui
-                    .add_enabled(enabled, theme::quiet("Replace edits"))
-                    .on_hover_text("Replace edits after a successful read (Alt+R)")
-                    .clicked()
-                    || (enabled && shortcut(ui, Key::R));
+            } else if ui
+                .add_enabled(enabled, theme::quiet("Replace edits"))
+                .on_hover_text("Replace edits after a successful read (Alt+R)")
+                .clicked()
+                || (enabled && shortcut(ui, Key::R))
+            {
+                action = Action::Refresh;
             }
             return;
         }
@@ -197,13 +218,28 @@ fn content(ui: &mut egui::Ui, reading: &mut Reading, source: Source, idle: bool)
         {
             ui.ctx().copy_text(reading.text[reading.index].clone());
         }
+        if source == Source::Current && reading.edited && (ui
+            .add_enabled(enabled, theme::quiet("Apply edits"))
+            .on_hover_text("Apply all edited pages to text and searchable PDF exports (Alt+A)")
+            .clicked()
+            || (enabled && shortcut(ui, Key::A))) {
+            action = Action::Apply;
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            read = ui
+            if source == Source::Current && !reading.edited && reading.applied() {
+                if ui.add_enabled(enabled, theme::quiet("Restore OCR"))
+                    .on_hover_text("Read the selection without applied corrections (Alt+O). Undo in the main window.")
+                    .clicked() || (enabled && shortcut(ui, Key::O)) {
+                    action = Action::Restore;
+                }
+            } else if ui
                 .add_enabled(enabled, theme::quiet("Read again"))
                 .on_hover_text("Read the current pages (Alt+U)")
                 .clicked()
-                || (enabled && shortcut(ui, Key::U));
+                || (enabled && shortcut(ui, Key::U)) {
+                action = Action::Refresh;
+            }
         });
     });
-    read
+    action
 }
