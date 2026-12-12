@@ -102,22 +102,36 @@ fn one_bit_color_matches_separate_planes_across_scanline_padding() {
     }
 }
 
-fn signal_transfer_child(app: &std::process::Child, signal: &str) -> std::path::PathBuf {
-    let parent = app.id();
-    let children = format!("/proc/{parent}/task/{parent}/children");
-    let list = fs::read_to_string(children).unwrap();
-    let mut processes = list.split_whitespace();
-    let pid: u32 = processes.next().unwrap().parse().unwrap();
-    assert!(processes.next().is_none());
-    let process = std::path::PathBuf::from(format!("/proc/{pid}"));
+fn signal_transfer_child(
+    app: &std::process::Child,
+    root: &Path,
+    signal: &str,
+) -> std::path::PathBuf {
+    use procfs::process::Process;
+
+    // Linux lists children on the thread that started the driver.
+    let parent = Process::new(app.id().try_into().unwrap()).unwrap();
+    let children: Vec<_> = parent
+        .tasks()
+        .unwrap()
+        .flat_map(|task| task.unwrap().children().unwrap())
+        .collect();
+    let [pid] = children.as_slice() else {
+        panic!("Expected one transfer process for the test job, got {children:?}");
+    };
+    let worker = Process::new((*pid).try_into().unwrap()).unwrap();
+    assert_eq!(worker.stat().unwrap().ppid, parent.pid);
     let executable = Path::new(env!("CARGO_BIN_EXE_scanna"))
         .canonicalize()
         .unwrap();
-    assert_eq!(fs::read_link(process.join("exe")).unwrap(), executable);
-    let args = fs::read(process.join("cmdline")).unwrap();
+    assert_eq!(worker.exe().unwrap(), executable);
+    assert_eq!(worker.cwd().unwrap().parent(), Some(root));
     assert!(
-        args.split(|byte| *byte == 0)
-            .any(|arg| arg == scanna::SaneWorker::COMMAND.as_bytes())
+        worker
+            .cmdline()
+            .unwrap()
+            .iter()
+            .any(|arg| arg == scanna::SaneWorker::COMMAND)
     );
     assert!(
         Command::new("/bin/kill")
@@ -126,7 +140,7 @@ fn signal_transfer_child(app: &std::process::Child, signal: &str) -> std::path::
             .unwrap()
             .success()
     );
-    process
+    std::path::PathBuf::from(format!("/proc/{pid}"))
 }
 
 fn snapshot_count(root: &Path) -> usize {
@@ -222,7 +236,7 @@ fn a_stalled_driver_preserves_the_original_and_recovers_completed_pages() {
             );
             thread::sleep(Duration::from_millis(2));
         }
-        let worker = signal_transfer_child(&job, "-STOP");
+        let worker = signal_transfer_child(&job, root, "-STOP");
         let published = published_pages(root, &worker);
         assert!(
             (minimum..10).contains(&published),
@@ -239,7 +253,7 @@ fn a_stalled_driver_preserves_the_original_and_recovers_completed_pages() {
         }
         while job.try_wait().unwrap().is_none() {
             if started.elapsed() > Duration::from_secs(20) {
-                signal_transfer_child(&job, "-KILL");
+                signal_transfer_child(&job, root, "-KILL");
                 let _ = job.wait();
                 panic!("An isolated driver kept the application blocked");
             }
