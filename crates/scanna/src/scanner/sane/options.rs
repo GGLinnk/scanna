@@ -203,12 +203,31 @@ impl Session<'_> {
         let mut current = 0i32;
         self.control(index, GET, (&mut current as *mut i32).cast())
             .ok()?;
+        let mut values = Self::numeric_values(option)?;
+        match &mut values {
+            Values::Range { min, max, step } => {
+                *min /= scale;
+                *max /= scale;
+                *step /= scale;
+            }
+            Values::List(list) => list.iter_mut().for_each(|value| *value /= scale),
+        }
+        Some(Control {
+            current: current / scale,
+            values,
+        })
+    }
+
+    // Retain fixed-point precision for geometry even when the controls display integers.
+    fn numeric_values(option: &Descriptor) -> Option<Values> {
+        if option.constraint.is_null() || !matches!(option.kind, INT | FIXED) {
+            return None;
+        }
         let words = option.constraint.cast::<i32>();
-        let values = match option.constraint_type {
+        Some(match option.constraint_type {
             RANGE => {
                 // SANE defines a range as three adjacent SANE_Word values.
-                let [min, max, step] =
-                    unsafe { *words.cast::<[i32; 3]>() }.map(|word| word / scale);
+                let [min, max, step] = unsafe { *words.cast::<[i32; 3]>() };
                 if min > max {
                     return None;
                 }
@@ -218,14 +237,23 @@ impl Session<'_> {
                 // The first word is the number of following allowed values.
                 let count = usize::try_from(unsafe { *words }).ok()?;
                 let values = unsafe { std::slice::from_raw_parts(words.add(1), count) };
-                Values::List(values.iter().map(|value| value / scale).collect())
+                Values::List(values.to_vec())
             }
             _ => return None,
-        };
-        Some(Control {
-            current: current / scale,
-            values,
         })
+    }
+
+    fn far_edge(&self, name: &str, unit: i32) -> Result<f64, ScannerError> {
+        let (_, option) = self.option(name).ok_or(ScannerError::Area)?;
+        if option.unit != unit {
+            return Err(ScannerError::Area);
+        }
+        let values = Self::numeric_values(option).ok_or(ScannerError::Area)?;
+        if matches!(&values, Values::List(list) if list.is_empty()) {
+            return Err(ScannerError::Area);
+        }
+        let factor = if option.kind == FIXED { FIXED_SCALE } else { 1 };
+        Ok(f64::from(values.nearest(i32::MAX)) / f64::from(factor))
     }
 
     pub(super) fn set_area(
@@ -244,11 +272,19 @@ impl Session<'_> {
             _ => return Err(ScannerError::Area),
         };
         let axes = [
-            ("tl-x", "br-x", area.left, area.left + area.width),
-            ("tl-y", "br-y", area.top, area.top + area.height),
+            ("tl-x", "br-x", area.left, area.width),
+            ("tl-y", "br-y", area.top, area.height),
         ];
-        for (start, end, left, right) in axes {
-            let (left, right) = (f64::from(left) * scale, f64::from(right) * scale);
+        for (start, end, offset, length) in axes {
+            let left = f64::from(offset) * scale;
+            let right = if length == crate::ScanArea::TO_EDGE {
+                self.far_edge(end, unit)?
+            } else {
+                f64::from(offset + length) * scale
+            };
+            if right <= left {
+                return Err(ScannerError::Area);
+            }
             // Grow the far edge first when the new origin lies beyond the current rectangle.
             let (_, current) = self.coordinate(end, unit, None)?;
             let order = if left >= current {
