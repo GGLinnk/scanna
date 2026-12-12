@@ -328,8 +328,24 @@ impl Scenario {
                 self.capture(ctx, "ocr-invalid", id);
             }
             5 => self.send_to(READING, Modifiers::ALT, Key::E),
-            7 => self.enter_text(READING, &self.correction),
-            8 => {
+            7 => self.enter_text(
+                READING,
+                &self.correction.replace("The quick brown fox", "Two words"),
+            ),
+            8 => self.send_to(READING, Modifiers::ALT, Key::A),
+            9 => {
+                ensure!(
+                    corrected == 0 && text.contains("Two words") && text.contains("90210"),
+                    "An incompatible line changed the document or discarded the draft"
+                );
+                self.capture(ctx, "ocr-line-error", id);
+            }
+            10 => self.send_to(READING, Modifiers::ALT, Key::L),
+            11 => {
+                ensure!(text == self.correction, "Reset changed another line");
+                self.capture(ctx, "ocr-line-reset", id);
+            }
+            12 => {
                 ensure!(
                     text == self.correction,
                     "Correction did not reach the editor"
@@ -338,26 +354,26 @@ impl Scenario {
                     .set_file_directory(self.fixture.path().to_owned());
                 self.send_main(input, Modifiers::ALT, Key::F);
             }
-            9 => self.capture(ctx, "ocr-file-menu", ViewportId::ROOT),
-            10 => self.send_main(input, Modifiers::NONE, Key::B),
-            11 => {
+            13 => self.capture(ctx, "ocr-file-menu", ViewportId::ROOT),
+            14 => self.send_main(input, Modifiers::NONE, Key::B),
+            15 => {
                 check_center(input, SEARCHABLE)?;
                 self.send_to(READING, Modifiers::ALT, Key::A);
             }
-            12 => {
+            16 => {
                 ensure!(
                     corrected == 1,
                     "The correction did not stay on the first output"
                 );
                 self.capture(ctx, "ocr-applied", id);
             }
-            13 => self.send_to(SEARCHABLE, Modifiers::NONE, Key::Enter),
-            14 => {
+            17 => self.send_to(SEARCHABLE, Modifiers::NONE, Key::Enter),
+            18 => {
                 ensure!(!pdf_path.exists(), "A stale destination saved old text");
                 self.send_to(SEARCHABLE, Modifiers::ALT, Key::U);
             }
-            15 => self.send_to(SEARCHABLE, Modifiers::NONE, Key::Enter),
-            16 => {
+            19 => self.send_to(SEARCHABLE, Modifiers::NONE, Key::Enter),
+            20 => {
                 let pdf = lopdf::Document::load(&pdf_path).context("No corrected PDF")?;
                 let first = pdf.extract_text(&[1])?;
                 ensure!(
@@ -373,12 +389,12 @@ impl Scenario {
                 std::fs::copy(&pdf_path, self.output.join("ocr-corrected.pdf"))?;
                 self.send_main(input, Modifiers::ALT, Key::F);
             }
-            17 => self.send_main(input, Modifiers::NONE, Key::T),
-            18 => {
+            21 => self.send_main(input, Modifiers::NONE, Key::T),
+            22 => {
                 check_center(input, TEXT_EXPORT)?;
                 self.send_to(TEXT_EXPORT, Modifiers::NONE, Key::Enter);
             }
-            19 => {
+            23 => {
                 let exported = std::fs::read_to_string(&text_path)?;
                 ensure!(
                     exported.split('\x0c').count() == 6
@@ -389,18 +405,18 @@ impl Scenario {
                 std::fs::copy(&text_path, self.output.join("ocr-corrected.txt"))?;
                 self.send_to(READING, Modifiers::ALT, Key::O);
             }
-            20 => {
+            24 => {
                 ensure!(
                     corrected == 0 && text.contains("42871"),
                     "Automatic recognition not restored"
                 );
                 self.send_main(input, command, Key::Z);
             }
-            21 => {
+            25 => {
                 ensure!(corrected == 1, "Undo did not recover the correction");
                 self.send_main(input, command, Key::Z);
             }
-            22 => {
+            26 => {
                 ensure!(
                     corrected == 0 && self.workspace.document().output_views().count() == 6,
                     "Undo crossed the page edit"
@@ -408,6 +424,33 @@ impl Scenario {
                 println!(
                     "Reopened corrected six-page PDF and text exports and verified restoration and undo"
                 );
+                self.correction = text.replace("42871", "42 871");
+                self.send_to(READING, Modifiers::ALT, Key::E);
+            }
+            27 => self.send_to(READING, command, Key::A),
+            28 => self.enter_text(READING, &self.correction),
+            29 => self.send_to(READING, Modifiers::ALT, Key::A),
+            30 => {
+                let first = self
+                    .workspace
+                    .document()
+                    .output_views()
+                    .next()
+                    .and_then(|view| view.corrected_text())
+                    .context("The corrected number is missing")?;
+                ensure!(
+                    corrected == 1 && text.contains("42 871") && first.text() == text,
+                    "Spacing correction did not reach the document"
+                );
+                self.capture(ctx, "ocr-spaced", id);
+            }
+            31 => self.send_main(input, command, Key::Z),
+            32 => {
+                ensure!(
+                    corrected == 0 && self.workspace.document().output_views().count() == 6,
+                    "Spacing undo changed the page layout"
+                );
+                println!("Verified line recovery, spacing corrections and undo on a rotated page");
                 return Ok(true);
             }
             _ => anyhow::bail!("Unexpected correction step"),
