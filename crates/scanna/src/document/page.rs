@@ -1,8 +1,10 @@
 mod areas;
 pub use areas::AreaIndex;
 mod defaults;
+mod error;
+pub use error::TextEditError;
 mod review;
-pub use review::{TextEditError, TextReview, TextRevision};
+pub use review::{TextReview, TextRevision};
 mod text;
 
 use std::{
