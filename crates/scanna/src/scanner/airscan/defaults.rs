@@ -11,3 +11,20 @@ pub(super) const MAX_PAGE_BYTES: u64 = 512 * 1024 * 1024;
 pub(super) const MAX_TRUST_BYTES: u64 = 256 * 1024;
 
 pub(super) const MAX_ORIGINS: usize = 64;
+
+pub(super) const INPUTS: [(&str, &str, &str); 3] = [
+    ("PlatenInputCaps", "platen", "Flatbed"),
+    ("AdfSimplexInputCaps", "adf", "Document feeder"),
+    (
+        "AdfDuplexInputCaps",
+        "duplex",
+        "Document feeder (two-sided)",
+    ),
+];
+pub(super) const COLORS: [(&str, i32, &str); 3] = [
+    ("RGB24", 3, "RGB"),
+    ("Grayscale8", 2, "Gray"),
+    ("BlackAndWhite1", 0, "B&W"),
+];
+pub(super) const FORMATS: [&str; 4] = ["image/jpeg", "image/png", "image/tiff", "image/bmp"];
+pub(super) const REGION_DPI: i32 = 300;
