@@ -21,8 +21,8 @@ The [desktop scenario](../apps/scanna/examples/verify_desktop.rs) sends input to
 It uses sample sheets, synthetic files and a disposable output directory.
 Frame requests capture application surfaces only.
 The script verifies series advancement, menu mnemonics, page rotation, simultaneous windows, three imported images and a five-page PDF reopened with an independent parser.
-It checks thirteen window centers with a tolerance of two physical pixels when the host exposes bounds.
-The folder window uses a deliberately moved profile window as its parent.
+It checks fourteen window centers with a tolerance of two physical pixels when the host exposes bounds.
+The folder and program windows use a deliberately moved profile window as their parent.
 The model chooser uses a separately moved analysis window as its parent.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
@@ -47,7 +47,8 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [ScanPro editing](https://github.com/mica-alex/ScanPro#scanpro) | Insert, rescan, rotate, group, rearrange, remove, undo and redo | [Workspace tests](../apps/scanna/src/desktop/workspace/tests.rs) and the desktop scenario exercise edits and retained pages. |
 | [ScanPro output](https://github.com/mica-alex/ScanPro#scanpro) | Profiles, folder templates, suggested names, group limits and extra formats | [Workflow tests](../crates/scanna/tests/workflow.rs) cover traversal, collisions, grouping and numeric date extraction. |
 | [ScanPro PDF](https://github.com/mica-alex/ScanPro#scanpro) | Searchable PDF and original JPEG reuse for eligible unedited pages | [JPEG tests](../crates/scanna/tests/jpeg.rs) verify byte identity and cropped image replacement. |
-| [ScanPro integrations](https://github.com/mica-alex/ScanPro#scanpro) | Bundled recognition, Windows OCR, Apple Vision and deterministic document naming | Automatic fallback passed on unpackaged Windows. Windows package identity, native Vision recognition and post-save commands still need verification. The macOS SANE path needs hardware validation. |
+| [ScanPro integrations](https://github.com/mica-alex/ScanPro#scanpro) | Bundled recognition, Windows OCR, Apple Vision and deterministic document naming | Automatic fallback passed on unpackaged Windows. Windows package identity and native Vision recognition still need verification. The macOS SANE path needs hardware validation. |
+| [ScanPro post-save action](https://github.com/mica-alex/ScanPro#scanpro) | Optional trusted program after each committed file | [Workflow tests](../crates/scanna/tests/workflow.rs) check successful execution, the single filename argument and recovery after a failed program. |
 | [ScanPro naming](https://github.com/mica-alex/ScanPro#scanpro) | Per-group text, rendered image or both through a loopback service | [Protocol tests](../crates/scanna/tests/models.rs) cover Ollama and LM Studio listing and loading, compatible chat, filtering, redirect rejection and filename isolation. Installed models still need an end-to-end check. |
 | [Open Scanline processing](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Regions, curves, balance, film, dust, grain, sharpening, descreening, orientation and cleanup | RGB dust filtering needs a physical film comparison. |
 | [Open Scanline export](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Multipage PDF and TIFF, raster formats, batch conversion and password protection | [Protection tests](../crates/scanna/tests/protected.rs) verify decryption and invalid passwords. |

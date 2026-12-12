@@ -26,7 +26,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libwayland-dev mesa-vulkan-drivers
+          sudo apt-get install -y xvfb xauth libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libwayland-dev mesa-vulkan-drivers libsane1 libsane-common libcups2-dev
       - run: rustc --version --verbose
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
@@ -44,11 +44,25 @@ jobs:
         run: |
           xvfb-run -a -s "-screen 0 1600x1000x24" cargo run --locked --release -p scanna-app --example verify_desktop -- target/native
           xvfb-run -a -s "-screen 0 1600x1000x24" cargo run --locked --release -p scanna-app --example verify_desktop -- target/compact --compact
+      - name: Acquire two pages through the SANE test driver
+        if: runner.os == 'Linux'
+        run: |
+          export SANE_CONFIG_DIR="$RUNNER_TEMP/scanna-sane"
+          mkdir -p "$SANE_CONFIG_DIR"
+          printf 'test\n' > "$SANE_CONFIG_DIR/dll.conf"
+          target/release/scanna devices
+          target/release/scanna scan --device test:0 --series 2 --interval 1 --folder target/sane-pages --format png
+          test "$(find target/sane-pages -name '*.png' -size +0c | wc -l)" -eq 2
+      - name: Read the sample with Apple Vision
+        if: runner.os == 'macOS'
+        run: |
+          target/release/scanna read crates/scanna/assets/sample.png --engine system --lang en-US | tee target/vision.txt
+          grep -iq 'Scanna' target/vision.txt
       - name: Record synthetic frame sizes and checksums
         shell: pwsh
         run: |
           $frames = Get-ChildItem -LiteralPath 'target/native','target/compact' -Filter '*.png' -File
-          if ($frames.Count -lt 22) { throw "Missing native frames" }
+          if ($frames.Count -lt 24) { throw "Missing native frames" }
           foreach ($frame in $frames) {
             $checksum = Get-FileHash -LiteralPath $frame.FullName -Algorithm SHA256
             Write-Output "$($frame.Directory.Name)/$($frame.Name) $($frame.Length) bytes $($checksum.Hash)"
