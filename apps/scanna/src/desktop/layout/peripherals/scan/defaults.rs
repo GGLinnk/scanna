@@ -7,3 +7,6 @@ pub(super) const COMPACT_COLUMNS: usize = 2;
 pub(super) const MAX_BATCH_COUNT: u32 = 99999;
 pub(super) const DUPLEX_FACES: u32 = 2;
 pub(super) const BUSY_INDICATOR: f32 = 14.;
+pub(super) const EXISTING_GROUP_ROWS: f32 = 3.;
+pub(super) const NEXT_GROUP_WINDOW: &str = "Group for next scans";
+pub(super) const NEXT_GROUP_SIZE: [f32; 2] = [464., 224.];

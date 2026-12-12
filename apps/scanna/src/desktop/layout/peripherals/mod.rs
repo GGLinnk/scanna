@@ -7,6 +7,7 @@ use eframe::egui;
 use crate::desktop::{Workspace, theme};
 
 pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
+    scan::group_window(workspace, ui);
     if workspace.printer.visible {
         print::draw(workspace, ui);
     }

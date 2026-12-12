@@ -2,11 +2,11 @@ use crate::desktop::{Workspace, theme, workspace::Status};
 use eframe::egui;
 use scanna::{ScanSeries, scanner::color_label};
 
-pub(super) fn summary(workspace: &Workspace, ui: &mut egui::Ui, session: &ScanSeries) {
+pub(super) fn summary(workspace: &Workspace, ui: &mut egui::Ui, session: &ScanSeries) -> bool {
     let scanner = &workspace.scanner;
     let profile = session.profile();
     let Some(request) = &profile.request else {
-        return;
+        return false;
     };
     let device = scanner
         .devices
@@ -28,6 +28,24 @@ pub(super) fn summary(workspace: &Workspace, ui: &mut egui::Ui, session: &ScanSe
     if !settings.is_empty() {
         ui.label(settings.join("  ·  "));
     }
+    theme::separate_sections(ui);
+    let change = ui
+        .horizontal(|ui| {
+            ui.label(theme::emphasis("Next group"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_space(theme::ITEM_SPACE);
+                let edit = ui.add_enabled(!workspace.scanner_busy(), egui::Link::new("Change…"));
+                ui.ctx()
+                    .accesskit_node_builder(edit.id, |node| node.set_label("Change next group"));
+                edit.on_hover_text("Change the group for future scans and pause any active timer.")
+                    .clicked()
+            })
+            .inner
+        })
+        .inner;
+    let group = session.group().map_or("Ungrouped", |name| name.as_str());
+    ui.add(egui::Label::new(group).truncate())
+        .on_hover_text(group);
     theme::separate_sections(ui);
     ui.label(theme::emphasis("Series settings"));
     let paper = profile.paper.label();
@@ -53,14 +71,11 @@ pub(super) fn summary(workspace: &Workspace, ui: &mut egui::Ui, session: &ScanSe
         let unit = if sheets == 1 { "sheet" } else { "sheets" };
         ui.label(format!("{sheets} {unit} per batch"));
     }
-    if !profile.group.is_empty() {
-        ui.label(format!("Group  ·  {}", profile.group));
-    }
     if profile.output.automatic {
         ui.label(format!("Auto save  ·  {}", profile.format.label()));
     }
-    theme::separate_sections(ui);
-    ui.label(theme::muted("Finish the series to change these settings."));
+    ui.label(theme::muted("Locked until the series ends."));
+    change
 }
 
 pub(super) fn progress(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
@@ -80,7 +95,11 @@ pub(super) fn progress(workspace: &mut Workspace, ui: &mut egui::Ui, active: boo
             ui.label(format!("{state} {seconds} s"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
-                    .add_enabled(active, theme::quiet(action))
+                    .add_enabled(
+                        active && workspace.scanner.group_draft.is_none(),
+                        theme::quiet(action),
+                    )
+                    .on_disabled_hover_text("Finish editing the next group to resume.")
                     .on_hover_text(
                         "Pause or resume the countdown. Scan now advances once while paused.",
                     )

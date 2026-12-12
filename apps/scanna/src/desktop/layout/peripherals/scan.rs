@@ -1,4 +1,6 @@
 mod defaults;
+mod next_group;
+pub(super) use next_group::show as group_window;
 mod series;
 use crate::desktop::theme::Icon;
 use defaults::*;
@@ -36,7 +38,9 @@ pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui:
                 return;
             }
             if let Some(session) = workspace.series() {
-                series::summary(workspace, ui, session);
+                if series::summary(workspace, ui, session) {
+                    workspace.open_next_group(ui.ctx());
+                }
                 return;
             }
             let tall = ui.ctx().viewport_rect().height() >= COMPACT_HEIGHT;
