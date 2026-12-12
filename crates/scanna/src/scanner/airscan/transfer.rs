@@ -1,14 +1,14 @@
-use super::{NetworkError, agent, capabilities};
+use super::{
+    NetworkError, agent, capabilities,
+    defaults::{CANCEL_POLL, MAX_PAGE_BYTES},
+    retry::PageWait,
+};
 use crate::{Acquisition, ImportBatch, Page, ScanPreview, ScanRequest, ScannerError};
-use std::{
-    sync::atomic::{AtomicBool, Ordering},
-    time::{Duration, Instant},
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    mpsc,
 };
 use url::Url;
-
-const MAX_PAGE_BYTES: u64 = 512 * 1024 * 1024;
-const READY_TIMEOUT: Duration = Duration::from_secs(60);
-const RETRY_DELAY: Duration = Duration::from_millis(250);
 
 fn job_url(base: &str, location: &str) -> Result<Url, NetworkError> {
     let jobs = Url::parse(&format!("{base}/ScanJobs/"))?;
@@ -31,6 +31,57 @@ fn job_url(base: &str, location: &str) -> Result<Url, NetworkError> {
     Ok(job)
 }
 
+fn release(client: &ureq::Agent, job: &str) -> Result<(), NetworkError> {
+    let response = client
+        .delete(job)
+        .config()
+        .timeout_global(Some(super::CONNECT_TIMEOUT))
+        .build()
+        .call()?;
+    if response.status().is_success() || matches!(response.status().as_u16(), 404 | 410) {
+        Ok(())
+    } else {
+        Err(NetworkError::Status(response.status().as_u16()))
+    }
+}
+
+// One worker owns DELETE. Cancellation can then reach the scanner while a
+// NextDocument request is still blocked waiting for the device to send data.
+fn with_job(
+    client: &ureq::Agent,
+    job: &str,
+    cancel: &AtomicBool,
+    receive: impl FnOnce() -> Result<(), NetworkError>,
+) -> Result<(), NetworkError> {
+    std::thread::scope(|scope| {
+        let (finished, listen) = mpsc::channel::<()>();
+        let worker = std::thread::Builder::new()
+            .name("scanna-airscan-release".into())
+            .spawn_scoped(scope, move || {
+                while !cancel.load(Ordering::Relaxed)
+                    && matches!(
+                        listen.recv_timeout(CANCEL_POLL),
+                        Err(mpsc::RecvTimeoutError::Timeout)
+                    )
+                {}
+                release(client, job)
+            });
+        let Ok(worker) = worker else {
+            release(client, job)?;
+            return Err(NetworkError::Supervision);
+        };
+        let result = receive();
+        drop(finished);
+        let cleanup = worker.join().map_err(|_| NetworkError::Supervision)?;
+        if cancel.load(Ordering::Relaxed) {
+            // A successful cancellation may close the pending HTTP connection.
+            cleanup
+        } else {
+            result.and(cleanup)
+        }
+    })
+}
+
 pub(in crate::scanner) fn acquire(
     base: &str,
     request: &ScanRequest,
@@ -45,7 +96,7 @@ pub(in crate::scanner) fn acquire(
     if result.canceled {
         return Ok(result);
     }
-    let client = agent();
+    let client = agent(base)?;
     let input = capabilities(&client, base)?
         .into_iter()
         .find(|c| c.source.id == request.source_id)
@@ -72,15 +123,24 @@ pub(in crate::scanner) fn acquire(
     let url = job_url(base, location)?;
     let job = url.as_str().trim_end_matches('/');
     let next = format!("{job}/NextDocument");
-    let mut started = Instant::now();
-    let transfer = (|| -> Result<(), NetworkError> {
+    let transfer = with_job(&client, job, cancel, || {
+        let mut wait = PageWait::new();
         while !cancel.load(Ordering::Relaxed) {
-            let mut response = client.get(&next).call()?;
+            let mut response = client
+                .get(&next)
+                .config()
+                .timeout_recv_response(Some(wait.remaining()?))
+                .build()
+                .call()?;
             match response.status().as_u16() {
                 200 => {}
                 404 | 410 | 204 if input.source.feeder => break,
-                503 | 202 if started.elapsed() < READY_TIMEOUT => {
-                    std::thread::sleep(RETRY_DELAY);
+                202 | 429 | 503 => {
+                    let delay = response
+                        .headers()
+                        .get("retry-after")
+                        .and_then(|v| v.to_str().ok());
+                    wait.pause(delay, cancel)?;
                     continue;
                 }
                 status => return Err(NetworkError::Status(status)),
@@ -101,23 +161,12 @@ pub(in crate::scanner) fn acquire(
             if !input.source.feeder || request.at_limit(result.batch.pages.len()) {
                 break;
             }
-            started = Instant::now();
+            wait = PageWait::new();
         }
         Ok(())
-    })();
-    let cleanup = client
-        .delete(job)
-        .call()
-        .map_err(NetworkError::from)
-        .and_then(|r| {
-            if r.status().is_success() || matches!(r.status().as_u16(), 404 | 410) {
-                Ok(())
-            } else {
-                Err(NetworkError::Status(r.status().as_u16()))
-            }
-        });
+    });
     result.canceled = cancel.load(Ordering::Relaxed);
-    result.issue = transfer.and(cleanup).err().map(ScannerError::from);
+    result.issue = transfer.err().map(ScannerError::from);
     if !result.canceled && result.issue.is_none() && result.batch.pages.is_empty() {
         result.issue = Some(if input.source.feeder {
             ScannerError::FeederEmpty

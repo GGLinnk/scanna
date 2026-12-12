@@ -125,3 +125,167 @@ fn simulate(limit: Option<u32>, faces: u32) {
     );
     server.join().unwrap();
 }
+
+mod waiting {
+    use super::*;
+    use scanna::scanner::NetworkError;
+    use std::{
+        net::TcpStream,
+        sync::atomic::{AtomicBool, Ordering},
+        time::{Duration, Instant},
+    };
+
+    const NEXT: &str = "GET /eSCL/ScanJobs/8/NextDocument ";
+    const RELEASE: &str = "DELETE /eSCL/ScanJobs/8 ";
+
+    fn accept(listener: &TcpListener, expected: &str) -> TcpStream {
+        let start = Instant::now();
+        let mut stream = loop {
+            match listener.accept() {
+                Ok((socket, _)) => break socket,
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    assert!(
+                        start.elapsed() < Duration::from_secs(8),
+                        "Timed out on {expected}"
+                    );
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(error) => panic!("Local scanner listener failed {error}"),
+            }
+        };
+        stream.set_nonblocking(false).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let mut header = Vec::new();
+        let mut byte = [0];
+        while !header.ends_with(b"\r\n\r\n") {
+            stream.read_exact(&mut byte).unwrap();
+            header.push(byte[0]);
+        }
+        let header = String::from_utf8(header).unwrap();
+        assert!(header.starts_with(expected), "{header}");
+        let size = header
+            .to_lowercase()
+            .lines()
+            .find_map(|s| s.strip_prefix("content-length: ").map(str::to_owned))
+            .unwrap_or_default()
+            .parse()
+            .unwrap_or(0);
+        stream.read_exact(&mut vec![0; size]).unwrap();
+        stream
+    }
+
+    fn send(mut stream: TcpStream, status: &str, data: &[u8]) {
+        write!(
+            stream,
+            "HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+            data.len()
+        )
+        .unwrap();
+        stream.write_all(data).unwrap();
+    }
+
+    fn run(
+        after_front: impl FnOnce(&TcpListener, &AtomicBool) + Send + 'static,
+    ) -> scanna::Acquisition {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let device =
+            Scanner::airscan(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+        let cancel = Arc::<AtomicBool>::default();
+        let flag = cancel.clone();
+        let server = std::thread::spawn(move || {
+            for _ in 0..2 {
+                send(
+                    accept(&listener, "GET /eSCL/ScannerCapabilities "),
+                    "200 OK",
+                    CAPS.as_bytes(),
+                );
+            }
+            send(
+                accept(&listener, "POST /eSCL/ScanJobs "),
+                "201 Created\r\nLocation: /eSCL/ScanJobs/8",
+                &[],
+            );
+            send(
+                accept(&listener, NEXT),
+                "200 OK",
+                include_bytes!("../assets/sample.png"),
+            );
+            after_front(&listener, &flag);
+        });
+        let source = scanner::sources(&device).unwrap().remove(0);
+        let mut request = source.request(&device, source.defaults(), false).unwrap();
+        request.page_limit = Some(2);
+        let result = scanner::acquire(request, cancel, ScanPreview::new(|_| {})).unwrap();
+        server.join().unwrap();
+        result
+    }
+
+    #[test]
+    fn waits_for_the_scanner_delay_then_receives_the_back_without_reposting() {
+        let result = run(|listener, _| {
+            let start = Instant::now();
+            send(
+                accept(listener, NEXT),
+                "429 Too Many Requests\r\nRetry-After: 1",
+                &[],
+            );
+            let ready = accept(listener, NEXT);
+            assert!(start.elapsed() >= Duration::from_secs(1));
+            send(ready, "200 OK", include_bytes!("../assets/sample.png"));
+            send(accept(listener, RELEASE), "204 No Content", &[]);
+        });
+        assert!(!result.canceled && result.issue.is_none());
+        assert_eq!(result.batch.pages.len(), 2);
+    }
+
+    #[test]
+    fn excessive_delay_preserves_the_front_and_releases_the_feeder() {
+        let result = run(|listener, _| {
+            send(
+                accept(listener, NEXT),
+                "503 Unavailable\r\nRetry-After: 120",
+                &[],
+            );
+            send(accept(listener, RELEASE), "204 No Content", &[]);
+        });
+        assert!(matches!(
+            result.issue,
+            Some(scanna::ScannerError::Network(NetworkError::ReadyTimeout))
+        ));
+        assert_eq!(result.batch.pages.len(), 1);
+    }
+
+    #[test]
+    fn cancellation_during_retry_does_not_wait_for_the_whole_delay() {
+        let result = run(|listener, cancel| {
+            send(
+                accept(listener, NEXT),
+                "202 Accepted\r\nRetry-After: 55",
+                &[],
+            );
+            std::thread::sleep(Duration::from_millis(100));
+            cancel.store(true, Ordering::Relaxed);
+            send(accept(listener, RELEASE), "204 No Content", &[]);
+        });
+        assert!(result.canceled && result.issue.is_none());
+        assert_eq!(result.batch.pages.len(), 1);
+    }
+
+    #[test]
+    fn cancellation_reaches_the_device_while_the_second_body_is_stalled() {
+        let result = run(|listener, cancel| {
+            let mut stalled = accept(listener, NEXT);
+            stalled
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 8192\r\n\r\nabc")
+                .unwrap();
+            cancel.store(true, Ordering::Relaxed);
+            send(accept(listener, RELEASE), "204 No Content", &[]);
+            drop(stalled);
+        });
+        assert!(result.canceled && result.issue.is_none());
+        assert_eq!(result.batch.pages.len(), 1);
+    }
+}

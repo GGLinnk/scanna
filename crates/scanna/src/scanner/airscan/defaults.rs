@@ -1,0 +1,13 @@
+use std::time::Duration;
+
+pub(super) const CANCEL_POLL: Duration = Duration::from_millis(50);
+pub(super) const READY_TIMEOUT: Duration = Duration::from_secs(60);
+pub(super) const INITIAL_DELAY: Duration = Duration::from_millis(250);
+pub(super) const MAX_DELAY: Duration = Duration::from_secs(2);
+pub(super) const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
+pub(super) const REQUEST_TIMEOUT: Duration = Duration::from_secs(90);
+pub(super) const MAX_XML_BYTES: u64 = 4 * 1024 * 1024;
+pub(super) const MAX_PAGE_BYTES: u64 = 512 * 1024 * 1024;
+pub(super) const MAX_TRUST_BYTES: u64 = 256 * 1024;
+
+pub(super) const MAX_ORIGINS: usize = 64;
