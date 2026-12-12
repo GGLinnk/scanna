@@ -6,8 +6,6 @@ mod recovery;
 mod writer;
 
 pub use batch::BatchOptions;
-#[cfg(windows)]
-use defaults::REPARSE_POINT;
 pub use error::BatchFailure;
 use writer::BatchWriter;
 
@@ -152,15 +150,8 @@ impl OutputPlan {
             }
             // Never route recognized text through an existing link to another directory.
             let metadata = std::fs::symlink_metadata(&path).map_err(DocumentError::Read)?;
-            if !metadata.is_dir() || metadata.is_symlink() {
+            if !metadata.is_dir() || crate::filesystem::is_link(&metadata) {
                 return Err(DocumentError::InvalidDestination);
-            }
-            #[cfg(windows)]
-            {
-                use std::os::windows::fs::MetadataExt;
-                if metadata.file_attributes() & REPARSE_POINT != 0 {
-                    return Err(DocumentError::InvalidDestination);
-                }
             }
         }
         Ok(())

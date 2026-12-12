@@ -14,6 +14,7 @@
 
 /// Immutable image snapshots, editable pages and atomic exports.
 pub mod document;
+mod filesystem;
 /// Trusted local ONNX image models.
 pub mod inference;
 pub use inference::{
