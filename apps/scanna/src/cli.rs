@@ -72,10 +72,20 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             Ok(())
         }
         None => export_images(args.images, &args.export.context("Missing export path")?),
-        Some(Command::Printers) => {
-            for queue in scanna::printer::discover()? {
-                let preference = if queue.is_default { "\tdefault" } else { "" };
-                println!("{}{preference}", queue.name);
+        Some(Command::Printers { status }) => {
+            for queue in scanna::printer::queues()? {
+                let name = &queue.printer.name;
+                let preference = if queue.printer.is_default {
+                    "\tdefault"
+                } else {
+                    ""
+                };
+                if status {
+                    let jobs = queue.jobs.map_or_else(|| "-".to_owned(), |n| n.to_string());
+                    println!("{name}\t{}\t{jobs}{preference}", queue.state.label());
+                } else {
+                    println!("{name}{preference}");
+                }
             }
             Ok(())
         }
@@ -447,11 +457,19 @@ impl Options {
         }
         if let Some(name) = &self.print_to {
             // Validate before feeding any paper. Submission rechecks for removed queues.
-            if !scanna::printer::discover()?
-                .iter()
-                .any(|queue| &queue.name == name)
-            {
-                bail!("Unknown printer. Run scanna printers to list available queues.");
+            let queue = scanna::printer::queues()?
+                .into_iter()
+                .find(|queue| &queue.printer.name == name)
+                .context("Unknown printer. Run scanna printers to list available queues.")?;
+            if queue.state.rejects_jobs() {
+                bail!("The selected printer is not accepting jobs. Run scanna printers --status.");
+            }
+            if queue.state.delayed() {
+                eprintln!(
+                    "{} requires attention ({}). The job may wait in the queue.",
+                    name,
+                    queue.state.label()
+                );
             }
             profile.format = ExportFormat::Pdf;
             profile.batch.copies.clear();

@@ -100,7 +100,11 @@ pub(crate) enum Command {
         show: bool,
     },
     /// List direct printer queues and identify the system default.
-    Printers,
+    Printers {
+        /// Include the latest queue condition and the job count when available.
+        #[arg(env = "SCANNA_PRINTERS_STATUS", hide_env_values = true, long)]
+        status: bool,
+    },
     /// List device identifiers, source identifiers and available resolutions.
     Devices {
         /// Also discover AirScan devices on the local network.
