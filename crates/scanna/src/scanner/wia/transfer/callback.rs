@@ -34,14 +34,16 @@ impl IWiaTransferCallback_Impl for Callback_Impl {
         // WIA supplies the parameters for the duration of this callback.
         let params = unsafe { params.as_ref() };
         if params.is_some_and(|params| params.lMessage == WIA_TRANSFER_MSG_END_OF_STREAM as i32) {
-            let path = self
-                .streams
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .complete();
+            let (path, first) = {
+                let mut streams = self
+                    .streams
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                (streams.complete(), streams.next_face())
+            };
             if let Some(path) = path {
-                if self.preview.observes_pages() {
-                    let batch = crate::document::ImportBatch::from_paths(vec![path.clone()]);
+                if self.preview.observes_pages() && first.is_some() {
+                    let batch = crate::document::ImportBatch::from_paths(vec![path]);
                     if batch.failures.is_empty() && !batch.pages.is_empty() {
                         for page in &batch.pages {
                             self.preview.completed(page);
@@ -52,8 +54,7 @@ impl IWiaTransferCallback_Impl for Callback_Impl {
                         self.streams
                             .lock()
                             .unwrap_or_else(std::sync::PoisonError::into_inner)
-                            .decoded
-                            .insert(path, batch);
+                            .published(batch);
                     } else {
                         // A driver may retain an exclusive file lock until Download returns.
                         self.preview.finish_page(|| None);
@@ -106,6 +107,66 @@ mod tests {
     use super::*;
     use crate::scanner::wia::apartment::Apartment;
     use image::{DynamicImage, ImageFormat, Rgb, RgbImage};
+
+    #[test]
+    fn a_locked_front_stream_defers_the_back_until_both_can_be_published_in_order() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let _apartment = Apartment::initialize().unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let streams = Arc::new(Mutex::new(Streams::new(directory.path().to_owned())));
+        let (send, receive) = std::sync::mpsc::channel();
+        let preview = ScanPreview::new(|_| {}).on_page(move |page| {
+            send.send(page.dimensions()).unwrap();
+        });
+        let callback: IWiaTransferCallback = Callback {
+            streams: streams.clone(),
+            cancel: Arc::new(AtomicBool::new(false)),
+            preview: preview.clone(),
+        }
+        .into();
+        let mut locked = None;
+        for width in [3, 5, 7, 9] {
+            let path = streams.lock().unwrap().next_path();
+            RgbImage::new(width, 2).save(&path).unwrap();
+            if width == 7 {
+                locked = Some(
+                    std::fs::OpenOptions::new()
+                        .read(true)
+                        .share_mode(0)
+                        .open(&path)
+                        .unwrap(),
+                );
+            }
+            streams.lock().unwrap().begin(path);
+            // The input parameters remain alive for the entire synchronous callback.
+            unsafe {
+                callback
+                    .TransferCallback(
+                        0,
+                        &WiaTransferParams {
+                            lMessage: WIA_TRANSFER_MSG_END_OF_STREAM as i32,
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap();
+            }
+        }
+        assert_eq!(receive.try_iter().collect::<Vec<_>>(), [[3, 2], [5, 2]]);
+        drop(locked);
+        let (paths, decoded) = {
+            let mut streams = streams.lock().unwrap();
+            (streams.paths(false), std::mem::take(&mut streams.decoded))
+        };
+        let batch = super::super::collect(paths, decoded, &preview);
+        assert!(batch.failures.is_empty());
+        assert_eq!(receive.try_iter().collect::<Vec<_>>(), [[7, 2], [9, 2]]);
+        assert!(batch.pages.iter().map(crate::Page::dimensions).eq([
+            [3, 2],
+            [5, 2],
+            [7, 2],
+            [9, 2]
+        ]));
+    }
 
     #[test]
     fn publishes_real_pixels_while_driver_still_owns_preallocated_stream() {

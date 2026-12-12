@@ -1,11 +1,12 @@
 use crate::document::ImportBatch;
-use std::{collections::HashMap, path::PathBuf};
+use std::path::PathBuf;
 
 pub(super) struct Streams {
     folder: PathBuf,
     paths: Vec<PathBuf>,
     complete: usize,
-    pub(super) decoded: HashMap<PathBuf, ImportBatch>,
+    pub(super) decoded: Vec<ImportBatch>,
+    published: usize,
 }
 
 impl Streams {
@@ -14,7 +15,8 @@ impl Streams {
             folder,
             paths: Vec::new(),
             complete: 0,
-            decoded: HashMap::new(),
+            decoded: Vec::new(),
+            published: 0,
         }
     }
 
@@ -33,6 +35,16 @@ impl Streams {
         }
         self.complete = self.paths.len();
         self.paths.last().cloned()
+    }
+
+    // A locked stream defers every later callback until Download releases the files.
+    pub(super) fn next_face(&self) -> Option<usize> {
+        (self.complete == self.decoded.len() + 1).then_some(self.published)
+    }
+
+    pub(super) fn published(&mut self, batch: ImportBatch) {
+        self.published += batch.pages.len();
+        self.decoded.push(batch);
     }
 
     pub(super) fn paths(&self, success: bool) -> Vec<PathBuf> {

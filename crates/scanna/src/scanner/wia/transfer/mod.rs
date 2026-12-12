@@ -100,15 +100,29 @@ pub(in crate::scanner) fn acquire(
         issue = Some(ScannerError::EmptyScan);
     }
 
-    let mut decoded = std::mem::take(
+    let decoded = std::mem::take(
         &mut streams
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .decoded,
     );
+    let batch = collect(paths, decoded, &preview);
+    Ok(Acquisition {
+        batch,
+        issue,
+        canceled,
+    })
+}
+
+fn collect(
+    paths: Vec<std::path::PathBuf>,
+    decoded: Vec<ImportBatch>,
+    preview: &ScanPreview,
+) -> ImportBatch {
+    let mut decoded = decoded.into_iter();
     let mut batch = ImportBatch::default();
     for path in paths {
-        let mut scanned = decoded.remove(&path).unwrap_or_else(|| {
+        let mut scanned = decoded.next().unwrap_or_else(|| {
             let result = ImportBatch::from_paths(vec![path]);
             for page in &result.pages {
                 preview.completed(page);
@@ -118,9 +132,5 @@ pub(in crate::scanner) fn acquire(
         batch.pages.append(&mut scanned.pages);
         batch.failures.append(&mut scanned.failures);
     }
-    Ok(Acquisition {
-        batch,
-        issue,
-        canceled,
-    })
+    batch
 }
