@@ -29,7 +29,17 @@ mod defaults;
 pub(in crate::desktop) use defaults::READING_WINDOW;
 use defaults::*;
 
+// A bottom panel starts at its previous height. Reflow once when its contents change height.
+fn bottom_panel(ui: &mut egui::Ui, panel: egui::Panel, draw: impl FnOnce(&mut egui::Ui)) {
+    let edge = ui.available_rect_before_wrap().bottom();
+    let shown = panel.show_separator_line(false).show(ui, draw);
+    if (shown.response.rect.bottom() - edge).abs() > 0.5 && ui.ctx().current_pass_index() == 0 {
+        ui.ctx().request_discard("Bottom panel height changed");
+    }
+}
+
 pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
+    workspace.refresh_scan(ui.ctx());
     let active = workspace.worker.is_none();
     egui::Panel::top("title-bar")
         .show_separator_line(false)
@@ -43,10 +53,10 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
         .show_separator_line(false)
         .frame(theme::bar(ui.ctx(), HEADER_MARGIN))
         .show(ui, |ui| chrome::toolbar(workspace, ui, active));
-    egui::Panel::bottom("status")
-        .show_separator_line(false)
-        .frame(theme::bar(ui.ctx(), STATUS_MARGIN).fill(theme::palette(ui.ctx()).title))
-        .show(ui, |ui| chrome::status(workspace, ui));
+    let status = theme::bar(ui.ctx(), STATUS_MARGIN).fill(theme::palette(ui.ctx()).title);
+    bottom_panel(ui, egui::Panel::bottom("status").frame(status), |ui| {
+        chrome::status(workspace, ui)
+    });
     let scanner_width = if ui.available_width() < COMPACT_WINDOW_WIDTH {
         COMPACT_SCANNER_WIDTH
     } else {
@@ -60,10 +70,8 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
         .size_range(COMPACT_SCANNER_WIDTH..=max_width)
         .frame(theme::panel(ui.ctx()))
         .show(ui, |ui| peripherals::scan::draw(workspace, ui));
-    egui::Panel::bottom("document-pages")
-        .show_separator_line(false)
-        .frame(theme::bar(ui.ctx(), STRIP_MARGIN))
-        .show(ui, |ui| pages::draw(workspace, ui, active));
+    let strip = egui::Panel::bottom("document-pages").frame(theme::bar(ui.ctx(), STRIP_MARGIN));
+    bottom_panel(ui, strip, |ui| pages::draw(workspace, ui, active));
     egui::CentralPanel::default()
         .frame(
             egui::Frame::new()

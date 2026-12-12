@@ -13,10 +13,8 @@ use crate::{
 pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
     let active = !workspace.scanner_busy() && scanner::AVAILABLE;
     let settings_enabled = active && workspace.scanner.series_pages().is_none();
-    egui::Panel::bottom("scan-actions")
-        .frame(egui::Frame::NONE)
-        .show_separator_line(false)
-        .show(ui, |ui| actions(workspace, ui, active));
+    let panel = egui::Panel::bottom("scan-actions").frame(egui::Frame::NONE);
+    super::super::bottom_panel(ui, panel, |ui| actions(workspace, ui, active));
     ui.horizontal(|ui| {
         if theme::tab(ui, !workspace.edits.adjusting, "Capture").clicked() {
             workspace.edits.adjusting = false;
