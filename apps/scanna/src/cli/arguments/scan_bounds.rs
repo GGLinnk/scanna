@@ -51,6 +51,16 @@ impl std::str::FromStr for ScanBounds {
             return Ok(Self::Pixels([pixel(left)?, pixel(top)?, width, height]));
         }
         let millimeters = |s: &str| s.parse().map_err(|_| "Use distances in millimeters");
+        let length = |s: &str| {
+            if s == "max" {
+                Ok(ScanArea::TO_EDGE)
+            } else {
+                let value = millimeters(s)?;
+                (value < ScanArea::TO_EDGE)
+                    .then_some(value)
+                    .ok_or("Use a finite length or max")
+            }
+        };
         let sheet = |s: &str| {
             let name = s.strip_suffix("-landscape").unwrap_or(s);
             let paper = super::paper(name)
@@ -74,8 +84,8 @@ impl std::str::FromStr for ScanBounds {
             [left, top, width, height] => ScanArea {
                 left: millimeters(left)?,
                 top: millimeters(top)?,
-                width: millimeters(width)?,
-                height: millimeters(height)?,
+                width: length(width)?,
+                height: length(height)?,
             },
             _ => return Err("Use a sheet size or left,top,width,height"),
         };

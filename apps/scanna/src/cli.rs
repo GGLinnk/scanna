@@ -404,6 +404,8 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
         Some(Command::Scan(arguments::ScanArgs {
             device,
             scan_area,
+            scan_width,
+            scan_height,
             full_bed,
             source,
             dpi,
@@ -444,6 +446,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             options.check_scan_destination(&profile)?;
             let job = capture::Capture {
                 area: scan_area,
+                lengths: [scan_width, scan_height],
                 page_limit: pages,
                 back: back_side(options.rotate_backs),
                 skip_blank_backs: options.skip_blank_backs,

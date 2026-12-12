@@ -1,4 +1,4 @@
-use super::{Options, ScanBounds};
+use super::{Options, ScanBounds, ScanLength};
 use clap::Args;
 
 #[derive(Args)]
@@ -15,6 +15,22 @@ pub(crate) struct ScanArgs {
         value_name = "AREA"
     )]
     pub scan_area: Option<ScanBounds>,
+    /// Override scan width with a pixel count, a length such as 80mm or max for the source edge.
+    #[arg(
+        env = "SCANNA_SCAN_WIDTH",
+        hide_env_values = true,
+        long,
+        value_name = "LENGTH"
+    )]
+    pub scan_width: Option<ScanLength>,
+    /// Override scan height with a pixel count, a length such as 80mm or max for the source edge.
+    #[arg(
+        env = "SCANNA_SCAN_HEIGHT",
+        hide_env_values = true,
+        long,
+        value_name = "LENGTH"
+    )]
+    pub scan_height: Option<ScanLength>,
     /// Ignore any saved physical scanner bounds for this scan.
     #[arg(
         env = "SCANNA_FULL_BED",

@@ -6,6 +6,8 @@ mod scan;
 pub(super) use scan::ScanArgs;
 mod scan_bounds;
 pub(super) use scan_bounds::ScanBounds;
+mod scan_length;
+pub(super) use scan_length::ScanLength;
 mod read;
 pub(super) use read::ReadArgs;
 mod onnx;
