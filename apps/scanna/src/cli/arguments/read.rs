@@ -72,6 +72,14 @@ pub(crate) struct ReadArgs {
         conflicts_with = "detection"
     )]
     pub lang: Option<String>,
+    /// Emit editable JSON lines for convert --ocr-edits.
+    #[arg(
+        long,
+        env = "SCANNA_READ_REVIEW",
+        hide_env_values = true,
+        conflicts_with = "json"
+    )]
+    pub review: bool,
     /// Emit one JSON record with rotation and word boxes per output view.
     #[arg(env = "SCANNA_READ_JSON", hide_env_values = true, long)]
     pub json: bool,

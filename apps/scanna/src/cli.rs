@@ -9,6 +9,7 @@ mod package;
 mod password;
 mod placement;
 mod print;
+mod review;
 
 use anyhow::{Context, Result, bail};
 use arguments::Options;
@@ -196,6 +197,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             engine,
             tesseract,
             lang,
+            review,
             json,
         })) => {
             let mut pages = import(images)?;
@@ -231,6 +233,9 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                     settings.engine()?
                 }
             };
+            if review {
+                return review::write(&engine, &views);
+            }
             for result in engine.read_views(&views) {
                 let layer = result?;
                 if json {
@@ -288,6 +293,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
         Some(Command::Convert(arguments::ConvertArgs {
             images,
             page_region,
+            ocr_edits,
             input_group,
             select_group,
             select_pages,
@@ -326,6 +332,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 password.as_ref().map(|p| p.as_str()),
                 None,
                 None,
+                ocr_edits.as_deref(),
             )
         }
         Some(Command::Scan(arguments::ScanArgs {
@@ -385,6 +392,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                     password.as_ref().map(|p| p.as_str()),
                     Some(&capture::Completion::Complete),
                     edit.as_ref(),
+                    None,
                 )
             })?;
             if job.batches.is_some() && pages.is_empty() {
@@ -410,6 +418,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 password.as_ref().map(|p| p.as_str()),
                 Some(&completion),
                 edit.as_ref(),
+                None,
             );
             if let capture::Completion::Failed(error) = completion {
                 let message = match saved {
@@ -589,6 +598,7 @@ impl Options {
         password: Option<&str>,
         capture: Option<&capture::Completion>,
         edit: Option<&placement::ScanEdit>,
+        corrections: Option<&Path>,
     ) -> Result<()> {
         if pages.is_empty() {
             bail!("No pages remain after processing");
@@ -597,6 +607,9 @@ impl Options {
             for _ in 0..self.adjustments.rotate / 90 {
                 page.rotate(true);
             }
+        }
+        if let Some(path) = corrections {
+            review::apply(path, self.output.as_deref(), profile, &mut pages)?;
         }
         // Only newly scanned pages receive the acquisition rotation.
         if let Some(edit) = edit

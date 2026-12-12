@@ -7,6 +7,14 @@ use std::path::PathBuf;
 pub(crate) struct ConvertArgs {
     #[arg(env = "SCANNA_CONVERT_IMAGES", hide_env_values = true, required = true)]
     pub images: Vec<PathBuf>,
+    /// Apply corrected JSON lines from read --review to searchable PDF or text output.
+    #[arg(
+        long,
+        env = "SCANNA_OCR_EDITS",
+        hide_env_values = true,
+        value_name = "FILE"
+    )]
+    pub ocr_edits: Option<PathBuf>,
     /// Override the default crops on one original input page. Repeat in output order.
     #[arg(
         long,
