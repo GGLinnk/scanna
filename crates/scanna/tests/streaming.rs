@@ -189,3 +189,114 @@ fn rejected_sheet_boundaries_never_reach_the_consumer() {
     assert!(matches!(report, Err(ScannerError::PageLimit)));
     assert!(!invoked);
 }
+
+#[test]
+fn copies_are_committed_in_area_order_while_the_feeder_is_still_running() {
+    use scanna::{ImportBatch, PageCopies};
+    let root = tempfile::tempdir().unwrap();
+    let occupied = root.path().join("Scan 0001");
+    std::fs::write(&occupied, b"preserve").unwrap();
+    let mut profile = ScanProfile {
+        request: Some(duplex()),
+        regions: Page::BOOK_SPREAD.to_vec(),
+        group: "Private name".into(),
+        ..Default::default()
+    };
+    profile.request.as_mut().unwrap().page_limit = Some(4);
+    profile.cleanup.pixel_crop = Some([40, 20, 200, 125]);
+    profile.export.after_save = Some(root.path().join("absent-program.exe"));
+    let copies = PageCopies::new(root.path(), ExportFormat::Tiff).unwrap();
+    let (progress, seen) = mpsc::channel();
+    let events = ScanPreview::new(|_| {}).on_page(move |page| {
+        progress.send(page.sheet_side()).unwrap();
+    });
+    let (events, task) = copies.attach(&profile, events).unwrap();
+    let held = events.clone();
+    let first = root.path().join("Scan 0002/Page 0001.tiff");
+    let mut processed = Vec::new();
+    let report = profile
+        .acquire_with_pages(
+            DuplexBack::Rotate180,
+            Arc::default(),
+            events,
+            |number, page| {
+                assert_eq!(seen.try_recv().unwrap(), page.sheet_side());
+                if number == 3 {
+                    // With one waiting side, acceptance of side three requires side one on disk.
+                    assert_eq!(image::image_dimensions(&first).unwrap(), (200, 125));
+                }
+                profile.process_into(vec![page], &mut processed).unwrap();
+            },
+        )
+        .unwrap();
+    assert_eq!(report.delivered, 4);
+    let paths = task.finish().unwrap();
+    drop(held);
+    assert_eq!(paths.len(), 8);
+    assert_eq!(paths[0], first);
+    assert_eq!(paths[7], root.path().join("Scan 0002/Page 0008.tiff"));
+    let read = ImportBatch::from_paths(paths);
+    assert!(read.failures.is_empty());
+    assert_eq!(read.pages.len(), processed.len());
+    for (copy, view) in read.pages.iter().zip(processed) {
+        assert_eq!(copy.group(), None);
+        assert_eq!(copy.sheet_side(), view.sheet_side());
+        assert_eq!(copy.dpi(), view.dpi());
+        assert_eq!(copy.render().unwrap(), view.render().unwrap());
+    }
+    assert_eq!(std::fs::read(occupied).unwrap(), b"preserve");
+}
+
+#[test]
+fn copy_errors_leave_the_first_valid_area_on_disk_and_previews_never_write() {
+    let root = tempfile::tempdir().unwrap();
+    let mut profile = ScanProfile {
+        request: Some(duplex()),
+        regions: vec![[0., 0., 0.9, 1.], [0.9, 0., 1., 1.]],
+        ..Default::default()
+    };
+    profile.request.as_mut().unwrap().page_limit = Some(2);
+    profile.cleanup.pixel_crop = Some([0, 0, 500, 500]);
+    assert!(scanna::PageCopies::new(root.path(), ExportFormat::Pdf).is_err());
+    let copies = scanna::PageCopies::new(root.path(), ExportFormat::Png).unwrap();
+    let (preview, writer) = copies.attach(&profile, ScanPreview::new(|_| {})).unwrap();
+    let capture = profile.acquire(Arc::default(), preview).unwrap();
+    assert_eq!(capture.batch.pages.len(), 2);
+    let failure = writer.finish().unwrap_err();
+    assert_eq!(failure.committed.len(), 1);
+    assert_eq!(
+        image::image_dimensions(&failure.committed[0]).unwrap(),
+        (500, 500)
+    );
+    profile.request.as_mut().unwrap().preview = true;
+    assert!(copies.attach(&profile, ScanPreview::new(|_| {})).is_err());
+    assert_eq!(root.path().read_dir().unwrap().count(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_cannot_redirect_the_next_scan_into_another_folder() {
+    let folder = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let mut request = duplex();
+    request.page_limit = Some(2);
+    let profile = ScanProfile {
+        request: Some(request),
+        ..Default::default()
+    };
+    let copies = scanna::PageCopies::new(folder.path(), ExportFormat::Png).unwrap();
+    let scan = || {
+        let (preview, task) = copies.attach(&profile, ScanPreview::new(|_| {})).unwrap();
+        let report = profile.acquire(Arc::default(), preview).unwrap();
+        assert_eq!(report.batch.pages.len(), 2);
+        task.finish()
+    };
+    let saved = scan().unwrap();
+    let original = saved[0].parent().unwrap();
+    let previous = folder.path().join("original");
+    std::fs::rename(original, &previous).unwrap();
+    std::os::unix::fs::symlink(other.path(), original).unwrap();
+    assert!(scan().unwrap_err().committed.is_empty());
+    assert_eq!(other.path().read_dir().unwrap().count(), 0);
+    assert_eq!(previous.read_dir().unwrap().count(), 2);
+}
