@@ -120,3 +120,26 @@ fn an_unwinding_observer_cannot_discard_confirmed_pages_or_replay_them() {
     }
     assert!(task.finished() && task.poll().is_none());
 }
+
+#[test]
+fn the_unbounded_axis_tracks_each_tiff_page_after_its_own_offset() {
+    let temp = tempfile::tempdir().unwrap();
+    let device = input(&temp.path().join("Sizes.tiff"));
+    let mut scan = request(&device, false);
+    scan.area = Some(ScanArea {
+        left: 1.,
+        top: 2.,
+        height: 3.,
+        ..ScanArea::FULL
+    });
+    assert_eq!(scan.area_pixels().unwrap(), None);
+    let result = scanner::acquire(scan, Arc::default(), ScanPreview::new(|_| {})).unwrap();
+    assert!(result.issue.is_none());
+    assert_eq!(result.batch.pages.len(), 3);
+    for (page, width) in result.batch.pages.iter().zip([110, 100, 20]) {
+        assert_eq!(page.dimensions(), [width, 30]);
+        let pixels = page.render().unwrap().into_luma8();
+        assert_eq!(pixels.get_pixel(0, 0)[0], 10);
+        assert_eq!(pixels.get_pixel(width - 1, 29)[0], (width + 9) as u8);
+    }
+}
