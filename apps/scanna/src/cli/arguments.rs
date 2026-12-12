@@ -61,6 +61,42 @@ pub(crate) enum Command {
         #[command(flatten)]
         options: Options,
     },
+    /// Recognize printed text locally and optionally return word coordinates.
+    Read {
+        #[arg(required = true)]
+        images: Vec<PathBuf>,
+        /// Use this trusted ONNX detector with a matching recognition model.
+        #[arg(long, requires = "recognition")]
+        detection: Option<PathBuf>,
+        /// Use this trusted ONNX recognition model.
+        #[arg(long, requires = "detection")]
+        recognition: Option<PathBuf>,
+        /// Emit the rotation and word boxes as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Analyze one local image with a trusted ONNX image model.
+    Onnx {
+        image: PathBuf,
+        #[arg(long)]
+        model: PathBuf,
+        #[arg(long, default_value="auto",value_parser=["auto","nchw","nhwc"])]
+        layout: String,
+        #[arg(long,default_value="zero-to-one",value_parser=["zero-to-one","minus-one-to-one","raw","imagenet"])]
+        normalization: String,
+        #[arg(long)]
+        input_name: Option<String>,
+        #[arg(long)]
+        output_name: Option<String>,
+        /// Override dynamic input dimensions.
+        #[arg(long, requires = "height")]
+        width: Option<u32>,
+        #[arg(long, requires = "width")]
+        height: Option<u32>,
+        /// Maximum values returned for each output.
+        #[arg(long, default_value_t = 16)]
+        limit: usize,
+    },
     /// Process local images in the specified order.
     Convert {
         #[arg(required = true)]
@@ -94,7 +130,7 @@ pub(crate) struct Options {
     #[arg(long, conflicts_with = "print_to")]
     pub folder: Option<PathBuf>,
     /// Encoder for folder output. A saved profile supplies the default.
-    #[arg(long, requires="folder",value_parser=["pdf","png","jpeg","tiff","bmp","webp","gif","txt"])]
+    #[arg(long, requires="folder",value_parser=["pdf","png","jpeg","tiff","bmp","webp","gif","jxl","txt"])]
     pub format: Option<String>,
     /// Filename template for folder output.
     #[arg(long, requires = "folder")]
@@ -111,7 +147,7 @@ pub(crate) struct Options {
     #[arg(long, requires = "folder")]
     pub max_pages: Option<usize>,
     /// Also save each batch in this format. Repeat for multiple formats.
-    #[arg(long,requires="folder",value_parser=["pdf","png","jpeg","tiff","bmp","webp","gif","txt"])]
+    #[arg(long,requires="folder",value_parser=["pdf","png","jpeg","tiff","bmp","webp","gif","jxl","txt"])]
     pub also: Vec<String>,
     /// Native printer queue name.
     #[arg(long)]

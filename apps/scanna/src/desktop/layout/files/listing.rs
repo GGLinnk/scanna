@@ -51,6 +51,7 @@ impl Entry {
             .and_then(|e| e.to_str())
             .unwrap_or_default();
         match mode {
+            FileMode::Model(_) => ext.eq_ignore_ascii_case("onnx"),
             FileMode::Import => IMAGE_EXTENSIONS.iter().any(|e| e.eq_ignore_ascii_case(ext)),
             FileMode::Export(format, ..) => scanna::ExportFormat::from_path(&self.path)
                 .is_ok_and(|f| f.extension() == format.extension()),

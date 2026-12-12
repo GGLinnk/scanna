@@ -32,6 +32,8 @@ pub(super) enum Command {
     Later,
     Process,
     Read,
+    Analyze,
+    Details,
     Fit,
     Bed,
     Page,
@@ -72,6 +74,8 @@ impl Command {
             Later => (command, Key::ArrowRight),
             Process => (command, Key::E),
             Read => (shift, Key::T),
+            Analyze => (shift, Key::I),
+            Details => (shift, Key::D),
             Fit => (command, Key::Num0),
             Bed => (command, Key::B),
             Page => (command, Key::L),
@@ -97,8 +101,8 @@ impl Command {
             return false;
         }
         match self {
-            Export | ExportGroups | Protect | Print | Remove | Left | Right | Read | Page
-            | Group | SelectAll => has,
+            Export | ExportGroups | Protect | Print | Remove | Left | Right | Read | Analyze
+            | Page | Group | SelectAll => has,
             Earlier | Previous => w.document.selection().is_some_and(|i| i > 0),
             Later | Next => w
                 .document
@@ -114,6 +118,7 @@ impl Command {
             }
             Finish => series,
             Cancel => false,
+            Details => !w.status.details.is_empty(),
             Refresh | Network | Sample | Profiles => !series && !w.scanner_busy(),
             Insert | Rescan => {
                 has && !series
@@ -178,6 +183,13 @@ impl Command {
             Later => w.move_page(1),
             Process => w.edits.adjusting = !w.edits.adjusting,
             Read => w.recognize(ctx),
+            Analyze => w.analyze(ctx),
+            Details => {
+                if w.show_details {
+                    super::super::focus(ctx, "Operation details");
+                }
+                w.show_details = true;
+            }
             Fit => w.canvas.fit(),
             Bed | Page => w.show_scanner_preview(self == Bed),
             Next | Previous => {

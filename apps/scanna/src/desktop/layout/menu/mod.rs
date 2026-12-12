@@ -58,6 +58,7 @@ const MENUS: [(&str, Key, &[Entry]); 5] = [
             ("Rescan page", Key::S, Rescan),
             ("Adjustments", Key::A, Process),
             ("Read text", Key::T, Read),
+            ("Analyze page", Key::Z, Analyze),
         ],
     ),
     (
@@ -69,6 +70,7 @@ const MENUS: [(&str, Key, &[Entry]); 5] = [
             ("Current page", Key::C, Page),
             ("Previous page", Key::P, Previous),
             ("Next page", Key::N, Next),
+            ("Operation details", Key::E, Details),
             (
                 "System theme",
                 Key::Y,

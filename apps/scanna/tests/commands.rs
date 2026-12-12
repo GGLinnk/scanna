@@ -161,3 +161,55 @@ fn invalid_capture_protects_existing_output_and_a_password_is_not_logged() {
     .unwrap();
     assert_eq!(pdf.get_pages().len(), 1);
 }
+
+#[test]
+fn local_inference_and_word_coordinates_use_explicit_models() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/scanna/assets");
+    let result = run(
+        &root,
+        &[
+            "onnx",
+            "sample.png",
+            "--model",
+            "ocr/text-detection.onnx",
+            "--layout",
+            "nchw",
+            "--width",
+            "128",
+            "--height",
+            "96",
+            "--limit",
+            "3",
+        ],
+        b"",
+    );
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let data: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(data[0]["values"].as_array().unwrap().len(), 3);
+    let result = run(
+        &root,
+        &[
+            "read",
+            "sample.png",
+            "--detection",
+            "ocr/text-detection.onnx",
+            "--recognition",
+            "ocr/text-recognition.onnx",
+            "--json",
+        ],
+        b"",
+    );
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let data: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(data["turns"], 0);
+    assert_eq!(data["lines"][0][0]["text"], "Scanna");
+    assert_eq!(data["lines"][0][0]["bounds"].as_array().unwrap().len(), 4);
+}

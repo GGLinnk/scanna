@@ -45,6 +45,7 @@ pub struct Workspace {
     pub(super) status: Status,
     pub(super) canvas: layout::CanvasView,
     pub(super) show_scan_preview: bool,
+    pub(super) analysis: layout::Analysis,
     pub(super) files: Option<layout::FilePicker>,
     pub(super) protection: Option<layout::Protection>,
     pub(super) last_folder: Option<PathBuf>,
@@ -83,6 +84,11 @@ impl Workspace {
     /// Sets the initial directory for the next file window.
     pub fn set_file_directory(&mut self, directory: PathBuf) {
         self.last_folder = Some(directory);
+    }
+
+    /// Returns the most recent JSON output or diagnostic from the page analysis window.
+    pub fn analysis_result(&self) -> &str {
+        &self.analysis.result
     }
 
     /// Returns the current document without exposing mutable UI state.
@@ -137,6 +143,7 @@ impl Workspace {
             canvas: layout::CanvasView::default(),
             show_scan_preview: true,
             files: None,
+            analysis: Default::default(),
             protection: None,
             last_folder: None,
             show_details: false,

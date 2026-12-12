@@ -11,11 +11,12 @@ use scanna::{ExportFormat, Page, ScanProfile};
 use std::path::PathBuf;
 
 const IMAGE_EXTENSIONS: &[&str] = &[
-    "png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff", "gif", "pbm", "pgm", "ppm", "pam",
+    "png", "jpg", "jpeg", "webp", "jxl", "bmp", "tif", "tiff", "gif", "pbm", "pgm", "ppm", "pam",
 ];
 
 pub(in crate::desktop) enum FileMode {
     Import,
+    Model(super::analysis::ModelFile),
     Folder,
     Export(ExportFormat, Vec<Page>, Option<zeroize::Zeroizing<String>>),
     Batch(Vec<Page>, Box<ScanProfile>, String),
@@ -24,6 +25,7 @@ pub(in crate::desktop) enum FileMode {
 impl FileMode {
     fn title(&self) -> &'static str {
         match self {
+            Self::Model(_) => "Open ONNX model",
             Self::Import => "Import images",
             Self::Folder => "Automatic output folder",
             Self::Batch(..) => "Export to folder",
@@ -157,6 +159,10 @@ impl Workspace {
             _ => path.parent().map(|dir| dir.to_owned()),
         };
         let operation = match mode {
+            FileMode::Model(target) => {
+                self.select_model(target, path);
+                return;
+            }
             FileMode::Import => Operation::Import(paths),
             FileMode::Folder => {
                 self.scanner.options.output.directory = path;

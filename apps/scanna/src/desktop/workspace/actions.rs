@@ -57,6 +57,16 @@ impl Workspace {
     pub(super) fn finish(&mut self, outcome: Outcome, ctx: &egui::Context) {
         match outcome {
             Outcome::Adjusted(result) => self.finish_adjustments(result, ctx),
+            Outcome::Analyzed(result) => match result {
+                Ok(data) => {
+                    self.analysis.result = data;
+                    self.status = Status::success("Analysis complete.");
+                }
+                Err(error) => {
+                    self.analysis.result = format!("{error:#}");
+                    self.status = Status::failure("Analysis failed.", error.as_ref());
+                }
+            },
             Outcome::Recognized(result) => match result {
                 Ok(text) => {
                     self.edits.text = Some(text);

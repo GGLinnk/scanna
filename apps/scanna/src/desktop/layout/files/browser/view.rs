@@ -107,7 +107,11 @@ impl Browser {
                 self.current = None;
             }
             let down = ui.input(|i| i.key_pressed(Key::ArrowDown));
-            if down || ui.input(|i| i.key_pressed(Key::ArrowUp)) {
+            let home = ui.input(|i| i.key_pressed(Key::Home));
+            if home || ui.input(|i| i.key_pressed(Key::End)) {
+                self.select(if home { 0 } else { self.visible.len() - 1 }, mods, mode);
+                scroll = true;
+            } else if down || ui.input(|i| i.key_pressed(Key::ArrowUp)) {
                 let row = self.current.map_or(0, |row| {
                     if down {
                         (row + 1).min(self.visible.len() - 1)
@@ -215,6 +219,9 @@ impl Browser {
                         }
                     });
                 }
+                FileMode::Model(_) => {
+                    ui.label(theme::muted("Select one trusted ONNX model."));
+                }
                 FileMode::Import => {
                     ui.label(theme::muted(format!(
                         "{} selected   ·   Shift-click for a range",
@@ -233,7 +240,7 @@ impl Browser {
             "Replace file"
         } else {
             match mode {
-                FileMode::Import => "Open",
+                FileMode::Import | FileMode::Model(_) => "Open",
                 FileMode::Export(..) if self.folder().is_some() => "Open folder",
                 FileMode::Export(..) => "Save",
                 FileMode::Folder | FileMode::Batch(..) => "Choose folder",

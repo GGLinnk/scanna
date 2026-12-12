@@ -13,6 +13,7 @@ type Exported = (PathBuf, Option<Vec<crate::document::Page>>);
 
 pub(in crate::desktop) enum Outcome {
     Adjusted(AdjustmentResult),
+    Analyzed(anyhow::Result<String>),
     Recognized(Result<String, DocumentError>),
     Network(Result<Vec<Scanner>, ScannerError>),
     BatchExport(Result<Vec<PathBuf>, DocumentError>),

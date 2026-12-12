@@ -166,13 +166,16 @@ impl Browser {
             return None;
         }
         if let Some(folder) = self.folder()
-            && matches!(mode, FileMode::Import | FileMode::Export(..))
+            && matches!(
+                mode,
+                FileMode::Import | FileMode::Model(_) | FileMode::Export(..)
+            )
         {
             self.load(folder, false, ctx);
             return None;
         }
         match mode {
-            FileMode::Import => {
+            FileMode::Import | FileMode::Model(_) => {
                 let paths: Vec<_> = self
                     .selection
                     .iter()
@@ -181,7 +184,7 @@ impl Browser {
                     .map(|entry| entry.path.clone())
                     .collect();
                 if paths.is_empty() {
-                    self.message = "Select one or more images.".into();
+                    self.message = "Choose a file to open.".into();
                     None
                 } else {
                     Some((paths, false))

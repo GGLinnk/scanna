@@ -61,6 +61,62 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             println!("{}", ProfileStore::path()?.display());
             Ok(())
         }
+        Some(Command::Read {
+            images,
+            detection,
+            recognition,
+            json,
+        }) => {
+            let engine = match (detection, recognition) {
+                (Some(d), Some(r)) => scanna::LocalOcr::from_files(&d, &r)?,
+                _ => scanna::LocalOcr::new()?,
+            };
+            for page in import(images)? {
+                let layer = engine.read(&page)?;
+                if json {
+                    println!("{}", serde_json::to_string(&layer)?);
+                } else {
+                    println!("{}", layer.text());
+                }
+            }
+            Ok(())
+        }
+        Some(Command::Onnx {
+            image,
+            model,
+            layout,
+            normalization,
+            input_name,
+            output_name,
+            width,
+            height,
+            limit,
+        }) => {
+            use scanna::inference::{ImageInput, ImageModel, Layout, Normalization};
+            let options = ImageInput {
+                layout: match layout.as_str() {
+                    "nchw" => Layout::ChannelsFirst,
+                    "nhwc" => Layout::ChannelsLast,
+                    _ => Layout::Auto,
+                },
+                normalization: match normalization.as_str() {
+                    "minus-one-to-one" => Normalization::Signed,
+                    "raw" => Normalization::Raw,
+                    "imagenet" => Normalization::ImageNet,
+                    _ => Normalization::Unit,
+                },
+                input_name,
+                output_name,
+                size: width.zip(height).map(|(w, h)| [w, h]),
+            };
+            let pages = import(vec![image])?;
+            let [page] = pages.as_slice() else {
+                bail!("Choose a single page for image analysis");
+            };
+            let result = ImageModel::open(&model)?.analyze(page, &options, limit)?;
+            println!("{}", serde_json::to_string(&result)?);
+            Ok(())
+        }
         Some(Command::Convert { images, options }) => {
             let profile = options.profile(false)?;
             let password = options.password(&profile)?;

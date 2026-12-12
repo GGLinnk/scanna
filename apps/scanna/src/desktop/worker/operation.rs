@@ -19,6 +19,7 @@ pub(in crate::desktop) enum Operation {
         cleanup: scanna::Cleanup,
     },
     Recognize(Vec<Page>),
+    Analyze(Box<(crate::desktop::layout::Models, Page)>),
     BatchExport {
         pages: Vec<Page>,
         profile: Box<scanna::ScanProfile>,
@@ -45,6 +46,7 @@ impl Operation {
     pub(super) fn label(&self) -> &'static str {
         match self {
             Self::Adjust { .. } => "Processing pages",
+            Self::Analyze(_) => "Running local image analysis",
             Self::Recognize(_) => "Reading text locally",
             Self::DiscoverNetwork => "Finding AirScan devices",
             Self::BatchExport { .. } => "Saving files",
@@ -71,6 +73,10 @@ impl Operation {
                         .map(|(index, page)| apply(&page).map(|p| (index, p)))
                         .collect()
                 }))
+            }
+            Self::Analyze(request) => {
+                let (models, page) = *request;
+                Outcome::Analyzed(models.run(page))
             }
             Self::Recognize(pages) => Outcome::Recognized((|| {
                 let engine = scanna::LocalOcr::new()?;

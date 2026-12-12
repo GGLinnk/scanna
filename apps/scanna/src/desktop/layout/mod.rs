@@ -1,3 +1,5 @@
+mod analysis;
+pub(in crate::desktop) use analysis::{Analysis, Models};
 mod auxiliary;
 mod protection;
 pub(in crate::desktop) use protection::Protection;
@@ -71,6 +73,7 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
     chrome::dialogs(workspace, ui);
     tools::dialogs(workspace, ui);
     protection::draw(workspace, ui);
+    analysis::draw(workspace, ui);
     peripherals::draw(workspace, ui);
     workspace.poll_files(ui);
 }
