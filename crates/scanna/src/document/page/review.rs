@@ -1,9 +1,10 @@
 //! Keep corrected words on their source view without changing other copies of the scan.
 
+mod spacing;
 mod text_revision;
 pub use text_revision::TextRevision;
 
-use super::{AreaIndex, DocumentError, Page, TextEditError};
+use super::{AreaIndex, Correction, DocumentError, Page, TextEditError};
 use crate::{LocalOcr, TextLayer};
 use sha2::{Digest, Sha256};
 use std::{collections::HashMap, sync::Arc};
@@ -27,7 +28,7 @@ impl LocalOcr {
     pub fn review(&self, page: &Page) -> Result<TextReview, DocumentError> {
         let source = page.active_view();
         let layer = match &source.correction {
-            Some(layer) => Arc::clone(layer),
+            Some(correction) => Arc::clone(&correction.edited),
             None => Arc::new(self.read(source)?),
         };
         Ok(TextReview {
@@ -81,7 +82,10 @@ impl TextReview {
     /// Applies edited words to one numbered output view.
     ///
     /// Use index zero for a page without numbered areas.
-    /// Keep the original line breaks and word count on each line.
+    /// Preserve the original line breaks.
+    /// A spelling change retains the word box.
+    /// Joining adjacent words covers both boxes.
+    /// Splitting a word estimates new boundaries by the number of graphemes per part.
     /// Leave a line empty to omit all its words.
     /// Whitespace between words is normalized to a single space.
     /// A successful change updates this review and the target without editing image pixels.
@@ -124,10 +128,21 @@ impl TextReview {
             return Ok(false);
         }
         let view = page.output_mut(area).ok_or(TextEditError::Changed)?;
+        let original = Arc::clone(self.original());
         self.layer = Arc::new(revised);
-        view.correction = Some(Arc::clone(&self.layer));
+        view.correction = Some(Correction {
+            original,
+            edited: Arc::clone(&self.layer),
+        });
         self.source = view.clone();
         Ok(true)
+    }
+
+    fn original(&self) -> &Arc<TextLayer> {
+        self.source
+            .correction
+            .as_ref()
+            .map_or(&self.layer, |edit| &edit.original)
     }
 
     fn revised(&self, text: &str) -> Result<TextLayer, TextEditError> {
@@ -146,15 +161,30 @@ impl TextReview {
                 words.clear();
                 continue;
             }
-            if input.split_whitespace().count() != words.len() {
-                return Err(TextEditError::WordCount {
+            if input
+                .split_whitespace()
+                .eq(words.iter().map(|word| word.text.as_str()))
+            {
+                continue;
+            }
+            let edits: Vec<_> = input.split_whitespace().collect();
+            let original = &self.original().lines[index];
+            *words = spacing::fit(original, &edits)
+                .or_else(|| {
+                    if words == original {
+                        None
+                    } else {
+                        spacing::fit(words, &edits)
+                    }
+                })
+                .ok_or(TextEditError::WordCount {
                     line,
-                    expected: words.len(),
-                });
-            }
-            for (word, corrected) in words.iter_mut().zip(input.split_whitespace()) {
-                corrected.clone_into(&mut word.text);
-            }
+                    expected: if words.is_empty() {
+                        original.len()
+                    } else {
+                        words.len()
+                    },
+                })?;
         }
         Ok(layer)
     }
@@ -163,7 +193,10 @@ impl TextReview {
 impl Page {
     /// Returns the correction on the active view, independent of the recognition cache.
     pub fn corrected_text(&self) -> Option<&TextLayer> {
-        self.active_view().correction.as_deref()
+        self.active_view()
+            .correction
+            .as_ref()
+            .map(|edit| edit.edited.as_ref())
     }
 
     /// Restores automatic recognition on one output view and reports whether it changed.
@@ -183,7 +216,10 @@ impl Page {
     pub(super) fn same_correction(&self, other: &Self) -> bool {
         match (&self.correction, &other.correction) {
             (None, None) => true,
-            (Some(left), Some(right)) => Arc::ptr_eq(left, right) || left == right,
+            (Some(left), Some(right)) => {
+                let same = |a: &Arc<TextLayer>, b: &Arc<TextLayer>| Arc::ptr_eq(a, b) || a == b;
+                same(&left.edited, &right.edited) && same(&left.original, &right.original)
+            }
             _ => false,
         }
     }

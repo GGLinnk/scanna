@@ -1,5 +1,7 @@
 mod areas;
 pub use areas::AreaIndex;
+mod correction;
+use correction::Correction;
 mod defaults;
 mod error;
 pub use error::TextEditError;
@@ -25,7 +27,7 @@ use defaults::{MAX_QUARTER_TURNS, PREVIEW_EDGE, THUMBNAIL_EDGE};
 pub struct Page {
     source: Arc<NamedTempFile>,
     history: Arc<text::History>,
-    correction: Option<Arc<super::TextLayer>>,
+    correction: Option<Correction>,
     name: String,
     group: Option<String>,
     pub(crate) series: Option<Arc<()>>,
@@ -359,8 +361,8 @@ impl Page {
         self.rotation_locked = true;
         let step = if clockwise { 1 } else { MAX_QUARTER_TURNS - 1 };
         self.quarter_turns = (self.quarter_turns + step) % MAX_QUARTER_TURNS;
-        if let Some(layer) = &mut self.correction {
-            let layer = Arc::make_mut(layer);
+        if let Some(correction) = &mut self.correction {
+            let layer = Arc::make_mut(&mut correction.edited);
             layer.turns = (layer.turns + MAX_QUARTER_TURNS - step) % MAX_QUARTER_TURNS;
         }
         self.paper_format = self.paper_format.rotated();
