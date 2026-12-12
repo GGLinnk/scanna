@@ -166,3 +166,38 @@ fn acquisition_limits_apply_before_processing_and_stop_page_callbacks() {
         assert!(!result.canceled && result.issue.is_none());
     }
 }
+
+#[test]
+fn the_same_physical_sheet_survives_preview_and_scan_at_different_resolutions() {
+    use scanna::{PaperFormat, ScanArea};
+    let device = Scanner::sample();
+    let source = &scanner::sources(&device).unwrap()[0];
+    let mut area = ScanArea::from_paper(PaperFormat::A6).unwrap().transposed();
+    area.left = 12.7;
+    area.top = 6.35;
+    for (preview, expected) in [(true, [48, 24, 559, 397]), (false, [150, 75, 1748, 1240])] {
+        let mut request = source
+            .request(&device, [Some(300), Some(3), None, None], preview)
+            .unwrap();
+        assert_eq!(request.area_pixels().unwrap(), None);
+        request.area = Some(area);
+        assert_eq!(request.area_pixels().unwrap(), Some(expected));
+        let result =
+            scanner::acquire(request.clone(), Arc::default(), ScanPreview::new(|_| {})).unwrap();
+        assert_eq!(
+            result.batch.pages[0].dimensions(),
+            [expected[2], expected[3]]
+        );
+        request.area = Some(area.transposed());
+        assert!(request.area_pixels().is_err());
+        assert!(
+            scanner::acquire(request.clone(), Arc::default(), ScanPreview::new(|_| {})).is_err()
+        );
+        request.scanner_id = "unopened".to_owned();
+        assert!(request.area_pixels().unwrap().is_some());
+        request.resolution = None;
+        assert_eq!(request.area_pixels().unwrap(), None);
+        request.area.as_mut().unwrap().width = 0.;
+        assert!(request.area_pixels().is_err());
+    }
+}
