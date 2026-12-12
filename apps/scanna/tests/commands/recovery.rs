@@ -351,3 +351,81 @@ fn a_stopped_export_names_the_encrypted_files_and_recovers_both_groups() {
     );
     assert_eq!(fs::read(folder.join("South")).unwrap(), b"blocked");
 }
+
+#[test]
+fn numbered_exports_report_the_actual_path_and_keep_encryption() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    for file in ["book.pdf", "book (2).pdf"] {
+        fs::write(root.join(file), b"previous").unwrap();
+    }
+    let scan = run(
+        root,
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--keep-both",
+            "-o",
+            "book.pdf",
+            "--password-stdin",
+        ],
+        b"fixture-password\n",
+    );
+    assert!(
+        scan.status.success(),
+        "{}",
+        String::from_utf8_lossy(&scan.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&scan.stdout).trim(), "book (3).pdf");
+    assert_eq!(encrypted_count(&root.join("book (3).pdf")), 1);
+    image::DynamicImage::new_luma8(8, 8)
+        .save(root.join("input.png"))
+        .unwrap();
+    for (command, saved) in [
+        (
+            vec!["convert", "--keep-both", "-o", "book.pdf", "input.png"],
+            "book (4).pdf",
+        ),
+        (
+            vec!["--keep-both", "--export", "book.pdf", "input.png"],
+            "book (5).pdf",
+        ),
+    ] {
+        let result = run(root, &command, b"");
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert_eq!(String::from_utf8_lossy(&result.stdout).trim(), saved);
+        assert_eq!(
+            Document::load(root.join(saved)).unwrap().get_pages().len(),
+            1
+        );
+    }
+    for args in [
+        vec!["--no-clobber", "--export", "book.pdf", "input.png"],
+        vec![
+            "convert",
+            "--no-clobber",
+            "--keep-both",
+            "-o",
+            "book.pdf",
+            "input.png",
+        ],
+        vec![
+            "--no-clobber",
+            "--keep-both",
+            "--export",
+            "book.pdf",
+            "input.png",
+        ],
+    ] {
+        assert!(!run(root, &args, b"").status.success());
+    }
+    for file in ["book.pdf", "book (2).pdf"] {
+        assert_eq!(fs::read(root.join(file)).unwrap(), b"previous");
+    }
+    assert_eq!(root.read_dir().unwrap().count(), 6);
+}

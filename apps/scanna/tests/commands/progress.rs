@@ -102,8 +102,8 @@ fn progress_from_the_environment_keeps_counting_across_batches() {
     }
 }
 
-fn without_diagnostics(root: &Path, input: &[u8]) {
-    let mut child = support::client()
+fn manual_series(root: &Path) -> std::process::Child {
+    support::client()
         .current_dir(root)
         .args([
             "scan",
@@ -121,7 +121,48 @@ fn without_diagnostics(root: &Path, input: &[u8]) {
         .stderr(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
-        .unwrap();
+        .unwrap()
+}
+
+#[test]
+fn an_edit_between_scans_keeps_the_external_copy_and_both_completed_pages() {
+    use std::{
+        fs,
+        io::{BufRead, BufReader},
+    };
+
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("both.pdf");
+    fs::write(&path, b"before").unwrap();
+    let mut child = manual_series(folder.path());
+    let mut progress = BufReader::new(child.stderr.take().unwrap());
+    let mut first = String::new();
+    progress.read_line(&mut first).unwrap();
+    // The prompt and the progress reporter run on different threads.
+    assert!(
+        first.starts_with("Received side 1") || first.starts_with("Replace the page"),
+        "{first}"
+    );
+    fs::write(&path, b"edited").unwrap();
+    let mut diagnostics = first.into_bytes();
+    diagnostics.extend_from_slice(progress.buffer());
+    child.stderr = Some(progress.into_inner());
+    child.stdin.take().unwrap().write_all(b"\n").unwrap();
+    let result = child.wait_with_output().unwrap();
+    diagnostics.extend_from_slice(&result.stderr);
+    let message = String::from_utf8_lossy(&diagnostics);
+    assert!(!result.status.success());
+    let (before, after) = message.split_once("Received side 2").unwrap();
+    assert!(before.contains("Received side 1"), "{message}");
+    assert!(before.contains("Replace the page"), "{message}");
+    assert!(after.contains("destination changed"), "{message}");
+    assert!(message.contains("both.recovered-1.pdf"), "{message}");
+    assert_eq!(fs::read(path).unwrap(), b"edited");
+    assert_eq!(pages(&folder.path().join("both.recovered-1.pdf")), 2);
+}
+
+fn without_diagnostics(root: &Path, input: &[u8]) {
+    let mut child = manual_series(root);
     drop(child.stderr.take());
     child.stdin.take().unwrap().write_all(input).unwrap();
     assert!(child.wait().unwrap().success());
