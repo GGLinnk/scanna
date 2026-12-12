@@ -160,22 +160,22 @@ impl Workspace {
             return;
         };
         if let Some(request) = &profile.request {
-            if !self
+            let Some(device) = self
                 .scanner
                 .devices
                 .get(self.scanner.device)
-                .is_some_and(|s| s.id == request.scanner_id)
-            {
+                .filter(|s| s.id == request.scanner_id)
+            else {
                 self.scanner.status =
                     Status::message("Profile device unavailable. Check the source settings.");
                 return;
-            }
-            let Some(index) = self
-                .scanner
-                .sources
-                .iter()
-                .position(|s| s.id == request.source_id)
-            else {
+            };
+            let Some(index) = device.source_index(
+                &self.scanner.sources,
+                Some(&request.source_id),
+                request.resolution,
+                request.color,
+            ) else {
                 self.scanner.status =
                     Status::message("Saved source unavailable. Choose a new source.");
                 return;
