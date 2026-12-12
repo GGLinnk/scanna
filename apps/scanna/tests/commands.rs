@@ -2,6 +2,8 @@
 
 #[path = "commands/depth.rs"]
 mod depth;
+#[path = "commands/placement.rs"]
+mod placement;
 #[path = "commands/recovery.rs"]
 mod recovery;
 #[path = "commands/reordering.rs"]
