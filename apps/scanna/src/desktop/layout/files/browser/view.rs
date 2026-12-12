@@ -1,3 +1,4 @@
+use super::super::{Workspace, review::Review};
 use super::{Browser, FileMode};
 use crate::desktop::theme;
 use eframe::egui::{self, Key, Modifiers, RichText};
@@ -190,10 +191,16 @@ impl Browser {
     pub(in crate::desktop::layout::files) fn show(
         &mut self,
         ui: &mut egui::Ui,
-        mode: &FileMode,
+        mode: &mut FileMode,
         active: bool,
+        workspace: &Workspace,
     ) -> Option<(Vec<PathBuf>, bool)> {
         self.poll(mode);
+        let review = mode.review(workspace);
+        if review != Review::Current {
+            self.replace = None;
+            self.message.clear();
+        }
         let mut enter = ui.input(|i| i.key_pressed(Key::Enter));
         self.navigation(ui, mode, &mut enter);
         theme::separate_sections(ui);
@@ -214,7 +221,9 @@ impl Browser {
                 FileMode::Export(format, pages, ..) => {
                     ui.horizontal(|ui| {
                         ui.label(format.label());
-                        ui.label(theme::muted(format!("{} selected", pages.len())));
+                        let count = pages.len();
+                        let unit = if count == 1 { "page" } else { "pages" };
+                        ui.label(theme::muted(format!("{count} {unit}")));
                         if ui
                             .add(theme::field(&mut self.name).desired_width(f32::INFINITY))
                             .changed()
@@ -280,12 +289,20 @@ impl Browser {
                 FileMode::Folder | FileMode::Batch(..) => "Choose folder",
             }
         };
-        let enabled = active && self.can_submit(mode);
+        let enabled = active && review == Review::Current && self.can_submit(mode);
+        let mut update = false;
         ui.with_layout(
             egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true),
             |ui| {
                 ui.set_height(theme::CONTROL_HEIGHT);
-                if ui.add_enabled(enabled, theme::primary(ui, label)).clicked() {
+                if review == Review::Changed {
+                    let shortcut = ui.input_mut(|i| i.consume_key(Modifiers::ALT, Key::U));
+                    update = ui
+                        .add_enabled(active, theme::primary(ui, "Update pages"))
+                        .on_hover_text("Use the current selection and crops (Alt+U)")
+                        .clicked()
+                        || (active && shortcut);
+                } else if ui.add_enabled(enabled, theme::primary(ui, label)).clicked() {
                     enter = true;
                 }
                 if ui.add(theme::quiet("Cancel")).clicked() {
@@ -295,7 +312,17 @@ impl Browser {
                     self.message.clear();
                     enter = false;
                 }
-                if !self.message.is_empty() {
+                let guidance = match review {
+                    Review::Current => None,
+                    Review::Changed => Some("Pages changed. Press Alt+U to update."),
+                    Review::Empty => Some("Add pages in the main window to save."),
+                    Review::NeedsFolder => {
+                        Some("Multiple images need a folder. Cancel and reopen Export.")
+                    }
+                };
+                if let Some(message) = guidance {
+                    ui.label(message);
+                } else if !self.message.is_empty() {
                     ui.add(
                         egui::Label::new(
                             RichText::new(&self.message).color(theme::palette(ui.ctx()).error),
@@ -306,7 +333,10 @@ impl Browser {
                 }
             },
         );
-        if enter && active {
+        if update && !self.cancelled {
+            mode.update_pages(workspace);
+        }
+        if enter && active && review == Review::Current && !self.cancelled {
             self.submit(mode, ui.ctx())
         } else {
             None

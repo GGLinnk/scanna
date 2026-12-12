@@ -2,6 +2,7 @@
 
 mod browser;
 mod listing;
+mod review;
 
 use super::{auxiliary::owned, focus};
 use crate::desktop::{Workspace, worker::Operation, workspace::Status};
@@ -65,13 +66,11 @@ pub(in crate::desktop) struct FilePicker {
 impl Workspace {
     pub(in crate::desktop) fn open_export(&mut self, ctx: &egui::Context) {
         let format = self.export_format;
-        let settings = &self.scanner.options.batch;
-        let batch = settings.needs_folder();
-        let pages = if batch || format.is_multipage() || !self.edits.marked.is_empty() {
-            self.output_pages()
-        } else {
-            self.document.page().cloned().into_iter().collect()
-        };
+        let batch = self.scanner.options.batch.needs_folder();
+        let pages: Vec<_> = self
+            .export_views(batch || format.is_multipage())
+            .cloned()
+            .collect();
         if pages.is_empty() {
             return;
         }
@@ -181,7 +180,7 @@ impl Workspace {
                 [760., 494.],
                 &pending.owner,
                 |ui| {
-                    result = pending.browser.show(ui, &pending.mode, enabled);
+                    result = pending.browser.show(ui, &mut pending.mode, enabled, self);
                 },
             );
             if close || pending.browser.cancelled {
