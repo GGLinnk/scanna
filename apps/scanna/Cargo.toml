@@ -10,6 +10,8 @@ default-run = "scanna"
 [[bin]]
 name = "scanna"
 path = "src/main.rs"
+# The library owns the scanna rustdoc path. The binary documents its interface in --help.
+doc = false
 
 [features]
 default = ["desktop"]
@@ -27,3 +29,7 @@ serde_json.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[[example]]
+name = "verify_desktop"
+required-features = ["desktop"]

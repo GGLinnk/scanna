@@ -21,6 +21,7 @@ pub(super) enum Command {
     Cancel,
     Refresh,
     Network,
+    Sample,
     Insert,
     Rescan,
     Left,
@@ -71,7 +72,7 @@ impl Command {
             Page => (command, Key::L),
             Next => (plain, Key::PageDown),
             Previous => (plain, Key::PageUp),
-            Network | Insert | Rescan => return None,
+            Network | Sample | Insert | Rescan => return None,
         };
         Some(KeyboardShortcut::new(mods, key))
     }
@@ -102,7 +103,7 @@ impl Command {
             Series => !w.scanner_busy() && scanner.can_start_series(),
             Finish => series,
             Cancel => false,
-            Refresh | Network | Profiles => !series && !w.scanner_busy(),
+            Refresh | Network | Sample | Profiles => !series && !w.scanner_busy(),
             Insert | Rescan => {
                 has && !series
                     && !w.scanner_busy()
@@ -149,6 +150,7 @@ impl Command {
             Cancel => w.cancel_scan(),
             Refresh => w.refresh_scanners(ctx),
             Network => w.discover_network(ctx),
+            Sample => w.choose_sample(ctx),
             Insert | Rescan => {
                 w.edits.placement = if self == Rescan {
                     Placement::Replace

@@ -54,6 +54,12 @@ pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui:
                     });
                 }
             }
+            if settings_enabled
+                && workspace.scanner.devices.is_empty()
+                && ui.link("Try a sample scan").clicked()
+            {
+                workspace.choose_sample(ui.ctx());
+            }
             ui.separator();
             ui.add_enabled_ui(settings_enabled, |ui| {
                 settings(workspace, ui);

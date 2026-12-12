@@ -149,6 +149,24 @@ impl Workspace {
         self.scanner.use_regions(profile.regions, 0);
     }
 
+    pub(in crate::desktop) fn choose_sample(&mut self, ctx: &egui::Context) {
+        if self.scanner_busy() || self.scanner.series_pages().is_some() {
+            return;
+        }
+        let sample = Scanner::sample();
+        let index = self
+            .scanner
+            .devices
+            .iter()
+            .position(|device| device.id == sample.id)
+            .unwrap_or_else(|| {
+                self.scanner.devices.push(sample);
+                self.scanner.devices.len() - 1
+            });
+        self.preferences.pending = None;
+        self.choose_scanner(index, ctx);
+    }
+
     pub(in crate::desktop) fn discover_network(&mut self, ctx: &egui::Context) {
         if !self.scanner_busy() {
             self.start_discovery(Operation::DiscoverNetwork, ctx);
@@ -166,6 +184,17 @@ impl Workspace {
             .iter()
             .filter_map(|url| Scanner::airscan(url).ok())
             .collect();
+        let sample = Scanner::sample();
+        if self.scanner.devices.iter().any(|d| d.id == sample.id)
+            || self
+                .preferences
+                .pending
+                .as_ref()
+                .and_then(|p| p.request.as_ref())
+                .is_some_and(|r| r.scanner_id == sample.id)
+        {
+            network.push(sample);
+        }
         if network.is_empty() {
             return result;
         }

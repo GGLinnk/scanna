@@ -31,6 +31,7 @@ pub(super) use status::Status;
 
 const WORKER_REFRESH: Duration = Duration::from_millis(100);
 
+/// An editable document with native capture, independent tools and background processing.
 pub struct Workspace {
     pub(super) document: Document,
     pub(super) preview: Option<egui::TextureHandle>,
@@ -67,6 +68,30 @@ impl Workspace {
             workspace.start(Operation::Import(images), &creation.egui_ctx);
         }
         workspace
+    }
+
+    /// Starts an isolated sample workspace without driver discovery or saved settings.
+    pub fn sample(ctx: &egui::Context) -> Self {
+        theme::configure(ctx);
+        let mut workspace = Self::empty();
+        workspace.preferences.read_only = true;
+        workspace.choose_sample(ctx);
+        workspace
+    }
+
+    /// Returns the current document without exposing mutable UI state.
+    pub fn document(&self) -> &Document {
+        &self.document
+    }
+
+    /// Indicates whether a document or device operation is still running.
+    pub fn busy(&self) -> bool {
+        self.scanner_busy() || self.files.is_some()
+    }
+
+    /// Returns the number of captured pages in the active flatbed series.
+    pub fn series_pages(&self) -> Option<usize> {
+        self.scanner.series_pages()
     }
 
     fn can_close(&mut self, ctx: &egui::Context) -> bool {

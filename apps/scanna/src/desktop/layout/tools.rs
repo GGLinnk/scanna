@@ -65,7 +65,7 @@ pub(super) fn profiles(w: &mut Workspace, ui: &mut egui::Ui) {
     if !w.preferences.visible {
         return;
     }
-    let close = super::auxiliary(ui, "Profiles and devices", [560., 600.], |ui| {
+    let close = super::auxiliary(ui, "Profiles and devices", [560., 456.], |ui| {
         let editable = !w.scanner_busy() && w.scanner.series_pages().is_none();
         if !editable {
             ui.label(theme::muted(
@@ -74,7 +74,7 @@ pub(super) fn profiles(w: &mut Workspace, ui: &mut egui::Ui) {
         }
         ui.add_enabled_ui(editable, |ui| {
             egui::ScrollArea::vertical()
-                .max_height((ui.ctx().viewport_rect().height() - 140.).max(160.))
+                .max_height((ui.ctx().viewport_rect().height() - 108.).max(160.))
                 .show(ui, |ui| {
                     let names = w
                         .preferences
@@ -204,7 +204,12 @@ pub(super) fn dialogs(w: &mut Workspace, ui: &mut egui::Ui) {
     if w.edits.group_dialog {
         let close = super::auxiliary(ui, "Group pages", [410., 190.], |ui| {
             let enabled = w.worker.is_none() && w.document.page().is_some();
-            ui.label(format!("{} page(s) selected", w.indices().len()));
+            let count = w.indices().len();
+            ui.label(if count == 1 {
+                "1 page selected".to_owned()
+            } else {
+                format!("{count} pages selected")
+            });
             let field = ui.add(
                 egui::TextEdit::singleline(&mut w.edits.group)
                     .hint_text("Group name")

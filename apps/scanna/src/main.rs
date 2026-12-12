@@ -5,13 +5,11 @@
 #![forbid(unsafe_code)]
 
 mod cli;
-#[cfg(feature = "desktop")]
-mod desktop;
 
 use clap::Parser;
 use cli::Arguments;
 #[cfg(feature = "desktop")]
-use scanna::{document, printer, scanner};
+use scanna_app::desktop;
 
 fn main() -> std::process::ExitCode {
     match run() {
