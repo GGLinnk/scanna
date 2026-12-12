@@ -120,10 +120,18 @@ impl Options {
             }
         } else {
             let name = self.profile.as_deref().unwrap_or("Default");
-            let saved = match password {
-                Some(password) => profile.save_batch_protected(pages, name, password)?,
-                None => profile.save_batch(pages, name)?,
-            };
+            let saved = profile.save_batch_report(pages, name, password).map_err(|failure| {
+                for path in failure.committed.iter() {
+                    // The original post-save error already names the final file.
+                    if !matches!(&failure.reason, DocumentError::AfterSave { file, .. } if file == path) {
+                        super::diagnostic(format_args!("Saved before failure at {}", path.display()));
+                    }
+                }
+                if let Some(path) = failure.destination {
+                    super::diagnostic(format_args!("Could not save {}", path.display()));
+                }
+                failure.reason
+            })?;
             for path in saved {
                 println!("{}", path.display());
             }
