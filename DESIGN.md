@@ -1,0 +1,121 @@
+# Scanna desktop design
+
+Scanna keeps acquisition settings beside the document so the operator can check each scan without leaving the work area.
+
+## Layout
+
+| Region | Logical points | Behavior |
+| --- | --- | --- |
+| Main window | 1220 × 780, minimum 880 × 580 | Keep the scanner, preview, pages and current status visible. |
+| Title | 38 high | Keep the modified indicator and document name between the six menus and window controls. |
+| Scanner | 320 wide, 280 in compact mode | Group source settings above series options and keep capture actions at the bottom. |
+| Preview | 16 outer margin, 20 at heights of 720 or more | Keep crop handles, area numbers and the image inside the document surface. |
+| Pages | 8 vertical margin, 12 at heights of 720 or more | Keep removal separate from movement and use **Page actions** when space is limited. |
+| Print | 864 × 516 | Reserve 484 for settings and at least 248 for the preview with 32 between them. |
+| Narrow print window | Below 764 available points | Switch between settings and preview with `Alt+V` without losing the range. |
+
+The [workspace dimensions](apps/scanna/src/desktop/layout/defaults.rs) and [print dimensions](apps/scanna/src/desktop/layout/peripherals/print/defaults.rs) govern these layouts.
+
+## Type
+
+The [font setup](apps/scanna/src/desktop/theme/typography.rs) loads Inter with egui's proportional fallback.
+
+| Role | Face | Points |
+| --- | --- | --- |
+| Caption | Regular | 14 |
+| Body and fields | Regular | 15 |
+| Command | Medium | 15 |
+| Field label | SemiBold | 15 |
+| Heading | SemiBold | 18 |
+
+Keep the field label visible after entry.
+
+Use explicit command names when a symbol may be missing from the bundled fonts.
+
+## Color
+
+The [theme constants](apps/scanna/src/desktop/theme/defaults.rs) define both appearances.
+
+| Role | Light | Dark |
+| --- | --- | --- |
+| Window title | `#F5F8FD` | `#121925` |
+| Preview bed and field fill | `#EBF0F8` | `#131B28` |
+| Settings and menu background | `#FFFFFF` | `#1B2534` |
+| Toolbar and raised controls | `#F3F6FB` | `#273548` |
+| Control outline | `#76869D` | `#748BA6` |
+| Group boundary | `#D5DFEC` | `#334357` |
+| Primary label | `#152132` | `#E8EFF9` |
+| Secondary label and shortcut | `#394E69` | `#BCCEE1` |
+| Active tab and primary action | `#0E59A1` | `#84C9FF` |
+| Text on a primary action | `#FFFFFF` | `#092643` |
+| Error message | `#AC2520` | `#FFAB9F` |
+| Completed operation | `#096B46` | `#8EDFB9` |
+
+Use a text label alongside status color.
+
+Check enabled text at 4.5 to 1 and essential control edges at 3 to 1 against their immediate backgrounds.
+
+## Space and alignment
+
+| Element | Logical points |
+| --- | --- |
+| Panel inset | 16 |
+| Related items | 6 vertical, 8 horizontal |
+| Action row | 36 high |
+| Single-line field | 30 high |
+| Corner radius | 6 |
+| Tab indicator | 2 high |
+| Toolbar separator | 20 high in an 8 wide slot |
+| Section boundary | 12 clear on each side inside its pane |
+
+[Action rows](apps/scanna/src/desktop/theme/spacing.rs) reserve the tallest control before positioning the first label.
+
+Center text, controls and [18 point outline icons](apps/scanna/src/desktop/theme/icon.rs) together.
+
+Use one physical pixel for an inset separator between distinct command groups.
+
+Keep horizontal rules out of reading lines, images and adjacent panes.
+
+## Commands
+
+Use the filled accent for the principal action of each work area.
+
+Keep routine toolbar actions quiet until hover or focus.
+
+| Menu feature | Behavior |
+| --- | --- |
+| Opening | Click a menu or use `Alt` with its mnemonic. |
+| Menu focus | Press and release `Alt` or use `F10`. |
+| Movement | Use the arrow keys to visit menus and available commands. |
+| Dismissal | Return to the workspace with Escape. |
+| Command list | Reserve at least 368 points inside an 8 point frame inset. |
+| Row | Use a 36 point target with 2 points between adjacent rows. |
+| Shortcut | Reserve 40 points between the label and the right-aligned accelerator. |
+
+Measure the [menu entries](apps/scanna/src/desktop/layout/menu/defaults.rs) using the platform's shortcut names.
+
+## Windows
+
+Open each tool and file chooser in an independent native window centered on the invoking window when the platform exposes its bounds.
+
+Keep the main window usable during directory reads.
+
+Respect subsequent moves and never add a modal overlay.
+
+## Feedback
+
+Describe the action, its result and any recovery step in plain language.
+
+Show progress while a scan or preview is pending.
+
+Clear a stale preview when a selection becomes invalid.
+
+Open menus immediately and keep essential status readable without motion.
+
+## Validation
+
+Check [rendered layouts and interactions](docs/verification.md#desktop-readability) in both themes and at fractional scale.
+
+Record compositor limitations separately from measured placement.
+
+Screen reader speech and system reduced motion behavior still require native checks.
