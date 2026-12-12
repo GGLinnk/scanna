@@ -206,6 +206,40 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
             }
         }
     }
+    if source.is_some() {
+        let before = workspace.scanner.area;
+        let mut enabled = before.is_some();
+        if ui.checkbox(&mut enabled, "Limit scan area").on_hover_text(
+            "Set a physical rectangle before scanning. Page crops are relative to this rectangle."
+        ).changed() {
+            workspace.scanner.area = enabled.then_some(scanna::ScanArea {
+                left: 0., top: 0., width: 100., height: 75.,
+            });
+        }
+        if let Some(area) = &mut workspace.scanner.area {
+            egui::Grid::new("source-rectangle")
+                .num_columns(2)
+                .show(ui, |ui| {
+                    for (title, value, minimum) in [
+                        ("Left", &mut area.left, 0.),
+                        ("Top", &mut area.top, 0.),
+                        ("Width", &mut area.width, 0.1),
+                        ("Height", &mut area.height, 0.1),
+                    ] {
+                        let label = ui.label(title);
+                        ui.add(
+                            egui::DragValue::new(value)
+                                .suffix(" mm")
+                                .speed(0.1)
+                                .range(minimum..=10000.),
+                        )
+                        .labelled_by(label.id);
+                        ui.end_row();
+                    }
+                });
+        }
+        changed |= before != workspace.scanner.area;
+    }
     if changed {
         workspace.scan_settings_changed();
     }

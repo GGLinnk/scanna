@@ -19,7 +19,7 @@ mod wia;
 
 use std::sync::{Arc, atomic::AtomicBool};
 
-pub use acquisition::{Acquisition, ScanFrame, ScanPreview, ScanRequest, ScanTask};
+pub use acquisition::{Acquisition, ScanArea, ScanFrame, ScanPreview, ScanRequest, ScanTask};
 pub use controls::{Control, Values, color_label};
 pub use device::Scanner;
 pub use source::Source;
@@ -33,6 +33,9 @@ pub enum ScannerError {
     /// A local image source is unavailable or has an invalid URL.
     #[error("Choose an existing local image using an absolute file path")]
     FileSource,
+    /// A physical scan rectangle is invalid or cannot be represented by this source.
+    #[error("The requested scan area is outside the source or unsupported at this resolution")]
+    Area,
     /// A transfer already owns this device.
     #[error("The scanner is busy")]
     Busy,
@@ -177,6 +180,9 @@ pub fn acquire(
     cancel: Arc<AtomicBool>,
     preview: ScanPreview,
 ) -> Result<Acquisition, ScannerError> {
+    if request.area.is_some_and(|area| !area.valid()) {
+        return Err(ScannerError::Area);
+    }
     if request.scanner_id.starts_with(file::PREFIX) {
         return file::acquire(&request, &cancel, &preview);
     }

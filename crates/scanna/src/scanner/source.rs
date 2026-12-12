@@ -57,6 +57,7 @@ impl Source {
             color,
             brightness,
             contrast,
+            area: None,
             preview,
         })
     }

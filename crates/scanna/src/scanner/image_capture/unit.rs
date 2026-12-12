@@ -137,7 +137,29 @@ pub(super) fn configure(
             let _: () = msg_send![unit, setResolution: resolution as isize];
         }
         let scan_area: NSRect = msg_send![unit, scanArea];
-        if scan_area.size.width <= 0.0 || scan_area.size.height <= 0.0 {
+        if let Some(area) = request.area {
+            let measurement: usize = msg_send![unit, measurementUnit];
+            let resolution: usize = msg_send![unit, resolution];
+            let target = physical_area(area, measurement, resolution)?;
+            let physical: NSSize = msg_send![unit, physicalSize];
+            if (physical.width > 0.
+                && (target.origin.x + target.size.width) > physical.width + 0.0001)
+                || (physical.height > 0.
+                    && (target.origin.y + target.size.height) > physical.height + 0.0001)
+            {
+                return Err(ScannerError::Area);
+            }
+            let _: () = msg_send![unit, setScanArea: target];
+            let actual: NSRect = msg_send![unit, scanArea];
+            let tolerance = if measurement == 5 { 1. } else { 0.01 };
+            if (actual.origin.x - target.origin.x).abs() > tolerance
+                || (actual.origin.y - target.origin.y).abs() > tolerance
+                || (actual.size.width - target.size.width).abs() > tolerance
+                || (actual.size.height - target.size.height).abs() > tolerance
+            {
+                return Err(ScannerError::Area);
+            }
+        } else if scan_area.size.width <= 0.0 || scan_area.size.height <= 0.0 {
             let physical: NSSize = msg_send![unit, physicalSize];
             if physical.width > 0.0 && physical.height > 0.0 {
                 let _: () = msg_send![unit, setScanArea: NSRect::new(NSPoint::ZERO, physical)];
@@ -149,6 +171,28 @@ pub(super) fn configure(
         let selected: Bool = msg_send![unit, duplexScanningEnabled];
         selected.as_bool()
     })
+}
+
+fn physical_area(
+    area: crate::ScanArea,
+    measurement: usize,
+    resolution: usize,
+) -> Result<NSRect, ScannerError> {
+    // ICScannerMeasurementUnit defines inches, centimeters, picas, points, twips and pixels.
+    let units_per_inch = match measurement {
+        0 => 1.,
+        1 => 2.54,
+        2 => 6.,
+        3 => 72.,
+        4 => 1440.,
+        5 if resolution > 0 => resolution as f64,
+        _ => return Err(ScannerError::Area),
+    };
+    let convert = |mm| f64::from(mm) * units_per_inch / 25.4;
+    Ok(NSRect::new(
+        NSPoint::new(convert(area.left), convert(area.top)),
+        NSSize::new(convert(area.width), convert(area.height)),
+    ))
 }
 
 pub(super) fn supports_bands(unit: &NSObject, source_kind: usize) -> bool {

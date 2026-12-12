@@ -42,6 +42,10 @@ fn simulated_duplex_job_preserves_front_and_back_then_releases_device() {
                 ),
                 2 => {
                     let xml = String::from_utf8(body).unwrap();
+                    assert!(xml.contains("<pwg:Width>600</pwg:Width>"));
+                    assert!(xml.contains("<pwg:Height>300</pwg:Height>"));
+                    assert!(xml.contains("<pwg:XOffset>150</pwg:XOffset>"));
+                    assert!(xml.contains("<pwg:YOffset>300</pwg:YOffset>"));
                     assert!(xml.contains("<scan:Duplex>true</scan:Duplex>"));
                     assert!(xml.contains("<scan:XResolution>300</scan:XResolution>"));
                     (
@@ -76,7 +80,13 @@ fn simulated_duplex_job_preserves_front_and_back_then_releases_device() {
     });
     let source = scanner::sources(&device).unwrap().remove(0);
     assert!(source.feeder);
-    let request = source.request(&device, source.defaults(), false).unwrap();
+    let mut request = source.request(&device, source.defaults(), false).unwrap();
+    request.area = Some(scanna::ScanArea {
+        left: 12.7,
+        top: 25.4,
+        width: 50.8,
+        height: 25.4,
+    });
     let result = scanner::acquire(request, Arc::default(), ScanPreview::new(|_| {})).unwrap();
     assert!(result.issue.is_none(), "{:?}", result.issue);
     assert_eq!(

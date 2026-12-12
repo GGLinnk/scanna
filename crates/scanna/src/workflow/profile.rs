@@ -43,10 +43,11 @@ impl ScanProfile {
             .iter()
             .all(|r| r.iter().all(|p| (0.0..=1.0).contains(p)) && r[0] < r[2] && r[1] < r[3])
             && self.cleanup.valid()
-            && self
-                .request
-                .as_ref()
-                .is_none_or(|r| !r.preview && r.resolution.is_none_or(|dpi| dpi > 0))
+            && self.request.as_ref().is_none_or(|r| {
+                !r.preview
+                    && r.resolution.is_none_or(|dpi| dpi > 0)
+                    && r.area.is_none_or(crate::ScanArea::valid)
+            })
             && self.export.valid()
             && self
                 .naming_model

@@ -72,6 +72,15 @@ Ten feeder pages were grouped into two PDFs with five pages each.
 The [SANE test backend](https://www.sane-project.org/man/sane-test.5.html) is a software driver.
 Its output exercises the system scanning interface without operating a physical device.
 
+### Physical scan bounds
+
+| Backend | Representation | Evidence |
+| --- | --- | --- |
+| [SANE](https://sane-project.gitlab.io/standard/api.html) | Four edge coordinates in millimeters or device pixels | Ubuntu test driver returned 590 by 295 pixels for 50 by 25 mm at 300 dpi and rejected an out-of-range rectangle. |
+| [WIA](https://learn.microsoft.com/en-us/windows-hardware/drivers/image/wia-ips-xextent) | Origin and size in pixels at the two negotiated resolutions | Settings are read back before transfer. Hardware verification is pending. |
+| [Image Capture](https://developer.apple.com/documentation/imagecapturecore/icscannerfunctionalunit/scanarea) | Rectangle converted to the current measurement unit | Target checks pass. An actual device is needed to verify the accepted rectangle. |
+| [AirScan](https://mopria.org/mopria-escl-specification) | Offsets and size in units of one three-hundredth of an inch | The local server checks all four coordinates. |
+
 ## Searchable text
 
 The [word geometry check](../crates/scanna/src/document/ocr/layer.rs) breaks recognition ties using the displayed word dimensions in pixels.

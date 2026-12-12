@@ -70,6 +70,11 @@ To keep settings alongside a portable build, run it with `--config` pointing to 
 6. Open the saved file in a PDF reader and search for `Scanna`.
 
 For a real scanner, select the device and source on the left.
+Enable **Limit scan area** to request a physical rectangle in millimeters, measured from the top left.
+Driver increments can round the edges.
+A saved rectangle applies to every preview and capture in a series.
+The numbered crop areas are relative to the captured rectangle.
+File sources need embedded resolution metadata to use a physical rectangle.
 A preview of the scanner bed sets the frame for the next scan.
 Use **Areas** to set multiple regions in reading order.
 Adjustments on the current page affect future scans when retained in the profile.
@@ -171,6 +176,8 @@ Run `scanna scan --help` or `scanna convert --help` for input ranges and accepte
 | `scanna profiles --show Book` | Print one profile as JSON. |
 | `scanna scan --profile Book --series 10 -o chapter.pdf` | Capture up to ten flatbed pages with the saved settings. |
 | `scanna scan --device file:/absolute/path/book.tif -o book.pdf` | Read all TIFF pages as a scan source. |
+| `scanna scan --device sample --scan-area 5,7,50,25 -o label.png` | Read a 50 by 25 mm area starting 5 mm from the left and 7 mm from the top. |
+| `scanna scan --profile Book --full-bed -o sheet.pdf` | Ignore the profile's acquisition rectangle for one job. |
 | `scanna scan --device sample --series 2 --interval 1 -o test.pdf` | Capture two test sheets automatically. |
 | `scanna scan --device sample --source duplex --batches 2 --folder scans` | Save two four-page sample documents. |
 | `scanna scan --profile Feeder --repeat --folder archive` | Keep saving feeder batches until interrupted. |

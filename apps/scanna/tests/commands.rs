@@ -420,3 +420,31 @@ fn portable_archive_contains_the_executable_and_notices_without_local_settings()
     );
     assert!(!run(dir.path(), &flags, b"").status.success());
 }
+
+#[test]
+fn acquisition_bounds_use_millimeters_before_normalized_split_regions() {
+    let dir = tempfile::tempdir().unwrap();
+    let bounds = [
+        "scan",
+        "--device",
+        "sample",
+        "--dpi",
+        "150",
+        "--scan-area",
+        "5,7,50.8,25.4",
+        "--region",
+        "0.5,0,1,1",
+        "-o",
+        "right.png",
+    ];
+    success(dir.path(), &bounds, b"");
+    assert_eq!(
+        image::image_dimensions(dir.path().join("right.png")).unwrap(),
+        (150, 150)
+    );
+    for dimension in ["0,0,0,100", "0,0,NaN,20", "250,120,400,300"] {
+        let mut invalid = bounds;
+        invalid[6] = dimension;
+        assert!(!run(dir.path(), &invalid, b"").status.success());
+    }
+}

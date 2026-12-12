@@ -103,7 +103,12 @@ pub(super) fn acquire(
         if cancel.load(Ordering::Relaxed) {
             break;
         }
-        let image = raster(index, dpi as u32, color)?;
+        let mut image = raster(index, dpi as u32, color)?;
+        if let Some(area) = request.area {
+            let [x, y, width, height] =
+                area.within([image.width(), image.height()], [dpi as f32; 2])?;
+            image = image.crop_imm(x, y, width, height);
+        }
         let name = match request.source_id.as_str() {
             "duplex" => format!(
                 "Sheet {} · {}",

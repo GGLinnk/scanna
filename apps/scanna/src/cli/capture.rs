@@ -23,6 +23,7 @@ pub(super) struct Capture {
     pub device: Option<String>,
     pub source: Option<String>,
     pub dpi: Option<i32>,
+    pub area: Option<scanna::ScanArea>,
     pub color: Option<String>,
     pub series: u32,
     pub batches: Option<u32>,
@@ -81,7 +82,7 @@ impl Capture {
                 _ => 3,
             });
         }
-        let request = source
+        let mut request = source
             .request(&device, settings, false)
             .context("Cannot prepare the scan")?;
         if self.dpi.is_some_and(|v| Some(v) != request.resolution)
@@ -89,6 +90,11 @@ impl Capture {
         {
             bail!("The scanner does not advertise the requested resolution or color mode");
         }
+        request.area = self.area.or_else(|| {
+            saved
+                .filter(|r| r.source_id == source.id)
+                .and_then(|r| r.area)
+        });
         profile.request = Some(request.clone());
         let mut series = ScanSeries::begin(&source, profile.clone());
         if self.series > 1 && series.is_none() {

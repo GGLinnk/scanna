@@ -161,6 +161,14 @@ pub(super) fn acquire(
     session.set_number(RESOLUTION, request.resolution)?;
     session.set_number(BRIGHTNESS, request.brightness)?;
     session.set_number(CONTRAST, request.contrast)?;
+    let dpi = session
+        .number(RESOLUTION)
+        .map(|value| value.current)
+        .filter(|dpi| *dpi > 0)
+        .or(request.resolution);
+    if let Some(area) = request.area {
+        session.set_area(area, dpi)?;
+    }
     if duplex.is_some() && session.duplex_enabled() != duplex {
         return Err(ScannerError::SourceMissing);
     }
@@ -177,7 +185,8 @@ pub(super) fn acquire(
                 });
                 let number = batch.pages.len() + 1;
                 match Page::from_image(image, format!("Scan {number:03}")) {
-                    Ok(page) => {
+                    Ok(mut page) => {
+                        page.set_dpi(dpi.map(|value| [value as f32; 2]));
                         preview.completed(&page);
                         batch.pages.push(page);
                     }

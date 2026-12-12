@@ -34,5 +34,6 @@ pub use document::{
 };
 pub use printer::{Orientation, PrintRequest, Printer, PrinterError};
 pub use scanner::{
-    Acquisition, Maintenance, ScanPreview, ScanRequest, ScanTask, Scanner, ScannerError, Source,
+    Acquisition, Maintenance, ScanArea, ScanPreview, ScanRequest, ScanTask, Scanner, ScannerError,
+    Source,
 };

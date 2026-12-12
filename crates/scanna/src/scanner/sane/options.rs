@@ -228,6 +228,83 @@ impl Session<'_> {
         })
     }
 
+    pub(super) fn set_area(
+        &self,
+        area: crate::ScanArea,
+        dpi: Option<i32>,
+    ) -> Result<(), ScannerError> {
+        const PIXELS: i32 = 1;
+        const MILLIMETERS: i32 = 3;
+        let unit = self.option("tl-x").ok_or(ScannerError::Area)?.1.unit;
+        let scale = match unit {
+            MILLIMETERS => 1.,
+            PIXELS => f64::from(dpi.ok_or(ScannerError::Area)?) / 25.4,
+            _ => return Err(ScannerError::Area),
+        };
+        let axes = [
+            ("tl-x", "br-x", area.left, area.left + area.width),
+            ("tl-y", "br-y", area.top, area.top + area.height),
+        ];
+        for (start, end, left, right) in axes {
+            let (left, right) = (f64::from(left) * scale, f64::from(right) * scale);
+            // Grow the far edge first when the new origin lies beyond the current rectangle.
+            let (_, current) = self.coordinate(end, unit, None)?;
+            let order = if left >= current {
+                [(end, right), (start, left)]
+            } else {
+                [(start, left), (end, right)]
+            };
+            for (name, value) in order {
+                self.coordinate(name, unit, Some(value))?;
+            }
+            let (a, start_value) = self.coordinate(start, unit, None)?;
+            let (b, end_value) = self.coordinate(end, unit, None)?;
+            if start_value >= end_value
+                || (start_value - left).abs() > a
+                || (end_value - right).abs() > b
+            {
+                return Err(ScannerError::Area);
+            }
+        }
+        Ok(())
+    }
+
+    fn coordinate(
+        &self,
+        name: &str,
+        unit: i32,
+        requested: Option<f64>,
+    ) -> Result<(f64, f64), ScannerError> {
+        // Fetch the descriptor again for each access since a write can reload every option.
+        let (index, option) = self.option(name).ok_or(ScannerError::Area)?;
+        if option.unit != unit
+            || !matches!(option.kind, INT | FIXED)
+            || option.cap & SOFT_SELECT == 0
+            || option.size as usize != size_of::<i32>()
+        {
+            return Err(ScannerError::Area);
+        }
+        let factor = if option.kind == FIXED {
+            f64::from(FIXED_SCALE)
+        } else {
+            1.
+        };
+        let quantization = if option.constraint_type == RANGE && !option.constraint.is_null() {
+            // SANE_Range stores min, max and quantization as three adjacent signed words.
+            f64::from(unsafe { *option.constraint.cast::<i32>().add(2) }.max(1))
+        } else {
+            1.
+        };
+        let raw = (requested.unwrap_or_default() * factor).round();
+        if !(0.0..=f64::from(i32::MAX)).contains(&raw) {
+            return Err(ScannerError::Area);
+        }
+        let mut word = raw as i32;
+        let action = if requested.is_some() { SET } else { GET };
+        self.control(index, action, (&mut word as *mut i32).cast())?;
+        Ok(((quantization * 0.5 + 1.) / factor, f64::from(word) / factor))
+    }
+
     pub(super) fn set_number(&self, name: &str, value: Option<i32>) -> Result<(), ScannerError> {
         let Some(value) = value else { return Ok(()) };
         let (index, option) = self.option(name).ok_or(ScannerError::SourceMissing)?;

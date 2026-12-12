@@ -98,6 +98,7 @@ impl Request {
             .clone()
             .or_else(|| profile.request.is_none().then(|| "sample".to_owned()));
         let job = Capture {
+            area: None,
             device,
             source: self.source.clone(),
             dpi: None,

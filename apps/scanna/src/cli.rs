@@ -196,6 +196,8 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
         }
         Some(Command::Scan {
             device,
+            scan_area,
+            full_bed,
             source,
             dpi,
             color,
@@ -215,7 +217,11 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 profile.interval_seconds = seconds;
             }
             let password = options.password(&profile)?;
+            if full_bed && let Some(request) = &mut profile.request {
+                request.area = None;
+            }
             let job = capture::Capture {
+                area: scan_area,
                 device,
                 source,
                 dpi,

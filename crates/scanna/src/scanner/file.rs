@@ -96,6 +96,16 @@ pub(super) fn acquire(
             if cancel.load(Ordering::Relaxed) {
                 break;
             }
+            let page = if let Some(area) = request.area {
+                let dpi = page.dpi().ok_or(ScannerError::Area)?;
+                let [x, y, width, height] = area.within(page.dimensions(), dpi)?;
+                let image = page.render()?.crop_imm(x, y, width, height);
+                let mut cropped = crate::Page::from_image(image, page.name().to_owned())?;
+                cropped.set_dpi(Some(dpi));
+                cropped
+            } else {
+                page
+            };
             preview.update(|| Some((page.preview(), page.dimensions())));
             preview.completed(&page);
             batch.pages.push(page);

@@ -86,6 +86,12 @@ pub(crate) enum Command {
         /// Native ID, AirScan URL, file: followed by an absolute path, or sample.
         #[arg(long, alias = "scanner")]
         device: Option<String>,
+        /// Physical scanner bounds as left,top,width,height in millimeters.
+        #[arg(long, value_parser = scan_area)]
+        scan_area: Option<scanna::ScanArea>,
+        /// Ignore any saved physical scanner bounds for this scan.
+        #[arg(long, conflicts_with = "scan_area")]
+        full_bed: bool,
         /// Exact source ID from devices.
         #[arg(long)]
         source: Option<String>,
@@ -325,6 +331,26 @@ fn rotation(value: &str) -> Result<u16, &'static str> {
         .ok()
         .filter(|v| matches!(v, 0 | 90 | 180 | 270))
         .ok_or("Expected 0, 90, 180 or 270")
+}
+
+fn scan_area(value: &str) -> Result<scanna::ScanArea, &'static str> {
+    let values = value
+        .split(',')
+        .map(|s| s.trim().parse::<f32>())
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| "Use four distances in millimeters")?;
+    let [left, top, width, height] = values
+        .try_into()
+        .map_err(|_| "Expected left,top,width,height")?;
+    let area = scanna::ScanArea {
+        left,
+        top,
+        width,
+        height,
+    };
+    area.valid()
+        .then_some(area)
+        .ok_or("Use nonnegative offsets and positive dimensions")
 }
 
 fn region(value: &str) -> Result<[f32; 4], &'static str> {

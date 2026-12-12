@@ -271,7 +271,7 @@ impl Workspace {
                 .filter(|_| !report.canceled)
             {
                 self.scanner.preview_dimensions = page.uncropped_dimensions();
-                self.scanner.preview_dpi = dpi;
+                self.scanner.preview_dpi = page.dpi().map(|d| d[0]).or(dpi);
                 self.scanner.frame_overview();
                 self.scanner.preview =
                     Some(theme::texture(ctx, "scanner-preview", &page.preview()));

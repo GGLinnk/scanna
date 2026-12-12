@@ -13,6 +13,9 @@ pub struct ScanRequest {
     pub brightness: Option<i32>,
     /// Contrast in source-specific units.
     pub contrast: Option<i32>,
+    /// Optional physical acquisition bounds, independent of subsequent page crops.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<super::ScanArea>,
     /// Request a preview without consuming a feeder batch.
     pub preview: bool,
 }

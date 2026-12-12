@@ -127,8 +127,17 @@ impl Input {
         let mut body = String::from(
             r#"<scan:ScanSettings xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03" xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm"><pwg:Version>2.0</pwg:Version>"#,
         );
-        if let Some((w, h)) = self.dimensions {
-            body.push_str(&format!("<pwg:ScanRegions><pwg:ScanRegion><pwg:Height>{h}</pwg:Height><pwg:Width>{w}</pwg:Width><pwg:XOffset>0</pwg:XOffset><pwg:YOffset>0</pwg:YOffset></pwg:ScanRegion></pwg:ScanRegions>"));
+        let bounds = if let Some(area) = request.area {
+            let maximum = self.dimensions.map_or([u32::MAX; 2], |(w, h)| [w, h]);
+            Some(
+                area.within(maximum, [STANDARD_DPI as f32; 2])
+                    .map_err(|_| NetworkError::Capabilities)?,
+            )
+        } else {
+            self.dimensions.map(|(w, h)| [0, 0, w, h])
+        };
+        if let Some([x, y, w, h]) = bounds {
+            body.push_str(&format!("<pwg:ScanRegions><pwg:ScanRegion><pwg:Height>{h}</pwg:Height><pwg:Width>{w}</pwg:Width><pwg:XOffset>{x}</pwg:XOffset><pwg:YOffset>{y}</pwg:YOffset></pwg:ScanRegion></pwg:ScanRegions>"));
         }
         let format = self.format;
         body.push_str(&format!("<pwg:InputSource>{input}</pwg:InputSource><scan:InputSource>{input}</scan:InputSource><pwg:DocumentFormat>{format}</pwg:DocumentFormat><scan:DocumentFormatExt>{format}</scan:DocumentFormatExt>"));

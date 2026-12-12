@@ -149,6 +149,7 @@ impl Workspace {
                 return;
             };
             self.scanner.reset_for_source(index);
+            self.scanner.area = request.area;
             let source = &self.scanner.sources[index];
             let stored = [
                 request.resolution,

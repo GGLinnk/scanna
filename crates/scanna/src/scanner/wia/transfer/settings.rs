@@ -60,6 +60,9 @@ fn configure(
             }
         }
     }
+    if let Some(area) = request.area {
+        apply_area(storage, area)?;
+    }
     // BMP is the interoperable WIA transfer format for scanner sources.
     properties::write_guid(storage, WIA_IPA_FORMAT, format)
         .map_err(driver_error("configure the scanner transfer format"))?;
@@ -70,6 +73,38 @@ fn configure(
     {
         properties::write_int(storage, WIA_IPA_COMPRESSION, uncompressed)
             .map_err(driver_error("request uncompressed scan rows"))?;
+    }
+    Ok(())
+}
+
+fn apply_area(storage: &IWiaPropertyStorage, area: crate::ScanArea) -> Result<(), ScannerError> {
+    use windows::Win32::Devices::ImageAcquisition::{
+        WIA_IPS_XEXTENT, WIA_IPS_XPOS, WIA_IPS_YEXTENT, WIA_IPS_YPOS,
+    };
+    let read = |id| properties::integer(storage, id).map_err(driver_error("read scanner geometry"));
+    let dpi = [read(WIA_IPS_XRES)? as f32, read(WIA_IPS_YRES)? as f32];
+    let [x, y, width, height] = area.pixels(dpi)?.map(|value| value as i32);
+    let bounds = [
+        (WIA_IPS_XPOS, WIA_IPS_XEXTENT, x, width),
+        (WIA_IPS_YPOS, WIA_IPS_YEXTENT, y, height),
+    ];
+    for (pos, size, offset, length) in bounds {
+        let changes = if length < read(size)? {
+            [(size, length), (pos, offset)]
+        } else {
+            [(pos, offset), (size, length)]
+        };
+        for (id, value) in changes {
+            if read(id)? != value {
+                properties::write_int(storage, id, value)
+                    .map_err(driver_error("set scanner geometry"))?;
+            }
+        }
+    }
+    for (pos, size, offset, length) in bounds {
+        if read(pos)? != offset || read(size)? != length {
+            return Err(ScannerError::Area);
+        }
     }
     Ok(())
 }
