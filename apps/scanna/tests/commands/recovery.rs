@@ -220,3 +220,50 @@ fn a_failed_conversion_does_not_create_scan_recovery_files() {
     assert!(!result.status.success());
     assert_eq!(root.read_dir().unwrap().count(), 2);
 }
+
+#[test]
+fn a_late_area_error_recovers_completed_crops_without_replacing_the_output() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = root.join("source.tiff");
+    let pages = [120, 110, 30].map(|width| {
+        let mut page =
+            scanna::Page::from_image(image::DynamicImage::new_luma8(width, 70), "Scan".into())
+                .unwrap();
+        page.set_dpi(Some([254., 254.]));
+        page
+    });
+    scanna::ExportFormat::Tiff.write_new(&pages, &path).unwrap();
+    let original = fs::read(&path).unwrap();
+    fs::write(root.join("book.pdf"), b"previous").unwrap();
+    let result = run(
+        root,
+        &[
+            "scan",
+            "--device",
+            &format!("file:{}", path.display()),
+            "--scan-area",
+            "1,0,9,6",
+            "--region",
+            "0,0,0.25,1",
+            "--region",
+            "0.25,0,1,1",
+            "--series",
+            "2",
+            "--password-stdin",
+            "-o",
+            "book.pdf",
+        ],
+        b"fixture-password\n",
+    );
+    let log = String::from_utf8_lossy(&result.stderr);
+    assert_eq!(result.status.code(), Some(1));
+    assert!(
+        log.contains("Recovered 4 pages") && log.contains("scan area"),
+        "{log}"
+    );
+    assert_eq!(encrypted_count(&root.join("book.recovered-1.pdf")), 4);
+    assert_eq!(fs::read(root.join("book.pdf")).unwrap(), b"previous");
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert_eq!(root.read_dir().unwrap().count(), 3);
+}
