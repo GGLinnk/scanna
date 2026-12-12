@@ -1,5 +1,7 @@
 mod quality;
 pub(super) use quality::Quality;
+mod placement;
+pub(super) use placement::PlacementArgs;
 mod scan;
 pub(super) use scan::ScanArgs;
 mod read;

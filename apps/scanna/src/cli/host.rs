@@ -132,7 +132,7 @@ impl Request {
             series: 1,
             batches: None,
         };
-        let (pages, completion) = job.run(&mut profile, |_, _| Ok(()))?;
+        let (pages, completion) = job.run(&mut profile, None, |_, _| Ok(()))?;
         let request = profile.request.context("Missing acquisition settings")?;
         report["device"] = json!(request.scanner_id);
         report["source"] = json!(request.source_id);

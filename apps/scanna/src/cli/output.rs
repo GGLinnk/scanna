@@ -128,6 +128,16 @@ impl Options {
         {
             return error;
         }
+        self.recover_scan(error, pages, profile, password)
+    }
+
+    pub(super) fn recover_scan(
+        &self,
+        error: anyhow::Error,
+        pages: &[Page],
+        profile: &ScanProfile,
+        password: Option<&str>,
+    ) -> anyhow::Error {
         match profile.recover_after_failure(pages, self.output.as_deref(), password) {
             Ok(paths) => {
                 for path in paths {

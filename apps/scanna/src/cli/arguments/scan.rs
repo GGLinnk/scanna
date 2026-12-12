@@ -47,5 +47,7 @@ pub(crate) struct ScanArgs {
     #[arg(env = "SCANNA_INTERVAL", hide_env_values = true, long)]
     pub interval: Option<u32>,
     #[command(flatten)]
+    pub placement: super::PlacementArgs,
+    #[command(flatten)]
     pub options: Options,
 }

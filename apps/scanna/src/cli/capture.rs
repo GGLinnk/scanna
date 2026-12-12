@@ -40,9 +40,13 @@ impl Capture {
     pub fn run(
         &self,
         profile: &mut ScanProfile,
+        edit: Option<&super::placement::ScanEdit>,
         save: impl FnMut(Vec<Page>, &ScanProfile) -> Result<()>,
     ) -> Result<(Vec<Page>, Completion)> {
         let source = self.prepare(profile)?;
+        if let Some(edit) = edit {
+            *profile = edit.prepare(profile)?;
+        }
         let series = if let Some(limit) = self.batches {
             profile.batch.feeder_limit = limit;
             Some(

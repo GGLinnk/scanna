@@ -7,6 +7,7 @@ mod models;
 mod output;
 mod package;
 mod password;
+mod placement;
 
 use anyhow::{Context, Result, bail};
 use arguments::Options;
@@ -268,7 +269,13 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 selection.reorder(&mut pages, movement)?;
             }
             let pages = profile.process(pages)?;
-            options.save(pages, &profile, password.as_ref().map(|p| p.as_str()), None)
+            options.save(
+                pages,
+                &profile,
+                password.as_ref().map(|p| p.as_str()),
+                None,
+                None,
+            )
         }
         Some(Command::Scan(arguments::ScanArgs {
             device,
@@ -282,14 +289,26 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             pages,
             repeat,
             interval,
-            options,
+            placement,
+            mut options,
         })) => {
+            let edit = placement::ScanEdit::open(placement)?;
+            if edit.is_some() && options.output.is_some() {
+                options.no_clobber = true;
+            }
             let mut profile = options.profile(
                 !device
                     .as_deref()
                     .is_some_and(|id| id == "sample" || id.starts_with("file:")),
                 config,
             )?;
+            if let Some(edit) = &edit {
+                edit.check(
+                    series,
+                    pages,
+                    options.output.is_some() && !profile.format.is_multipage(),
+                )?;
+            }
             if let Some(seconds) = interval {
                 profile.interval_seconds = seconds;
             }
@@ -308,12 +327,13 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 series,
                 batches: if repeat { Some(0) } else { batches },
             };
-            let (pages, completion) = job.run(&mut profile, |pages, profile| {
+            let (pages, completion) = job.run(&mut profile, edit.as_ref(), |pages, profile| {
                 options.save(
                     pages,
                     profile,
                     password.as_ref().map(|p| p.as_str()),
                     Some(&capture::Completion::Complete),
+                    edit.as_ref(),
                 )
             })?;
             if job.batches.is_some() && pages.is_empty() {
@@ -333,6 +353,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 &profile,
                 password.as_ref().map(|p| p.as_str()),
                 Some(&completion),
+                edit.as_ref(),
             );
             if let capture::Completion::Failed(error) = completion {
                 let message = match saved {
@@ -509,6 +530,7 @@ impl Options {
         profile: &ScanProfile,
         password: Option<&str>,
         capture: Option<&capture::Completion>,
+        edit: Option<&placement::ScanEdit>,
     ) -> Result<()> {
         if pages.is_empty() {
             bail!("No pages remain after processing");
@@ -517,6 +539,18 @@ impl Options {
             for _ in 0..self.adjustments.rotate / 90 {
                 page.rotate(true);
             }
+        }
+        // Only newly scanned pages receive the acquisition rotation.
+        if let Some(edit) = edit
+            && !matches!(capture, Some(capture::Completion::Failed(_)))
+        {
+            pages = edit.assemble(&pages).map_err(|error| {
+                if self.print_to.is_some() {
+                    error
+                } else {
+                    self.recover_scan(error, &pages, profile, password)
+                }
+            })?;
         }
         if let Some(printer) = &self.print_to {
             let job = scanna::printer::submit(scanna::PrintRequest {
