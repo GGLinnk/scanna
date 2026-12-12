@@ -955,6 +955,8 @@ Press `Ctrl+C` to copy a selection, `Alt+P` to copy one page of several or `Alt+
 Corrections affect copies only.
 The searchable PDF and text exports still use the recognized words.
 Closing the window keeps edited text available until you replace it or quit Scanna.
+Even after removing all source pages, you can reopen edited text with `Ctrl+Shift+T` or **Page > Read text** and copy it.
+Reading again requires at least one source page.
 
 Press `Alt+U` to read the current selection again after a change to the pages or recognition settings.
 If you edited the text, choose **Keep edits** with `Alt+K` or **Replace edits** with `Alt+R` in the same window.
