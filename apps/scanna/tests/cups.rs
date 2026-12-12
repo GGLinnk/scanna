@@ -2,6 +2,8 @@
 
 #![cfg(target_os = "linux")]
 
+mod support;
+
 use std::{
     fs,
     os::unix::fs::FileTypeExt,
@@ -22,7 +24,11 @@ impl Drop for Scheduler {
 }
 
 fn command(program: &str, root: &Path) -> Command {
-    let mut command = Command::new(program);
+    let mut command = if program == APP {
+        support::client()
+    } else {
+        Command::new(program)
+    };
     command
         .current_dir(root)
         .env("HOME", root.join("home"))

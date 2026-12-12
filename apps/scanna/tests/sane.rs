@@ -2,10 +2,12 @@
 
 #![cfg(target_os = "linux")]
 
+mod support;
+
 use std::{fs, path::Path, process::Command};
 
 fn capture(root: &Path, args: &[&str]) {
-    let output = Command::new(env!("CARGO_BIN_EXE_scanna"))
+    let output = support::client()
         .current_dir(root)
         .env("SANE_CONFIG_DIR", root)
         .env("SCANNA_SANE_IDLE_SECONDS", "10")
@@ -184,7 +186,7 @@ fn a_stalled_driver_preserves_the_original_and_recovers_completed_pages() {
         .unwrap();
         let original = root.join("book.pdf");
         fs::write(&original, b"preserve").unwrap();
-        let mut job = Command::new(env!("CARGO_BIN_EXE_scanna"))
+        let mut job = support::client()
             .current_dir(root)
             .env("SANE_CONFIG_DIR", root)
             .env("TMPDIR", root)

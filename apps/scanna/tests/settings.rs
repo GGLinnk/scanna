@@ -1,9 +1,11 @@
 //! Exercise client option precedence without changing the environment of the test runner.
 
+mod support;
+
 use std::{path::Path, process::Command};
 
 fn scanner(root: &Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_scanna"));
+    let mut command = support::client();
     command
         .current_dir(root)
         .env("SCANNA_CONFIG", "private-settings.json")
@@ -23,6 +25,7 @@ fn client_options_override_environment_values_and_help_hides_them() {
     assert!(help.status.success());
     let help = String::from_utf8(help.stdout).unwrap();
     for key in [
+        "SCANNA_HEADLESS",
         "SCANNA_CONFIG",
         "SCANNA_PAGES",
         "SCANNA_OCR",
@@ -69,7 +72,7 @@ fn invalid_authority_selection_leaves_the_destination_untouched() {
 #[test]
 fn the_host_gets_one_json_error_even_when_scanner_setup_fails() {
     let dir = tempfile::tempdir().unwrap();
-    let result = Command::new(env!("CARGO_BIN_EXE_scanna"))
+    let result = support::client()
         .current_dir(dir.path())
         .env("SCANNA_AIRSCAN_TRUST", "missing.json")
         .args([

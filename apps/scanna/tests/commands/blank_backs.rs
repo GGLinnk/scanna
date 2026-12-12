@@ -1,6 +1,6 @@
 //! Front-first blank handling uses physical faces before page edits.
 
-use super::{Command, fs, run, success};
+use super::{fs, run, success, support};
 use scanna::{ImportBatch, Page, SheetSide};
 use std::path::Path;
 
@@ -198,7 +198,7 @@ fn reading_uses_the_same_physical_positions_as_conversion() {
         ("SCANNA_READ_SKIP_BLANK_BACKS", "true"),
         ("SCANNA_READ_SKIP_SELECTED_BLANK_BACKS", "1-4"),
     ] {
-        let result = Command::new(env!("CARGO_BIN_EXE_scanna"))
+        let result = support::client()
             .current_dir(root)
             .env(name, value)
             .args(["read", "stack.tiff", "--select-pages", "2-4", "--json"])
@@ -285,7 +285,7 @@ fn a_second_pass_preserves_every_front_and_targets_only_the_remaining_backs() {
     assert_eq!(single.len(), 1);
     assert_eq!(single[0].sheet_side(), Some(Back));
     assert!(single[0].render().unwrap() == original[2].render().unwrap());
-    let result = Command::new(env!("CARGO_BIN_EXE_scanna"))
+    let result = support::client()
         .current_dir(root)
         .env("SCANNA_SELECT_SIDE", "front")
         .args(["convert", "once.tiff", "-o", "fronts.tiff"])
@@ -304,7 +304,7 @@ fn a_second_pass_preserves_every_front_and_targets_only_the_remaining_backs() {
             .map(Page::source_is_blank)
             .eq([false, true, true, false])
     );
-    let result = Command::new(env!("CARGO_BIN_EXE_scanna"))
+    let result = support::client()
         .current_dir(root)
         .env("SCANNA_READ_SELECT_SIDE", "back")
         .args(["read", "once.tiff", "--json"])

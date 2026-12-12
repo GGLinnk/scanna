@@ -1,6 +1,6 @@
 //! Turn the physical backs before filtering, group selection and crop ordering.
 
-use super::{Command, fs, run, success};
+use super::{fs, run, success, support};
 use scanna::ImportBatch;
 
 #[test]
@@ -238,7 +238,7 @@ fn reading_only_the_back_uses_the_same_frame_as_conversion() {
         b"",
     );
     let args = ["input.tiff", "--select-pages", "2", "--region", "0.5,0,1,1"];
-    let result = Command::new(env!("CARGO_BIN_EXE_scanna"))
+    let result = support::client()
         .current_dir(root)
         .env("SCANNA_READ_ROTATE_BACKS", "true")
         .arg("read")
@@ -252,7 +252,7 @@ fn reading_only_the_back_uses_the_same_frame_as_conversion() {
     );
     let text = String::from_utf8(result.stdout).unwrap();
     assert!(text.contains("42871"), "{text}");
-    let result = Command::new(env!("CARGO_BIN_EXE_scanna"))
+    let result = support::client()
         .current_dir(root)
         .env("SCANNA_ROTATE_BACKS", "true")
         .arg("convert")

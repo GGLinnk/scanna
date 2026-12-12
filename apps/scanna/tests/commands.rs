@@ -22,16 +22,17 @@ mod recovery;
 mod reordering;
 #[path = "commands/series_groups.rs"]
 mod series_groups;
+mod support;
 
 use std::{
     fs,
     io::Write,
     path::Path,
-    process::{Command, Output, Stdio},
+    process::{Output, Stdio},
 };
 
 fn run(dir: &Path, arguments: &[&str], input: &[u8]) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_scanna"))
+    let mut child = support::client()
         .current_dir(dir)
         .args(arguments)
         .stdin(Stdio::piped())
@@ -639,7 +640,7 @@ fn a_console_interrupt_exits_with_130_and_keeps_each_finished_job() {
         ),
     ] {
         let dir = tempfile::tempdir().unwrap();
-        let mut job = Command::new(env!("CARGO_BIN_EXE_scanna"));
+        let mut job = support::client();
         job.current_dir(dir.path())
             .args(["scan", "--device", "sample", "--interval", "5"])
             .stdin(Stdio::piped())
@@ -652,7 +653,7 @@ fn a_console_interrupt_exits_with_130_and_keeps_each_finished_job() {
         diagnostics.read_line(&mut line).unwrap();
         assert!(line.contains("q to finish"), "{line}");
         assert!(
-            Command::new("/bin/kill")
+            std::process::Command::new("/bin/kill")
                 .args(["-INT", &child.id().to_string()])
                 .status()
                 .unwrap()
@@ -1223,7 +1224,7 @@ fn explicit_sane_ids_never_fall_back_to_wia_or_search_the_current_directory() {
         (Path::new("libsane-1.dll"), "SCANNA_SANE_LIBRARY"),
         (dll.as_path(), "SANE_DEBUG_"),
     ] {
-        let output = Command::new(env!("CARGO_BIN_EXE_scanna"))
+        let output = support::client()
             .current_dir(dir.path())
             .env("SCANNA_SANE_LIBRARY", path)
             .env("SANE_DEBUG_DLL", "3")

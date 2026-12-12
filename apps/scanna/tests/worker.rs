@@ -1,5 +1,7 @@
 //! The installed client doubles as the local worker for library integrations.
 
+mod support;
+
 use scanna::{ImageInput, ImageModel, InferenceError, LocalOcr, ModelWorker, Page, WorkerError};
 use std::path::Path;
 
@@ -43,11 +45,8 @@ fn the_worker_recovers_after_a_rejected_model_and_preserves_a_crop() {
 
 #[test]
 fn malformed_worker_input_fails_without_opening_a_window() {
-    use std::{
-        io::Write,
-        process::{Command, Stdio},
-    };
-    let mut child = Command::new(env!("CARGO_BIN_EXE_scanna"))
+    use std::{io::Write, process::Stdio};
+    let mut child = support::client()
         .arg(ModelWorker::COMMAND)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

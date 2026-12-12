@@ -1,6 +1,6 @@
 //! Exercise print content on a machine without a configured printer.
 
-use super::{Command, fs, run, success};
+use super::{fs, run, success, support};
 
 #[test]
 fn print_preview_selects_and_turns_each_area_before_export() {
@@ -12,7 +12,7 @@ fn print_preview_selects_and_turns_each_area_before_export() {
             .unwrap();
     }
     let before = fs::read(root.join("front.png")).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_scanna"))
+    let output = support::client()
         .current_dir(root)
         .env("SCANNA_PRINT_PREVIEW", "true")
         .args([

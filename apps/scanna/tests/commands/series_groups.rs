@@ -1,6 +1,6 @@
 //! Change a group between physical captures without precomputing the page count.
 
-use super::{Command, fs, run, success};
+use super::{fs, run, success, support};
 
 #[test]
 fn a_stopped_series_reuses_groups_and_keeps_every_protected_spread() {
@@ -138,7 +138,7 @@ fn group_edits_never_advance_the_timer_or_override_a_per_page_list() {
 #[test]
 fn a_single_file_destination_rejects_split_output_before_acquisition() {
     let dir = tempfile::tempdir().unwrap();
-    let result = Command::new(env!("CARGO_BIN_EXE_scanna"))
+    let result = support::client()
         .current_dir(dir.path())
         .env("SCANNA_SPLIT_BY_GROUP", "true")
         .args([

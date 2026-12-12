@@ -1,6 +1,6 @@
 //! Observe physical captures independently of the output pages and any attached terminal.
 
-use super::{Command, Output, Stdio, Write, run};
+use super::{Output, Stdio, Write, run, support};
 use std::path::Path;
 
 fn reports(result: &Output, count: usize) {
@@ -70,7 +70,7 @@ fn a_manual_series_counts_both_captures_before_quitting() {
 #[test]
 fn progress_from_the_environment_keeps_counting_across_batches() {
     let root = tempfile::tempdir().unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_scanna"))
+    let mut child = support::client()
         .current_dir(root.path())
         .env("SCANNA_PROGRESS", "true")
         .args([
@@ -103,7 +103,7 @@ fn progress_from_the_environment_keeps_counting_across_batches() {
 }
 
 fn without_diagnostics(root: &Path, input: &[u8]) {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_scanna"))
+    let mut child = support::client()
         .current_dir(root)
         .args([
             "scan",
