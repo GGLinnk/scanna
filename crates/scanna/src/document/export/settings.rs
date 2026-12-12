@@ -24,6 +24,9 @@ impl ExportSettings {
         self.jpeg_quality
             .is_none_or(|value| (1..=100).contains(&value))
             && self.recognition.valid()
-            && self.after_save.as_deref().is_none_or(super::action::valid)
+            && self
+                .after_save
+                .as_deref()
+                .is_none_or(crate::document::program::valid)
     }
 }

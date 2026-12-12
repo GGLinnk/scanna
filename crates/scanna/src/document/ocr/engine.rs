@@ -19,6 +19,8 @@ pub enum OcrProvider {
     Automatic,
     /// Require platform recognition in the specified language.
     System,
+    /// Use a separately installed Tesseract executable selected by the user.
+    Tesseract,
 }
 
 /// Preferred engine and optional language tag shared by recognition and export.
@@ -27,13 +29,18 @@ pub enum OcrProvider {
 pub struct Recognition {
     /// Recognition provider.
     pub provider: OcrProvider,
-    /// BCP 47 system language tag or an empty string for platform defaults.
+    /// System language tag, Tesseract language list or an empty string for defaults.
     pub language: String,
+    /// Absolute path of the trusted executable for optional TSV recognition.
+    pub tesseract: std::path::PathBuf,
 }
 
 impl Recognition {
-    /// Accepts an empty preference or an ASCII language tag with nonempty subtags.
+    /// Checks the selected engine's language syntax and any required program path.
     pub fn valid(&self) -> bool {
+        if self.provider == OcrProvider::Tesseract {
+            return super::tesseract::valid(self);
+        }
         self.language.is_empty()
             || (self.language.len() <= 255
                 && self.language.split('-').all(|tag| {
@@ -53,6 +60,7 @@ impl Recognition {
         }
         match self.provider {
             OcrProvider::Bundled => LocalOcr::new(),
+            OcrProvider::Tesseract => Ok(LocalOcr(Engine::External(self.clone()))),
             _ => Ok(LocalOcr(Engine::System(self.clone()))),
         }
     }
@@ -61,9 +69,10 @@ impl Recognition {
 enum Engine {
     Models(Box<OcrEngine>),
     System(Recognition),
+    External(Recognition),
 }
 
-/// Offline text recognition from local models or the operating system.
+/// Offline text recognition from local models, a selected program or the operating system.
 pub struct LocalOcr(Engine);
 
 impl LocalOcr {
@@ -129,6 +138,7 @@ impl LocalOcr {
 
     fn compare(&self, mut pixels: RgbImage) -> Result<TextLayer, DocumentError> {
         let mut best = TextLayer::default();
+        let mut best_score = (0, 0);
         for turns in 0..FULL_TURN {
             if turns != 0 {
                 pixels = image::imageops::rotate90(&pixels);
@@ -139,10 +149,13 @@ impl LocalOcr {
             }
             let lines = match &self.0 {
                 Engine::Models(engine) => model_lines(engine, &pixels)?,
+                Engine::External(settings) => super::tesseract::read(&pixels, settings)?,
                 Engine::System(settings) => system_lines(&pixels, &settings.language)?,
             };
             let candidate = TextLayer { turns, lines };
-            if turns == 0 || candidate.score() > best.score() {
+            let score = candidate.score(width, height);
+            if turns == 0 || score > best_score {
+                best_score = score;
                 best = candidate;
             }
         }

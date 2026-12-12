@@ -92,7 +92,10 @@ pub(crate) enum Command {
         /// Select the local reading engine.
         #[arg(long, value_enum, conflicts_with = "detection")]
         engine: Option<Reader>,
-        /// Prefer this BCP 47 system language with automatic fallback.
+        /// Use this absolute path to a trusted Tesseract executable.
+        #[arg(long, conflicts_with_all=["detection","engine"])]
+        tesseract: Option<PathBuf>,
+        /// Prefer a system language tag or a Tesseract language list.
         #[arg(long, conflicts_with = "detection")]
         lang: Option<String>,
         /// Emit the rotation and word boxes as JSON.
@@ -151,9 +154,23 @@ pub(super) fn configure_ocr(
     target: &mut scanna::Recognition,
     engine: Option<Reader>,
     language: Option<&str>,
+    tesseract: Option<&std::path::Path>,
 ) -> anyhow::Result<()> {
     use scanna::OcrProvider;
-    if let Some(engine) = engine {
+    if let Some(path) = tesseract {
+        anyhow::ensure!(
+            path.is_absolute() && path.is_file(),
+            "Choose an absolute path to an installed Tesseract program"
+        );
+        target.tesseract = path.to_owned();
+        if target.provider != OcrProvider::Tesseract {
+            target.language.clear();
+        }
+        target.provider = OcrProvider::Tesseract;
+    } else if let Some(engine) = engine {
+        if target.provider == OcrProvider::Tesseract {
+            target.language.clear();
+        }
         target.provider = match engine {
             Reader::Bundled => OcrProvider::Bundled,
             Reader::System => OcrProvider::System,
@@ -165,11 +182,14 @@ pub(super) fn configure_ocr(
     if let Some(language) = language {
         anyhow::ensure!(
             target.provider != OcrProvider::Bundled,
-            "Language selection requires auto or system recognition"
+            "Language selection requires auto, system or Tesseract recognition"
         );
         target.language = language.to_owned();
     }
-    anyhow::ensure!(target.valid(), "Use a language tag such as fr-FR");
+    anyhow::ensure!(
+        target.valid(),
+        "Check the reader path and language tag, such as fr-FR or fra+eng for Tesseract"
+    );
     Ok(())
 }
 
@@ -186,7 +206,10 @@ pub(crate) struct Options {
     /// Select the local engine for text, searchable PDF and automatic orientation.
     #[arg(long, value_enum)]
     pub ocr_engine: Option<Reader>,
-    /// Prefer this system language, such as fr-FR.
+    /// Use a separately installed Tesseract executable for local text recognition.
+    #[arg(long, conflicts_with = "ocr_engine")]
+    pub tesseract: Option<PathBuf>,
+    /// Prefer a system language tag or a Tesseract language list.
     #[arg(long)]
     pub ocr_lang: Option<String>,
     /// Recompress JPEG or PDF images at this quality.

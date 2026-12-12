@@ -17,6 +17,7 @@ const IMAGE_EXTENSIONS: &[&str] = &[
 pub(in crate::desktop) enum FileMode {
     Import,
     Program,
+    Reader,
     Model(super::analysis::ModelFile),
     Folder,
     Export(
@@ -31,6 +32,7 @@ pub(in crate::desktop) enum FileMode {
 impl FileMode {
     fn title(&self) -> &'static str {
         match self {
+            Self::Reader => "Choose OCR program",
             Self::Program => "Choose post-save program",
             Self::Model(_) => "Open ONNX model",
             Self::Import => "Import images",
@@ -166,6 +168,16 @@ impl Workspace {
             _ => path.parent().map(|dir| dir.to_owned()),
         };
         let operation = match mode {
+            FileMode::Reader => {
+                let reader = &mut self.scanner.options.export.recognition;
+                if reader.provider != scanna::OcrProvider::Tesseract {
+                    reader.language.clear();
+                }
+                reader.tesseract = path;
+                reader.provider = scanna::OcrProvider::Tesseract;
+                self.preferences.visible = true;
+                return;
+            }
             FileMode::Program => {
                 self.scanner.options.export.after_save = Some(path);
                 self.preferences.visible = true;

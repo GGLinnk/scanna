@@ -20,6 +20,10 @@ pub(super) fn show(w: &mut Workspace, ui: &mut egui::Ui) {
                 w.preferences.section = ProfileSection::Filing;
                 w.open_files(FileMode::Folder, ui.ctx());
             }
+            if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::T)) {
+                w.preferences.section = ProfileSection::Recognition;
+                w.open_files(FileMode::Reader, ui.ctx());
+            }
             if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::P)) {
                 w.preferences.section = ProfileSection::Automation;
                 w.open_files(FileMode::Program, ui.ctx());
@@ -49,7 +53,9 @@ pub(super) fn show(w: &mut Workspace, ui: &mut egui::Ui) {
                     ProfileSection::Filing => output(w, ui),
                     ProfileSection::Recognition => {
                         ui.strong("Text recognition and JPEG quality");
-                        recognition(ui, &mut w.scanner.options.export);
+                        if recognition(ui, &mut w.scanner.options.export) {
+                            w.open_files(FileMode::Reader, ui.ctx());
+                        }
                     }
                     ProfileSection::Automation => automation(w, ui),
                     ProfileSection::Devices => devices(w, ui),
@@ -288,10 +294,11 @@ fn devices(w: &mut Workspace, ui: &mut egui::Ui) {
     }
 }
 
-fn recognition(ui: &mut egui::Ui, settings: &mut scanna::ExportSettings) {
+fn recognition(ui: &mut egui::Ui, settings: &mut scanna::ExportSettings) -> bool {
     use scanna::OcrProvider;
 
     let reader = &mut settings.recognition;
+    let previous = reader.provider;
     ui.horizontal_wrapped(|ui| {
         ui.label("Reader");
         ui.selectable_value(&mut reader.provider, OcrProvider::Bundled, "Bundled");
@@ -300,7 +307,32 @@ fn recognition(ui: &mut egui::Ui, settings: &mut scanna::ExportSettings) {
             ui.selectable_value(&mut reader.provider, OcrProvider::System, "System only");
         });
     });
+    let tesseract = reader.provider == OcrProvider::Tesseract;
+    if previous != reader.provider && previous == OcrProvider::Tesseract {
+        reader.language.clear();
+    }
+    let choose = ui
+        .horizontal(|ui| {
+            let click = ui
+                .add(theme::quiet(if tesseract {
+                    "Change Tesseract…"
+                } else {
+                    "Choose Tesseract…"
+                }))
+                .on_hover_text("Use an installed executable (Alt+T)")
+                .clicked();
+            if tesseract {
+                ui.add(
+                    egui::Label::new(theme::muted(reader.tesseract.display().to_string()))
+                        .truncate(),
+                )
+                .on_hover_text(reader.tesseract.display().to_string());
+            }
+            click
+        })
+        .inner;
     let help = match reader.provider {
+        OcrProvider::Tesseract => "The selected program reads the visible image locally.",
         OcrProvider::Bundled => "Offline models work best with printed English.",
         OcrProvider::Automatic => "Try the system reader first, then use the bundled models.",
         OcrProvider::System => "Stop if the system reader or language is unavailable.",
@@ -312,12 +344,27 @@ fn recognition(ui: &mut egui::Ui, settings: &mut scanna::ExportSettings) {
             ui.add(
                 egui::TextEdit::singleline(&mut reader.language)
                     .desired_width(140.)
-                    .hint_text("System default"),
+                    .hint_text(if tesseract {
+                        "Default"
+                    } else {
+                        "System default"
+                    }),
             );
             if reader.valid() {
-                ui.label(theme::muted("e.g. fr-FR"));
+                ui.label(theme::muted(if tesseract {
+                    "e.g. fra+eng"
+                } else {
+                    "e.g. fr-FR"
+                }));
             } else {
-                ui.colored_label(theme::palette(ui.ctx()).error, "Use a tag like fr-FR.");
+                ui.colored_label(
+                    theme::palette(ui.ctx()).error,
+                    if tesseract {
+                        "Use a code like fra."
+                    } else {
+                        "Use a tag like fr-FR."
+                    },
+                );
             }
         });
     }
@@ -333,4 +380,5 @@ fn recognition(ui: &mut egui::Ui, settings: &mut scanna::ExportSettings) {
     } else {
         ui.label(theme::muted("Keep original JPEG data when possible."));
     }
+    choose
 }

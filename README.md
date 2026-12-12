@@ -35,7 +35,7 @@ On Windows, use the console build for interactive terminal sessions.
 
 | Platform | Local scans | Printing | Desktop |
 | --- | --- | --- | --- |
-| Windows | WIA 2.0 driver | Windows print queue | DirectX-capable graphics driver |
+| Windows | WIA 2.0 or legacy WIA 1 driver | Windows print queue | DirectX-capable graphics driver |
 | Linux | SANE shared library and a configured backend | CUPS | Wayland or X11 with XKB and a graphics driver |
 | macOS | Image Capture or [Homebrew SANE](https://formulae.brew.sh/formula/sane-backends) device | CUPS | Metal |
 
@@ -159,6 +159,8 @@ Run `scanna scan --help` or `scanna convert --help` for input ranges and accepte
 | `scanna read scan.png --json` | Print recognized word coordinates and rotation as one JSON record per page. |
 | `scanna read scan.png --engine auto --lang fr-FR` | Try a system language before falling back to bundled models. |
 | `scanna convert scan.png --ocr --ocr-engine auto --ocr-lang fr-FR --quality 90 -o book.pdf` | Recompress a searchable document at the selected JPEG quality. |
+| `scanna read scan.png --tesseract /usr/bin/tesseract --lang fra+eng` | Read French and English using a separate installation. |
+| `scanna convert scan.png --tesseract /usr/bin/tesseract --ocr-lang fra+eng --ocr -o archive.pdf` | Create a searchable PDF with that reader. |
 | `scanna read scan.png --detection detect.onnx --recognition read.onnx` | Use a compatible local pair of OCR models. |
 | `scanna onnx scan.png --model classifier.onnx --width 224 --height 224 --limit 8` | Return tensor names, shapes, counts and numeric samples as JSON. |
 | `scanna convert scan.png --deskew --trim --ocr -o text.pdf` | Straighten, trim and recognize a page. |
@@ -274,6 +276,17 @@ Keep recompression disabled to preserve eligible JPEGs.
 An explicit quality from 1 through 100 replaces the original JPEG data in PDF and JPEG exports.
 Review names, numbers, accented characters and reading order before filing.
 Dust reduction works on visible pixels and does not require an infrared channel.
+
+### Additional recognition languages
+
+The default reader runs in Rust and needs no external program.
+For other languages, install [Tesseract and language data](https://tesseract-ocr.github.io/tessdoc/Command-Line-Usage.html) separately.
+Open **Profiles and devices > Recognition**, select **Choose Tesseract** or press `Alt+T`, then choose the trusted executable.
+Use a language such as `fra` or `fra+eng` matching the installed data.
+Only the rendered area is sent to that program.
+Scanna uses anonymous temporary files for input and output and allows up to one minute per orientation.
+An invalid program or unsupported language stops the operation.
+Choose the bundled reader to return to fully built-in recognition.
 
 ## Image models
 

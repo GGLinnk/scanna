@@ -219,6 +219,9 @@ impl Browser {
                         }
                     });
                 }
+                FileMode::Reader => {
+                    ui.label(theme::muted("Choose an installed Tesseract executable."));
+                }
                 FileMode::Program => {
                     ui.label(theme::muted(
                         "Choose a trusted executable for saved documents.",
@@ -245,7 +248,9 @@ impl Browser {
             "Replace file"
         } else {
             match mode {
-                FileMode::Import | FileMode::Model(_) | FileMode::Program => "Open",
+                FileMode::Import | FileMode::Model(_) | FileMode::Program | FileMode::Reader => {
+                    "Open"
+                }
                 FileMode::Export(..) if self.folder().is_some() => "Open folder",
                 FileMode::Export(..) => "Save",
                 FileMode::Folder | FileMode::Batch(..) => "Choose folder",

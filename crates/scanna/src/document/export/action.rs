@@ -7,32 +7,13 @@ use std::{
     process::{Command, Stdio},
 };
 
-pub(super) fn valid(program: &Path) -> bool {
-    #[cfg(windows)]
-    {
-        use std::path::{Component, Prefix};
-        program.is_absolute()
-            && matches!(program.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
-            && program
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
-    }
-    #[cfg(not(windows))]
-    program.is_absolute()
-}
-
 fn command(program: &Path, file: &Path) -> io::Result<Command> {
-    let mut command = Command::new(program);
+    let mut command = crate::document::program::prepare(program);
     command
         .arg(std::path::absolute(file)?)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0);
-    }
     Ok(command)
 }
 
@@ -53,6 +34,7 @@ pub(super) fn run(program: &Path, file: &Path) -> Result<(), DocumentError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::document::program::valid;
     #[test]
     fn filename_is_one_absolute_argument_and_never_part_of_a_command_line() {
         let path = Path::new("Receipt & Bill (1).pdf");

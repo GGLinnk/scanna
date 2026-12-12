@@ -17,6 +17,9 @@ pub enum DocumentError {
         "System recognition is unavailable. Check package identity and language support or use the bundled engine"
     )]
     RecognitionUnavailable,
+    /// A separately installed recognizer could not read this page.
+    #[error("The selected text reader failed. Check its executable and language packs")]
+    ExternalReader(#[source] io::Error),
     /// Windows failed to run its text recognizer.
     #[cfg(windows)]
     #[error("Windows text recognition failed")]

@@ -7,37 +7,29 @@ const DESCENT: f32 = 0.18;
 
 /// Map upright recognition coordinates back to the exact image rectangle in PDF points.
 pub(super) fn write(content: &mut Content, layer: &TextLayer, [x, y, width, height]: [f32; 4]) {
-    let point = |u: f32, v: f32| {
-        let (u, v) = match layer.turns {
-            1 => (v, 1.0 - u),
-            2 => (1.0 - u, 1.0 - v),
-            3 => (1.0 - v, u),
-            _ => (u, v),
-        };
-        [x + u * width, y + (1.0 - v) * height]
+    let (matrix, w, h) = match layer.turns {
+        1 => ([0., 1., -1., 0., x + width, y], height, width),
+        2 => ([-1., 0., 0., -1., x + width, y + height], width, height),
+        3 => ([0., -1., 1., 0., x, y + height], height, width),
+        _ => ([1., 0., 0., 1., x, y], width, height),
     };
     content
+        .save_state()
+        .transform(matrix)
         .begin_text()
-        .set_font(FONT, 1.)
         .set_text_rendering_mode(TextRenderingMode::Invisible);
     for word in layer.lines.iter().flatten() {
         let [left, top, right, bottom] = word.bounds;
         if left >= right || top >= bottom || word.text.is_empty() {
             continue;
         }
-        let [ox, oy] = point(left, bottom);
-        let [rx, ry] = point(right, bottom);
-        let [tx, ty] = point(left, top);
-        let advance = COURIER_ADVANCE * word.text.chars().count() as f32;
-        let (dx, dy) = (tx - ox, ty - oy);
-        content.set_text_matrix([
-            (rx - ox) / advance,
-            (ry - oy) / advance,
-            dx,
-            dy,
-            ox + dx * DESCENT,
-            oy + dy * DESCENT,
-        ]);
+        let size = (bottom - top) * h;
+        let advance = COURIER_ADVANCE * word.text.chars().count() as f32 * size;
+        let baseline = (1. - bottom) * h + DESCENT * size;
+        content
+            .set_text_matrix([1., 0., 0., 1., left * w, baseline])
+            .set_font(FONT, size)
+            .set_horizontal_scaling(100. * (right - left) * w / advance);
         if word.text.is_ascii() {
             content.show(Str(word.text.as_bytes()));
         } else {
@@ -54,5 +46,5 @@ pub(super) fn write(content: &mut Content, layer: &TextLayer, [x, y, width, heig
             content.show(Str(&glyphs)).end_marked_content();
         }
     }
-    content.end_text();
+    content.end_text().restore_state();
 }

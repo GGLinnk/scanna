@@ -26,7 +26,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libwayland-dev mesa-vulkan-drivers libsane1 libsane-common libcups2-dev
+          sudo apt-get install -y xvfb xauth libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libwayland-dev mesa-vulkan-drivers libsane1 libsane-common libcups2-dev tesseract-ocr tesseract-ocr-eng tesseract-ocr-fra poppler-utils
       - run: rustc --version --verbose
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
@@ -36,8 +36,10 @@ jobs:
       - run: cargo build --locked --release -p scanna-app --example verify_desktop
       - name: Exercise Windows and macOS viewports
         if: runner.os != 'Linux'
+        shell: pwsh
         run: |
           cargo run --locked --release -p scanna-app --example verify_desktop -- target/native
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo run --locked --release -p scanna-app --example verify_desktop -- target/compact --compact
       - name: Exercise Linux viewports
         if: runner.os == 'Linux'
@@ -56,6 +58,14 @@ jobs:
           test "$(find target/sane-adf -name '*.png' -size +0c | wc -l)" -eq 10
           file target/sane-pages/*.png | grep -q 'RGB'
           test "$(find target/sane-pages -name '*.png' -size +0c | wc -l)" -eq 2
+      - name: Test searchable output at all four rotations
+        if: runner.os == 'Linux'
+        run: |
+          for angle in 0 90 180 270; do
+            output="target/rotation-$angle.pdf"
+            target/release/scanna convert crates/scanna/assets/sample.png --ocr --tesseract "$(command -v tesseract)" --ocr-lang fra+eng --rotate "$angle" -o "$output"
+            pdftotext -raw "$output" - | tr -s '[:space:]' ' ' | grep -F 'Scanna Library Document number 42871 Paper and light The quick brown fox'
+          done
       - name: Read the sample with Apple Vision
         if: runner.os == 'macOS'
         run: |
@@ -65,7 +75,7 @@ jobs:
         shell: pwsh
         run: |
           $frames = Get-ChildItem -LiteralPath 'target/native','target/compact' -Filter '*.png' -File
-          if ($frames.Count -lt 24) { throw "Missing native frames" }
+          if ($frames.Count -lt 28) { throw "Missing native frames" }
           foreach ($frame in $frames) {
             $checksum = Get-FileHash -LiteralPath $frame.FullName -Algorithm SHA256
             Write-Output "$($frame.Directory.Name)/$($frame.Name) $($frame.Length) bytes $($checksum.Hash)"

@@ -103,6 +103,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             detection,
             recognition,
             engine,
+            tesseract,
             lang,
             json,
         }) => {
@@ -110,7 +111,12 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 (Some(d), Some(r)) => scanna::LocalOcr::from_files(&d, &r)?,
                 _ => {
                     let mut settings = scanna::Recognition::default();
-                    arguments::configure_ocr(&mut settings, engine, lang.as_deref())?;
+                    arguments::configure_ocr(
+                        &mut settings,
+                        engine,
+                        lang.as_deref(),
+                        tesseract.as_deref(),
+                    )?;
                     settings.engine()?
                 }
             };
@@ -253,6 +259,7 @@ impl Options {
             &mut profile.export.recognition,
             self.ocr_engine,
             self.ocr_lang.as_deref(),
+            self.tesseract.as_deref(),
         )?;
         if let Some(value) = self.quality {
             profile.export.jpeg_quality = Some(value);
