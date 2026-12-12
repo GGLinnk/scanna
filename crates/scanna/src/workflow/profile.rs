@@ -62,6 +62,8 @@ impl ScanProfile {
     }
 
     /// Converts one physical scan into ordered logical pages without changing the source.
+    ///
+    /// Areas on an individual page override the profile's default regions.
     pub fn frame(&self, mut page: Page) -> Result<Vec<Page>, DocumentError> {
         if page.dpi().is_none() {
             page.set_dpi(
@@ -74,6 +76,9 @@ impl ScanProfile {
         page.set_paper_format(self.paper);
         if !self.group.is_empty() {
             page.set_group(&self.group);
+        }
+        if !page.areas().0.is_empty() {
+            return Ok(page.output_views().to_vec());
         }
         if !self.regions.is_empty() {
             return page.regions(&self.regions);

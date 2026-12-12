@@ -133,7 +133,7 @@ impl ScanSeries {
     /// The association survives splits, undo and cleanup, independently of user groups.
     pub fn tag(&self, pages: &mut [Page]) {
         for page in pages {
-            page.series = Some(Arc::clone(&self.identity));
+            page.set_series(&self.identity);
         }
     }
 
@@ -155,7 +155,11 @@ impl ScanSeries {
     /// Only pages tagged with [`Self::tag`] count toward the total.
     /// This leaves the capture limit, timer and physical scan count unchanged.
     pub fn recount(&mut self, pages: &[Page]) {
-        self.completed = pages.iter().filter(|page| self.contains(page)).count();
+        self.completed = pages
+            .iter()
+            .filter(|page| self.contains(page))
+            .map(|page| page.output_views().len())
+            .sum();
     }
 
     /// Returns the number of retained output pages.
