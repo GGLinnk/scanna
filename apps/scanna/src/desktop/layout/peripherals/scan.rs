@@ -1,4 +1,5 @@
 mod defaults;
+mod series;
 use crate::desktop::theme::Icon;
 use defaults::*;
 use std::sync::atomic::Ordering;
@@ -32,6 +33,10 @@ pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui:
         .show(ui, |ui| {
             if workspace.edits.adjusting {
                 super::super::tools::adjustments(workspace, ui);
+                return;
+            }
+            if let Some(session) = workspace.series() {
+                series::summary(workspace, ui, session);
                 return;
             }
             ui.add_enabled_ui(settings_enabled, |ui| device(workspace, ui));
@@ -87,7 +92,8 @@ fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
     };
     if scanner.can_start_series() {
         let gap = ui.spacing().item_spacing.x;
-        let width = (ui.available_width() - gap - SERIES_TIME_WIDTH).max(MINIMUM_GROUP_WIDTH);
+        let width = (ui.available_width() - 2. * gap - SERIES_TIME_WIDTH - CAPTURE_LIMIT_WIDTH)
+            .max(MINIMUM_GROUP_WIDTH);
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(width);
@@ -95,7 +101,7 @@ fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
             });
             ui.vertical(|ui| {
                 ui.set_width(SERIES_TIME_WIDTH);
-                let label = ui.label(theme::emphasis("Series delay"));
+                let label = ui.label(theme::emphasis("Delay"));
                 ui.add_sized(
                     [SERIES_TIME_WIDTH, theme::FIELD_HEIGHT],
                     egui::DragValue::new(&mut scanner.options.interval_seconds).custom_formatter(
@@ -111,6 +117,21 @@ fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
                 .labelled_by(label.id)
                 .on_hover_text(
                     "Zero waits for Enter. A positive delay starts the next scan automatically.",
+                );
+            });
+            ui.vertical(|ui| {
+                ui.set_width(CAPTURE_LIMIT_WIDTH);
+                let label = ui.label(theme::emphasis("Scans"));
+                ui.add_sized(
+                    [CAPTURE_LIMIT_WIDTH, theme::FIELD_HEIGHT],
+                    egui::DragValue::new(&mut scanner.capture_limit)
+                        .custom_formatter(|count, _| {
+                            if count == 0. { "Any".into() } else { format!("{count:.0}") }
+                        }),
+                )
+                .labelled_by(label.id)
+                .on_hover_text(
+                    "Set the number of flatbed scans in a series. Zero continues until you finish. One scan can produce several pages.",
                 );
             });
         });
@@ -408,20 +429,13 @@ fn scan_button(
     .inner
 }
 
-fn series_controls(
-    ui: &mut egui::Ui,
-    active: bool,
-    count: usize,
-) -> (egui::Response, egui::Response) {
-    let noun = if count == 1 { "page" } else { "pages" };
-    ui.label(RichText::new(format!("{count} {noun} scanned in this series")).strong());
-    ui.label("Turn or replace the page, then press Enter.");
+fn series_controls(ui: &mut egui::Ui, active: bool) -> (egui::Response, egui::Response) {
     let size = egui::vec2(ui.available_width(), theme::CONTROL_HEIGHT);
     let next = scan_button(
         ui,
         "next-series-page",
         active,
-        theme::primary(ui, "Scan next page").min_size(size),
+        theme::primary(ui, "Scan now").min_size(size),
     );
     let finish = scan_button(
         ui,
@@ -448,22 +462,10 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         }
         return;
     }
-    if let Some(count) = workspace.scanner.series_pages() {
-        if let Some(at) = workspace.scanner.next_at {
-            let seconds = at
-                .saturating_duration_since(std::time::Instant::now())
-                .as_secs_f32()
-                .ceil();
-            ui.horizontal(|ui| {
-                ui.label(format!("Next in {seconds:.0} s"));
-                if ui.small_button("Pause").clicked() {
-                    workspace.scanner.next_at = None;
-                }
-            });
-        }
-        if let Some(batches) = workspace.scanner.feeder_batches() {
-            ui.strong(format!("Batches {batches}   ·   Pages {count}"));
-            ui.label("Load the next batch or stop the feeder.");
+    if let Some(series) = workspace.series() {
+        let feeder = series.batches().is_some();
+        series::progress(workspace, ui, active);
+        if feeder {
             ui.horizontal_wrapped(|ui| {
                 if ui
                     .add_enabled(active, theme::primary(ui, "Scan now"))
@@ -477,7 +479,7 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
             });
             return;
         }
-        let (next, finish) = series_controls(ui, active, count);
+        let (next, finish) = series_controls(ui, active);
         if next.clicked() {
             workspace.run_scan(false, ui.ctx());
         } else if finish.clicked() {
@@ -598,7 +600,7 @@ mod tests {
         let mut text = String::new();
         let mut output = ctx.run_ui(input, |ui| {
             activated[0] |= Workspace::take_series_enter(ui.ctx());
-            let (next, finish) = series_controls(ui, true, 1);
+            let (next, finish) = series_controls(ui, true);
             let editor = ui.text_edit_singleline(&mut text);
             activated[1] |= next.clicked();
             activated[2] |= finish.clicked();

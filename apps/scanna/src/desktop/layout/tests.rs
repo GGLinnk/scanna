@@ -208,7 +208,8 @@ fn check_control_rows(appearance: egui::Theme, scale: f32) {
         ][..],
         &["Capture", "Adjust", "Preview"],
         &["Resolution", "Color mode"],
-        &["Group", "Series delay"],
+        &["Group", "Delay", "Scans"],
+        &["Optional", "Manual", "Any"],
         &["Profiles", "Preview scan"],
         &["Scan", "Scan series"],
     ] {
@@ -225,7 +226,14 @@ fn check_control_rows(appearance: egui::Theme, scale: f32) {
             );
         }
     }
-    for label in ["Sample scanner", "Flatbed", "RGB", "Manual", "Optional"] {
+    for label in [
+        "Sample scanner",
+        "Flatbed",
+        "RGB",
+        "Manual",
+        "Optional",
+        "Any",
+    ] {
         assert!(
             labels.contains_key(label),
             "{label} unavailable in the compact layout"
@@ -256,5 +264,43 @@ fn long_page_titles_leave_the_menu_and_window_controls_visible() {
         assert!((caption.center().y - labels["View"].center().y).abs() <= 1.);
         assert!(labels["File format"].right() < labels["PDF"].left());
         assert!(labels["PDF + OCR"].right() < labels["Export"].left());
+    }
+}
+
+#[test]
+fn a_compact_series_keeps_pause_resume_and_both_scan_actions_visible() {
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        let ctx = egui::Context::default();
+        ctx.set_theme(appearance);
+        theme::configure(&ctx);
+        let mut workspace = Workspace::empty();
+        let device = scanna::Scanner::sample();
+        workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
+        workspace.scanner.devices.push(device);
+        workspace.scanner.reset_for_source(0);
+        assert!(workspace.configure_flatbed_series(60, std::num::NonZeroU32::new(5)));
+        assert!(workspace.scanner.begin_series());
+        workspace.receive_test_scan(&ctx);
+        render(&mut workspace, &ctx, vec![]);
+        for (action, paused) in [("Pause", true), ("Resume", false)] {
+            let controls = render(&mut workspace, &ctx, vec![]);
+            for label in [
+                "1 of 5 scans  ·  1 page",
+                "Sample scanner",
+                "Flatbed",
+                "Series settings",
+                "Original paper size",
+                "Finish the series to change these settings.",
+                "Scan now",
+                "Finish series",
+                action,
+            ] {
+                assert!(controls.contains_key(label), "Missing {label}");
+            }
+            click(&mut workspace, &ctx, controls[action]);
+            assert_eq!(workspace.scanner.timer_paused(), paused);
+            assert!(workspace.worker.is_none());
+            assert_eq!(workspace.series().unwrap().captures(), 1);
+        }
     }
 }
