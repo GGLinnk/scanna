@@ -1,0 +1,12 @@
+pub(super) const NUMBER_WIDTH: f32 = 64.;
+pub(super) const HUE_LIMIT: i16 = 180;
+pub(super) const SATURATION_LIMIT: i16 = 100;
+pub(super) const GAMMA_SCALE: f32 = 100.;
+pub(super) const GAMMA_RANGE: std::ops::RangeInclusive<f32> = 0.01..=10.;
+pub(super) const GAMMA_STEP: f64 = 0.01;
+pub(super) const GRAPH_HEIGHT: f32 = 112.;
+pub(super) const GRAPH_INSET: f32 = 8.;
+pub(super) const RADIUS: f32 = 4.;
+pub(super) const PICK_RADIUS: f32 = 10.;
+pub(super) const CURVE_STROKE: f32 = 2.;
+pub(super) const MARKS: [u8; 3] = [64, 128, 192];

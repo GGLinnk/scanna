@@ -8,8 +8,17 @@ use scanna::{Cleanup, Tone};
 pub(super) fn adjustments(w: &mut Workspace, ui: &mut egui::Ui) {
     let active = w.worker.is_none() && w.scanner.series_pages().is_none();
     ui.add_enabled_ui(active, |ui| {
+        ui.set_max_width(ui.available_width() - theme::SECTION_SPACE);
         let cleanup = &mut w.scanner.options.cleanup;
-        ui.label(theme::emphasis("Color treatment"));
+        ui.horizontal(|ui| {
+            ui.label(theme::emphasis("Color treatment"));
+            if let Some(page) = w.document.page() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(theme::muted(format!("{}-bit page", page.bits_per_channel())))
+                        .on_hover_text("Bits per channel stored in the current page before applying these settings.");
+                });
+            }
+        });
         ui.horizontal_wrapped(|ui| {
             for (tone, label) in [
                 (Tone::Color, "Color"),
@@ -22,17 +31,11 @@ pub(super) fn adjustments(w: &mut Workspace, ui: &mut egui::Ui) {
                 ui.selectable_value(&mut cleanup.tone, tone, label);
             }
         });
-        ui.spacing_mut().slider_width = (ui.available_width() - 54.).max(60.);
-        ui.label(theme::muted("Brightness"));
-        ui.add(egui::Slider::new(
-            &mut cleanup.brightness,
-            -Cleanup::MAX_BRIGHTNESS..=Cleanup::MAX_BRIGHTNESS,
-        ));
-        ui.label(theme::muted("Contrast"));
-        ui.add(egui::Slider::new(
-            &mut cleanup.contrast,
-            -Cleanup::MAX_CONTRAST..=Cleanup::MAX_CONTRAST,
-        ));
+        if cleanup.tone == Tone::Document {
+            ui.label(theme::muted("Paper converts the result to black and white."));
+        }
+        color::slider(ui, "Brightness", &mut cleanup.brightness, Cleanup::MAX_BRIGHTNESS, "");
+        color::slider(ui, "Contrast", &mut cleanup.contrast, Cleanup::MAX_CONTRAST, "%");
         theme::separate_sections(ui);
         for (setting, label) in [
             (&mut cleanup.white_balance, "White balance"),
@@ -49,11 +52,11 @@ pub(super) fn adjustments(w: &mut Workspace, ui: &mut egui::Ui) {
         if cleanup.color_profile.is_some() {
             ui.label(theme::muted("Scanner color correction enabled"));
         }
-        color::controls(ui, cleanup);
+        color::controls(ui, cleanup, &mut w.edits.focus_curve);
         if ui.add(theme::quiet("Reset adjustments")).clicked() {
             *cleanup = Cleanup::default();
         }
-        let enabled = w.document.page().is_some() && *cleanup != Cleanup::default();
+        let enabled = w.can_adjust();
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(enabled, theme::button("Apply selection"))

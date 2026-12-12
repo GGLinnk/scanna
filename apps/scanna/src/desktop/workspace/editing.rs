@@ -20,6 +20,7 @@ pub(in crate::desktop) struct Edits {
     pub group_target: Option<GroupTarget>,
     pub text: Option<String>,
     pub adjusting: bool,
+    pub focus_curve: bool,
     pub placement: Placement,
     pub cropping: bool,
     pub history: Vec<Document>,
@@ -231,6 +232,13 @@ impl Workspace {
         self.edits.removed = true;
         self.changed(ctx);
         self.status = Status::message("Selection removed.");
+    }
+
+    pub(in crate::desktop) fn can_adjust(&self) -> bool {
+        self.worker.is_none()
+            && self.scanner.series_pages().is_none()
+            && self.document.page().is_some()
+            && self.scanner.options.cleanup != Cleanup::default()
     }
 
     pub(in crate::desktop) fn adjust(&mut self, ctx: &egui::Context, all: bool) {
