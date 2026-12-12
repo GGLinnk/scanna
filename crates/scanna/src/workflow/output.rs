@@ -1,6 +1,7 @@
 mod batch;
 mod defaults;
 mod naming;
+mod recovery;
 
 pub use batch::BatchOptions;
 #[cfg(windows)]
@@ -298,27 +299,11 @@ impl ScanProfile {
         pages: &[Page],
         password: Option<&str>,
     ) -> Result<Vec<PathBuf>, DocumentError> {
-        let recovery = Self {
-            format: self.format,
-            output: OutputPlan {
-                directory: self.output.directory.clone(),
-                template: defaults::RECOVERY_TEMPLATE.into(),
-                ..OutputPlan::default()
-            },
-            batch: BatchOptions {
-                max_pages: self.batch.max_pages,
-                ..BatchOptions::default()
-            },
-            export: ExportSettings {
-                after_save: None,
-                ..self.export.clone()
-            },
-            ..Self::default()
+        let encoding = ExportSettings {
+            after_save: None,
+            ..self.export.clone()
         };
-        match password {
-            Some(password) => recovery.save_batch_protected(pages, "", password),
-            None => recovery.save_batch(pages, ""),
-        }
+        self.recover_folder(pages, self.format, encoding, password)
     }
 
     /// Checks whether every output in this batch can be password protected.
