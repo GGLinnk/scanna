@@ -7,6 +7,14 @@ use std::path::PathBuf;
 pub(crate) struct ConvertArgs {
     #[arg(env = "SCANNA_CONVERT_IMAGES", hide_env_values = true, required = true)]
     pub images: Vec<PathBuf>,
+    /// Override the default crops on one original input page. Repeat in output order.
+    #[arg(
+        long,
+        env = "SCANNA_PAGE_REGION",
+        hide_env_values = true,
+        value_name = "PAGE=LEFT,TOP,RIGHT,BOTTOM"
+    )]
+    pub page_region: Vec<super::PageRegion>,
     /// Assign one group to each imported page before selection. Repeat in input order.
     #[arg(
         long,

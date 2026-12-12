@@ -255,6 +255,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
         }
         Some(Command::Convert(arguments::ConvertArgs {
             images,
+            page_region,
             input_group,
             select_group,
             select_pages,
@@ -264,6 +265,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
         })) => {
             let mut profile = options.profile(false, config)?;
             let mut pages = import(images)?;
+            arguments::PageRegion::apply(&page_region, &mut pages)?;
             if !input_group.is_empty() {
                 if input_group.len() != pages.len() {
                     bail!("Supply one --input-group per imported page");
