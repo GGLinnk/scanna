@@ -164,3 +164,43 @@ fn unsupported_combinations_and_impossible_bounds_cannot_start_a_job() {
     request.color = Some(3);
     assert!(input.settings(&request).is_err());
 }
+
+#[test]
+fn open_scan_dimensions_use_current_escl_maxima_and_keep_minimums() {
+    let profile = mode("Grayscale8", 300, "image/png");
+    let xml = format!(
+        "<PlatenInputCaps><MaxWidth>600</MaxWidth><MinWidth>120</MinWidth><MaxHeight>300</MaxHeight>{profile}</PlatenInputCaps>"
+    );
+    let scanner = Scanner::airscan("https://scanner.local").unwrap();
+    let inputs = parse(&xml).unwrap();
+    let input = &inputs[0];
+    let mut request = input
+        .source
+        .request(&scanner, input.source.defaults(), false)
+        .unwrap();
+    let mut area = ScanArea {
+        left: 12.7,
+        top: 6.35,
+        ..ScanArea::FULL
+    };
+    request.area = Some(area);
+    let body = input.settings(&request).unwrap();
+    for tag in [
+        "<pwg:XOffset>150",
+        "<pwg:YOffset>75",
+        "<pwg:Width>450",
+        "<pwg:Height>225",
+    ] {
+        assert!(body.contains(tag), "{body}");
+    }
+    let unknown = parse(&xml.replace("<MaxWidth>600</MaxWidth>", "")).unwrap();
+    assert!(unknown[0].settings(&request).is_err());
+    area.width = 25.4;
+    request.area = Some(area);
+    let job = unknown[0].settings(&request).unwrap();
+    assert!(job.contains("<pwg:Width>300") && job.contains("<pwg:Height>225"));
+    area.left = 47.;
+    area.width = ScanArea::TO_EDGE;
+    request.area = Some(area);
+    assert!(input.settings(&request).is_err());
+}
