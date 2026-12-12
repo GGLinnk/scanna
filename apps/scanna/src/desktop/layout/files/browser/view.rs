@@ -1,5 +1,5 @@
 use super::super::{Workspace, review::Review};
-use super::{Browser, FileMode};
+use super::{Browser, Conflict, FileMode, Selection};
 use crate::desktop::{layout, theme};
 use eframe::egui::{self, Key, Modifiers, RichText};
 use std::path::PathBuf;
@@ -93,7 +93,7 @@ impl Browser {
                 .clicked()
             {
                 self.creating = Some(String::new());
-                self.replace = None;
+                self.conflict = None;
                 self.message.clear();
             }
         });
@@ -200,12 +200,12 @@ impl Browser {
         mode: &mut FileMode,
         active: bool,
         workspace: &Workspace,
-    ) -> Option<(Vec<PathBuf>, bool)> {
+    ) -> Option<Selection> {
         self.poll(mode);
         let review = mode.review(workspace);
         if review != Review::Current {
             self.keep_groups = false;
-            self.replace = None;
+            self.conflict = None;
             self.message.clear();
         }
         let mut enter = ui.input(|i| i.key_pressed(Key::Enter));
@@ -213,13 +213,11 @@ impl Browser {
         theme::separate_sections(ui);
         let groups =
             self.creating.is_none() && review == Review::Current && mode.tiff_pages().is_some();
-        let group_height = if groups {
-            theme::CONTROL_HEIGHT + ui.spacing().item_spacing.y
-        } else {
-            0.
-        };
+        let extra_rows = u8::from(groups) + u8::from(self.conflict.is_some());
+        let extra_height =
+            f32::from(extra_rows) * (theme::CONTROL_HEIGHT + ui.spacing().item_spacing.y);
         let height = (ui.available_height()
-            - group_height
+            - extra_height
             - theme::CONTROL_HEIGHT
             - theme::FIELD_HEIGHT
             - theme::PADDING as f32 * 2.)
@@ -256,7 +254,7 @@ impl Browser {
                             self.current = None;
                             self.selection.clear();
                             self.message.clear();
-                            self.replace = None;
+                            self.conflict = None;
                         }
                     });
                 }
@@ -315,7 +313,7 @@ impl Browser {
                 }
                 if shortcut || check.changed() {
                     enter = false;
-                    self.replace = None;
+                    self.conflict = None;
                     self.message.clear();
                 }
             });
@@ -325,8 +323,6 @@ impl Browser {
         } else if self.folder().is_some() && !matches!(mode, FileMode::Folder | FileMode::Batch(..))
         {
             "Open folder"
-        } else if self.replace.is_some() {
-            "Replace file"
         } else {
             match mode {
                 FileMode::Source
@@ -342,6 +338,12 @@ impl Browser {
         };
         let enabled = active && review == Review::Current && self.can_submit(mode);
         let mut update = false;
+        let mut chosen = None;
+        if let Some(conflict) = &mut self.conflict {
+            conflict.poll();
+            conflict.notice(ui);
+            enter = false;
+        }
         ui.with_layout(
             egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true),
             |ui| {
@@ -353,14 +355,22 @@ impl Browser {
                         .on_hover_text("Use the current selection and crops (Alt+U)")
                         .clicked()
                         || (active && shortcut);
+                } else if self.conflict.is_some() {
+                    // A focused Save must never become Replace when a key repeats.
+                    chosen = ui
+                        .push_id("file-conflict", |ui| {
+                            Conflict::actions(&mut self.conflict, ui, enabled)
+                        })
+                        .inner;
                 } else if ui.add_enabled(enabled, theme::primary(ui, label)).clicked() {
                     enter = true;
                 }
                 if ui.add(theme::quiet("Cancel")).clicked() {
-                    if self.creating.take().is_none() && self.replace.take().is_none() {
+                    if self.creating.take().is_none() && self.conflict.take().is_none() {
                         self.cancelled = true;
                     }
                     self.message.clear();
+                    chosen = None;
                     enter = false;
                 }
                 let guidance = match review {
@@ -387,8 +397,12 @@ impl Browser {
         if update && !self.cancelled {
             mode.update_pages(workspace);
         }
-        if enter && active && review == Review::Current && !self.cancelled {
-            let result = self.submit(mode, ui.ctx())?;
+        if (enter || chosen.is_some()) && active && review == Review::Current && !self.cancelled {
+            let result = if let Some(target) = chosen {
+                (vec![target.path().to_owned()], Some(target))
+            } else {
+                self.submit(mode, ui.ctx())?
+            };
             if let Some(pages) = mode.tiff_pages() {
                 for page in pages {
                     page.include_group_in_tiff(self.keep_groups);

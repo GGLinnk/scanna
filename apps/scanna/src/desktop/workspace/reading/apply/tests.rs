@@ -140,8 +140,7 @@ fn saving_pixels_alone_keeps_the_unsaved_text_indicator() {
             Operation::Export {
                 format,
                 pages: w.output_pages(),
-                destination: path.clone(),
-                replace: false,
+                destination: scanna::ExportTarget::new_file(&path),
                 password: None,
                 encoding: Default::default(),
             },

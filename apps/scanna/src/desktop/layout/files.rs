@@ -197,9 +197,9 @@ impl Workspace {
             );
             if close || pending.browser.cancelled {
                 files.remove(index);
-            } else if let Some((paths, replace)) = result {
+            } else if let Some((paths, target)) = result {
                 let mode = files.remove(index).mode;
-                self.accept_files(mode, paths, replace, parent.ctx());
+                self.accept_files(mode, paths, target, parent.ctx());
             } else {
                 index += 1;
             }
@@ -216,7 +216,7 @@ impl Workspace {
         &mut self,
         mode: FileMode,
         paths: Vec<PathBuf>,
-        replace: bool,
+        target: Option<scanna::ExportTarget>,
         ctx: &egui::Context,
     ) {
         let Some(path) = paths.first().cloned() else {
@@ -276,9 +276,8 @@ impl Workspace {
                 encoding,
                 format,
                 pages,
-                destination: path,
+                destination: target.unwrap_or_else(|| scanna::ExportTarget::new_file(&path)),
                 password,
-                replace,
             },
         };
         self.start(operation, ctx);

@@ -158,6 +158,12 @@ impl Status {
             DocumentError::InvalidPassword => {
                 "Choose Protect PDF and enter a valid password twice."
             }
+            DocumentError::DestinationChanged(_) | DocumentError::InspectDestination { .. } => {
+                "Reopen Export to check the file again or choose Keep both."
+            }
+            DocumentError::Write(reason) if reason.kind() == std::io::ErrorKind::AlreadyExists => {
+                "A file appeared at this path. Reopen Export and choose Keep both."
+            }
             DocumentError::Write(_) | DocumentError::TemporaryFile(_) => {
                 "Check available space and write access, or choose another folder."
             }

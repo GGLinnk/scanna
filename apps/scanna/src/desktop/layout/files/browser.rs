@@ -1,5 +1,6 @@
 //! File window state and navigation.
 
+mod conflict;
 #[cfg(test)]
 mod group_tests;
 mod view;
@@ -8,9 +9,12 @@ use super::{
     FileMode,
     listing::{self, Entry, Request},
 };
+use conflict::Conflict;
 use eframe::egui;
-use scanna::ExportFormat;
+use scanna::{ExportFormat, ExportTarget};
 use std::{collections::BTreeSet, path::PathBuf, sync::mpsc::TryRecvError};
+
+pub(super) type Selection = (Vec<PathBuf>, Option<ExportTarget>);
 
 #[derive(Default)]
 pub(super) struct Browser {
@@ -27,7 +31,7 @@ pub(super) struct Browser {
     keep_groups: bool,
     name: String,
     creating: Option<String>,
-    replace: Option<PathBuf>,
+    conflict: Option<Conflict>,
     message: String,
     ready: bool,
     pub(super) cancelled: bool,
@@ -52,7 +56,7 @@ impl Browser {
 
     fn load(&mut self, directory: PathBuf, create: bool, ctx: &egui::Context) {
         self.message.clear();
-        self.replace = None;
+        self.conflict = None;
         self.creating = None;
         self.address = directory.display().to_string();
         self.pending = match listing::read(directory, create, ctx.clone()) {
@@ -98,7 +102,7 @@ impl Browser {
         self.selection.clear();
         self.current = None;
         self.anchor = None;
-        self.replace = None;
+        self.conflict = None;
     }
 
     fn select(&mut self, row: usize, modifiers: egui::Modifiers, mode: &FileMode) {
@@ -106,7 +110,7 @@ impl Browser {
         let entry = &self.entries[index];
         self.current = Some(row);
         self.message.clear();
-        self.replace = None;
+        self.conflict = None;
         let multiple = matches!(mode, FileMode::Import) && !entry.directory;
         if !multiple || !modifiers.command {
             self.selection.clear();
@@ -136,7 +140,7 @@ impl Browser {
         entry.directory.then(|| entry.path.clone())
     }
 
-    fn destination(&mut self, format: ExportFormat) -> Option<(Vec<PathBuf>, bool)> {
+    fn destination(&mut self, format: ExportFormat, ctx: &egui::Context) -> Option<Selection> {
         let name = self.name.trim();
         if !listing::simple_name(name) {
             self.message = "Enter a file name without a path.".into();
@@ -150,17 +154,27 @@ impl Browser {
             self.message = format!("Use a .{} file for this format.", format.extension());
             return None;
         }
-        let replace = self.replace.as_ref() == Some(&path);
-        if !replace && let Some(entry) = self.entries.iter().find(|e| e.path == path) {
+        if self.conflict.is_some() {
+            return None;
+        }
+        if let Some(entry) = self.entries.iter().find(|entry| {
+            entry.path == path
+                || (cfg!(any(windows, target_os = "macos"))
+                    && entry
+                        .path
+                        .as_os_str()
+                        .eq_ignore_ascii_case(path.as_os_str()))
+        }) {
             if entry.directory {
                 self.message = "A folder already has that name.".into();
             } else {
-                self.message = format!("Replace {}?", entry.name);
-                self.replace = Some(path);
+                self.message.clear();
+                self.conflict = Some(Conflict::begin(path, ctx.clone()));
+                ctx.request_repaint();
             }
             return None;
         }
-        Some((vec![path], replace))
+        Some((vec![path], None))
     }
 
     fn can_submit(&self, mode: &FileMode) -> bool {
@@ -184,7 +198,7 @@ impl Browser {
         }
     }
 
-    fn submit(&mut self, mode: &FileMode, ctx: &egui::Context) -> Option<(Vec<PathBuf>, bool)> {
+    fn submit(&mut self, mode: &FileMode, ctx: &egui::Context) -> Option<Selection> {
         if self.pending.is_some() || !self.ready {
             return None;
         }
@@ -231,14 +245,14 @@ impl Browser {
                     self.message = "Choose a file to open.".into();
                     None
                 } else {
-                    Some((paths, false))
+                    Some((paths, None))
                 }
             }
             FileMode::Folder | FileMode::Batch(..) => Some((
                 vec![self.folder().unwrap_or_else(|| self.directory.clone())],
-                false,
+                None,
             )),
-            FileMode::Export(format, ..) => self.destination(*format),
+            FileMode::Export(format, ..) => self.destination(*format, ctx),
         }
     }
 }
@@ -275,7 +289,8 @@ mod tests {
     }
 
     #[test]
-    fn replacement_requires_a_second_action_on_the_same_path() {
+    fn repeating_save_never_approves_replacement() {
+        let ctx = egui::Context::default();
         let mut browser = Browser {
             directory: "folder".into(),
             name: "scan".into(),
@@ -288,11 +303,19 @@ mod tests {
             hidden: false,
             size: 1,
         });
-        assert!(browser.destination(ExportFormat::Pdf).is_none());
-        assert!(browser.destination(ExportFormat::Pdf).unwrap().1);
+        assert!(browser.destination(ExportFormat::Pdf, &ctx).is_none());
+        assert!(browser.conflict.is_some());
+        assert!(browser.destination(ExportFormat::Pdf, &ctx).is_none());
+        browser.conflict = None;
         browser.name = "report".into();
-        assert!(!browser.destination(ExportFormat::Pdf).unwrap().1);
+        assert!(
+            browser
+                .destination(ExportFormat::Pdf, &ctx)
+                .unwrap()
+                .1
+                .is_none()
+        );
         browser.name = "../no".into();
-        assert!(browser.destination(ExportFormat::Pdf).is_none());
+        assert!(browser.destination(ExportFormat::Pdf, &ctx).is_none());
     }
 }

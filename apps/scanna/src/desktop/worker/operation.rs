@@ -39,8 +39,7 @@ pub(in crate::desktop) enum Operation {
     Export {
         format: ExportFormat,
         pages: Vec<Page>,
-        destination: PathBuf,
-        replace: bool,
+        destination: scanna::ExportTarget,
         encoding: scanna::ExportSettings,
         password: Option<zeroize::Zeroizing<String>>,
     },
@@ -159,19 +158,17 @@ impl Operation {
                 format,
                 pages,
                 destination,
-                replace,
                 password,
                 encoding,
             } => Outcome::Exported(
                 format
-                    .write_with(
+                    .write_to(
                         &pages,
                         &destination,
                         &encoding,
-                        replace,
                         password.as_ref().map(|p| p.as_str()),
                     )
-                    .map(|()| (destination, saves_document(format, &pages).then_some(pages))),
+                    .map(|path| (path, saves_document(format, &pages).then_some(pages))),
             ),
         }
     }
