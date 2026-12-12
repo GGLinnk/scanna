@@ -9,7 +9,9 @@ type Entry = (&'static str, Key, Command);
 mod defaults;
 #[cfg(test)]
 pub(super) use defaults::CONTROL_WIDTH;
-use defaults::MENUS;
+use defaults::{
+    MENU_ACCELERATOR_GAP, MENU_INSET, MENU_ROW_GAP, MENU_TEXT_PADDING, MENU_WIDTH, MENUS,
+};
 
 #[derive(Default)]
 pub(in crate::desktop) struct MenuState {
@@ -97,7 +99,7 @@ pub(in crate::desktop) fn handle_menu(w: &mut Workspace, ctx: &egui::Context) ->
     if let Some(index) = menu.focus {
         let entries = MENUS[index].2;
         match key {
-            Key::Escape => menu.close(),
+            Key::Escape | Key::Tab => menu.close(),
             Key::ArrowLeft | Key::ArrowRight => {
                 let offset = if key == Key::ArrowLeft {
                     MENUS.len() - 1
@@ -110,6 +112,9 @@ pub(in crate::desktop) fn handle_menu(w: &mut Workspace, ctx: &egui::Context) ->
             Key::ArrowUp | Key::ArrowDown => {
                 if !menu.open {
                     menu.show(index);
+                    if key == Key::ArrowUp {
+                        menu.row = entries.len() - 1;
+                    }
                 } else {
                     let step = if key == Key::ArrowDown {
                         1
@@ -127,6 +132,18 @@ pub(in crate::desktop) fn handle_menu(w: &mut Workspace, ctx: &egui::Context) ->
                 command = entries
                     .iter()
                     .find(|(_, letter, _)| *letter == key)
+                    .or_else(|| {
+                        // Keep the original Page mnemonics for commands now under Tools.
+                        if MENUS[index].1 != Key::P {
+                            return None;
+                        }
+                        MENUS
+                            .iter()
+                            .find(|menu| menu.1 == Key::T)?
+                            .2
+                            .iter()
+                            .find(|entry| entry.1 == key)
+                    })
                     .map(|entry| entry.2)
             }
         }
@@ -219,6 +236,19 @@ fn mnemonic(ui: &egui::Ui, label: &str, key: Key, visible: bool) -> egui::text::
     text
 }
 
+fn menu_width(ui: &egui::Ui, entries: &[Entry]) -> f32 {
+    entries
+        .iter()
+        .fold(MENU_WIDTH, |width, &(label, _, action)| {
+            let shortcut = action
+                .shortcut()
+                .map(|keys| ui.ctx().format_shortcut(&keys))
+                .unwrap_or_default();
+            let columns = theme::label_width(ui, label) + theme::label_width(ui, &shortcut);
+            width.max(columns + MENU_ACCELERATOR_GAP + 2. * MENU_TEXT_PADDING)
+        })
+}
+
 pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
     let mut action = None;
     let mut inside = false;
@@ -228,7 +258,9 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
         super::preview::scanner_mark(ui, 24.);
         ui.add_space(4.);
         ui.label(theme::emphasis("Scanna").heading());
-        ui.add_space(14.);
+        ui.add_space(16.);
+        ui.spacing_mut().button_padding.x = MENU_TEXT_PADDING;
+        ui.spacing_mut().item_spacing.x = theme::ITEM_SPACE;
         for (index, &(label, key, items)) in MENUS.iter().enumerate() {
             let selected = w.menu.focus == Some(index);
             let name = mnemonic(ui, label, key, w.menu.active() || w.menu.alt_down);
@@ -262,9 +294,10 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                 .movable(false)
                 .fade_in(false)
                 .show(ui.ctx(), |ui| {
-                    egui::Frame::popup(ui.style()).show(ui, |ui| {
-                        ui.set_width(286.);
-                        ui.spacing_mut().item_spacing.y = 2.;
+                    egui::Frame::popup(ui.style()).inner_margin(MENU_INSET).show(ui, |ui| {
+                        ui.set_width(menu_width(ui, items));
+                        ui.spacing_mut().button_padding.x = MENU_TEXT_PADDING;
+                        ui.spacing_mut().item_spacing.y = MENU_ROW_GAP;
                         for (row, &(title, access, command)) in items.iter().enumerate() {
                             if matches!(
                                 command,
@@ -274,16 +307,15 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                     | SelectAll
                                     | Group
                                     | Refresh
-                                    | Network
+                                    | Remove
                                     | Book
                                     | Earlier
                                     | Insert
-                                    | Process
                                     | Read
                                     | Details
                                     | Appearance(egui::ThemePreference::System)
                             ) {
-                                ui.add_space(theme::SECTION_SPACE);
+                                theme::separate_groups(ui);
                             }
                             let enabled = command.enabled(w);
                             let response = ui
@@ -303,7 +335,7 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                         .selected(w.menu.row == row && enabled)
                                         .min_size(egui::vec2(
                                             ui.available_width(),
-                                            theme::FIELD_HEIGHT,
+                                            theme::CONTROL_HEIGHT,
                                         ));
                                     if let Appearance(preference) = command
                                         && ui
@@ -350,6 +382,7 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                 });
             inside |= popup.response.contains_pointer();
         }
+        ui.spacing_mut().item_spacing.x = 2.;
         let caption = w
             .document
             .page()

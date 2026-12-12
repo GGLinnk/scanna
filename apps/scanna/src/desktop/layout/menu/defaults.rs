@@ -1,6 +1,6 @@
 use super::{Command::*, Entry, Key, egui};
 
-pub(super) const MENUS: [(&str, Key, &[Entry]); 5] = [
+pub(super) const MENUS: [(&str, Key, &[Entry]); 6] = [
     (
         "File",
         Key::F,
@@ -64,6 +64,12 @@ pub(super) const MENUS: [(&str, Key, &[Entry]); 5] = [
             ("Move pages…", Key::P, Place),
             ("Insert scan after", Key::I, Insert),
             ("Rescan page", Key::S, Rescan),
+        ],
+    ),
+    (
+        "Tools",
+        Key::T,
+        &[
             ("Adjustments", Key::A, Process),
             ("Tone curve", Key::C, Curve),
             ("Apply selection", Key::Y, Apply),
@@ -101,6 +107,11 @@ pub(super) const MENUS: [(&str, Key, &[Entry]); 5] = [
 ];
 
 pub(in crate::desktop::layout) const CONTROL_WIDTH: f32 = 44.;
+pub(super) const MENU_WIDTH: f32 = 368.;
+pub(super) const MENU_INSET: i8 = 8;
+pub(super) const MENU_ROW_GAP: f32 = 2.;
+pub(super) const MENU_TEXT_PADDING: f32 = 12.;
+pub(super) const MENU_ACCELERATOR_GAP: f32 = 40.;
 pub(super) const ICON_SIZE: f32 = 11.;
 pub(super) const RESIZE_EDGE: f32 = 5.;
 pub(super) const CORNER: f32 = 10.;
