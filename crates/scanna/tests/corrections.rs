@@ -109,6 +109,13 @@ fn incompatible_edits_and_stale_reviews_leave_every_word_unchanged() {
     );
     assert_eq!(review.layer().lines[3], first.layer().lines[3]);
     assert!(review.layer().lines[2].is_empty());
+    let mut return_to_page = reader.review(&page).unwrap();
+    assert!(
+        return_to_page
+            .apply(&mut page, AreaIndex(0), &revised)
+            .unwrap()
+    );
+    assert_eq!(return_to_page.layer().lines[2], first.layer().lines[2]);
     assert!(
         page.cropped_pixels([0, 0, 1320, 200])
             .unwrap()
@@ -198,4 +205,51 @@ fn searchable_words_keep_unicode_across_font_changes() {
         assert_eq!(compact(&extracted), compact(&revised));
         page.rotate(true);
     }
+}
+
+#[test]
+fn spacing_corrections_follow_the_crop_and_do_not_move_adjacent_words() {
+    let reader = LocalOcr::new().unwrap();
+    let mut page = letter();
+    page.set_areas(&Page::BOOK_SPREAD, AreaIndex(0)).unwrap();
+    let mut review = reader.review(&page).unwrap();
+    let original = review.layer().clone();
+    let input = original.text();
+    let changed = input
+        .replace("Scanna", "Scan na")
+        .replace("Document number 42871", "Documentnumber 90210")
+        .replace("quick brown", "quickb rown");
+    assert!(review.apply(&mut page, AreaIndex(0), &changed).unwrap());
+    assert_eq!(review.layer().text(), changed);
+    let lines = &review.layer().lines;
+    let [left, top, right, bottom] = original.lines[0][0].bounds;
+    assert_eq!(lines[0][0].bounds[0], left);
+    assert_eq!(lines[0][1].bounds[2], right);
+    assert!(lines[0][0].bounds[2] < lines[0][1].bounds[0]);
+    for part in &lines[0][..2] {
+        assert_eq!([part.bounds[1], part.bounds[3]], [top, bottom]);
+    }
+    assert_eq!(lines[0][2], original.lines[0][1]);
+    assert_eq!(lines[1][0].bounds[0], original.lines[1][0].bounds[0]);
+    assert_eq!(lines[1][0].bounds[2], original.lines[1][1].bounds[2]);
+    assert_eq!(lines[1][1].bounds, original.lines[1][2].bounds);
+    assert_eq!(lines[2], original.lines[2]);
+    assert_eq!(lines[3][0], original.lines[3][0]);
+    assert_eq!(lines[3][3], original.lines[3][3]);
+    assert_eq!(lines[3][2].bounds[2], original.lines[3][2].bounds[2]);
+    assert!(lines[3][2].bounds[0] > original.lines[3][2].bounds[0]);
+    assert!(page.output_views()[1].corrected_text().is_none());
+
+    page.rotate(true);
+    let mut next = reader.review(&page).unwrap();
+    assert_eq!(next.layer().turns, 3);
+    assert_eq!(next.layer().text(), changed);
+    assert!(next.apply(&mut page, AreaIndex(0), &input).unwrap());
+    assert_eq!(next.layer().turns, 3);
+    assert_eq!(next.layer().lines, original.lines);
+    assert_eq!(review.layer().text(), changed);
+    assert_eq!(
+        review.apply(&mut page, AreaIndex(0), &input),
+        Err(TextEditError::Changed)
+    );
 }
