@@ -189,35 +189,88 @@ impl Scenario {
         command: Modifiers,
     ) -> Result<bool> {
         let pages = self.workspace.document().pages();
+        let folder = self.fixture.path().join("Receipts");
+        let destination = folder.join("Scanna.pdf");
         match self.book_step {
-            0 => self.send_main(input, command | Modifiers::SHIFT, Key::B),
-            1 => self.capture(ctx, "book-areas", ViewportId::ROOT),
-            2 => self.send_main(input, Modifiers::ALT, Key::P),
-            3 => self.send_main(input, Modifiers::NONE, Key::N),
-            4 => self.send_main(input, command, Key::R),
+            0 => {
+                self.workspace.set_file_directory(folder);
+                self.send_main(input, command, Key::S);
+            }
+            1 => {
+                check_center(input, EXPORT)?;
+                self.send_main(input, command | Modifiers::SHIFT, Key::B);
+            }
+            2 => self.capture(ctx, "book-areas", ViewportId::ROOT),
+            3 => self.send_to(EXPORT, Modifiers::NONE, Key::Enter),
+            4 => {
+                ensure!(
+                    !destination.exists(),
+                    "A stale destination saved the uncropped image"
+                );
+                self.send_main(input, Modifiers::NONE, Key::PageUp);
+            }
             5 => {
+                ensure!(
+                    self.workspace.document().selection() == Some(0),
+                    "Cannot leave framed page"
+                );
+                ensure!(
+                    self.workspace.document().output_views().count() == 3,
+                    "Navigation lost the crops"
+                );
+                self.capture(ctx, "book-away", ViewportId::ROOT);
+            }
+            6 => self.send_main(input, Modifiers::NONE, Key::PageDown),
+            7 => self.send_main(input, Modifiers::ALT, Key::P),
+            8 => self.send_main(input, Modifiers::NONE, Key::N),
+            9 => self.send_main(input, command, Key::R),
+            10 => {
                 ensure!(pages[1].dimensions() == [820, 1320], "Book turn failed");
+                ensure!(
+                    pages[1].areas().1 == scanna::AreaIndex(1),
+                    "Active area changed"
+                );
                 self.capture(ctx, "book-turned", ViewportId::ROOT);
             }
-            6 | 9 => {
+            11 => self.capture(ctx, "export-changed", ViewportId::from_hash_of(EXPORT)),
+            12 => self.send_to(EXPORT, Modifiers::ALT, Key::U),
+            13 => {
+                ensure!(
+                    !destination.exists(),
+                    "Refreshing crops also submitted the file"
+                );
+                self.capture(ctx, "export-updated", ViewportId::from_hash_of(EXPORT));
+            }
+            14 => self.send_to(EXPORT, Modifiers::NONE, Key::Enter),
+            15 => {
+                let pdf = lopdf::Document::load(&destination)?;
+                ensure!(pdf.get_pages().len() == 3, "Export ignored the framed page");
+                std::fs::copy(&destination, self.output.join("book-before-split.pdf"))?;
+                self.workspace
+                    .set_file_directory(self.fixture.path().to_owned());
+                println!(
+                    "Verified three output pages after navigating and updating an open export"
+                );
+            }
+            16 | 19 => {
                 ensure!(pages.len() == 2, "Wrong page count before splitting");
                 self.send_main(input, command | Modifiers::SHIFT, Key::X);
             }
-            7 | 10 => {
+            17 | 20 => {
                 ensure!(pages.len() == 3, "The numbered crops were lost");
                 ensure!(pages[0].dimensions() == [1320, 820], "Another page changed");
                 ensure!(
                     pages[1..].iter().all(|p| p.dimensions() == [820, 660]),
                     "Incorrect book areas"
                 );
-                if self.book_step == 7 {
+                if self.book_step == 17 {
                     self.capture(ctx, "book-split", ViewportId::ROOT);
                 } else {
                     self.send_main(input, command, Key::Z);
                 }
             }
-            8 | 11 | 12 => self.send_main(input, command, Key::Z),
-            13 => {
+            18 | 21 | 22 => self.send_main(input, command, Key::Z),
+            23 => {
                 ensure!(
                     pages.len() == 2 && pages.iter().all(|p| p.dimensions() == [1320, 820]),
                     "Book undo failed"
