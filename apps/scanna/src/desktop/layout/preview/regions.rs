@@ -1,15 +1,71 @@
 use super::crop;
+use crate::desktop::layout::{MARKER_OFFSET, MARKER_RADIUS};
 use crate::desktop::{Workspace, theme};
 use eframe::egui::{self, Rect, Stroke, StrokeKind};
 
 const INITIAL: [f32; 4] = [0.25, 0.25, 0.75, 0.75];
 
-fn areas(w: &Workspace, scan: bool) -> (&[[f32; 4]], usize) {
+pub(super) fn areas(w: &Workspace, scan: bool) -> (&[[f32; 4]], usize) {
     if scan {
         (&w.scanner.options.regions, w.scanner.region)
     } else {
         (&w.edits.page_regions, w.edits.page_region)
     }
+}
+
+fn activate(w: &mut Workspace, scan: bool, index: usize) {
+    if scan {
+        w.scanner.region = index;
+        w.scanner.crop = w.scanner.options.regions[index];
+    } else {
+        w.edits.page_region = index;
+    }
+    w.edits.cropping = false;
+    if !w.canvas.editing {
+        w.canvas.reset();
+    }
+}
+
+pub(in crate::desktop::layout) fn can_cycle(w: &Workspace) -> bool {
+    let scan = w.show_scan_preview || w.document.page().is_none();
+    w.can_frame_areas() && areas(w, scan).0.len() > 1
+}
+
+pub(in crate::desktop::layout) fn cycle(w: &mut Workspace) {
+    let scan = w.show_scan_preview || w.document.page().is_none();
+    let (regions, current) = areas(w, scan);
+    if regions.len() > 1 {
+        let next = (current + 1) % regions.len();
+        activate(w, scan, next);
+    }
+}
+
+pub(super) fn pick(w: &mut Workspace, scan: bool, image: Rect, position: egui::Pos2) {
+    let (regions, current) = areas(w, scan);
+    if regions.len() < 2 {
+        return;
+    }
+    let frame = |area: &[f32; 4]| crop::project(image, crop::from_bounds(*area));
+    // The numbered handle selects its own area even when the frames overlap.
+    let target = regions
+        .iter()
+        .position(|area| marker(frame(area)).distance(position) <= MARKER_RADIUS)
+        .or_else(|| {
+            if frame(&regions[current]).contains(position) {
+                Some(current)
+            } else {
+                regions
+                    .iter()
+                    .position(|area| frame(area).contains(position))
+            }
+        });
+    if let Some(index) = target {
+        activate(w, scan, index);
+    }
+}
+
+fn marker(frame: Rect) -> egui::Pos2 {
+    frame.min + egui::Vec2::splat(MARKER_OFFSET).min(frame.size() * 0.5)
 }
 
 pub(super) fn active(w: &Workspace, scan: bool) -> Option<Rect> {
@@ -82,8 +138,10 @@ pub(super) fn controls(w: &mut Workspace, ui: &mut egui::Ui, scan: bool) {
             .clicked()
     {
         w.split_areas(ui.ctx());
-    } else if current != selected || regions != list {
+    } else if regions != list {
         w.set_areas(scan, list, selected);
+    } else if current != selected {
+        activate(w, scan, selected);
     }
 }
 
@@ -92,6 +150,13 @@ pub(super) fn paint(w: &Workspace, painter: &egui::Painter, image: Rect, scan: b
     for (index, &region) in regions.iter().enumerate() {
         let bounds = crop::project(image, crop::from_bounds(region));
         if index != active {
+            // Keep the frame visible over both white paper and dark photographs.
+            painter.rect_stroke(
+                bounds,
+                0.,
+                Stroke::new(2.5, theme::palette(painter.ctx()).accent_ink),
+                StrokeKind::Inside,
+            );
             painter.rect_stroke(
                 bounds,
                 0.,
@@ -99,10 +164,10 @@ pub(super) fn paint(w: &Workspace, painter: &egui::Painter, image: Rect, scan: b
                 StrokeKind::Inside,
             );
         }
-        let center = bounds.min + egui::vec2(16., 16.);
+        let center = marker(bounds);
         painter.circle_filled(
             center,
-            10.,
+            MARKER_RADIUS,
             if index == active {
                 theme::palette(painter.ctx()).accent
             } else {
@@ -180,4 +245,40 @@ pub(super) fn coordinates(
         bounds.max = bounds.max.min(egui::pos2(1., 1.));
     }
     changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picking_an_area_keeps_zoom_geometry_and_reading_order() {
+        let image = Rect::from_min_size(egui::pos2(-44., 34.), egui::vec2(260., 160.));
+        let positions = [image.left_center(), image.right_center()];
+        let ctx = egui::Context::default();
+        for scan in [false, true] {
+            let mut w = Workspace::empty();
+            w.receive_test_scan(&ctx);
+            let frames = scanna::Page::BOOK_SPREAD;
+            w.set_areas(scan, frames.to_vec(), 0);
+            let steps = w.edits.history.len();
+            w.canvas.zoom = Some(2.);
+            for i in [1, 0, 1] {
+                pick(&mut w, scan, image, positions[i]);
+                assert_eq!(areas(&w, scan), (frames.as_slice(), i));
+                assert_eq!(w.canvas.zoom, Some(2.));
+                assert_eq!(w.edits.history.len(), steps);
+                if scan {
+                    assert_eq!(w.scanner.crop, frames[i]);
+                }
+            }
+            pick(&mut w, scan, image, egui::pos2(800., 400.));
+            assert_eq!(areas(&w, scan).1, 1);
+            let nested = [[0., 0., 1., 1.], [0.2, 0.3, 0.72, 0.85]];
+            w.set_areas(scan, nested.to_vec(), 0);
+            let inner = crop::project(image, crop::from_bounds(nested[1]));
+            pick(&mut w, scan, image, marker(inner));
+            assert_eq!(areas(&w, scan), (nested.as_slice(), 1));
+        }
+    }
 }

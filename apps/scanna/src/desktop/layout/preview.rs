@@ -1,6 +1,6 @@
 mod crop;
 mod detail;
-mod regions;
+pub(super) mod regions;
 mod view;
 
 use eframe::egui::{
@@ -119,7 +119,14 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         if !workspace.canvas.dragging_crop() && !response.drag_stopped() {
             workspace.edits.cropping = false;
         }
-        if selection != original {
+        if editable
+            && workspace.canvas.editing
+            && response.clicked()
+            && let Some(position) = response.interact_pointer_pos()
+        {
+            regions::pick(workspace, scan, image, position);
+            selection = current_crop(workspace, scan);
+        } else if selection != original {
             workspace.set_crop(crop::bounds(selection));
             selection = current_crop(workspace, scan);
         }
@@ -154,7 +161,13 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
                 .paint(&image_painter, page, &texture, image);
         }
         if workspace.canvas.editing {
-            crop::paint(&painter, image, selected, workspace.canvas.dragging_crop());
+            crop::paint(
+                &painter,
+                image,
+                selected,
+                regions::areas(workspace, scan).0,
+                workspace.canvas.dragging_crop(),
+            );
             regions::paint(workspace, &painter, image, scan);
         }
         let dimensions = ((pixels * selection.max.to_vec2()).round()
