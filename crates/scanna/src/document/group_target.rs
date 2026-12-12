@@ -69,10 +69,8 @@ impl GroupTarget {
 
     /// Returns whether assigning the trimmed name would change at least one group.
     pub fn would_change(&self, name: &str) -> bool {
-        let name = name.trim();
-        self.views
-            .iter()
-            .any(|page| page.group().unwrap_or_default() != name)
+        let name = super::GroupName::new(name).map(super::GroupName::as_str);
+        self.views.iter().any(|page| page.group() != name)
     }
 
     /// Assigns the trimmed name to every target and reports whether anything changed.

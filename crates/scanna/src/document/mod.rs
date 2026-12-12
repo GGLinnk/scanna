@@ -6,6 +6,8 @@ mod decode;
 mod error;
 mod export;
 mod glyph;
+mod group_name;
+pub use group_name::GroupName;
 mod group_target;
 pub use group_target::{GroupTarget, GroupTargetChanged};
 mod ocr;

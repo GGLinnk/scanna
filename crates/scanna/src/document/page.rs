@@ -100,10 +100,10 @@ impl Page {
 
     /// Assigns a trimmed group name, clearing membership for a blank name.
     pub fn set_group(&mut self, name: &str) {
-        let name = name.trim();
-        self.group = (!name.is_empty()).then(|| name.to_owned());
+        let group = super::GroupName::new(name).map(super::GroupName::as_str);
+        self.group = group.map(str::to_owned);
         for view in self.area_views_mut() {
-            view.group = (!name.is_empty()).then(|| name.to_owned());
+            view.group = group.map(str::to_owned);
         }
     }
 
