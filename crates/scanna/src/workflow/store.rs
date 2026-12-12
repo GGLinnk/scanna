@@ -1,4 +1,7 @@
+mod error;
+
 use super::ScanProfile;
+pub use error::ProfileError;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -18,25 +21,12 @@ pub struct ProfileStore {
     pub network: Vec<String>,
 }
 
-/// Profile errors keep invalid settings distinct from storage failures.
-#[derive(Debug, thiserror::Error)]
-pub enum ProfileError {
-    /// The platform did not supply a configuration directory.
-    #[error("No user configuration directory available")]
-    Directory,
-    /// Reading or replacing the settings file failed.
-    #[error("Cannot access the profile file")]
-    Io(#[from] std::io::Error),
-    /// The profile file could not be decoded or encoded.
-    #[error("Invalid profile data")]
-    Json(#[from] serde_json::Error),
-    /// The profile values or active profile reference are invalid.
-    #[error("Invalid scan profile or active profile name")]
-    Invalid,
-}
-
 impl ProfileStore {
     /// Locates the operating system's per-user settings file without creating it.
+    ///
+    /// # Errors
+    ///
+    /// The operating system must provide a user configuration directory.
     pub fn path() -> Result<PathBuf, ProfileError> {
         Ok(directories::ProjectDirs::from("io", "GGLinnk", "Scanna")
             .ok_or(ProfileError::Directory)?
@@ -60,6 +50,10 @@ impl ProfileStore {
     }
 
     /// Reads settings, accepting an absent file on the first launch.
+    ///
+    /// # Errors
+    ///
+    /// An unreadable file or invalid configuration prevents loading.
     pub fn load(path: &Path) -> Result<Self, ProfileError> {
         let bytes = match std::fs::read(path) {
             Ok(bytes) => bytes,
@@ -84,10 +78,32 @@ impl ProfileStore {
     }
 
     /// Replaces the settings file only after validation and a complete write.
+    ///
+    /// # Errors
+    ///
+    /// An invalid profile, a missing active profile or a failed write leaves existing settings intact.
     pub fn save(&self, path: &Path) -> Result<(), ProfileError> {
         self.stage(path)?
             .persist(path)
             .map_err(|error| error.error)?;
+        Ok(())
+    }
+
+    /// Checks the last loaded settings before publishing an edit.
+    ///
+    /// The comparison uses the decoded profiles, so reformatting the file is harmless.
+    /// The check detects earlier edits but does not lock out concurrent writers during replacement.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProfileError::Changed`] when the saved settings differ from `previous`.
+    /// Loading, validation and storage failures also stop the update.
+    pub fn save_if_unchanged(&self, path: &Path, previous: &Self) -> Result<(), ProfileError> {
+        let staged = self.stage(path)?;
+        if Self::load(path)? != *previous {
+            return Err(ProfileError::Changed);
+        }
+        staged.persist(path).map_err(|error| error.error)?;
         Ok(())
     }
 

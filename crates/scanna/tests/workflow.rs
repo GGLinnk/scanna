@@ -37,6 +37,24 @@ fn profiles_round_trip_and_a_bad_frame_cannot_replace_the_file() {
 }
 
 #[test]
+fn saving_a_stale_profile_list_preserves_the_other_edit() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("profiles.json");
+    let empty = ProfileStore::load(&path).unwrap();
+    let mut first = empty.clone();
+    first.profiles.insert("Book".into(), ScanProfile::default());
+    first.save_if_unchanged(&path, &empty).unwrap();
+    let mut second = first.clone();
+    second.active = Some("Book".into());
+    second.save_if_unchanged(&path, &first).unwrap();
+    assert!(matches!(
+        empty.save_if_unchanged(&path, &first),
+        Err(scanna::ProfileError::Changed)
+    ));
+    assert_eq!(ProfileStore::load(&path).unwrap(), second);
+}
+
+#[test]
 fn series_freezes_two_regions_and_counts_logical_pages() {
     let device = Scanner {
         id: "a".into(),
