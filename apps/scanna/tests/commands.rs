@@ -24,6 +24,8 @@ mod progress;
 mod recovery;
 #[path = "commands/reordering.rs"]
 mod reordering;
+#[path = "commands/scan_area.rs"]
+mod scan_area;
 #[path = "commands/series_groups.rs"]
 mod series_groups;
 #[path = "fixtures/airscan.rs"]
