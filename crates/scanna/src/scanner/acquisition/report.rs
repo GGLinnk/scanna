@@ -44,9 +44,9 @@ impl Acquisition {
         preview: &ScanPreview,
     ) -> ControlFlow<()> {
         match page {
-            Ok(page) => {
+            Ok(mut page) => {
                 preview.update(|| Some((page.preview(), page.dimensions())));
-                preview.completed(&page);
+                preview.completed(self.batch.pages.len(), &mut page);
                 self.batch.pages.push(page);
                 ControlFlow::Continue(())
             }

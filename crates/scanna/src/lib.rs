@@ -45,6 +45,6 @@ pub use printer::{
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub use scanner::SaneWorker;
 pub use scanner::{
-    Acquisition, Maintenance, ScanArea, ScanHandle, ScanPreview, ScanRequest, ScanTask,
+    Acquisition, DuplexBack, Maintenance, ScanArea, ScanHandle, ScanPreview, ScanRequest, ScanTask,
     ScanWaitError, Scanner, ScannerError, Source,
 };

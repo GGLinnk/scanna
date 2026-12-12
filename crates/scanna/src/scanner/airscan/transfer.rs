@@ -156,7 +156,7 @@ pub(in crate::scanner) fn acquire(
                 page.set_dpi(Some([dpi as f32; 2]));
             }
             preview.update(|| Some((page.preview(), page.dimensions())));
-            preview.completed(&page);
+            preview.completed(result.batch.pages.len(), &mut page);
             result.batch.pages.push(page);
             if !input.source.feeder || request.at_limit(result.batch.pages.len()) {
                 break;

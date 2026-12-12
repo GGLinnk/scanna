@@ -61,8 +61,8 @@ impl<'a> Transfer<'a> {
                     let name = format!("Scan {:03}", self.page_number);
                     let image = page.into_image().map_err(band_error)?;
                     match Page::from_image(image, name.clone()) {
-                        Ok(page) => {
-                            self.preview.completed(&page);
+                        Ok(mut page) => {
+                            self.preview.completed(self.page_number - 1, &mut page);
                             self.batch.pages.push(page);
                         }
                         Err(error) => self.batch.failures.push((PathBuf::from(name), error)),
@@ -70,22 +70,34 @@ impl<'a> Transfer<'a> {
                 }
             }
         } else {
-            let mut scanned = ImportBatch::from_paths(
-                paths
-                    .into_iter()
-                    .filter_map(|path| path.canonicalize().ok())
-                    .filter(|path| path.starts_with(self.directory))
-                    .collect(),
-            );
-            if let Some(page) = scanned.pages.last() {
-                self.preview
-                    .update(|| Some((page.preview(), page.uncropped_dimensions())));
+            for path in paths {
+                let path = match path.canonicalize() {
+                    Ok(file) if file.starts_with(self.directory) => file,
+                    result => {
+                        // A missing file still consumes a physical side in a duplex job.
+                        let error = result
+                            .err()
+                            .unwrap_or_else(|| std::io::ErrorKind::PermissionDenied.into());
+                        self.batch
+                            .failures
+                            .push((path, crate::DocumentError::Read(error)));
+                        self.page_number += 1;
+                        continue;
+                    }
+                };
+                let mut scanned = ImportBatch::from_paths(vec![path]);
+                if let Some(page) = scanned.pages.last() {
+                    self.preview
+                        .update(|| Some((page.preview(), page.uncropped_dimensions())));
+                }
+                for page in &mut scanned.pages {
+                    self.preview.completed(self.page_number, page);
+                    self.page_number += 1;
+                }
+                self.page_number += scanned.failures.len();
+                self.batch.pages.append(&mut scanned.pages);
+                self.batch.failures.append(&mut scanned.failures);
             }
-            for page in &scanned.pages {
-                self.preview.completed(page);
-            }
-            self.batch.pages.append(&mut scanned.pages);
-            self.batch.failures.append(&mut scanned.failures);
         }
         Ok(())
     }

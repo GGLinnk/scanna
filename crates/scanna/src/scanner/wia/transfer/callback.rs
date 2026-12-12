@@ -42,11 +42,11 @@ impl IWiaTransferCallback_Impl for Callback_Impl {
                 (streams.complete(), streams.next_face())
             };
             if let Some(path) = path {
-                if self.preview.observes_pages() && first.is_some() {
-                    let batch = crate::document::ImportBatch::from_paths(vec![path]);
+                if let Some(first) = first.filter(|_| self.preview.observes_pages()) {
+                    let mut batch = crate::document::ImportBatch::from_paths(vec![path]);
                     if batch.failures.is_empty() && !batch.pages.is_empty() {
-                        for page in &batch.pages {
-                            self.preview.completed(page);
+                        for (offset, page) in batch.pages.iter_mut().enumerate() {
+                            self.preview.completed(first + offset, page);
                         }
                         self.preview.finish_page(|| {
                             batch.pages.last().map(|p| (p.preview(), p.dimensions()))
@@ -115,9 +115,10 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let streams = Arc::new(Mutex::new(Streams::new(directory.path().to_owned())));
         let (send, receive) = std::sync::mpsc::channel();
-        let preview = ScanPreview::new(|_| {}).on_page(move |page| {
+        let mut preview = ScanPreview::new(|_| {}).on_page(move |page| {
             send.send(page.dimensions()).unwrap();
         });
+        preview.duplex_back = crate::DuplexBack::Rotate180;
         let callback: IWiaTransferCallback = Callback {
             streams: streams.clone(),
             cancel: Arc::new(AtomicBool::new(false)),
@@ -127,7 +128,9 @@ mod tests {
         let mut locked = None;
         for width in [3, 5, 7, 9] {
             let path = streams.lock().unwrap().next_path();
-            RgbImage::new(width, 2).save(&path).unwrap();
+            let mut image = RgbImage::new(width, 2);
+            image.put_pixel(0, 0, Rgb([width as u8, 0, 0]));
+            image.save(&path).unwrap();
             if width == 7 {
                 locked = Some(
                     std::fs::OpenOptions::new()
@@ -160,6 +163,15 @@ mod tests {
         let batch = super::super::collect(paths, decoded, &preview);
         assert!(batch.failures.is_empty());
         assert_eq!(receive.try_iter().collect::<Vec<_>>(), [[7, 2], [9, 2]]);
+        for (index, page) in batch.pages.iter().enumerate() {
+            let image = page.render().unwrap().to_rgb8();
+            let marker = if index % 2 == 0 {
+                image.get_pixel(0, 0)
+            } else {
+                image.get_pixel(image.width() - 1, 1)
+            };
+            assert_eq!(marker.0[0], image.width() as u8);
+        }
         assert!(batch.pages.iter().map(crate::Page::dimensions).eq([
             [3, 2],
             [5, 2],

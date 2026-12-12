@@ -147,7 +147,7 @@ pub(in crate::scanner::wia) fn acquire(
                 Ok(mut page) => {
                     page.set_dpi(request.resolution.map(|dpi| [dpi as f32; 2]));
                     preview.finish_page(|| Some((page.preview(), page.dimensions())));
-                    preview.completed(&page);
+                    preview.completed(batch.pages.len(), &mut page);
                     batch.pages.push(page);
                 }
                 Err(error) => {

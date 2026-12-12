@@ -1,4 +1,5 @@
 mod area;
+mod duplex_back;
 mod handle;
 pub(super) mod preview;
 mod report;
@@ -8,6 +9,7 @@ mod task;
 
 use super::ScannerError;
 pub use area::ScanArea;
+pub use duplex_back::DuplexBack;
 pub use handle::ScanHandle;
 pub use preview::{ScanFrame, ScanPreview};
 pub use report::Acquisition;

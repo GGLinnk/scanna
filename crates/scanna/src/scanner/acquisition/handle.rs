@@ -1,6 +1,6 @@
 //! Share cancellation and completion while keeping the result on a single delivery path.
 
-use super::{Acquisition, ScanPreview, ScanRequest, ScannerError};
+use super::{Acquisition, DuplexBack, ScanPreview, ScanRequest, ScannerError};
 use crate::{ScanProfile, ScanWaitError};
 use std::{
     cell::Cell,
@@ -106,13 +106,31 @@ impl ScanHandle {
         preview: ScanPreview,
         finish: impl FnOnce(Result<Acquisition, ScannerError>) + Send + 'static,
     ) -> Result<Self, ScannerError> {
+        Self::start_profile_with_back_side(profile, DuplexBack::default(), preview, finish)
+    }
+
+    /// Starts [ScanProfile::acquire_with_back_side] on a transfer thread.
+    ///
+    /// Completed page callbacks and recovery snapshots contain the corrected backs.
+    /// The original profile remains reusable with either orientation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [ScannerError::Start] if the worker cannot start.
+    /// Request and device errors reach the final callback.
+    pub fn start_profile_with_back_side(
+        profile: ScanProfile,
+        back: DuplexBack,
+        preview: ScanPreview,
+        finish: impl FnOnce(Result<Acquisition, ScannerError>) + Send + 'static,
+    ) -> Result<Self, ScannerError> {
         Self::launch(
             profile
                 .request
                 .as_ref()
                 .is_some_and(|request| !request.preview),
             preview,
-            move |stop, events| profile.acquire(stop, events),
+            move |stop, events| profile.acquire_with_back_side(back, stop, events),
             finish,
         )
     }

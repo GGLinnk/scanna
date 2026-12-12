@@ -24,7 +24,7 @@ mod wia;
 use std::sync::{Arc, atomic::AtomicBool};
 
 pub use acquisition::{
-    Acquisition, ScanArea, ScanFrame, ScanHandle, ScanPreview, ScanRequest, ScanTask,
+    Acquisition, DuplexBack, ScanArea, ScanFrame, ScanHandle, ScanPreview, ScanRequest, ScanTask,
 };
 pub use controls::{Control, Values, color_label};
 pub use device::Scanner;

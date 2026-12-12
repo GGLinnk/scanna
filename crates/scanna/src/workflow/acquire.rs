@@ -1,7 +1,9 @@
 //! Overlap local OCR with transfer without making a driver wait for the reader.
 
 use super::ScanProfile;
-use crate::{Acquisition, ExportFormat, OcrProvider, Page, ScanPreview, ScannerError, scanner};
+use crate::{
+    Acquisition, DuplexBack, ExportFormat, OcrProvider, Page, ScanPreview, ScannerError, scanner,
+};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -25,7 +27,33 @@ impl ScanProfile {
         cancel: Arc<AtomicBool>,
         preview: ScanPreview,
     ) -> Result<Acquisition, ScannerError> {
+        self.acquire_with_back_side(DuplexBack::default(), cancel, preview)
+    }
+
+    /// Transfers a batch and applies a fixed back-side orientation on a duplex feeder.
+    ///
+    /// The returned snapshots and [ScanPreview::on_page] share the same orientation.
+    /// Live bands show what the driver receives before a physical side completes.
+    /// Apply [Self::process] once to the returned pages for framing and cleanup.
+    /// Each acquisition begins with a front, including repeated feeder jobs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [ScannerError::SourceMissing] for a missing request or a correction
+    /// requested on a preview, flatbed or simplex source.
+    /// Transfer failures follow [Self::acquire].
+    pub fn acquire_with_back_side(
+        &self,
+        back: DuplexBack,
+        cancel: Arc<AtomicBool>,
+        mut preview: ScanPreview,
+    ) -> Result<Acquisition, ScannerError> {
         let request = self.request.clone().ok_or(ScannerError::SourceMissing)?;
+        if back != DuplexBack::AsScanned && (request.preview || request.feeder_duplex != Some(true))
+        {
+            return Err(ScannerError::SourceMissing);
+        }
+        preview.duplex_back = back;
         if request.preview || request.feeder_duplex.is_none() || !self.read_during_transfer() {
             return scanner::acquire(request, cancel, preview);
         }

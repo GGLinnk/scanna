@@ -173,7 +173,7 @@ fn append(
     let number = batch.pages.len() + 1;
     let mut page = Page::from_image(image, format!("Scan {number:03}"))?;
     page.set_dpi(dpi.map(|value| [value as f32; 2]));
-    preview.completed(&page);
+    preview.completed(batch.pages.len(), &mut page);
     batch.pages.push(page);
     Ok(())
 }
