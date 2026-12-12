@@ -474,16 +474,21 @@ For example, set `SCANNA_DEVICE` to `sample`, `SCANNA_SOURCE` to `duplex` and `S
 Run `scanna scan --ocr -o test.pdf` in that session to create a two-page searchable document.
 Keep deployment variables scoped to the process that needs them, especially output folders, programs and model services.
 
+For unattended jobs, pass `--headless` or set `SCANNA_HEADLESS=true` on the child process.
+Without a command or an export destination, Scanna then exits with an error even if the script passed image paths.
+This option controls the Scanna desktop.
+A configured external program can still open its own windows.
+
 | Command | Result |
 | --- | --- |
 | `scanna front.png back.jpg` | Open images in the desktop. |
-| `scanna --export book.tif front.png back.jpg` | Write one TIFF in input order. |
+| `scanna --headless --export book.tif front.png back.jpg` | Write one TIFF in input order and refuse desktop startup if the export option is missing. |
+| `scanna --headless info --no-probe` | Report the host, build and configured profile without opening a window or enumerating devices. |
 | `scanna devices` | List local IDs, sources and resolutions. |
 | `scanna devices --network` | Include discovered AirScan services. |
 | `scanna --config studio.json config --init` | Create a separate store without replacing an existing file. |
 | `scanna --config studio.json config --show` | Check and display that store as JSON. |
 | `scanna --config studio.json` | Open the desktop with that store for both reading and saving. |
-| `scanna info --no-probe` | Report the host, build and configured profile without enumerating devices. |
 | `scanna plugin --device sample --out job.pdf` | Capture one document and report its page count and size as JSON. |
 | `scanna config-path` | Show the per-user settings path. |
 | `scanna profiles` | List saved profiles. |
