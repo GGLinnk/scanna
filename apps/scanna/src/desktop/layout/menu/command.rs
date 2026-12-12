@@ -125,12 +125,13 @@ impl Command {
         if matches!(self, Appearance(_)) {
             return true;
         }
-        if w.worker.is_some() {
+        if w.worker.is_some() && self != Read {
             return false;
         }
         match self {
-            Export | ExportGroups | Protect | Print | Remove | Left | Right | Read | Analyze
-            | Page | Group | SelectAll | SelectPages => has,
+            Read => w.can_open_reading(),
+            Export | ExportGroups | Protect | Print | Remove | Left | Right | Analyze | Page
+            | Group | SelectAll | SelectPages => has,
             SelectGroup => w.document.pages().iter().any(|page| page.group().is_some()),
             Ungroup => w.can_ungroup(),
             SaveToProfile => has && scanner.options.output.can_save(),

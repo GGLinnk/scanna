@@ -54,9 +54,13 @@ pub(super) fn toolbar(w: &mut Workspace, ui: &mut egui::Ui, active: bool) {
             theme::separate_sections(ui);
             if action(
                 ui,
-                active && has_pages,
+                w.can_open_reading(),
                 "Read text",
-                "Recognize the selection locally",
+                if w.edits.reading.is_some() {
+                    "Return to the recognized text"
+                } else {
+                    "Recognize the selection locally"
+                },
             ) {
                 w.recognize(ui.ctx());
             }

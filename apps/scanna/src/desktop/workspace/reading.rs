@@ -106,6 +106,10 @@ impl Workspace {
         ))
     }
 
+    pub(in crate::desktop) fn can_open_reading(&self) -> bool {
+        self.edits.reading.is_some() || self.worker.is_none() && self.document.page().is_some()
+    }
+
     pub(in crate::desktop) fn recognize(&mut self, ctx: &egui::Context) {
         if let Some(reading) = &mut self.edits.reading {
             reading.visible = true;
