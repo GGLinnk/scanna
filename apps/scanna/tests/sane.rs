@@ -75,3 +75,120 @@ fn flatbed_and_feeder_use_real_sane_calls_without_a_physical_scanner() {
         assert_eq!(pdf.get_pages().len(), expected);
     }
 }
+
+fn signal_transfer_child(app: &std::process::Child, signal: &str) {
+    let parent = app.id();
+    let children = format!("/proc/{parent}/task/{parent}/children");
+    let list = fs::read_to_string(children).unwrap();
+    let mut processes = list.split_whitespace();
+    let pid: u32 = processes.next().unwrap().parse().unwrap();
+    assert!(processes.next().is_none());
+    let process = std::path::PathBuf::from(format!("/proc/{pid}"));
+    let executable = Path::new(env!("CARGO_BIN_EXE_scanna"))
+        .canonicalize()
+        .unwrap();
+    assert_eq!(fs::read_link(process.join("exe")).unwrap(), executable);
+    let args = fs::read(process.join("cmdline")).unwrap();
+    assert!(
+        args.split(|byte| *byte == 0)
+            .any(|arg| arg == scanna::SaneWorker::COMMAND.as_bytes())
+    );
+    assert!(
+        Command::new("/bin/kill")
+            .args([signal, &pid.to_string()])
+            .status()
+            .unwrap()
+            .success()
+    );
+}
+
+#[test]
+#[ignore = "Requires Linux procfs and the SANE test backend"]
+fn a_stalled_driver_preserves_the_original_and_recovers_completed_pages() {
+    use std::{
+        process::Stdio,
+        thread,
+        time::{Duration, Instant},
+    };
+    for interrupt in [false, true] {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        fs::write(root.join("dll.conf"), b"test\n").unwrap();
+        fs::write(
+            root.join("test.conf"),
+            b"read-limit true\nread-limit-size 1024\nread-delay true\nread-delay-duration 8000\n",
+        )
+        .unwrap();
+        let original = root.join("book.pdf");
+        fs::write(&original, b"preserve").unwrap();
+        let mut job = Command::new(env!("CARGO_BIN_EXE_scanna"))
+            .current_dir(root)
+            .env("SANE_CONFIG_DIR", root)
+            .env("TMPDIR", root)
+            .args([
+                "--config",
+                "isolated.json",
+                "scan",
+                "--device",
+                "test:0",
+                "--source",
+                "Automatic Document Feeder",
+                "--dpi",
+                "150",
+                "--pages",
+                "0",
+                "--sane-idle-seconds",
+                "2",
+                "-o",
+                "book.pdf",
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let started = Instant::now();
+        // Wait for the first parent-owned snapshot before suspending only its private driver.
+        while !fs::read_dir(root)
+            .unwrap()
+            .flatten()
+            .any(|entry| entry.path().extension().is_some_and(|ext| ext == "png"))
+        {
+            assert!(job.try_wait().unwrap().is_none(), "No completed scan");
+            assert!(
+                started.elapsed() < Duration::from_secs(15),
+                "No page after 15 seconds"
+            );
+            thread::sleep(Duration::from_millis(2));
+        }
+        signal_transfer_child(&job, "-STOP");
+        if interrupt {
+            assert!(
+                Command::new("/bin/kill")
+                    .args(["-INT", &job.id().to_string()])
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        }
+        while job.try_wait().unwrap().is_none() {
+            if started.elapsed() > Duration::from_secs(20) {
+                signal_transfer_child(&job, "-KILL");
+                let _ = job.wait();
+                panic!("An isolated driver kept the application blocked");
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        let output = job.wait_with_output().unwrap();
+        assert_eq!(output.status.code(), Some(if interrupt { 130 } else { 1 }));
+        assert!(String::from_utf8_lossy(&output.stderr).contains("Recovered"));
+        assert_eq!(fs::read(&original).unwrap(), b"preserve");
+        let recovered = lopdf::Document::load(root.join("book.recovered-1.pdf")).unwrap();
+        assert_eq!(recovered.get_pages().len(), 1);
+        assert!(
+            fs::read_dir(root)
+                .unwrap()
+                .all(|entry| entry.unwrap().path().is_file())
+        );
+    }
+}
