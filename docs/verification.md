@@ -54,7 +54,7 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.8 local runner passed 195 workspace tests on Windows and 180 on Ubuntu under WSL.
+The 0.2.9 local runner passed 204 workspace tests on Windows and 189 on Ubuntu under WSL.
 The console configuration passed 42 checks on each host.
 The Windows console also passed all 32 command tests in an unoptimized build.
 Splitting the image adjustment arguments reduced the parser's stack use at startup.
@@ -129,7 +129,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [ScanPro PDF](https://github.com/mica-alex/ScanPro#scanpro) | Searchable PDF and original JPEG reuse for eligible unedited pages | [JPEG tests](../crates/scanna/tests/jpeg.rs) verify byte identity and cropped image replacement. |
 | [ScanPro integrations](https://github.com/mica-alex/ScanPro#scanpro) | Bundled recognition, Windows OCR, Apple Vision and deterministic document naming | Automatic fallback passed on unpackaged Windows. Native Apple Vision read the sample on macOS. Packaged Windows recognition still needs verification. The macOS SANE path needs hardware validation. |
 | [ScanPro post-save action](https://github.com/mica-alex/ScanPro#scanpro) | Optional trusted program after each committed file | [Workflow tests](../crates/scanna/tests/workflow.rs) check successful execution, the single filename argument and recovery after a failed program. |
-| [ScanPro naming](https://github.com/mica-alex/ScanPro#scanpro) | Per-group text, rendered image or both through a loopback service | [Protocol tests](../crates/scanna/tests/models.rs) cover Ollama and LM Studio listing and loading, compatible chat, filtering, redirect rejection and filename isolation. A local Ollama model produced the same name for all three input modes. LM Studio and the compatible service still need a live check. |
+| [ScanPro naming](https://github.com/mica-alex/ScanPro#scanpro) | Per-group text, rendered image or both through a loopback service | [Protocol tests](../crates/scanna/tests/models.rs) cover Ollama and LM Studio listing and loading, compatible chat, filtering, redirect rejection and filename isolation. A local Ollama model produced the same name for all three input modes. The compatible route passed against the local Ollama server. LM Studio still needs a live check. |
 | [Open Scanline sources](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | WIA on Windows, Image Capture on macOS and SANE on all three systems | [Backend tests](../crates/scanna/src/scanner/mod.rs) check distinct device IDs and discovery after one driver fails. Linux exercised image transfer. Windows exercised SANE initialization and enumeration. |
 | [Open Scanline file sources](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#scan-area) | Reopen a local image or a TIFF for each acquisition | [Source tests](../crates/scanna/tests/sample.rs) cover TIFF preview, multiple pages and paths containing reserved characters. |
 | [Open Scanline portable packaging](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#portable-package) | Native ZIP containing one or both builds, the manual and notices | [Command tests](../apps/scanna/tests/commands.rs) check the MIT text, binary length, SHA-256 digest and refusal to replace existing output. |
@@ -222,10 +222,19 @@ Image transfer on Windows still needs a compatible device.
 
 The [Linux print test](../apps/scanna/tests/cups.rs) starts a separate [CUPS scheduler](https://openprinting.github.io/cups/doc/man-cupsd.html) on a private Unix socket.
 The test requires the client to confirm that socket before it creates a stopped queue.
-The queue accepts jobs without running a printer backend.
+The test temporarily refuses new jobs and checks that Scanna reports rejection before reading a missing scan source.
+The scheduler must still have no jobs.
+It then accepts jobs on the stopped queue without running a printer backend.
 On Ubuntu the test reopened the two-page spool PDF and verified two copies, landscape orientation and fit scaling in the job attributes.
-This covers submission through libcups.
-It leaves the physical page, printer driver and Windows spooler for separate verification.
+The [CUPS destination options](https://openprinting.github.io/cups/doc/cupspm.html) and [IPP queue acceptance](https://www.rfc-editor.org/rfc/rfc8011.html#section-5.4.23) distinguish a stopped queue from a refusal.
+
+Windows uses the [printer information record](https://learn.microsoft.com/en-us/windows/win32/printdocs/printer-info-2) and the [work-offline attribute](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-printer).
+A USB queue with normal status and offline mode set appeared as **Offline mode** in both themes and the console.
+Its name stayed unchanged in the plain printer list.
+The [selection tests](../apps/scanna/src/desktop/workspace/peripherals/print_panel.rs) preserve the requested destination when a queue disappears or the default changes.
+The [print window tests](../apps/scanna/src/desktop/layout/peripherals/print/tests.rs) check both window sizes, two themes and four scales.
+These checks cover Windows discovery and CUPS submission.
+They leave physical output and Windows job submission for separate verification.
 
 ## Local model checks
 
@@ -242,6 +251,12 @@ The test used the synthetic sample with image only, text only and both inputs.
 All three requests returned successfully and produced `Document Paper and light 0001.pdf` in separate directories.
 MuPDF reopened all three one-page files and a byte comparison found identical content.
 This checks the integration with one local model.
+The same server exposed its [compatible chat interface](https://docs.ollama.com/api/openai-compatibility) over loopback.
+An unconstrained text-only reply failed JSON decoding.
+With the filing schema and zero temperature, all three input modes produced `Scanna Library Document 0001.pdf`.
+MuPDF reopened the three single-page documents and their SHA-256 digests matched.
+The protocol tests also cover one retry when a server explicitly declines the schema, unrelated errors and a second refusal.
+The [LM Studio format](https://lmstudio.ai/docs/developer/openai-compat/structured-output) is exercised with a local test server.
 Filing accuracy and response time depend on the document, model and host.
 
 ## Searchable text
