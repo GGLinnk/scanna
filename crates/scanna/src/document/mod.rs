@@ -1,4 +1,6 @@
 mod batch;
+mod contact;
+pub use contact::ContactSheet;
 mod crop;
 mod decode;
 mod error;

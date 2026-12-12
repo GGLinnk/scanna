@@ -58,6 +58,9 @@ pub enum DocumentError {
     /// The patch readings or the correction matrix do not describe a usable transform.
     #[error("Choose a valid RGB matrix or at least four independent color patches")]
     InvalidCalibration,
+    /// A numbered contact sheet has invalid dimensions, numbering or too many pages.
+    #[error("Choose a contact sheet with 1 to 10 columns and 1 to 12 rows and valid page numbers")]
+    ContactSheet,
     /// A processing parameter lies outside its accepted range.
     #[error("Processing settings are outside their supported range")]
     InvalidProcessing,
