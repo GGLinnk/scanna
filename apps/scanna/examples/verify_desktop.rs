@@ -962,9 +962,70 @@ impl Scenario {
                     pages.len() == 3 && pages.iter().all(|page| page.group() == Some("Receipts")),
                     "The reviewed group lost its name or pages"
                 );
-                Some((command, Key::Z))
+                ensure!(
+                    self.workspace.document().selection() == Some(0),
+                    "Expected focus on the first scan"
+                );
+                Some((command | Modifiers::SHIFT, Key::K))
             }
             127 => {
+                ensure!(
+                    pages.len() == 3
+                        && pages[0].snapshot_path() != self.ordered_pages[0]
+                        && pages.iter().all(|page| page.group() == Some("Receipts"))
+                        && pages[1..]
+                            .iter()
+                            .map(|page| page.snapshot_path())
+                            .eq(&self.ordered_pages[1..]),
+                    "Rescan changed a neighbor, lost the original group or kept the old snapshot"
+                );
+                self.capture(ctx, "rescanned-page", root);
+                None
+            }
+            128 => Some((command, Key::Z)),
+            129 => {
+                ensure!(
+                    pages
+                        .iter()
+                        .map(|page| page.snapshot_path())
+                        .eq(&self.ordered_pages),
+                    "One undo did not restore the original scan"
+                );
+                Some((Modifiers::ALT, Key::P))
+            }
+            130 => {
+                self.capture(ctx, "insert-menu", root);
+                None
+            }
+            131 => Some((Modifiers::NONE, Key::I)),
+            132 => {
+                ensure!(
+                    pages.len() == 4
+                        && self.workspace.document().selection() == Some(1)
+                        && pages[0].snapshot_path() == self.ordered_pages[0]
+                        && pages[2..]
+                            .iter()
+                            .map(|page| page.snapshot_path())
+                            .eq(&self.ordered_pages[1..]),
+                    "Insertion did not preserve the three neighboring scans"
+                );
+                self.capture(ctx, "inserted-page", root);
+                None
+            }
+            133 => Some((command, Key::Z)),
+            134 => {
+                ensure!(
+                    pages
+                        .iter()
+                        .map(|page| page.snapshot_path())
+                        .eq(&self.ordered_pages)
+                        && pages.iter().all(|page| page.group() == Some("Receipts")),
+                    "Undo did not restore the original group after insertion"
+                );
+                println!("Verified rescan, insertion and undo on three grouped scans");
+                Some((command, Key::Z))
+            }
+            135 => {
                 ensure!(
                     pages.len() == 3 && pages.iter().all(|page| page.group().is_none()),
                     "Grouping was not a single undo step"
@@ -978,7 +1039,7 @@ impl Scenario {
                 input.dropped_files.push(Arc::new(FixtureDrop(path)));
                 None
             }
-            128 => {
+            136 => {
                 let page = self
                     .workspace
                     .document()
@@ -991,15 +1052,15 @@ impl Scenario {
                 self.original = Some(page.snapshot_path().to_owned());
                 Some((command | Modifiers::SHIFT, Key::E))
             }
-            129 => None,
-            130 => Some((Modifiers::NONE, Key::Enter)),
-            131 => None,
-            132 => {
+            137 => None,
+            138 => Some((Modifiers::NONE, Key::Enter)),
+            139 => None,
+            140 => {
                 self.capture(ctx, "tone-curve", root);
                 None
             }
-            133 => Some((command | Modifiers::SHIFT, Key::Enter)),
-            134 => {
+            141 => Some((command | Modifiers::SHIFT, Key::Enter)),
+            142 => {
                 let page = self
                     .workspace
                     .document()
@@ -1020,8 +1081,8 @@ impl Scenario {
                 );
                 Some((command, Key::E))
             }
-            135 => Some((command, Key::Z)),
-            136 => {
+            143 => Some((command, Key::Z)),
+            144 => {
                 let page = self
                     .workspace
                     .document()
