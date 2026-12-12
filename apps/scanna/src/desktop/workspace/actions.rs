@@ -153,11 +153,19 @@ impl Workspace {
                 }
             },
             Outcome::Recognized(result) => match result {
-                Ok(text) => {
-                    self.edits.text = Some(text);
+                Ok(reading) => {
+                    let closed = self
+                        .edits
+                        .reading
+                        .as_ref()
+                        .is_some_and(|previous| !previous.visible);
+                    self.edits.reading = (!closed).then_some(reading);
                     self.status = Status::success("Recognition finished.");
                 }
-                Err(error) => self.status = Status::failure("Recognition failed.", &error),
+                Err(error) => {
+                    self.reading_failed();
+                    self.status = Status::failure("Recognition failed.", &error);
+                }
             },
             Outcome::Network(result) => self.found_network(result),
             Outcome::BatchExport(result) => match result {
@@ -214,6 +222,7 @@ impl Workspace {
                 )
             }
             Outcome::Interrupted => {
+                self.reading_failed();
                 self.edits.after_scan = false;
                 self.scanner.cancel = None;
                 self.scanner.live_preview = None;

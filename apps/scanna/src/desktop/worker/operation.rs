@@ -115,14 +115,9 @@ impl Operation {
                 let (models, page) = *request;
                 Outcome::Analyzed(models.run(page))
             }
-            Self::Recognize(pages, recognition) => Outcome::Recognized((|| {
-                let engine = recognition.engine()?;
-                let mut text = Vec::new();
-                for page in pages {
-                    text.push(engine.read(&page)?.text());
-                }
-                Ok(text.join("\n\n"))
-            })()),
+            Self::Recognize(pages, recognition) => {
+                Outcome::Recognized(crate::desktop::workspace::Reading::read(pages, recognition))
+            }
             Self::BatchExport {
                 pages,
                 profile,

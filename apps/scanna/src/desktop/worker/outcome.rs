@@ -26,7 +26,7 @@ pub(in crate::desktop) enum Outcome {
         Result<Vec<scanna::ModelInfo>, scanna::ModelError>,
     ),
     Analyzed(anyhow::Result<String>),
-    Recognized(Result<String, DocumentError>),
+    Recognized(Result<Box<crate::desktop::workspace::Reading>, DocumentError>),
     Network(Result<Vec<Scanner>, ScannerError>),
     BatchExport(Result<Exported<Vec<PathBuf>>, DocumentError>),
     Imported(ImportBatch),
