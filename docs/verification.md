@@ -61,9 +61,9 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.13 local runner passed 260 workspace tests on Windows and 247 on Ubuntu under WSL.
-The console configuration passed 55 checks on each host.
-The Windows console also passed all 45 command tests in an unoptimized build.
+The 0.2.14 local runner passed 281 workspace tests on Windows and 268 on Ubuntu under WSL.
+The console configuration passed 57 checks on each host.
+The Windows console also passed all 47 command tests in an unoptimized build.
 The debug build previously exhausted the Windows stack on startup.
 The parser now handles scanning, conversion, reading and model analysis in separate argument types.
 The Windows run also passed the SANE library check.
@@ -72,7 +72,7 @@ Windows and X11 each measured 48 identical window centers and reopened six five-
 Each host also reopened two pairs of encrypted group PDFs.
 With X11 at 150 percent scale, each axis of all 48 comparisons differed by at most half a physical pixel.
 The scaled workspace frames measured 1830 by 1170 and 1320 by 870 pixels.
-A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 74 application frames and reopened the same ten documents.
+A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 76 application frames and reopened the same ten documents.
 The Wayland backend provided no window positions for the 48 comparisons.
 The compositor controls placement on that backend.
 The local macOS ARM64 check was a cross-target Clippy pass.
@@ -117,6 +117,41 @@ The [profile panel tests](../apps/scanna/src/desktop/layout/tools/profiles/tests
 They check both quality notices at the opening size and compare the centers of the slider label and value.
 Pointer input and `Alt+J` toggle the same setting.
 The shortcut cannot change a disabled control.
+
+## High-depth adjustments
+
+The 0.2.13 Windows console reduced a 256 by 256 ramp from 65,536 gray values to 256 when given a straight curve.
+The [level tables](../crates/scanna/src/document/processing/levels.rs) now use the full range of the input.
+The [16-bit hue transform](../crates/scanna/src/document/processing/sample.rs) follows the [W3C hue rotation matrix](https://www.w3.org/TR/filter-effects-1/#feColorMatrixElement).
+Gray inputs retain their original values under hue rotation.
+[Restoration tests](../crates/scanna/src/document/processing/reduction.rs) check median padding and two adjacent samples on opposite sides of the dust threshold.
+The [calibration tests](../crates/scanna/src/document/processing/calibration/) cover maximum gains and scaled offsets.
+The [page tests](../crates/scanna/tests/precision.rs) exclude margins from white balance, stretch a narrow range and cover the combined film, rotation and sharpening steps.
+The [command tests](../apps/scanna/tests/commands/depth.rs) compare the TIFF result with the original file scan.
+
+The [slider guidance](https://fluent2.microsoft.design/components/web/react/core/slider/usage) and [label guidance](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html) informed the use of labeled sliders with a separate editable value.
+The [layout tests](../apps/scanna/src/desktop/layout/tests.rs) measure the page depth, extreme values and unit alignment in both themes at four scales.
+The [curve editor](../apps/scanna/src/desktop/layout/tools/color/curve.rs) provides numeric alternatives to dragging.
+A keyboard insertion bisects the widest gap.
+Tests insert every available input on a neutral curve and replace the implicit endpoints.
+The [menu tests](../apps/scanna/src/desktop/layout/menu/tests.rs) run both keyboard routes with a noncontiguous selection.
+An early compact X11 frame at 150 percent showed the focused action outside the viewport.
+The shortcut now reveals the graph without waiting for the normal expansion animation.
+The test requires the heading and **Add point** to be visible before using the pointer to add and remove a point.
+The final captures show the neutral curve in both layouts on Windows, X11, X11 at 150 percent and Wayland.
+Links on the white panel reached a contrast ratio of 7.09 to 1, up from 2.94 to 1.
+The dark panel and link colors give a ratio of 8.66 to 1.
+
+The [desktop scenario](../apps/scanna/examples/verify_desktop.rs) imports the grayscale ramp and opens the curve from the keyboard.
+It adds a point at 128, applies the change, compares all 65,536 samples and restores the original snapshot with Undo.
+The same input retained all gray values after a straight curve, a hue rotation or light dust removal.
+Separate PNG checks compared every value after automatic levels, white balance and a one-step brightness increase against the expected mapping.
+These corrections intentionally clip some samples.
+ImageMagick reopened the TIFF from file acquisition and recovered all 131,072 bytes.
+MuPDF on Windows and zlib with Poppler object IDs on Ubuntu recovered the same bytes from the grayscale PDF.
+The color PDF contained all 393,216 expected bytes after channel offsets and a brightness change.
+The checks used both executables in each extracted archive.
+Thirteen 8-bit Windows corrections produced byte-identical PNGs on the same RGB fixture before and after the change.
 
 ## PDF image precision
 
@@ -244,6 +279,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [Open Scanline host integration](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#desktop-and-host-modes) | Versioned JSON status and single-job acquisition for a local host | [Command tests](../apps/scanna/tests/commands.rs) cover isolated settings, invalid input, capture, quiet mode and collisions. A TWAIN-capable host remains external. |
 | [Open Scanline maintenance](https://github.com/sebastianspicker/open-scanline#what-you-can-do) | Inspect device actions, calibrate and focus when advertised by SANE | Library and CLI tests cover simulated actions, invalid requests and devices with no reported support. Real cycles are pending. |
 | [Open Scanline processing](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Regions, curves, balance, film, dust, grain, sharpening, descreening, orientation and cleanup | RGB dust filtering needs a physical film comparison. |
+| [Open Scanline tone controls](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Apply tone and restoration settings to high-depth scans and edit curve points by keyboard | [Channel tests](#high-depth-adjustments) compare 16-bit pixel data and verify the keyboard path through Undo. Physical scanner depth still depends on the driver. |
 | [Open Scanline scanner profiles](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#pdf-and-scanner-profile-export) | Fit or load an affine RGB transform shared across the desktop, library and CLI | [Calibration tests](../crates/scanna/src/document/processing/calibration/) cover channel mixing, offsets and singular inputs. An executable test verifies pixels and preservation of the destination. A physical reference chart is pending. |
 | [Open Scanline batch output](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Numbered contact sheets, TIFF compression and automatic BigTIFF | [Batch tests](../crates/scanna/tests/workflow.rs) cover group order and collisions. [Sheet tests](../crates/scanna/src/document/contact.rs) exclude hidden crop pixels. [TIFF tests](../crates/scanna/src/document/export/tiff.rs) verify offset selection, page order and resolution. |
 | [Open Scanline batch recovery](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#batch-output) | Keep completed pages when a later crop, reader or export fails | [Scan recovery](#failed-scan-exports) checks ordered files and protected fallback after acquisition. A full or inaccessible destination can still prevent recovery. |
@@ -322,7 +358,20 @@ An unrestricted virtual feeder run on Ubuntu stopped after page one with libsane
 The captured call stack showed the [test backend](https://gitlab.com/sane-project/backends/-/blob/1.2.1/backend/test.c) waiting inside thread creation during the next start.
 A separate flatbed test produced a complete page before blocking in `_dl_close` inside `sane_dll_exit`.
 The original timeout recovered that page after 300 seconds but reported an incomplete transfer.
-The trigger inside the driver remains unknown.
+[Debian bug 1145428](https://www.mail-archive.com/debian-bugs-dist%40lists.debian.org/msg2118243.html) describes a similar intermittent hang in the SANE reader thread during cancellation.
+The observations here do not identify the exact trigger.
+
+One 0.2.14 run with Ubuntu's libsane 1.2.1 stopped after the first page of a three-page test feed at 150 dpi.
+Scanna reported the incomplete transfer and recovered the first page.
+Three repetitions in each build passed the normal and stalled-driver tests with unchanged deadlines.
+The independent `scanimage` program completed 300 three-page batches and 2,500 two-page batches without reproducing the stall.
+A separate check of the extracted desktop program reported another interrupted three-page job in the seventh batch.
+Scanna again recovered the first page.
+A diagnostic run checked 300 three-page batches in sequence and another 800 with four concurrent clients.
+A final run of the original 300-batch check also completed.
+Poppler confirmed all 4,200 pages across the 1,400 successful batches.
+These passes cannot rule out another intermittent stop.
+
 Scanna isolates each SANE transfer and accepts only complete page files from its private directory.
 The [packet tests](../crates/scanna/src/scanner/sane/worker/packets.rs) check 16-bit samples, resolution, interrupted writes and invalid preview dimensions.
 The [Unix tests](../crates/scanna/src/scanner/sane/worker/job.rs) check cancellation, inactivity and recovery of two completed pages when a child ignores its control pipe.
