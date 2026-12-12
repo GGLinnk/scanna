@@ -353,6 +353,7 @@ fn recognition(w: &mut Workspace, ui: &mut egui::Ui) {
     ui.horizontal_wrapped(|ui| {
         ui.label("Reader");
         ui.selectable_value(&mut reader.provider, OcrProvider::Bundled, "Bundled");
+        ui.selectable_value(&mut reader.provider, OcrProvider::Block, "5×7");
         ui.selectable_value(&mut reader.provider, OcrProvider::Automatic, "Automatic");
         ui.add_enabled_ui(cfg!(any(windows, target_os = "macos")), |ui| {
             ui.selectable_value(&mut reader.provider, OcrProvider::System, "System only");
@@ -364,7 +365,9 @@ fn recognition(w: &mut Workspace, ui: &mut egui::Ui) {
             || ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::I));
     });
     let tesseract = reader.provider == OcrProvider::Tesseract;
-    if previous != reader.provider && matches!(previous, OcrProvider::Pack | OcrProvider::Tesseract)
+    if previous != reader.provider
+        && (matches!(reader.provider, OcrProvider::Block | OcrProvider::Bundled)
+            || matches!(previous, OcrProvider::Pack | OcrProvider::Tesseract))
     {
         reader.language.clear();
     }
@@ -391,6 +394,7 @@ fn recognition(w: &mut Workspace, ui: &mut egui::Ui) {
     let help = match reader.provider {
         OcrProvider::Tesseract => "The selected program reads the visible image locally.",
         OcrProvider::Bundled => "Offline models work best with printed English.",
+        OcrProvider::Block => "Read separated 5×7 capitals and digits on a light background.",
         OcrProvider::Pack => "Scanna verifies both local models before use.",
         OcrProvider::Automatic => "Try the system reader first, then use the bundled models.",
         OcrProvider::System => "Stop if the system reader or language is unavailable.",
@@ -408,7 +412,10 @@ fn recognition(w: &mut Workspace, ui: &mut egui::Ui) {
             "Detector SHA-256 {detector}\nRecognizer SHA-256 {recognizer}"
         ));
     }
-    if !matches!(reader.provider, OcrProvider::Bundled | OcrProvider::Pack) {
+    if !matches!(
+        reader.provider,
+        OcrProvider::Bundled | OcrProvider::Block | OcrProvider::Pack
+    ) {
         ui.horizontal(|ui| {
             ui.label("Language");
             ui.add(

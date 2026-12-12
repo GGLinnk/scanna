@@ -16,6 +16,8 @@ pub enum OcrProvider {
     /// Use the bundled offline models on every platform.
     #[default]
     Bundled,
+    /// Read separated 5 by 7 capitals and digits without model inference.
+    Block,
     /// Use the verified model pair installed for a profile.
     Pack,
     /// Try platform recognition and fall back to the bundled models.
@@ -44,6 +46,9 @@ pub struct Recognition {
 impl Recognition {
     /// Checks the selected engine's language syntax and any required program path.
     pub fn valid(&self) -> bool {
+        if self.provider == OcrProvider::Block {
+            return self.language.is_empty();
+        }
         if self.provider == OcrProvider::Pack {
             return self.language.is_empty() && self.pack.as_deref().is_some_and(OcrPack::valid);
         }
@@ -68,6 +73,7 @@ impl Recognition {
             return Err(DocumentError::InvalidProcessing);
         }
         match self.provider {
+            OcrProvider::Block => Ok(LocalOcr(Engine::Block(self.clone()))),
             OcrProvider::Bundled => LocalOcr::bundled(self.clone()),
             OcrProvider::Pack => {
                 let pack = self.pack.as_deref().ok_or(DocumentError::InvalidPack)?;
@@ -80,6 +86,7 @@ impl Recognition {
 }
 
 enum Engine {
+    Block(Recognition),
     Cached(Box<OcrEngine>, Recognition),
     Models(Box<OcrEngine>),
     Worker(Box<ModelPair>, Option<Recognition>),
@@ -176,6 +183,7 @@ impl LocalOcr {
         match &self.0 {
             Engine::Worker(_, Some(settings))
             | Engine::Cached(_, settings)
+            | Engine::Block(settings)
             | Engine::System(settings) => page.read_with(settings, read),
             // A custom model or executable can change between calls at the same path.
             Engine::Worker(_, None) | Engine::External(_) | Engine::Models(_) => read(),
@@ -184,7 +192,10 @@ impl LocalOcr {
 
     /// Compares the four reading directions without rotating the displayed page.
     pub fn read_image(&self, image: DynamicImage) -> Result<TextLayer, DocumentError> {
-        let image = if image.width().max(image.height()) > RECOGNITION_EDGE {
+        // Downsampling can erase single-pixel strokes on a printed label.
+        let image = if !matches!(&self.0, Engine::Block(_))
+            && image.width().max(image.height()) > RECOGNITION_EDGE
+        {
             image.thumbnail(RECOGNITION_EDGE, RECOGNITION_EDGE)
         } else {
             image
@@ -218,12 +229,17 @@ impl LocalOcr {
             }
             let lines = match &self.0 {
                 Engine::Worker(_, _) => return Err(DocumentError::InvalidProcessing),
+                Engine::Block(_) => super::block::read(&pixels),
                 Engine::Cached(engine, _) | Engine::Models(engine) => model_lines(engine, &pixels)?,
                 Engine::External(settings) => super::tesseract::read(&pixels, settings)?,
                 Engine::System(settings) => system_lines(&pixels, &settings.language)?,
             };
             let candidate = TextLayer { turns, lines };
-            let score = candidate.score(width, height);
+            let mut score = candidate.score(width, height);
+            if matches!(&self.0, Engine::Block(_)) {
+                // A label can consist of just one digit.
+                score.0 += candidate.lines.iter().map(Vec::len).sum::<usize>();
+            }
             if turns == 0 || score > best_score {
                 best_score = score;
                 best = candidate;

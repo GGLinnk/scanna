@@ -1,6 +1,6 @@
 //! Numbered contact sheets from the final visible view of each page.
 
-use super::{DocumentError, Page, processing::flatten};
+use super::{DocumentError, Page, glyph::DIGITS, processing::flatten};
 use image::{DynamicImage, Rgb, RgbImage, imageops};
 use imageproc::{drawing::draw_filled_rect_mut, rect::Rect};
 
@@ -120,18 +120,6 @@ impl ContactSheet {
 
 // Five columns of seven pixels per digit keep labels independent of system fonts.
 fn number(image: &mut RgbImage, left: u32, top: u32, value: usize) {
-    const DIGITS: [[u8; 7]; 10] = [
-        [14, 17, 19, 21, 25, 17, 14],
-        [4, 12, 4, 4, 4, 4, 14],
-        [14, 17, 1, 2, 4, 8, 31],
-        [30, 1, 1, 14, 1, 1, 30],
-        [2, 6, 10, 18, 31, 2, 2],
-        [31, 16, 16, 30, 1, 1, 30],
-        [6, 8, 16, 30, 17, 17, 14],
-        [31, 1, 2, 4, 8, 8, 8],
-        [14, 17, 17, 14, 17, 17, 14],
-        [14, 17, 17, 15, 1, 2, 12],
-    ];
     let digits = value.to_string();
     let width = 12 * digits.len() as u32 + 14;
     let x = left + (CELL_WIDTH - width) / 2;

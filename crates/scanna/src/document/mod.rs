@@ -5,6 +5,7 @@ mod crop;
 mod decode;
 mod error;
 mod export;
+mod glyph;
 mod ocr;
 pub(crate) use ocr::ModelPair;
 pub use ocr::{LocalOcr, OcrPack, OcrProvider, Recognition, TextLayer, Word};
