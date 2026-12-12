@@ -169,22 +169,14 @@ impl TextReview {
             }
             let edits: Vec<_> = input.split_whitespace().collect();
             let original = &self.original().lines[index];
-            *words = spacing::fit(original, &edits)
-                .or_else(|| {
-                    if words == original {
-                        None
-                    } else {
-                        spacing::fit(words, &edits)
-                    }
-                })
-                .ok_or(TextEditError::WordCount {
-                    line,
-                    expected: if words.is_empty() {
-                        original.len()
-                    } else {
-                        words.len()
-                    },
-                })?;
+            *words = spacing::revise(original, words, &edits).ok_or(TextEditError::WordCount {
+                line,
+                expected: if words.is_empty() {
+                    original.len()
+                } else {
+                    words.len()
+                },
+            })?;
         }
         Ok(layer)
     }

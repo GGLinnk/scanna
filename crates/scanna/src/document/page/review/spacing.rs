@@ -3,7 +3,44 @@
 use crate::Word;
 use unicode_segmentation::UnicodeSegmentation;
 
-pub(super) fn fit(original: &[Word], edits: &[&str]) -> Option<Vec<Word>> {
+/// Base spelling changes on the latest positions and spacing alone on the scan.
+pub(super) fn revise(original: &[Word], current: &[Word], edits: &[&str]) -> Option<Vec<Word>> {
+    if original == current
+        || original
+            .iter()
+            .flat_map(|word| word.text.bytes())
+            .eq(edits.iter().flat_map(|word| word.bytes()))
+    {
+        return fit(original, edits);
+    }
+    let Some(mut revised) = fit(current, edits) else {
+        return fit(original, edits);
+    };
+    if revised.len() == original.len() {
+        restore_positions(original, &mut revised);
+    }
+    Some(revised)
+}
+
+// A restored phrase can share a line with an unrelated spelling change.
+// Only replace estimated positions when the phrase spans its original area.
+fn restore_positions(original: &[Word], revised: &mut [Word]) {
+    let mut start = 0;
+    for end in 0..=revised.len() {
+        if end < revised.len() && revised[end].text == original[end].text {
+            continue;
+        }
+        let area = |words: &[Word]| words.iter().map(|word| word.bounds).reduce(union);
+        if start < end && area(&original[start..end]) == area(&revised[start..end]) {
+            for (word, source) in revised[start..end].iter_mut().zip(&original[start..end]) {
+                word.bounds = source.bounds;
+            }
+        }
+        start = end + 1;
+    }
+}
+
+fn fit(original: &[Word], edits: &[&str]) -> Option<Vec<Word>> {
     let mut placed = Vec::with_capacity(edits.len());
     let mut source = original;
     let mut remaining = edits;
@@ -172,6 +209,27 @@ mod tests {
         assert!(fit(&fields, &["a", "extra", "bc"]).is_none());
         assert!(fit(&fields, &["red"]).is_none());
         assert!(fit(&[], &["unplaced"]).is_none());
+    }
+
+    #[test]
+    fn restoring_a_join_keeps_the_spelling_change_in_the_next_column() {
+        let input = [
+            word("note", 0., 0.125),
+            word("book", 0.25, 0.5),
+            word("bill", 0.75, 1.),
+        ];
+        let joined = revise(&input, &input, &["notebook", "Bill"]).unwrap();
+        let split = revise(&input, &joined, &["note", "book", "Bill"]).unwrap();
+        assert_eq!(split[..2], input[..2]);
+        assert_eq!(split[2], joined[1]);
+    }
+
+    #[test]
+    fn moving_the_same_boundary_twice_uses_the_printed_box() {
+        let input = [word("abcdef", 0., 1.)];
+        let first = revise(&input, &input, &["a", "bcdef"]).unwrap();
+        let second = revise(&input, &first, &["abcd", "ef"]).unwrap();
+        assert_eq!(second, fit(&input, &["abcd", "ef"]).unwrap());
     }
 
     #[test]

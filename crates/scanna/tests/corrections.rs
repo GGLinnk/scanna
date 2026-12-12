@@ -244,6 +244,10 @@ fn spacing_corrections_follow_the_crop_and_do_not_move_adjacent_words() {
     let mut next = reader.review(&page).unwrap();
     assert_eq!(next.layer().turns, 3);
     assert_eq!(next.layer().text(), changed);
+    let respelled = changed.replace("quickb rown", "quickB rown");
+    assert!(next.apply(&mut page, AreaIndex(0), &respelled).unwrap());
+    assert_eq!(next.layer().lines[3][1].bounds, lines[3][1].bounds);
+    assert_eq!(next.layer().lines[3][2], lines[3][2]);
     assert!(next.apply(&mut page, AreaIndex(0), &input).unwrap());
     assert_eq!(next.layer().turns, 3);
     assert_eq!(next.layer().lines, original.lines);
