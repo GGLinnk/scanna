@@ -18,7 +18,7 @@ const IMAGE_EXTENSIONS: &[&str] = &[
 pub(in crate::desktop) enum FileMode {
     Import,
     Folder,
-    Export(ExportFormat, Vec<Page>),
+    Export(ExportFormat, Vec<Page>, Option<zeroize::Zeroizing<String>>),
     Batch(ExportFormat, Vec<Page>, OutputPlan),
 }
 
@@ -41,7 +41,7 @@ impl Workspace {
         let mode = if !format.is_multipage() && pages.len() > 1 {
             FileMode::Batch(format, pages, self.scanner.options.output.clone())
         } else {
-            FileMode::Export(format, pages)
+            FileMode::Export(format, pages, None)
         };
         self.open_files(mode, ctx);
     }
@@ -84,7 +84,7 @@ impl Workspace {
                         .collect()
                 })
             }
-            FileMode::Export(format, pages) => {
+            FileMode::Export(format, pages, _) => {
                 let extension = format.extension();
                 let extensions = match format {
                     ExportFormat::Jpeg => vec!["jpg", "jpeg"],
@@ -155,7 +155,7 @@ impl Workspace {
                     pages,
                 }
             }
-            FileMode::Export(format, pages) => {
+            FileMode::Export(format, pages, password) => {
                 let extension = format.extension();
                 if path.extension().is_none() {
                     path.set_extension(extension);
@@ -178,6 +178,7 @@ impl Workspace {
                     format,
                     pages,
                     destination: path,
+                    password,
                 }
             }
         };

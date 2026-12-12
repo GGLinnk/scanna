@@ -5,6 +5,7 @@ use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
 pub(super) enum Command {
     Open,
     Export,
+    Protect,
     Print,
     Profiles,
     Quit,
@@ -46,6 +47,7 @@ impl Command {
         let (mods, key) = match self {
             Open => (command, Key::O),
             Export => (command, Key::S),
+            Protect => (shift, Key::S),
             Print => (command, Key::P),
             Profiles => (command, Key::Comma),
             Quit => (command, Key::Q),
@@ -89,7 +91,9 @@ impl Command {
             return false;
         }
         match self {
-            Export | Print | Remove | Left | Right | Read | Page | Group | SelectAll => has,
+            Export | Protect | Print | Remove | Left | Right | Read | Page | Group | SelectAll => {
+                has
+            }
             Earlier | Previous => w.document.selection().is_some_and(|i| i > 0),
             Later | Next => w
                 .document
@@ -122,6 +126,7 @@ impl Command {
         match self {
             Open => w.open_files(super::super::FileMode::Import, ctx),
             Export => w.open_export(ctx),
+            Protect => w.open_protection(ctx),
             Print => w.open_printer(ctx),
             Profiles => {
                 if w.preferences.visible {

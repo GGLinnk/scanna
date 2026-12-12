@@ -13,6 +13,7 @@ const MENUS: [(&str, Key, &[Entry]); 5] = [
         &[
             ("Open images", Key::O, Open),
             ("Export", Key::E, Export),
+            ("Password-protected PDF", Key::D, Protect),
             ("Print", Key::P, Print),
             ("Profiles and devices", Key::R, Profiles),
             ("Quit", Key::Q, Quit),
@@ -281,9 +282,9 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
             }
             if let Some(popup) = egui::Popup::from_response(&anchor)
                 .open(true)
-                .width(260.)
+                .width(298.)
                 .show(|ui| {
-                    ui.set_min_width(248.);
+                    ui.set_min_width(286.);
                     ui.spacing_mut().item_spacing.y = 2.;
                     for (row, &(title, access, command)) in items.iter().enumerate() {
                         let enabled = command.enabled(w);

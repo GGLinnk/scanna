@@ -26,6 +26,7 @@ image.workspace = true
 rfd = { workspace = true, optional = true }
 scanna.workspace = true
 serde_json.workspace = true
+zeroize.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

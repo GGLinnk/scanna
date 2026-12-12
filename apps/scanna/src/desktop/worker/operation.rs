@@ -36,6 +36,7 @@ pub(in crate::desktop) enum Operation {
         format: ExportFormat,
         pages: Vec<Page>,
         destination: PathBuf,
+        password: Option<zeroize::Zeroizing<String>>,
     },
 }
 
@@ -62,12 +63,14 @@ impl Operation {
             Self::DiscoverNetwork => {
                 Outcome::Network(scanner::discover_airscan(std::time::Duration::from_secs(3)))
             }
-            Self::Adjust { pages, cleanup } => Outcome::Adjusted(
-                pages
-                    .into_iter()
-                    .map(|(index, page)| cleanup.apply(&page).map(|p| (index, p)))
-                    .collect(),
-            ),
+            Self::Adjust { pages, cleanup } => {
+                Outcome::Adjusted(cleanup.prepare().and_then(|apply| {
+                    pages
+                        .into_iter()
+                        .map(|(index, page)| apply(&page).map(|p| (index, p)))
+                        .collect()
+                }))
+            }
             Self::Recognize(pages) => Outcome::Recognized((|| {
                 let engine = scanna::LocalOcr::new()?;
                 let mut text = Vec::new();
@@ -104,10 +107,13 @@ impl Operation {
                 format,
                 pages,
                 destination,
+                password,
             } => Outcome::Exported(
-                format
-                    .write(&pages, &destination)
-                    .map(|()| (destination, (format != ExportFormat::Text).then_some(pages))),
+                match password {
+                    Some(password) => format.write_protected(&pages, &destination, &password),
+                    None => format.write(&pages, &destination),
+                }
+                .map(|()| (destination, (format != ExportFormat::Text).then_some(pages))),
             ),
         }
     }

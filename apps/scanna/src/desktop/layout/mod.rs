@@ -1,4 +1,6 @@
 mod auxiliary;
+mod protection;
+pub(in crate::desktop) use protection::Protection;
 mod files;
 use auxiliary::auxiliary;
 pub(in crate::desktop) use auxiliary::focus;
@@ -68,6 +70,7 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
         .show(ui, |ui| preview::draw(workspace, ui, active));
     chrome::dialogs(workspace, ui);
     tools::dialogs(workspace, ui);
+    protection::draw(workspace, ui);
     peripherals::draw(workspace, ui);
     workspace.poll_files(ui.ctx());
 }

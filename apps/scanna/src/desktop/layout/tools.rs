@@ -1,3 +1,4 @@
+mod color;
 use crate::desktop::{Workspace, theme};
 use eframe::egui::{self, RichText};
 use scanna::{Cleanup, Tone};
@@ -13,6 +14,8 @@ pub(super) fn adjustments(w: &mut Workspace, ui: &mut egui::Ui) {
                 (Tone::Gray, "Gray"),
                 (Tone::Document, "Paper"),
                 (Tone::Negative, "Negative"),
+                (Tone::Sepia, "Sepia"),
+                (Tone::Blue, "Blue"),
             ] {
                 ui.selectable_value(&mut cleanup.tone, tone, label);
             }
@@ -31,6 +34,7 @@ pub(super) fn adjustments(w: &mut Workspace, ui: &mut egui::Ui) {
         ui.separator();
         for (setting, label) in [
             (&mut cleanup.white_balance, "White balance"),
+            (&mut cleanup.auto_orient, "Orient printed pages"),
             (&mut cleanup.deskew, "Straighten text"),
             (&mut cleanup.trim, "Trim margins"),
             (&mut cleanup.sharpen, "Sharpen"),
@@ -40,6 +44,7 @@ pub(super) fn adjustments(w: &mut Workspace, ui: &mut egui::Ui) {
         ] {
             ui.checkbox(setting, label);
         }
+        color::controls(ui, cleanup);
         if ui.add(theme::quiet("Reset adjustments")).clicked() {
             *cleanup = Cleanup::default();
         }

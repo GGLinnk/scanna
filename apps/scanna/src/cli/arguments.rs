@@ -70,10 +70,17 @@ pub(crate) enum Mode {
     Gray,
     Document,
     Negative,
+    Sepia,
+    Blue,
 }
 
 #[derive(Args)]
 pub(crate) struct Options {
+    #[command(flatten)]
+    pub(super) corrections: super::color::Color,
+    /// Physical output paper or a custom width and height in millimeters.
+    #[arg(long,value_parser=paper)]
+    pub paper: Option<scanna::PaperFormat>,
     /// Output file. The extension selects the encoder.
     #[arg(short,long,conflicts_with_all=["folder","print_to"])]
     pub output: Option<PathBuf>,
@@ -99,6 +106,9 @@ pub(crate) struct Options {
     /// Produce a searchable PDF with local text recognition.
     #[arg(long, conflicts_with = "print_to")]
     pub ocr: bool,
+    /// Read a PDF opening password from the first line of piped input.
+    #[arg(long, requires = "output")]
+    pub password_stdin: bool,
     #[arg(long)]
     pub tone: Option<Mode>,
     #[arg(long, allow_hyphen_values = true)]
@@ -107,6 +117,9 @@ pub(crate) struct Options {
     pub contrast: Option<i16>,
     #[arg(long)]
     pub deskew: bool,
+    /// Orient printed pages locally before applying an explicit rotation.
+    #[arg(long)]
+    pub auto_orient: bool,
     #[arg(long)]
     pub trim: bool,
     #[arg(long)]
@@ -146,4 +159,26 @@ fn region(value: &str) -> Result<[f32; 4], &'static str> {
         return Err("Expected an ordered rectangle within 0..1");
     }
     Ok(edges)
+}
+
+fn paper(value: &str) -> Result<scanna::PaperFormat, &'static str> {
+    use scanna::PaperFormat::*;
+    match value.to_ascii_lowercase().as_str() {
+        "original" => Ok(Original),
+        "a3" => Ok(A3),
+        "a4" => Ok(A4),
+        "a5" => Ok(A5),
+        "a6" => Ok(A6),
+        "letter" => Ok(Letter),
+        "legal" => Ok(Legal),
+        custom => {
+            let (w, h) = custom
+                .split_once('x')
+                .ok_or("Use original, a3, a4, a5, a6, letter, legal or WIDTHxHEIGHT in mm")?;
+            Ok(Custom {
+                width_mm: w.parse().map_err(|_| "Invalid width")?,
+                height_mm: h.parse().map_err(|_| "Invalid height")?,
+            })
+        }
+    }
 }

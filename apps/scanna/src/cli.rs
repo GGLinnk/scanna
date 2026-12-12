@@ -1,5 +1,6 @@
 mod arguments;
 mod capture;
+mod color;
 
 use anyhow::{Context, Result, bail};
 pub(crate) use arguments::Arguments;
@@ -62,8 +63,9 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
         }
         Some(Command::Convert { images, options }) => {
             let profile = options.profile(false)?;
+            let password = options.password(&profile)?;
             let pages = profile.process(import(images)?)?;
-            options.save(pages, &profile)
+            options.save(pages, &profile, password.as_ref().map(|p| p.as_str()))
         }
         Some(Command::Scan {
             device,
@@ -74,10 +76,11 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             interval,
             options,
         }) => {
-            let mut profile = options.profile(true)?;
+            let mut profile = options.profile(device.as_deref() != Some("sample"))?;
             if let Some(seconds) = interval {
                 profile.interval_seconds = seconds;
             }
+            let password = options.password(&profile)?;
             let job = capture::Capture {
                 device,
                 source,
@@ -91,10 +94,10 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                     return Err(error);
                 }
                 let count = pages.len();
-                options.save(pages, &profile)?;
+                options.save(pages, &profile, password.as_ref().map(|p| p.as_str()))?;
                 return Err(error.context(format!("Scan incomplete. Recovered {count} page(s)")));
             }
-            options.save(pages, &profile)
+            options.save(pages, &profile, password.as_ref().map(|p| p.as_str()))
         }
     }
 }
@@ -136,6 +139,10 @@ impl Options {
         } else {
             ScanProfile::default()
         };
+        self.corrections.configure(&mut profile.cleanup)?;
+        if let Some(paper) = self.paper {
+            profile.paper = paper;
+        }
         if let Some(group) = &self.group {
             profile.group.clone_from(group);
         }
@@ -148,9 +155,12 @@ impl Options {
                 arguments::Mode::Gray => Tone::Gray,
                 arguments::Mode::Document => Tone::Document,
                 arguments::Mode::Negative => Tone::Negative,
+                arguments::Mode::Sepia => Tone::Sepia,
+                arguments::Mode::Blue => Tone::Blue,
             };
         }
         profile.cleanup.deskew |= self.deskew;
+        profile.cleanup.auto_orient |= self.auto_orient;
         profile.cleanup.trim |= self.trim;
         profile.cleanup.skip_blank |= self.skip_blank;
         profile.cleanup.sharpen |= self.sharpen;
@@ -200,7 +210,38 @@ impl Options {
         Ok(profile)
     }
 
-    fn save(&self, mut pages: Vec<Page>, profile: &ScanProfile) -> Result<()> {
+    fn password(&self, profile: &ScanProfile) -> Result<Option<zeroize::Zeroizing<String>>> {
+        use std::io::IsTerminal;
+        if !self.password_stdin {
+            return Ok(None);
+        }
+        if !matches!(
+            profile.format,
+            ExportFormat::Pdf | ExportFormat::SearchablePdf
+        ) {
+            bail!("--password-stdin requires PDF output");
+        }
+        let input = std::io::stdin();
+        if input.is_terminal() {
+            bail!("Supply a PDF password through a pipe, not an interactive terminal");
+        }
+        let mut value = zeroize::Zeroizing::new(String::new());
+        input.read_line(&mut value)?;
+        while value.ends_with(['\r', '\n']) {
+            value.pop();
+        }
+        if !ExportFormat::valid_password(&value) {
+            bail!("Invalid PDF password length or characters");
+        }
+        Ok(Some(value))
+    }
+
+    fn save(
+        &self,
+        mut pages: Vec<Page>,
+        profile: &ScanProfile,
+        password: Option<&str>,
+    ) -> Result<()> {
         if pages.is_empty() {
             bail!("No pages remain after processing");
         }
@@ -218,10 +259,11 @@ impl Options {
             })?;
             println!("Print job {job}");
         } else if let Some(path) = &self.output {
-            profile
-                .format
-                .write(&pages, path)
-                .with_context(|| path.display().to_string())?;
+            match password {
+                Some(password) => profile.format.write_protected(&pages, path, password),
+                None => profile.format.write(&pages, path),
+            }
+            .with_context(|| path.display().to_string())?;
         } else {
             let title = if profile.output.template.contains("{title}") {
                 scanna::LocalOcr::new()?.read(&pages[0])?.text()
