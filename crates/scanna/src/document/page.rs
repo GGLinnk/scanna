@@ -417,6 +417,29 @@ impl Page {
             .source_region(bounds)
             .filter(|_| max_edge > 0)
             .ok_or(DocumentError::InvalidPreviewRegion)?;
+        self.preview_region(region, max_edge)
+    }
+
+    /// Reads the exact output crop before resizing it for a preview.
+    ///
+    /// Call this on each [Self::output_views] entry from a worker thread.
+    /// Unlike the cached [Self::preview], resizing never samples outside the crop.
+    ///
+    /// # Errors
+    ///
+    /// A zero size or an unreadable snapshot prevents rendering.
+    pub fn output_preview(&self, max_edge: u32) -> Result<RgbaImage, DocumentError> {
+        if max_edge == 0 {
+            return Err(DocumentError::InvalidPreviewRegion);
+        }
+        self.preview_region(self.crop, max_edge)
+    }
+
+    fn preview_region(
+        &self,
+        region: PixelRegion,
+        max_edge: u32,
+    ) -> Result<RgbaImage, DocumentError> {
         let image = self.render_region(region)?;
         let image = if image.width().max(image.height()) > max_edge {
             image.thumbnail(max_edge, max_edge)
