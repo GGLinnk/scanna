@@ -393,7 +393,10 @@ impl Options {
             config,
         )?;
         if let Some(value) = self.quality {
-            profile.export.jpeg_quality = Some(value);
+            profile.export.jpeg_quality = match value {
+                arguments::Quality::Automatic => None,
+                arguments::Quality::Jpeg(level) => Some(level),
+            };
         }
         if self.no_after_save {
             profile.export.after_save = None;

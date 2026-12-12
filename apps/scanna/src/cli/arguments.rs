@@ -1,3 +1,5 @@
+mod quality;
+pub(super) use quality::Quality;
 mod scan;
 pub(super) use scan::ScanArgs;
 mod read;
@@ -295,9 +297,14 @@ pub(crate) struct Options {
     /// Prefer a system language tag or a Tesseract language list.
     #[arg(env = "SCANNA_OCR_LANG", hide_env_values = true, long)]
     pub ocr_lang: Option<String>,
-    /// Recompress JPEG or PDF images at this quality.
-    #[arg(env = "SCANNA_QUALITY", hide_env_values = true, long, value_parser = clap::value_parser!(u8).range(1..=100))]
-    pub quality: Option<u8>,
+    /// Use auto for per-page compression or 1 through 100 for lossy 8-bit JPEG in PDF and JPEG exports.
+    #[arg(
+        env = "SCANNA_QUALITY",
+        hide_env_values = true,
+        long,
+        value_name = "auto|1..100"
+    )]
+    pub(super) quality: Option<Quality>,
     #[command(flatten)]
     pub(super) corrections: super::color::Color,
     /// Physical output paper or a custom width and height in millimeters.
