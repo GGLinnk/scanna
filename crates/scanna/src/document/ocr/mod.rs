@@ -3,6 +3,7 @@ mod engine;
 mod layer;
 mod pack;
 mod pair;
+mod signal;
 pub(crate) use pair::ModelPair;
 mod tesseract;
 

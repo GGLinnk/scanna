@@ -1,4 +1,4 @@
-use super::{ModelPair, OcrPack, TextLayer, Word};
+use super::{ModelPair, OcrPack, TextLayer, Word, signal::has_signal};
 use crate::ModelWorker;
 use crate::document::{DocumentError, Page, processing::flatten};
 use image::{DynamicImage, RgbImage};
@@ -302,14 +302,13 @@ fn model_lines(engine: &OcrEngine, pixels: &RgbImage) -> Result<Vec<Vec<Word>>, 
                     let rect = word.bounding_rect();
                     let x = |p: i32| (p as f32 / width as f32).clamp(0., 1.);
                     let y = |p: i32| (p as f32 / height as f32).clamp(0., 1.);
-                    if !has_signal(
-                        pixels,
-                        [rect.left(), rect.top(), rect.right(), rect.bottom()],
-                    ) {
+                    let bounds = [rect.left(), rect.top(), rect.right(), rect.bottom()];
+                    let text = word.to_string();
+                    if !has_signal(pixels, bounds, &text) {
                         return None;
                     }
                     Some(Word {
-                        text: word.to_string(),
+                        text,
                         bounds: [
                             x(rect.left()),
                             y(rect.top()),
@@ -332,29 +331,5 @@ fn system_lines(pixels: &RgbImage, language: &str) -> Result<Vec<Vec<Word>>, Doc
     {
         let _ = (pixels, language);
         Err(DocumentError::RecognitionUnavailable)
-    }
-}
-
-// A completely uniform patch has no visible glyph, regardless of word length.
-fn has_signal(pixels: &RgbImage, [left, top, right, bottom]: [i32; 4]) -> bool {
-    let x = |v: i32| (v.max(0) as u32).min(pixels.width());
-    let y = |v: i32| (v.max(0) as u32).min(pixels.height());
-    let Some(first) = pixels.get_pixel_checked(x(left), y(top)) else {
-        return false;
-    };
-    (y(top)..y(bottom))
-        .any(|row| (x(left)..x(right)).any(|col| pixels.get_pixel(col, row) != first))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn uniform_regions_are_rejected_without_dropping_isolated_letters() {
-        let mut pixels = RgbImage::from_pixel(120, 80, image::Rgb([250; 3]));
-        assert!(!has_signal(&pixels, [-3, 0, 120, 110]));
-        assert!(!has_signal(&pixels, [130, 94, 140, 110]));
-        pixels.put_pixel(50, 22, image::Rgb([42; 3]));
-        assert!(has_signal(&pixels, [49, 15, 51, 32]));
     }
 }
