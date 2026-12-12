@@ -1,0 +1,22 @@
+use std::num::NonZeroUsize;
+
+/// A one-based page number in the document before a move.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PageNumber(NonZeroUsize);
+
+impl PageNumber {
+    /// Returns a page number for a positive value.
+    pub fn new(number: usize) -> Option<Self> {
+        NonZeroUsize::new(number).map(Self)
+    }
+
+    /// Converts a zero-based position if its page number fits.
+    pub fn from_index(index: usize) -> Option<Self> {
+        Self::new(index.checked_add(1)?)
+    }
+
+    /// Returns the zero-based position.
+    pub fn index(self) -> usize {
+        self.0.get() - 1
+    }
+}

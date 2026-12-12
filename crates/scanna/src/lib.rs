@@ -34,8 +34,8 @@ pub use workflow::{
 pub use document::{
     Cleanup, ColorProfile, ContactSheet, Document, DocumentError, ExportFormat, ExportSettings,
     Film, GroupTarget, GroupTargetChanged, ImportBatch, Levels, LocalOcr, OcrPack, OcrProvider,
-    Page, PageSelection, PageSelectionError, PaperFormat, Recognition, Reduction, Resize,
-    TextLayer, Tone, Word,
+    Page, PageMove, PageNumber, PageSelection, PageSelectionError, PaperFormat, Recognition,
+    Reduction, Resize, TextLayer, Tone, Word,
 };
 pub use printer::{Orientation, PrintQueue, PrintRequest, Printer, PrinterError, QueueState};
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]

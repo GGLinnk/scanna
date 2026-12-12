@@ -1,4 +1,9 @@
 mod error;
+mod movement;
+mod page_number;
+
+pub use movement::PageMove;
+pub use page_number::PageNumber;
 
 use super::Page;
 pub use error::PageSelectionError;
@@ -126,13 +131,18 @@ impl PageSelection {
         &'a self,
         pages: &[Page],
     ) -> Result<impl Iterator<Item = usize> + use<'a>, PageSelectionError> {
-        if pages.is_empty() {
+        self.validate_count(pages.len())?;
+        Ok(self.0.iter().cloned().flatten())
+    }
+
+    fn validate_count(&self, count: usize) -> Result<(), PageSelectionError> {
+        if count == 0 {
             return Err(PageSelectionError::EmptyDocument);
         }
-        if self.0.last().is_some_and(|span| span.end > pages.len()) {
-            return Err(PageSelectionError::OutOfBounds { count: pages.len() });
+        if self.0.last().is_some_and(|span| span.end > count) {
+            return Err(PageSelectionError::OutOfBounds { count });
         }
-        Ok(self.0.iter().cloned().flatten())
+        Ok(())
     }
 
     /// Keeps the listed pages in place, preserving their order and metadata.
