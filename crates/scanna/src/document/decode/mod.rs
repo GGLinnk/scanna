@@ -2,6 +2,8 @@ mod density;
 mod exif;
 mod jpeg;
 mod tiff;
+mod tiff_metadata;
+use tiff_metadata::TiffMetadata;
 
 use std::{
     fs::File,
@@ -47,11 +49,11 @@ impl Page {
         let reader = ImageReader::new(Cursor::new(bytes))
             .with_guessed_format()
             .map_err(DocumentError::Read)?;
-        let mut side = None;
+        let mut metadata = TiffMetadata::default();
         let dpi = match reader.format() {
             Some(ImageFormat::Tiff) => {
                 let mut decoder = ::tiff::decoder::Decoder::new(Cursor::new(bytes))?;
-                side = Self::tiff_side(&mut decoder);
+                metadata = TiffMetadata::read(&mut decoder);
                 density::tiff(&mut decoder)
             }
             Some(ImageFormat::Png) => density::png(Cursor::new(bytes)),
@@ -61,7 +63,7 @@ impl Page {
         let original =
             (bytes.len() as u64 <= JPEG_CACHE_LIMIT && jpeg::reusable(bytes)).then_some(bytes);
         let mut page = decode_one(reader, name, dpi, original)?;
-        page.restore_tiff_side(side);
+        metadata.apply(&mut page);
         Ok(page)
     }
 }
@@ -104,14 +106,14 @@ pub(super) fn visit<B>(
         }
         input.rewind().map_err(DocumentError::Read)?;
     }
-    let mut side = None;
+    let mut metadata = TiffMetadata::default();
     let dpi = match format {
         ImageFormat::Tiff => {
             let mut decoder = ::tiff::decoder::Decoder::new(&mut input)?;
             if decoder.more_images() {
                 return tiff::visit(decoder, &name, visit);
             }
-            side = Page::tiff_side(&mut decoder);
+            metadata = TiffMetadata::read(&mut decoder);
             density::tiff(&mut decoder)
         }
         ImageFormat::Png => density::png(&mut input),
@@ -120,7 +122,7 @@ pub(super) fn visit<B>(
     };
     input.rewind().map_err(DocumentError::Read)?;
     let mut page = decode_one(ImageReader::with_format(input, format), name, dpi, None)?;
-    page.restore_tiff_side(side);
+    metadata.apply(&mut page);
     Ok(visit(page))
 }
 

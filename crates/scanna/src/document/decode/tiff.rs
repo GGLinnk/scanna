@@ -23,7 +23,7 @@ pub(super) fn visit<B>(
         let color = decoder.colortype()?;
         let orientation = decoder.find_tag_unsigned::<u8>(Tag::Orientation)?;
         let dpi = super::density::tiff(&mut decoder);
-        let side = Page::tiff_side(&mut decoder);
+        let metadata = super::TiffMetadata::read(&mut decoder);
         let pixels = decoder.read_image()?;
         let mut image = from_pixels(width, height, color, pixels)?;
         let orientation = orientation
@@ -32,7 +32,7 @@ pub(super) fn visit<B>(
         image.apply_orientation(orientation);
         let mut page = Page::from_image(image, format!("{name} [{number}]"))?;
         page.set_dpi(super::density::oriented(dpi, orientation));
-        page.restore_tiff_side(side);
+        metadata.apply(&mut page);
         let step = visit(page);
         if step.is_break() || !decoder.more_images() {
             return Ok(step);
