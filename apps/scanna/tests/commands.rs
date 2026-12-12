@@ -4,6 +4,8 @@
 mod depth;
 #[path = "commands/recovery.rs"]
 mod recovery;
+#[path = "commands/reordering.rs"]
+mod reordering;
 
 use std::{
     fs,
