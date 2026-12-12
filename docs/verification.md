@@ -37,6 +37,7 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --airscan target/airscan` | Check duplex acquisition, page turns and undo on four simulated faces on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --batch-report target/reports` | Exercise partial grouped export and retry on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --save-conflict target/conflicts` | Verify file conflicts and concurrent edits on a private display. |
+| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --page-copies target/copies` | Verify saved images at each manual pause on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --ocr-languages target/recognition` | Check the reader menu, Escape and the language field on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --scan-area target/area` | Check the scan area window, a two-page series and a third scan to the bottom edge on a private display. |
 | `cargo run --release --locked -p scanna-app --example verify_local` | Check formatting, lints, documentation, offscreen interactions and console mode. |
@@ -132,6 +133,89 @@ The script opens the two text export destinations with `Alt+F` followed by `B` o
 It verifies [correction, restoration and undo](#applying-and-restoring-corrections) before the final crop undo.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
+
+## Local verification for 0.2.42
+
+### Page copies during capture
+
+The Ubuntu console scanned two sample book spreads in a manual flatbed series.
+The operator input stream stayed open until the first prompt.
+Both runs used a directory containing an existing `Scan 0001/Page 0001.png`.
+
+| Version and option | Images before the second capture | Images after the series | PDF pages |
+| --- | ---: | ---: | ---: |
+| 0.2.41 with `--also png` | 0 | 4 | 4 |
+| 0.2.42 with `--page-folder` | 2 | 4 | 4 |
+
+The first two images in `Scan 0002` retained their SHA-256 digests through the second capture.
+Each PNG measured 660 by 820 pixels.
+Poppler counted four pages in the final PDF.
+The original file kept its contents.
+The additional formats requested with `--also` still belong to the finished groups.
+
+The [streaming checks](../crates/scanna/tests/streaming.rs) read the first saved crop while the sample feeder was delivering its third side.
+All eight TIFF files matched the corresponding 200 by 125 pixel areas after duplex rotation.
+They retained the recorded sides and resolution and omitted the private group name.
+A failed second crop left the first file intact.
+The Unix check refused a symbolic link substituted for the session folder.
+
+The [console checks](../apps/scanna/tests/commands/page_copies.rs) reopened four 820 by 660 pixel images after a 90 degree turn.
+Two duplex batches produced four ordered TIFF files and two separate PDFs.
+Moving the copy folder during a pause stopped the series with an error.
+The first image survived and the two captured pages went to a recovery PDF.
+The original PDF retained its contents.
+Incompatible requests left all password bytes unread and started no transfer.
+
+### Page copy window
+
+The [native scenario](../apps/scanna/examples/verify_desktop/page_copies.rs) opened **File** with `Alt+F` and chose **Scan with page copies** with `C`.
+It selected TIFF with `Alt+I` and a series with `Alt+S`.
+Enter alone left the window open.
+`Ctrl+Enter` started the series.
+Each pause had a readable 1320 by 820 pixel TIFF and a list of the paths saved so far.
+The next ordinary scan added a third document page and left both TIFF files alone.
+`Ctrl+Shift+Y` reopened the folder window and Escape closed it.
+
+The [offscreen checks](../apps/scanna/src/desktop/layout/files/browser/copy_tests.rs) covered the flatbed and feeder at 500 by 370 and 760 by 494 points.
+Both themes ran at 100, 125, 150 and 200 percent.
+A change to the capture limit or document format required another review.
+The [failure case](../apps/scanna/src/desktop/workspace/tests/series.rs) retained both areas and canceled the timer and automatic export.
+
+| Private display | Scale | Appearance | Largest center difference | Lowest sampled contrast |
+| --- | ---: | --- | ---: | ---: |
+| Windows x64 | 100% | Dark | 0 pixels | 8.60 to 1 |
+| Ubuntu x64 under WSL with Xvfb | 100% | Light | 0 pixels | 6.09 to 1 |
+| Ubuntu x64 under WSL with Xvfb | 150% | Dark | 0.5 pixels | 8.60 to 1 |
+
+Each run compared three initial window centers with the invoking window.
+The sampled capital letters aligned within the options, privacy and action rows.
+All keyboard events came from the scenario on private displays.
+
+### Local checks and packages
+
+| Configuration | Windows x64 | Ubuntu x64 under WSL |
+| --- | ---: | ---: |
+| Workspace with all features | 620 | 603 |
+| Console | 135 | 134 |
+| Driver checks | 1 | 10 |
+| Total | 756 | 747 |
+
+Each passing case counts once per configuration.
+One fixture needed a valid automatic output directory before a transfer could start.
+Another could write to a pipe after the rejected command had already exited.
+The revised fixture supplies the bytes before launch and verifies that the complete input remains available after exit.
+Only affected and pending cases resumed.
+Strict Clippy, formatting and public and private documentation passed.
+macOS ARM64 passed cross-target Clippy only.
+Rust 1.100.1 resolved no newer compatible packages.
+All 48 stable direct dependencies matched the refreshed index alongside `rustls-rustcrypto` 0.1.0-pre.0.
+
+Both ZIP archives passed decompression and SHA-256 checks.
+The four extracted binaries kept the existing file and wrote a numbered PDF with a 1245 by 125 pixel image.
+MuPDF and Poppler recovered the expected text and both 874 by 820 pixel images from the searchable PDFs.
+The Windows SDK unpacked the unsigned MSIX.
+All 1306 SHA-256 blocks matched across 11 entries.
+This check installed and registered no packages.
 
 ## Local verification for 0.2.41
 
@@ -1411,6 +1495,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [Open Scanline tone controls](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Apply tone and restoration settings to high-depth scans and edit curve points by keyboard | [Channel tests](#high-depth-adjustments) compare 16-bit pixel data and verify the keyboard path through Undo. Physical scanner depth still depends on the driver. |
 | [Open Scanline scanner profiles](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#pdf-and-scanner-profile-export) | Fit or load an affine RGB transform shared across the desktop, library and CLI | [Calibration tests](../crates/scanna/src/document/processing/calibration/) cover channel mixing, offsets and singular inputs. An executable test verifies pixels and preservation of the destination. A physical reference chart is pending. |
 | [Open Scanline batch output](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Numbered contact sheets, TIFF compression and automatic BigTIFF | [Batch tests](../crates/scanna/tests/workflow.rs) cover group order and collisions. [TIFF groups](#tiff-groups) cover selected metadata on export and import. [Sheet tests](../crates/scanna/src/document/contact.rs) exclude hidden crop pixels. [TIFF tests](../crates/scanna/src/document/export/tiff.rs) verify offset selection, page order and resolution. |
+| [Open Scanline page files](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#batch-output) | Save single images as the scanner delivers pages | [Page copies during capture](#page-copies-during-capture) checks the first files before the next physical side. [Page copy window](#page-copy-window) checks the native series and its file report. |
 | [Open Scanline batch recovery](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#batch-output) | Keep completed pages when a later crop, reader or export fails | [Scan recovery](#failed-scan-exports) checks ordered files and protected fallback after acquisition. [Grouped export reports](#grouped-export-reports) distinguish saved and failed destinations. A full or inaccessible destination can still prevent recovery. |
 | [Open Scanline PDF compression](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#batch-output) | Automatic lossless grayscale, packed monochrome and 16-bit image streams | [Sample comparisons](#pdf-image-precision) cover automatic selection and an explicit JPEG override. |
 | [Open Scanline existing files](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#existing-files-and-permissions) | Protect existing files and retain Unix access bits on replacement | [Changes during a series](#changes-during-a-series) cover external edits and recovery. [Existing file choices](#existing-file-choices) cover keyboard actions and numbered copies. |
