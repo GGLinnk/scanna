@@ -1,4 +1,9 @@
 mod actions;
+mod editing;
+mod profiles;
+use editing::Edits;
+pub(in crate::desktop) use editing::Placement;
+use profiles::Preferences;
 mod framing;
 mod peripheral_actions;
 mod peripherals;
@@ -14,7 +19,7 @@ use std::{
 
 use eframe::egui;
 
-use crate::document::{Document, ExportFormat, Page};
+use crate::document::{Document, ExportFormat};
 
 use super::{
     layout, theme,
@@ -29,8 +34,10 @@ const WORKER_REFRESH: Duration = Duration::from_millis(100);
 pub struct Workspace {
     pub(super) document: Document,
     pub(super) preview: Option<egui::TextureHandle>,
-    pub(super) thumbnails: HashMap<PathBuf, egui::TextureHandle>,
-    pub(super) removed_page: Option<(usize, Page)>,
+    pub(super) thumbnails: HashMap<usize, egui::TextureHandle>,
+    pub(super) edits: Edits,
+    pub(super) preferences: Preferences,
+    pub(super) menu: layout::MenuState,
     pub(super) export_format: ExportFormat,
     pub(super) worker: Option<Worker>,
     pub(super) scanner_worker: Option<Worker>,
@@ -42,7 +49,7 @@ pub struct Workspace {
     pub(super) scanner: ScanPanel,
     pub(super) printer: PrintPanel,
     allow_close: bool,
-    dirty: bool,
+    pub(super) dirty: bool,
 }
 
 impl Workspace {
@@ -50,6 +57,7 @@ impl Workspace {
     pub fn new(creation: &eframe::CreationContext<'_>, images: Vec<PathBuf>) -> Self {
         theme::configure(&creation.egui_ctx);
         let mut workspace = Self::empty();
+        workspace.load_preferences();
         if crate::scanner::AVAILABLE {
             workspace.refresh_scanners(&creation.egui_ctx);
         }
@@ -59,12 +67,47 @@ impl Workspace {
         workspace
     }
 
+    fn can_close(&mut self) -> bool {
+        if self.worker.is_some() {
+            self.status = Status::message("Wait for the current operation before closing.");
+            return false;
+        }
+        if !self.dirty || self.document.pages().is_empty() {
+            return true;
+        }
+        self.menu = layout::MenuState::default();
+        self.printer.visible = false;
+        self.preferences.visible = false;
+        self.show_details = false;
+        self.edits.text = None;
+        self.edits.group_dialog = false;
+        self.close_dialog = true;
+        false
+    }
+
+    pub(in crate::desktop) fn request_close(&mut self, ctx: &egui::Context) {
+        if self.can_close() {
+            self.close(ctx);
+        }
+    }
+
+    pub(in crate::desktop) fn dialog_open(&self) -> bool {
+        self.close_dialog
+            || self.show_details
+            || self.printer.visible
+            || self.preferences.visible
+            || self.edits.text.is_some()
+            || self.edits.group_dialog
+    }
+
     pub(in crate::desktop) fn empty() -> Self {
         Self {
             document: Document::default(),
             preview: None,
             thumbnails: HashMap::new(),
-            removed_page: None,
+            edits: Edits::default(),
+            preferences: Preferences::default(),
+            menu: layout::MenuState::default(),
             export_format: ExportFormat::default(),
             worker: None,
             scanner_worker: None,
@@ -110,10 +153,22 @@ impl eframe::App for Workspace {
                 ctx.request_repaint_after(WORKER_REFRESH);
             }
         }
+        if !self.scanner_busy()
+            && !self.dialog_open()
+            && !self.menu.active()
+            && let Some(due) = self.scanner.next_at
+        {
+            let remaining = due.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                self.scanner.next_at = None;
+                self.run_scan(false, ctx);
+            } else {
+                ctx.request_repaint_after(WORKER_REFRESH);
+            }
+        }
         if self.worker.is_none()
-            && !self.close_dialog
-            && !self.printer.visible
-            && !self.show_details
+            && !self.dialog_open()
+            && !self.menu.active()
             && let Some(refresh_at) = self.scanner.refresh_at
         {
             let remaining = refresh_at.saturating_duration_since(Instant::now());
@@ -125,22 +180,19 @@ impl eframe::App for Workspace {
             }
         }
 
-        if ctx.input(|input| input.viewport().close_requested()) && !self.allow_close {
-            if self.worker.is_some() {
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                self.status = Status::message("Wait for the current operation before closing.");
-            } else if self.dirty && !self.document.pages().is_empty() {
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                self.printer.visible = false;
-                self.close_dialog = true;
-            }
-        }
-        if self.worker.is_none()
-            && !self.close_dialog
-            && !self.show_details
-            && !self.printer.visible
+        if ctx.input(|input| input.viewport().close_requested())
+            && !self.allow_close
+            && !self.can_close()
         {
-            self.handle_inputs(ctx, frame);
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        }
+        if !self.dialog_open() {
+            if layout::handle_menu(self, ctx, frame) {
+                return;
+            }
+            if self.worker.is_none() && !self.menu.active() {
+                self.handle_inputs(ctx);
+            }
         }
     }
 

@@ -14,12 +14,20 @@ pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui:
         .frame(egui::Frame::NONE)
         .show_separator_line(false)
         .show(ui, |ui| actions(workspace, ui, active));
+    ui.horizontal(|ui| {
+        ui.selectable_value(&mut workspace.edits.adjusting, false, "Capture");
+        ui.selectable_value(&mut workspace.edits.adjusting, true, "Adjust");
+    });
+    ui.separator();
     egui::ScrollArea::vertical()
         .id_salt("scanner-settings")
         .auto_shrink([false, false])
         .show(ui, |ui| {
+            if workspace.edits.adjusting {
+                super::super::tools::adjustments(workspace, ui);
+                return;
+            }
             ui.heading("Scan document");
-            ui.add_space(6.0);
             ui.add_enabled_ui(settings_enabled, |ui| device(workspace, ui));
             if let Some(worker) = &workspace.scanner_worker {
                 ui.horizontal(|ui| {
@@ -47,8 +55,44 @@ pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui:
                 }
             }
             ui.separator();
-            ui.add_enabled_ui(settings_enabled, |ui| settings(workspace, ui));
+            ui.add_enabled_ui(settings_enabled, |ui| {
+                settings(workspace, ui);
+                ui.separator();
+                profile_controls(workspace, ui);
+            });
         });
+}
+
+fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
+    let name = workspace
+        .preferences
+        .store
+        .active
+        .as_deref()
+        .unwrap_or("Profiles and devices");
+    if ui
+        .add(theme::quiet(name).truncate())
+        .on_hover_text("Profiles, AirScan and automatic output")
+        .clicked()
+    {
+        workspace.preferences.visible = true;
+    }
+    ui.add(
+        egui::TextEdit::singleline(&mut workspace.scanner.options.group)
+            .hint_text("New scans · group name")
+            .desired_width(f32::INFINITY),
+    );
+    if workspace.scanner.can_start_series() {
+        ui.horizontal(|ui| {
+            ui.label("Series delay");
+            ui.add(
+                egui::DragValue::new(&mut workspace.scanner.options.interval_seconds).suffix(" s"),
+            )
+            .on_hover_text(
+                "Zero waits for Enter. A positive delay starts the next scan automatically.",
+            );
+        });
+    }
 }
 
 fn device(workspace: &mut Workspace, ui: &mut egui::Ui) {
@@ -58,7 +102,7 @@ fn device(workspace: &mut Workspace, ui: &mut egui::Ui) {
             let label = ui.label(RichText::new("Scanner").strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 refresh = ui
-                    .small_button("Refresh")
+                    .add(theme::quiet("Refresh"))
                     .on_hover_text("Find connected scanners")
                     .clicked();
             });
@@ -261,11 +305,23 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         return;
     }
     if let Some(count) = workspace.scanner.series_pages() {
+        if let Some(at) = workspace.scanner.next_at {
+            let seconds = at
+                .saturating_duration_since(std::time::Instant::now())
+                .as_secs_f32()
+                .ceil();
+            ui.horizontal(|ui| {
+                ui.label(format!("Next in {seconds:.0} s"));
+                if ui.small_button("Pause").clicked() {
+                    workspace.scanner.next_at = None;
+                }
+            });
+        }
         let (next, finish) = series_controls(ui, active, count);
         if next.clicked() {
             workspace.run_scan(false, ui.ctx());
         } else if finish.clicked() {
-            workspace.finish_series();
+            workspace.end_series(ui.ctx());
         }
         return;
     }

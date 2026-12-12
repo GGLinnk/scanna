@@ -46,7 +46,7 @@ impl CanvasView {
         self.detail.clear();
     }
 
-    pub(super) fn fit(&mut self) {
+    pub(in crate::desktop) fn fit(&mut self) {
         self.zoom = None;
         self.pan = Vec2::ZERO;
     }

@@ -1,0 +1,226 @@
+use eframe::egui;
+use scanna::{ProfileStore, ScanProfile, Scanner, ScannerError};
+
+use super::{Operation, Status, Workspace};
+
+#[derive(Default)]
+pub(in crate::desktop) struct Preferences {
+    pub store: ProfileStore,
+    pub name: String,
+    pub address: String,
+    pub visible: bool,
+    pub pending: Option<ScanProfile>,
+    pub read_only: bool,
+    pub message: String,
+}
+
+impl Workspace {
+    pub(super) fn load_preferences(&mut self) {
+        match ProfileStore::path().and_then(|path| ProfileStore::load(&path)) {
+            Ok(store) => {
+                if let Some(name) = &store.active {
+                    self.preferences.name = name.clone();
+                    if let Some(profile) = store.profiles.get(name) {
+                        self.export_format = profile.format;
+                        self.scanner.options = profile.clone();
+                        self.scanner.paper_format = profile.paper;
+                        self.preferences.pending = Some(profile.clone());
+                    }
+                }
+                self.preferences.store = store;
+            }
+            Err(error) => {
+                self.preferences.read_only = true;
+                self.preferences.message = super::status::describe_error(&error);
+                self.status =
+                    Status::failure("Cannot read profiles. Existing file preserved.", &error);
+            }
+        }
+    }
+
+    pub(in crate::desktop) fn persist(&mut self, store: ProfileStore) -> bool {
+        if self.preferences.read_only {
+            return false;
+        }
+        match ProfileStore::path().and_then(|path| store.save(&path)) {
+            Ok(()) => {
+                self.preferences.store = store;
+                self.preferences.message = "Saved locally.".into();
+                true
+            }
+            Err(error) => {
+                self.preferences.message = super::status::describe_error(&error);
+                false
+            }
+        }
+    }
+
+    pub(in crate::desktop) fn save_profile(&mut self) {
+        let name = self.preferences.name.trim().to_owned();
+        if name.is_empty() {
+            return;
+        }
+        let mut profile = self.scanner.profile();
+        profile.format = self.export_format;
+        let mut store = self.preferences.store.clone();
+        store.profiles.insert(name.clone(), profile);
+        store.active = Some(name);
+        self.persist(store);
+    }
+
+    pub(in crate::desktop) fn apply_profile(&mut self, name: &str, ctx: &egui::Context) {
+        let Some(profile) = self.preferences.store.profiles.get(name).cloned() else {
+            return;
+        };
+        let index = profile.request.as_ref().and_then(|r| {
+            self.scanner
+                .devices
+                .iter()
+                .position(|d| d.id == r.scanner_id)
+        });
+        self.preferences.name = name.to_owned();
+        self.preferences.pending = Some(profile.clone());
+        self.export_format = profile.format;
+        self.scanner.options = profile.clone();
+        self.scanner.paper_format = profile.paper;
+        if let Some(index) = index {
+            self.choose_scanner(index, ctx);
+        } else {
+            self.scanner.use_regions(profile.regions, 0);
+            if profile.request.is_some() {
+                self.scanner.sources.clear();
+                self.scanner.status =
+                    Status::message("Profile scanner offline. Refresh or choose another scanner.");
+            } else {
+                self.preferences.pending = None;
+            }
+        }
+        let mut store = self.preferences.store.clone();
+        store.active = Some(name.to_owned());
+        self.persist(store);
+    }
+
+    pub(super) fn restore_profile(&mut self) {
+        let Some(profile) = self.preferences.pending.take() else {
+            return;
+        };
+        if let Some(request) = &profile.request {
+            if !self
+                .scanner
+                .devices
+                .get(self.scanner.device)
+                .is_some_and(|s| s.id == request.scanner_id)
+            {
+                self.scanner.status =
+                    Status::message("Profile device unavailable. Check the source settings.");
+                return;
+            }
+            let Some(index) = self
+                .scanner
+                .sources
+                .iter()
+                .position(|s| s.id == request.source_id)
+            else {
+                self.scanner.status =
+                    Status::message("Saved source unavailable. Choose a new source.");
+                return;
+            };
+            self.scanner.reset_for_source(index);
+            let source = &self.scanner.sources[index];
+            let stored = [
+                request.resolution,
+                request.color,
+                request.brightness,
+                request.contrast,
+            ];
+            let controls = [
+                &source.resolution,
+                &source.color,
+                &source.brightness,
+                &source.contrast,
+            ];
+            self.scanner.settings = std::array::from_fn(|i| {
+                controls[i]
+                    .as_ref()
+                    .map(|control| control.values.nearest(stored[i].unwrap_or(control.current)))
+            });
+        }
+        self.scanner.paper_format = profile.paper;
+        self.scanner.use_regions(profile.regions, 0);
+    }
+
+    pub(in crate::desktop) fn discover_network(&mut self, ctx: &egui::Context) {
+        if !self.scanner_busy() {
+            self.start_discovery(Operation::DiscoverNetwork, ctx);
+        }
+    }
+
+    pub(super) fn include_network(
+        &mut self,
+        result: Result<Vec<Scanner>, ScannerError>,
+    ) -> Result<Vec<Scanner>, ScannerError> {
+        let mut network: Vec<_> = self
+            .preferences
+            .store
+            .network
+            .iter()
+            .filter_map(|url| Scanner::airscan(url).ok())
+            .collect();
+        if network.is_empty() {
+            return result;
+        }
+        let mut devices = result.unwrap_or_else(|error| {
+            self.scanner.status = Status::failure("Native discovery unavailable.", &error);
+            Vec::new()
+        });
+        devices.append(&mut network);
+        Ok(devices)
+    }
+
+    pub(super) fn found_network(&mut self, result: Result<Vec<Scanner>, ScannerError>) {
+        match result {
+            Ok(devices) => {
+                let count = devices.len();
+                for device in devices {
+                    if !self.scanner.devices.iter().any(|d| d.id == device.id) {
+                        self.scanner.devices.push(device);
+                    }
+                }
+                self.scanner.status = Status::message(format!(
+                    "{count} AirScan device(s) found. Choose a scanner."
+                ));
+            }
+            Err(error) => {
+                self.scanner.status = Status::failure("AirScan discovery failed.", &error)
+            }
+        }
+    }
+
+    pub(in crate::desktop) fn add_endpoint(&mut self, ctx: &egui::Context) {
+        let address = self.preferences.address.trim().to_owned();
+        match Scanner::airscan(&address) {
+            Ok(device) => {
+                let mut store = self.preferences.store.clone();
+                if !store.network.contains(&address) {
+                    store.network.push(address);
+                }
+                if !self.persist(store) {
+                    return;
+                }
+                let index = self
+                    .scanner
+                    .devices
+                    .iter()
+                    .position(|d| d.id == device.id)
+                    .unwrap_or_else(|| {
+                        self.scanner.devices.push(device);
+                        self.scanner.devices.len() - 1
+                    });
+                self.preferences.pending = None;
+                self.preferences.visible = false;
+                self.choose_scanner(index, ctx);
+            }
+            Err(error) => self.preferences.message = error.to_string(),
+        }
+    }
+}

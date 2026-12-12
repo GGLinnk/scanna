@@ -11,17 +11,13 @@ use crate::{
     scanner::{ScanRequest, Scanner, Source},
 };
 
-const PREVIEW_DPI: i32 = 96;
-
-struct FlatbedSeries {
-    request: ScanRequest,
-    paper_format: PaperFormat,
-    crop: Option<[f32; 4]>,
-    completed: usize,
-}
+use scanna::{ScanProfile, ScanSeries};
 
 pub(in crate::desktop) struct ScanPanel {
-    series: Option<FlatbedSeries>,
+    pub(in crate::desktop::workspace) series: Option<ScanSeries>,
+    pub(in crate::desktop) options: ScanProfile,
+    pub(in crate::desktop) region: usize,
+    pub(in crate::desktop) next_at: Option<Instant>,
     pub(in crate::desktop) devices: Vec<Scanner>,
     pub(in crate::desktop) device: usize,
     pub(in crate::desktop) sources: Vec<Source>,
@@ -45,6 +41,9 @@ impl Default for ScanPanel {
     fn default() -> Self {
         Self {
             series: None,
+            options: ScanProfile::default(),
+            region: 0,
+            next_at: None,
             devices: Vec::new(),
             device: 0,
             sources: Vec::new(),
@@ -80,37 +79,49 @@ impl ScanPanel {
         if !self.can_start_series() {
             return false;
         }
-        let Some(request) = self.request(false) else {
-            return false;
-        };
-        self.series = Some(FlatbedSeries {
-            request,
-            paper_format: self.paper_format,
-            crop: self.manual_crop.then_some(self.crop),
-            completed: 0,
-        });
+        let profile = self.profile();
+        self.series = ScanSeries::begin(&self.sources[self.source], profile);
         self.refresh_at = None;
-        true
+        self.series.is_some()
     }
 
     pub(in crate::desktop) fn series_pages(&self) -> Option<usize> {
-        self.series.as_ref().map(|series| series.completed)
+        self.series.as_ref().map(ScanSeries::completed)
     }
 
     pub(in crate::desktop) fn record_series_pages(&mut self, count: usize) {
         if let Some(series) = &mut self.series {
-            series.completed += count;
+            series.record(count);
         }
     }
 
     pub(in crate::desktop) fn end_series(&mut self) -> Option<usize> {
-        self.series.take().map(|series| series.completed)
+        self.next_at = None;
+        self.series.take().map(|series| series.completed())
     }
 
-    pub(in crate::desktop) fn capture_framing(&self) -> (PaperFormat, Option<[f32; 4]>) {
-        match &self.series {
-            Some(series) => (series.paper_format, series.crop),
-            None => (self.paper_format, self.manual_crop.then_some(self.crop)),
+    pub(in crate::desktop) fn profile(&self) -> ScanProfile {
+        if let Some(series) = &self.series {
+            return series.profile().clone();
+        }
+        let mut profile = self.options.clone();
+        profile.request = self.request(false);
+        profile.paper = self.paper_format;
+        if profile.regions.is_empty() && self.manual_crop {
+            profile.regions.push(self.crop);
+        }
+        profile
+    }
+
+    pub(in crate::desktop) fn use_regions(&mut self, regions: Vec<[f32; 4]>, active: usize) {
+        self.region = active.min(regions.len().saturating_sub(1));
+        self.options.regions = regions;
+        if let Some(&crop) = self.options.regions.get(self.region) {
+            self.crop = crop;
+            self.manual_crop = true;
+        } else {
+            self.manual_crop = false;
+            self.frame_overview();
         }
     }
 
@@ -134,47 +145,20 @@ impl ScanPanel {
         self.live_preview = None;
         self.refresh_at = None;
         self.manual_crop = false;
+        self.options.regions.clear();
+        self.region = 0;
         self.crop = [0., 0., 1., 1.];
     }
 
     pub(in crate::desktop) fn request(&self, preview: bool) -> Option<ScanRequest> {
         if let Some(series) = &self.series {
-            return (!preview).then(|| series.request.clone());
+            return if preview { None } else { series.request() };
         }
-        let scanner = self.devices.get(self.device)?;
-        let source = self.sources.get(self.source)?;
-        if source.feeder && preview {
-            return None;
-        }
-        let controls = [
-            &source.resolution,
-            &source.color,
-            &source.brightness,
-            &source.contrast,
-        ];
-        let [resolution, color, brightness, contrast] = std::array::from_fn(|index| {
-            controls[index]
-                .as_ref()
-                .zip(self.settings[index])
-                .map(|(control, value)| control.values.nearest(value))
-        });
-        let resolution = if preview {
-            source
-                .resolution
-                .as_ref()
-                .map(|control| control.values.nearest(PREVIEW_DPI))
-        } else {
-            resolution
-        };
-        Some(ScanRequest {
-            scanner_id: scanner.id.clone(),
-            source_id: source.id.clone(),
-            resolution,
-            color,
-            brightness,
-            contrast,
+        self.sources.get(self.source)?.request(
+            self.devices.get(self.device)?,
+            self.settings,
             preview,
-        })
+        )
     }
 
     pub(in crate::desktop) fn reset_for_source(&mut self, index: usize) {

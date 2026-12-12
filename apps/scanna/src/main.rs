@@ -1,59 +1,64 @@
-#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+#![cfg_attr(
+    all(windows, feature = "desktop", not(debug_assertions)),
+    windows_subsystem = "windows"
+)]
+#![forbid(unsafe_code)]
 
 mod cli;
+#[cfg(feature = "desktop")]
 mod desktop;
-use scanna::{document, printer, scanner};
-
-use std::path::PathBuf;
 
 use clap::Parser;
-use eframe::egui;
+use cli::Arguments;
+#[cfg(feature = "desktop")]
+use scanna::{document, printer, scanner};
 
-#[derive(Parser)]
-#[command(version, about)]
-struct Arguments {
-    /// Export the images without opening a window. The output extension selects the format.
-    #[arg(long, value_name = "FILE", requires = "images")]
-    export: Option<PathBuf>,
-
-    /// Images to add to the new document, in page order.
-    #[arg(value_name = "IMAGE")]
-    images: Vec<PathBuf>,
+fn main() -> std::process::ExitCode {
+    match run() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("Scanna: {error:#}");
+            std::process::ExitCode::FAILURE
+        }
+    }
 }
 
-fn main() -> eframe::Result {
+fn run() -> anyhow::Result<()> {
     let arguments = Arguments::parse();
-    if let Some(destination) = arguments.export {
-        if let Err(message) = cli::export_images(arguments.images, &destination) {
-            eprintln!("{message}");
-            std::process::exit(1);
-        }
-        return Ok(());
+    if arguments.command.is_some() || arguments.export.is_some() {
+        return cli::run(arguments);
     }
-
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size(desktop::WINDOW_SIZE)
-            .with_min_inner_size(desktop::MIN_WINDOW_SIZE)
-            .with_drag_and_drop(true),
-        ..Default::default()
-    };
-
-    eframe::run_native(
-        "Scanna",
-        options,
-        Box::new(move |creation| {
-            Ok(Box::new(desktop::Workspace::new(
-                creation,
-                arguments.images,
-            )))
-        }),
-    )
+    #[cfg(not(feature = "desktop"))]
+    anyhow::bail!("This build has no desktop. Use --help for scanning and export commands.");
+    #[cfg(feature = "desktop")]
+    {
+        use eframe::egui;
+        let options = eframe::NativeOptions {
+            viewport: egui::ViewportBuilder::default()
+                .with_inner_size(desktop::WINDOW_SIZE)
+                .with_min_inner_size(desktop::MIN_WINDOW_SIZE)
+                .with_decorations(false)
+                .with_drag_and_drop(true),
+            ..Default::default()
+        };
+        eframe::run_native(
+            "Scanna",
+            options,
+            Box::new(move |creation| {
+                Ok(Box::new(desktop::Workspace::new(
+                    creation,
+                    arguments.images,
+                )))
+            }),
+        )
+        .map_err(|error| anyhow::anyhow!("{error}"))
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     #[test]
     fn opening_images_still_defaults_to_the_desktop() {

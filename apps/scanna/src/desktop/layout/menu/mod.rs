@@ -1,0 +1,329 @@
+mod command;
+mod window;
+
+use crate::desktop::{Workspace, theme};
+use command::Command::{self, *};
+use eframe::egui::{self, Key, Modifiers, RichText};
+
+type Entry = (&'static str, Key, Command);
+const MENUS: [(&str, Key, &[Entry]); 5] = [
+    (
+        "File",
+        Key::F,
+        &[
+            ("Open images", Key::O, Open),
+            ("Export", Key::E, Export),
+            ("Print", Key::P, Print),
+            ("Profiles and devices", Key::R, Profiles),
+            ("Quit", Key::Q, Quit),
+        ],
+    ),
+    (
+        "Edit",
+        Key::E,
+        &[
+            ("Undo", Key::U, Undo),
+            ("Redo", Key::R, Redo),
+            ("Select all", Key::A, SelectAll),
+            ("Clear selection", Key::C, Clear),
+            ("Group selection", Key::G, Group),
+            ("Remove selection", Key::M, Remove),
+        ],
+    ),
+    (
+        "Scan",
+        Key::S,
+        &[
+            ("Scan now", Key::N, Scan),
+            ("Preview bed", Key::P, Preview),
+            ("Start series", Key::S, Series),
+            ("Finish series", Key::F, Finish),
+            ("Cancel scan", Key::C, Cancel),
+            ("Refresh scanners", Key::R, Refresh),
+            ("Find AirScan devices", Key::A, Network),
+        ],
+    ),
+    (
+        "Page",
+        Key::P,
+        &[
+            ("Rotate left", Key::L, Left),
+            ("Rotate right", Key::R, Right),
+            ("Move earlier", Key::E, Earlier),
+            ("Move later", Key::M, Later),
+            ("Insert scan after", Key::I, Insert),
+            ("Rescan page", Key::S, Rescan),
+            ("Adjustments", Key::A, Process),
+            ("Read text", Key::T, Read),
+        ],
+    ),
+    (
+        "View",
+        Key::V,
+        &[
+            ("Fit to view", Key::F, Fit),
+            ("Scanner bed", Key::S, Bed),
+            ("Current page", Key::C, Page),
+            ("Previous page", Key::P, Previous),
+            ("Next page", Key::N, Next),
+        ],
+    ),
+];
+
+#[derive(Default)]
+pub(in crate::desktop) struct MenuState {
+    alt_down: bool,
+    alt_used: bool,
+    focus: Option<usize>,
+    open: bool,
+    row: usize,
+}
+
+impl MenuState {
+    pub(in crate::desktop) fn active(&self) -> bool {
+        self.focus.is_some()
+    }
+    fn close(&mut self) {
+        self.focus = None;
+        self.open = false;
+        self.row = 0;
+    }
+    fn show(&mut self, index: usize) {
+        self.focus = Some(index);
+        self.open = true;
+        self.row = 0;
+    }
+}
+
+pub(in crate::desktop) fn handle_menu(
+    w: &mut Workspace,
+    ctx: &egui::Context,
+    frame: &eframe::Frame,
+) -> bool {
+    if !ctx.input(|i| i.focused) {
+        w.menu = MenuState::default();
+        return false;
+    }
+    let alt = ctx.input(|i| i.modifiers.alt && !i.modifiers.ctrl && !i.modifiers.command);
+    let menu = &mut w.menu;
+    if alt && !menu.alt_down {
+        menu.alt_used = false;
+    }
+    if !alt && menu.alt_down && !menu.alt_used {
+        if menu.active() {
+            menu.close();
+        } else {
+            menu.focus = Some(0);
+        }
+    }
+    menu.alt_down = alt;
+    if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F10)) {
+        if menu.active() {
+            menu.close();
+        } else {
+            menu.focus = Some(0);
+        }
+        return true;
+    }
+    let event = ctx.input(|i| {
+        i.events.iter().find_map(|e| match e {
+            egui::Event::Key {
+                key,
+                modifiers,
+                pressed: true,
+                repeat: false,
+                ..
+            } => Some((*key, *modifiers)),
+            _ => None,
+        })
+    });
+    let Some((key, mods)) = event else {
+        return menu.active();
+    };
+    let mut command = None;
+    if (mods.alt && !mods.ctrl && !mods.command) || (menu.active() && !menu.open) {
+        menu.alt_used = true;
+        if let Some(index) = MENUS.iter().position(|(_, letter, _)| *letter == key) {
+            menu.show(index);
+            consume(ctx, key);
+            return true;
+        }
+    }
+    let was_active = menu.active();
+    if let Some(index) = menu.focus {
+        let entries = MENUS[index].2;
+        match key {
+            Key::Escape => menu.close(),
+            Key::ArrowLeft | Key::ArrowRight => {
+                let offset = if key == Key::ArrowLeft {
+                    MENUS.len() - 1
+                } else {
+                    1
+                };
+                menu.focus = Some((index + offset) % MENUS.len());
+                menu.row = 0;
+            }
+            Key::ArrowUp | Key::ArrowDown => {
+                if !menu.open {
+                    menu.show(index);
+                } else {
+                    let step = if key == Key::ArrowDown {
+                        1
+                    } else {
+                        entries.len() - 1
+                    };
+                    menu.row = (menu.row + step) % entries.len();
+                }
+            }
+            Key::Home => menu.row = 0,
+            Key::End => menu.row = entries.len() - 1,
+            Key::Enter | Key::Space if !menu.open => menu.show(index),
+            Key::Enter | Key::Space => command = Some(entries[menu.row].2),
+            _ => {
+                command = entries
+                    .iter()
+                    .find(|(_, letter, _)| *letter == key)
+                    .map(|entry| entry.2)
+            }
+        }
+        consume(ctx, key);
+    } else if !ctx.any_popup_open()
+        && (!ctx.egui_wants_keyboard_input()
+            || mods.command && !matches!(key, Key::A | Key::Z | Key::ArrowLeft | Key::ArrowRight))
+    {
+        command = MENUS
+            .iter()
+            .flat_map(|m| m.2)
+            .map(|item| item.2)
+            .find(|action| {
+                action
+                    .shortcut()
+                    .is_some_and(|s| s.logical_key == key && mods.matches_exact(s.modifiers))
+            });
+    }
+    if let Some(action) = command {
+        if menu.active() && !action.enabled(w) {
+            return true;
+        }
+        w.menu.close();
+        consume(ctx, key);
+        action.run(w, ctx, frame);
+        return true;
+    }
+    was_active || menu.active()
+}
+
+fn consume(ctx: &egui::Context, key: Key) {
+    ctx.input_mut(|i| {
+        i.events.retain(|e| {
+            !matches!(e,egui::Event::Key{key:k,pressed:true,..} if *k==key)
+                && !matches!(e, egui::Event::Text(_))
+        })
+    });
+}
+
+fn mnemonic(ui: &egui::Ui, label: &str, key: Key, visible: bool) -> egui::text::LayoutJob {
+    let mut text = egui::text::LayoutJob::default();
+    let mut found = false;
+    for ch in label.chars() {
+        let mark = visible && !found && key.name().eq_ignore_ascii_case(&ch.to_string());
+        found |= mark;
+        let format = egui::TextFormat {
+            font_id: egui::TextStyle::Button.resolve(ui.style()),
+            color: if ui.is_enabled() {
+                theme::TEXT
+            } else {
+                theme::MUTED
+            },
+            underline: if mark {
+                egui::Stroke::new(1.0, theme::ACCENT)
+            } else {
+                egui::Stroke::NONE
+            },
+            ..Default::default()
+        };
+        text.append(&ch.to_string(), 0., format);
+    }
+    text
+}
+
+pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui, frame: &eframe::Frame) {
+    let mut action = None;
+    let mut inside = false;
+    ui.horizontal_centered(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.;
+        ui.add_space(10.);
+        super::preview::scanner_mark(ui, 24.);
+        ui.add_space(4.);
+        ui.label(RichText::new("Scanna").size(17.).strong());
+        ui.add_space(14.);
+        for (index, &(label, key, items)) in MENUS.iter().enumerate() {
+            let selected = w.menu.focus == Some(index);
+            let name = mnemonic(ui, label, key, w.menu.active() || w.menu.alt_down);
+            let anchor = ui.add(
+                egui::Button::new(name)
+                    .frame_when_inactive(false)
+                    .selected(selected),
+            );
+            inside |= anchor.contains_pointer();
+            if anchor.clicked() {
+                if selected && w.menu.open {
+                    w.menu.close();
+                } else {
+                    w.menu.show(index);
+                }
+            } else if anchor.hovered()
+                && w.menu.open
+                && !selected
+                && ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO)
+            {
+                w.menu.show(index);
+            }
+            if w.menu.focus != Some(index) || !w.menu.open {
+                continue;
+            }
+            if let Some(popup) = egui::Popup::from_response(&anchor)
+                .open(true)
+                .width(260.)
+                .show(|ui| {
+                    ui.set_min_width(248.);
+                    ui.spacing_mut().item_spacing.y = 2.;
+                    for (row, &(title, access, command)) in items.iter().enumerate() {
+                        let enabled = command.enabled(w);
+                        let response = ui
+                            .add_enabled_ui(enabled, |ui| {
+                                let title = mnemonic(ui, title, access, true);
+                                let mut button = egui::Button::new(title)
+                                    .frame_when_inactive(false)
+                                    .selected(w.menu.row == row && enabled)
+                                    .min_size(egui::vec2(ui.available_width(), 28.));
+                                if let Some(shortcut) = command.shortcut() {
+                                    button =
+                                        button.shortcut_text(ui.ctx().format_shortcut(&shortcut));
+                                }
+                                ui.add(button)
+                            })
+                            .inner;
+                        if response.hovered() && ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO)
+                        {
+                            w.menu.row = row;
+                        }
+                        if response.clicked() {
+                            action = Some(command);
+                        }
+                    }
+                })
+            {
+                inside |= popup.response.contains_pointer();
+            }
+        }
+        window::controls(w, ui);
+    });
+    if action.is_some() || (!inside && ui.input(|i| i.pointer.any_pressed())) {
+        w.menu.close();
+    }
+    if let Some(action) = action {
+        action.run(w, ui.ctx(), frame);
+    }
+    window::resize(ui);
+}

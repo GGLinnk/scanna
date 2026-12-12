@@ -2,14 +2,15 @@ use eframe::egui::{
     self, Color32, CornerRadius, FontFamily, FontId, Margin, RichText, Stroke, TextStyle,
 };
 
-pub(super) const BACKGROUND: Color32 = Color32::from_rgb(23, 26, 29);
-pub(super) const PANEL: Color32 = Color32::from_rgb(33, 37, 40);
-pub(super) const SURFACE: Color32 = Color32::from_rgb(45, 50, 54);
-pub(super) const BORDER: Color32 = Color32::from_rgb(63, 71, 74);
-pub(super) const TEXT: Color32 = Color32::from_rgb(239, 242, 240);
-pub(super) const MUTED: Color32 = Color32::from_rgb(178, 185, 183);
-pub(super) const ACCENT: Color32 = Color32::from_rgb(147, 224, 201);
-pub(super) const ACCENT_INK: Color32 = Color32::from_rgb(17, 44, 37);
+pub(super) const TITLE: Color32 = Color32::from_rgb(18, 25, 37);
+pub(super) const BACKGROUND: Color32 = Color32::from_rgb(19, 27, 40);
+pub(super) const PANEL: Color32 = Color32::from_rgb(27, 37, 52);
+pub(super) const SURFACE: Color32 = Color32::from_rgb(39, 53, 72);
+pub(super) const BORDER: Color32 = Color32::from_rgb(56, 73, 94);
+pub(super) const TEXT: Color32 = Color32::from_rgb(232, 239, 249);
+pub(super) const MUTED: Color32 = Color32::from_rgb(166, 185, 205);
+pub(super) const ACCENT: Color32 = Color32::from_rgb(132, 201, 255);
+pub(super) const ACCENT_INK: Color32 = Color32::from_rgb(9, 38, 67);
 pub(super) const ERROR: Color32 = Color32::from_rgb(255, 171, 159);
 pub(super) const SUCCESS: Color32 = Color32::from_rgb(142, 223, 185);
 pub(super) const PADDING: i8 = 16;
@@ -25,12 +26,12 @@ pub(super) fn configure(ctx: &egui::Context) {
         visuals.extreme_bg_color = BACKGROUND;
         visuals.faint_bg_color = SURFACE;
         visuals.override_text_color = Some(TEXT);
-        visuals.selection.bg_fill = Color32::from_rgb(48, 80, 71);
+        visuals.selection.bg_fill = Color32::from_rgb(44, 73, 107);
         visuals.selection.stroke = Stroke::new(1.0, ACCENT);
         visuals.widgets.inactive.weak_bg_fill = SURFACE;
         visuals.widgets.inactive.bg_fill = SURFACE;
         visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, BORDER);
-        visuals.widgets.hovered.weak_bg_fill = Color32::from_rgb(56, 67, 65);
+        visuals.widgets.hovered.weak_bg_fill = Color32::from_rgb(49, 68, 91);
         visuals.widgets.hovered.bg_fill = visuals.widgets.hovered.weak_bg_fill;
         visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, ACCENT);
         visuals.widgets.active.bg_fill = visuals.selection.bg_fill;
@@ -44,12 +45,12 @@ pub(super) fn configure(ctx: &egui::Context) {
         }
         style.spacing.interact_size.y = 28.0;
         style.spacing.item_spacing = egui::vec2(8.0, 6.0);
-        style.spacing.button_padding = egui::vec2(10.0, 5.0);
+        style.spacing.button_padding = egui::vec2(8.0, 4.0);
         for (role, size) in [
             (TextStyle::Small, 12.0),
             (TextStyle::Body, 14.0),
             (TextStyle::Button, 14.0),
-            (TextStyle::Heading, 21.0),
+            (TextStyle::Heading, 18.0),
         ] {
             style
                 .text_styles
@@ -66,6 +67,10 @@ pub(super) fn panel() -> egui::Frame {
 
 pub(super) fn bar(vertical_margin: i8) -> egui::Frame {
     panel().inner_margin(Margin::symmetric(PADDING, vertical_margin))
+}
+
+pub(super) fn quiet(label: &str) -> egui::Button<'_> {
+    egui::Button::new(label).frame_when_inactive(false)
 }
 
 pub(super) fn button(label: &str) -> egui::Button<'_> {

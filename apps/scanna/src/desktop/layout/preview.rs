@@ -1,5 +1,6 @@
 mod crop;
 mod detail;
+mod regions;
 mod view;
 
 use eframe::egui::{
@@ -46,7 +47,9 @@ pub(super) fn draw(
     });
 
     let scan = workspace.show_scan_preview || workspace.document.page().is_none();
-    let editable = active && (!scan || workspace.scanner.cancel.is_none());
+    let editable = active
+        && (!scan
+            || workspace.scanner.cancel.is_none() && workspace.scanner.series_pages().is_none());
     let texture = if scan {
         workspace.scanner.preview_texture()
     } else {
@@ -88,8 +91,12 @@ pub(super) fn draw(
             .on_hover_text("Restore the full image area")
             .clicked()
         {
+            workspace.edits.cropping = false;
             workspace.set_crop(crop::bounds(crop::FULL));
         }
+        ui.add_enabled_ui(editable && texture.is_some(), |ui| {
+            regions::controls(workspace, ui, scan)
+        });
     });
     let mut selection = current_crop(workspace, scan);
     let height = (ui.available_height() - FOOTER_HEIGHT - ui.spacing().item_spacing.y).max(1.0);
@@ -108,6 +115,9 @@ pub(super) fn draw(
         let (image, scale) = workspace
             .canvas
             .interact(&response, pixels, &mut selection, editable);
+        if !workspace.canvas.dragging_crop() && !response.drag_stopped() {
+            workspace.edits.cropping = false;
+        }
         if selection != original {
             workspace.set_crop(crop::bounds(selection));
             selection = current_crop(workspace, scan);
@@ -144,6 +154,7 @@ pub(super) fn draw(
         }
         if workspace.canvas.editing {
             crop::paint(&painter, image, selected, workspace.canvas.dragging_crop());
+            regions::paint(workspace, &painter, image, scan);
         }
         zoom = Some(scale);
         dimensions = Some(
@@ -158,6 +169,9 @@ pub(super) fn draw(
 }
 
 fn current_crop(workspace: &Workspace, scan: bool) -> Rect {
+    if let Some(area) = regions::active(workspace, scan) {
+        return area;
+    }
     let bounds = if scan {
         workspace.scanner.crop
     } else {

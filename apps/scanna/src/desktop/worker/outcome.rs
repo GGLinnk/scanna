@@ -6,7 +6,14 @@ use crate::{
     scanner::{Acquisition, Scanner, ScannerError, Source},
 };
 
+pub(in crate::desktop) type AdjustmentResult =
+    Result<Vec<(usize, Option<crate::document::Page>)>, DocumentError>;
+
 pub(in crate::desktop) enum Outcome {
+    Adjusted(AdjustmentResult),
+    Recognized(Result<String, DocumentError>),
+    Network(Result<Vec<Scanner>, ScannerError>),
+    BatchExport(Result<Vec<PathBuf>, DocumentError>),
     Imported(ImportBatch),
     Scanners(Result<Vec<Scanner>, ScannerError>),
     Sources(Result<Vec<Source>, ScannerError>),

@@ -1,0 +1,172 @@
+use crate::desktop::{Workspace, workspace::Placement};
+use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Command {
+    Open,
+    Export,
+    Print,
+    Profiles,
+    Quit,
+    Undo,
+    Redo,
+    SelectAll,
+    Clear,
+    Group,
+    Remove,
+    Scan,
+    Preview,
+    Series,
+    Finish,
+    Cancel,
+    Refresh,
+    Network,
+    Insert,
+    Rescan,
+    Left,
+    Right,
+    Earlier,
+    Later,
+    Process,
+    Read,
+    Fit,
+    Bed,
+    Page,
+    Next,
+    Previous,
+}
+
+impl Command {
+    pub(super) fn shortcut(self) -> Option<KeyboardShortcut> {
+        use Command::*;
+        let command = Modifiers::COMMAND;
+        let shift = command | Modifiers::SHIFT;
+        let plain = Modifiers::NONE;
+        let (mods, key) = match self {
+            Open => (command, Key::O),
+            Export => (command, Key::S),
+            Print => (command, Key::P),
+            Profiles => (command, Key::Comma),
+            Quit => (command, Key::Q),
+            Undo => (command, Key::Z),
+            Redo => (shift, Key::Z),
+            SelectAll => (command, Key::A),
+            Clear => (command, Key::D),
+            Group => (command, Key::G),
+            Remove => (plain, Key::Delete),
+            Scan => (command, Key::N),
+            Preview => (shift, Key::P),
+            Series => (shift, Key::N),
+            Finish => (command, Key::Enter),
+            Cancel => (plain, Key::Escape),
+            Refresh => (plain, Key::F5),
+            Left => (shift, Key::R),
+            Right => (command, Key::R),
+            Earlier => (command, Key::ArrowLeft),
+            Later => (command, Key::ArrowRight),
+            Process => (command, Key::E),
+            Read => (shift, Key::T),
+            Fit => (command, Key::Num0),
+            Bed => (command, Key::B),
+            Page => (command, Key::L),
+            Next => (plain, Key::PageDown),
+            Previous => (plain, Key::PageUp),
+            Network | Insert | Rescan => return None,
+        };
+        Some(KeyboardShortcut::new(mods, key))
+    }
+
+    pub(super) fn enabled(self, w: &Workspace) -> bool {
+        use Command::*;
+        let scanner = &w.scanner;
+        let series = scanner.series_pages().is_some();
+        let has = w.document.page().is_some();
+        if self == Cancel {
+            return scanner.cancel.is_some();
+        }
+        if w.worker.is_some() {
+            return false;
+        }
+        match self {
+            Export | Print | Remove | Left | Right | Read | Page | Group | SelectAll => has,
+            Earlier | Previous => w.document.selection().is_some_and(|i| i > 0),
+            Later | Next => w
+                .document
+                .selection()
+                .is_some_and(|i| i + 1 < w.document.pages().len()),
+            Undo => !w.edits.history.is_empty(),
+            Redo => !w.edits.future.is_empty(),
+            Clear => !w.edits.marked.is_empty(),
+            Scan => !w.scanner_busy() && scanner.request(false).is_some(),
+            Preview => !w.scanner_busy() && scanner.request(true).is_some(),
+            Series => !w.scanner_busy() && scanner.can_start_series(),
+            Finish => series,
+            Cancel => false,
+            Refresh | Network | Profiles => !series && !w.scanner_busy(),
+            Insert | Rescan => {
+                has && !series
+                    && !w.scanner_busy()
+                    && scanner.can_start_series()
+                    && (self != Rescan || scanner.options.regions.len() <= 1)
+            }
+            Open | Quit | Process | Fit | Bed => true,
+        }
+    }
+
+    pub(super) fn run(self, w: &mut Workspace, ctx: &egui::Context, frame: &eframe::Frame) {
+        use Command::*;
+        if !self.enabled(w) {
+            return;
+        }
+        match self {
+            Open => w.choose_images(frame, ctx),
+            Export => w.export(frame, ctx),
+            Print => w.open_printer(ctx),
+            Profiles => w.preferences.visible = true,
+            Quit => w.request_close(ctx),
+            Undo => w.undo(ctx),
+            Redo => w.redo(ctx),
+            SelectAll => w.edits.marked = (0..w.document.pages().len()).collect(),
+            Clear => w.edits.marked.clear(),
+            Group => {
+                w.edits.group_dialog = true;
+                w.edits.group.clear();
+            }
+            Remove => w.remove(ctx),
+            Scan => w.run_scan(false, ctx),
+            Preview => w.run_scan(true, ctx),
+            Series => w.start_series(ctx),
+            Finish => w.end_series(ctx),
+            Cancel => w.cancel_scan(),
+            Refresh => w.refresh_scanners(ctx),
+            Network => w.discover_network(ctx),
+            Insert | Rescan => {
+                w.edits.placement = if self == Rescan {
+                    Placement::Replace
+                } else {
+                    Placement::After
+                };
+                w.run_scan(false, ctx);
+            }
+            Left | Right => w.rotate(self == Right, ctx),
+            Earlier => w.move_page(-1),
+            Later => w.move_page(1),
+            Process => w.edits.adjusting = !w.edits.adjusting,
+            Read => w.recognize(ctx),
+            Fit => w.canvas.fit(),
+            Bed | Page => w.show_scanner_preview(self == Bed),
+            Next | Previous => {
+                if let Some(index) = w.document.selection() {
+                    w.select(
+                        if self == Next {
+                            index + 1
+                        } else {
+                            index.saturating_sub(1)
+                        },
+                        ctx,
+                    );
+                }
+            }
+        }
+    }
+}

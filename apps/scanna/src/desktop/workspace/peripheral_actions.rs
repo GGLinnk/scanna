@@ -23,7 +23,7 @@ impl Workspace {
         self.worker.is_some() || self.scanner_worker.is_some()
     }
 
-    fn start_discovery(&mut self, operation: Operation, ctx: &egui::Context) {
+    pub(super) fn start_discovery(&mut self, operation: Operation, ctx: &egui::Context) {
         self.scanner.status = Status::default();
         match Worker::start(operation, ctx) {
             Ok(worker) => self.scanner_worker = Some(worker),
@@ -86,6 +86,14 @@ impl Workspace {
     }
 
     pub(in crate::desktop) fn start_series(&mut self, ctx: &egui::Context) {
+        self.scanner.options.format = self.export_format;
+        if !self.scanner.profile().valid() {
+            self.status = Status::message(
+                "Check the output folder, template and scan settings before starting a series.",
+            );
+            return;
+        }
+        self.edits.placement = super::Placement::Append;
         if !self.scanner_busy() && self.scanner.begin_series() {
             self.run_scan(false, ctx);
             if self.worker.is_none() {
@@ -107,10 +115,21 @@ impl Workspace {
         if self.scanner_busy() || (preview && self.scanner.series_pages().is_some()) {
             return;
         }
+        if self.scanner.series_pages().is_none() {
+            self.scanner.options.format = self.export_format;
+        }
+        if !preview && !self.scanner.profile().valid() {
+            self.edits.placement = super::Placement::Append;
+            self.status = Status::message(
+                "Check the output folder, template and scan settings before scanning.",
+            );
+            return;
+        }
         if let Some(request) = self.scanner.request(preview) {
             let cancel = Arc::new(AtomicBool::new(false));
             self.show_scanner_preview(true);
             self.scanner.live_preview = None;
+            self.scanner.next_at = None;
             self.scanner.refresh_at = None;
             self.start(
                 Operation::Scan {
@@ -120,6 +139,9 @@ impl Workspace {
                 ctx,
             );
             self.scanner.cancel = self.worker.is_some().then_some(cancel);
+        }
+        if self.worker.is_none() {
+            self.edits.placement = super::Placement::Append;
         }
     }
 
@@ -134,6 +156,7 @@ impl Workspace {
         result: Result<Vec<Scanner>, ScannerError>,
         ctx: &egui::Context,
     ) {
+        let result = self.include_network(result);
         match result {
             Ok(devices) => {
                 let previous = self
@@ -141,6 +164,13 @@ impl Workspace {
                     .devices
                     .get(self.scanner.device)
                     .map(|scanner| &scanner.id);
+                let previous = self
+                    .preferences
+                    .pending
+                    .as_ref()
+                    .and_then(|p| p.request.as_ref())
+                    .map(|r| &r.scanner_id)
+                    .or(previous);
                 let index = devices
                     .iter()
                     .position(|scanner| Some(&scanner.id) == previous)
@@ -165,6 +195,7 @@ impl Workspace {
             Ok(sources) => {
                 self.scanner.sources = sources;
                 self.scanner.reset_for_source(0);
+                self.restore_profile();
                 if self.scanner.sources.is_empty() {
                     self.scanner.status =
                         Status::message("This device did not report a scan source.");
@@ -188,12 +219,14 @@ impl Workspace {
             .take()
             .is_some_and(|cancel| cancel.load(Ordering::Relaxed));
         self.scanner.live_preview = None;
+        self.scanner.next_at = None;
         let mut report = match result {
             Ok(report) => report,
             Err(error) => {
                 if cancel_requested {
                     let _ = self.scanner.end_series();
                 }
+                self.edits.placement = super::Placement::Append;
                 self.status = Status::failure("Scan failed.", &error);
                 return;
             }
@@ -226,12 +259,16 @@ impl Workspace {
                 self.status.text = "Could not read the scan preview.".into();
             }
         } else if count > 0 || !report.batch.failures.is_empty() {
-            for page in &mut report.batch.pages {
-                self.scanner.frame_page(page, dpi);
+            let profile = self.scanner.profile();
+            match profile.frame_batch(&report.batch.pages) {
+                Ok(pages) => report.batch.pages = pages,
+                Err(error) => report.batch.failures.push(("Scan framing".into(), error)),
             }
-            self.add_batch(report.batch, ctx);
-            self.scanner.record_series_pages(count);
+            let complete =
+                !report.canceled && report.issue.is_none() && report.batch.failures.is_empty();
+            self.add_scans(report.batch, complete, ctx);
         }
+        self.edits.placement = super::Placement::Append;
         let canceled_series = if report.canceled {
             self.scanner.end_series()
         } else {
@@ -302,7 +339,7 @@ impl Workspace {
         let pages = if self.printer.selected_only {
             self.document.page().cloned().into_iter().collect()
         } else {
-            self.document.pages().to_vec()
+            self.output_pages()
         };
         self.start(
             Operation::Print(PrintRequest {

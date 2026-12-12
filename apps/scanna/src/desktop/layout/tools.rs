@@ -1,0 +1,260 @@
+use crate::desktop::{Workspace, theme};
+use eframe::egui::{self, RichText};
+use scanna::{Cleanup, Tone};
+
+pub(super) fn adjustments(w: &mut Workspace, ui: &mut egui::Ui) {
+    let active = w.worker.is_none() && w.scanner.series_pages().is_none();
+    ui.add_enabled_ui(active, |ui| {
+        let cleanup = &mut w.scanner.options.cleanup;
+        ui.label(RichText::new("Color treatment").strong());
+        ui.horizontal_wrapped(|ui| {
+            for (tone, label) in [
+                (Tone::Color, "Color"),
+                (Tone::Gray, "Gray"),
+                (Tone::Document, "Paper"),
+                (Tone::Negative, "Negative"),
+            ] {
+                ui.selectable_value(&mut cleanup.tone, tone, label);
+            }
+        });
+        ui.spacing_mut().slider_width = (ui.available_width() - 54.).max(60.);
+        ui.label(theme::muted("Brightness"));
+        ui.add(egui::Slider::new(
+            &mut cleanup.brightness,
+            -Cleanup::MAX_BRIGHTNESS..=Cleanup::MAX_BRIGHTNESS,
+        ));
+        ui.label(theme::muted("Contrast"));
+        ui.add(egui::Slider::new(
+            &mut cleanup.contrast,
+            -Cleanup::MAX_CONTRAST..=Cleanup::MAX_CONTRAST,
+        ));
+        ui.separator();
+        for (setting, label) in [
+            (&mut cleanup.white_balance, "White balance"),
+            (&mut cleanup.deskew, "Straighten text"),
+            (&mut cleanup.trim, "Trim margins"),
+            (&mut cleanup.sharpen, "Sharpen"),
+            (&mut cleanup.mirror, "Flip horizontally"),
+            (&mut cleanup.flip, "Flip vertically"),
+            (&mut cleanup.skip_blank, "Remove blank pages"),
+        ] {
+            ui.checkbox(setting, label);
+        }
+        if ui.add(theme::quiet("Reset adjustments")).clicked() {
+            *cleanup = Cleanup::default();
+        }
+        let enabled = w.document.page().is_some() && *cleanup != Cleanup::default();
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(enabled, theme::button("Apply selection"))
+                .clicked()
+            {
+                w.adjust(ui.ctx(), false);
+            }
+            if ui.add_enabled(enabled, theme::quiet("Apply all")).clicked() {
+                w.adjust(ui.ctx(), true);
+            }
+        });
+        ui.label(theme::muted(
+            "New scans use these settings. Undo restores the original pages.",
+        ));
+    });
+}
+
+pub(super) fn profiles(w: &mut Workspace, ui: &mut egui::Ui) {
+    if !w.preferences.visible {
+        return;
+    }
+    let dialog = egui::Modal::new(egui::Id::unique("profile-manager")).show(ui, |ui| {
+        ui.set_width(470.);
+        ui.heading("Profiles and devices");
+        egui::ScrollArea::vertical()
+            .max_height((ui.ctx().viewport_rect().height() - 140.).max(160.))
+            .show(ui, |ui| {
+                let names = w
+                    .preferences
+                    .store
+                    .profiles
+                    .keys()
+                    .cloned()
+                    .collect::<Vec<_>>();
+                ui.horizontal_wrapped(|ui| {
+                    for name in names {
+                        let active = w.preferences.store.active.as_ref() == Some(&name);
+                        if ui.selectable_label(active, &name).clicked() && !w.scanner_busy() {
+                            w.apply_profile(&name, ui.ctx());
+                        }
+                    }
+                });
+                ui.label(theme::muted(
+                    "Save the current source, crop areas, adjustments and output settings.",
+                ));
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut w.preferences.name)
+                            .hint_text("Profile name")
+                            .desired_width(218.),
+                    );
+                    let name = w.preferences.name.trim().to_owned();
+                    let exists = w.preferences.store.profiles.contains_key(&name);
+                    if ui
+                        .add_enabled(
+                            !w.preferences.read_only && !name.is_empty() && !w.scanner_busy(),
+                            theme::button(if exists { "Update" } else { "Save profile" }),
+                        )
+                        .clicked()
+                    {
+                        w.save_profile();
+                    }
+                    if exists && ui.add(theme::quiet("Delete")).clicked() {
+                        let mut store = w.preferences.store.clone();
+                        store.profiles.remove(&name);
+                        if store.active.as_ref() == Some(&name) {
+                            store.active = None;
+                        }
+                        if w.persist(store) {
+                            w.preferences.name.clear();
+                        }
+                    }
+                });
+                ui.separator();
+                ui.label(RichText::new("Automatic output").strong());
+                let plan = &mut w.scanner.options.output;
+                ui.checkbox(
+                    &mut plan.automatic,
+                    "Save after a scan or at the end of a series",
+                );
+                ui.horizontal(|ui| {
+                    if ui.add(theme::button("Choose folder")).clicked()
+                        && let Some(path) = rfd::FileDialog::new().pick_folder()
+                    {
+                        plan.directory = path;
+                    }
+                    let label = if plan.directory.as_os_str().is_empty() {
+                        "No folder selected".into()
+                    } else {
+                        plan.directory.display().to_string()
+                    };
+                    ui.add(egui::Label::new(theme::muted(label)).truncate());
+                });
+                ui.add(
+                    egui::TextEdit::singleline(&mut plan.template)
+                        .desired_width(f32::INFINITY)
+                        .hint_text("Filename"),
+                );
+                ui.small("{date}   {time}   {counter}   {group}   {pages}   {title} (OCR)");
+                if !plan.valid() {
+                    ui.colored_label(theme::ERROR, "Choose a folder and a valid filename.");
+                }
+                ui.separator();
+                ui.label(RichText::new("AirScan").strong());
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut w.preferences.address)
+                            .hint_text("https://scanner.local/eSCL")
+                            .desired_width(262.),
+                    );
+                    if ui
+                        .add_enabled(
+                            !w.scanner_busy() && !w.preferences.address.trim().is_empty(),
+                            theme::button("Connect"),
+                        )
+                        .clicked()
+                    {
+                        w.add_endpoint(ui.ctx());
+                    }
+                    if ui
+                        .add_enabled(!w.scanner_busy(), theme::quiet("Discover"))
+                        .clicked()
+                    {
+                        w.preferences.visible = false;
+                        w.discover_network(ui.ctx());
+                    }
+                });
+                for endpoint in w.preferences.store.network.clone() {
+                    ui.horizontal(|ui| {
+                        if ui.small_button("Forget").clicked() {
+                            let mut store = w.preferences.store.clone();
+                            store.network.retain(|url| url != &endpoint);
+                            if w.persist(store) {
+                                w.refresh_scanners(ui.ctx());
+                            }
+                        }
+                        ui.add(egui::Label::new(endpoint).truncate());
+                    });
+                }
+            });
+        if !w.preferences.message.is_empty() {
+            ui.label(theme::muted(&w.preferences.message));
+        }
+        ui.separator();
+        ui.add(theme::quiet("Close")).clicked()
+    });
+    if dialog.inner || dialog.should_close() {
+        w.preferences.visible = false;
+    }
+}
+
+pub(super) fn dialogs(w: &mut Workspace, ui: &mut egui::Ui) {
+    profiles(w, ui);
+    if w.edits.group_dialog {
+        let modal = egui::Modal::new(egui::Id::unique("group-pages")).show(ui, |ui| {
+            ui.set_width(340.);
+            ui.heading("Group pages");
+            ui.label(format!("{} page(s) selected", w.indices().len()));
+            let field = ui.add(
+                egui::TextEdit::singleline(&mut w.edits.group)
+                    .hint_text("Group name")
+                    .desired_width(f32::INFINITY),
+            );
+            field.request_focus();
+            let submit = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            let name = w.edits.group.trim().to_owned();
+            ui.horizontal(|ui| {
+                if (ui
+                    .add_enabled(!name.is_empty(), theme::primary("Group"))
+                    .clicked()
+                    || submit)
+                    && !name.is_empty()
+                {
+                    w.group_pages(&name);
+                    w.edits.group_dialog = false;
+                }
+                if ui.add(theme::quiet("Cancel")).clicked() {
+                    w.edits.group_dialog = false;
+                }
+            });
+        });
+        if modal.should_close() {
+            w.edits.group_dialog = false;
+        }
+    }
+    if let Some(text) = &mut w.edits.text {
+        let modal = egui::Modal::new(egui::Id::unique("recognized-text")).show(ui, |ui| {
+            ui.set_width(520.);
+            ui.heading("Recognized text");
+            if text.trim().is_empty() {
+                ui.label("No printed Latin text detected.");
+            }
+            egui::ScrollArea::vertical()
+                .max_height(280.)
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::TextEdit::multiline(text)
+                            .desired_width(f32::INFINITY)
+                            .desired_rows(9),
+                    );
+                });
+            ui.horizontal(|ui| {
+                if ui.add(theme::primary("Copy text")).clicked() {
+                    ui.ctx().copy_text(text.clone());
+                }
+                ui.add(theme::quiet("Close")).clicked()
+            })
+            .inner
+        });
+        if modal.inner || modal.should_close() {
+            w.edits.text = None;
+        }
+    }
+}

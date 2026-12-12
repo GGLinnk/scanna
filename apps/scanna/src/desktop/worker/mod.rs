@@ -10,7 +10,7 @@ use crate::scanner::{ScanFrame, ScanPreview};
 use eframe::egui;
 
 pub(super) use operation::Operation;
-pub(super) use outcome::Outcome;
+pub(super) use outcome::{AdjustmentResult, Outcome};
 
 pub(super) struct Worker {
     label: &'static str,

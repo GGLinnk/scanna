@@ -1,9 +1,12 @@
 mod chrome;
+mod menu;
 mod pages;
+pub(in crate::desktop) use menu::{MenuState, handle_menu};
 mod peripherals;
 mod preview;
 #[cfg(test)]
 mod tests;
+mod tools;
 
 use eframe::egui;
 
@@ -16,12 +19,20 @@ const COMPACT_SCANNER_WIDTH: f32 = 232.0;
 const MAX_SCANNER_WIDTH: f32 = 380.0;
 const MIN_PREVIEW_WIDTH: f32 = 600.0;
 const COMPACT_WINDOW_WIDTH: f32 = 1000.0;
-const HEADER_MARGIN: i8 = 10;
+const TITLE_HEIGHT: f32 = 38.;
+const HEADER_MARGIN: i8 = 7;
 const STRIP_MARGIN: i8 = 8;
 const STATUS_MARGIN: i8 = 4;
 
 pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, frame: &eframe::Frame) {
     let active = workspace.worker.is_none();
+    egui::Panel::top("title-bar")
+        .exact_size(TITLE_HEIGHT)
+        .frame(egui::Frame::new().fill(theme::TITLE))
+        .show(ui, |ui| {
+            ui.set_height(TITLE_HEIGHT);
+            menu::draw(workspace, ui, frame);
+        });
     egui::Panel::top("toolbar")
         .frame(theme::bar(HEADER_MARGIN))
         .show(ui, |ui| chrome::toolbar(workspace, ui, frame, active));
@@ -51,5 +62,6 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, frame: &eframe:
         )
         .show(ui, |ui| preview::draw(workspace, ui, frame, active));
     chrome::dialogs(workspace, ui);
+    tools::dialogs(workspace, ui);
     peripherals::draw(workspace, ui);
 }

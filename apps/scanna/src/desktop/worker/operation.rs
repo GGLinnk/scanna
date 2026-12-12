@@ -13,6 +13,17 @@ use super::Outcome;
 
 pub(in crate::desktop) enum Operation {
     Import(Vec<PathBuf>),
+    DiscoverNetwork,
+    Adjust {
+        pages: Vec<(usize, Page)>,
+        cleanup: scanna::Cleanup,
+    },
+    Recognize(Vec<Page>),
+    BatchExport {
+        pages: Vec<Page>,
+        format: ExportFormat,
+        plan: scanna::OutputPlan,
+    },
     DiscoverScanners,
     ReadScanSources(Scanner),
     Scan {
@@ -31,6 +42,10 @@ pub(in crate::desktop) enum Operation {
 impl Operation {
     pub(super) fn label(&self) -> &'static str {
         match self {
+            Self::Adjust { .. } => "Processing pages",
+            Self::Recognize(_) => "Reading text locally",
+            Self::DiscoverNetwork => "Finding AirScan devices",
+            Self::BatchExport { .. } => "Saving files",
             Self::Import(_) => "Importing images",
             Self::DiscoverScanners => "Finding scanners",
             Self::ReadScanSources(_) => "Reading scanner settings",
@@ -44,6 +59,35 @@ impl Operation {
 
     pub(super) fn run(self, scan_preview: ScanPreview) -> Outcome {
         match self {
+            Self::DiscoverNetwork => {
+                Outcome::Network(scanner::discover_airscan(std::time::Duration::from_secs(3)))
+            }
+            Self::Adjust { pages, cleanup } => Outcome::Adjusted(
+                pages
+                    .into_iter()
+                    .map(|(index, page)| cleanup.apply(&page).map(|p| (index, p)))
+                    .collect(),
+            ),
+            Self::Recognize(pages) => Outcome::Recognized((|| {
+                let engine = scanna::LocalOcr::new()?;
+                let mut text = Vec::new();
+                for page in pages {
+                    text.push(engine.read(&page)?.text());
+                }
+                Ok(text.join("\n\n"))
+            })()),
+            Self::BatchExport {
+                pages,
+                format,
+                plan,
+            } => Outcome::BatchExport((|| {
+                let title = if plan.template.contains("{title}") && !pages.is_empty() {
+                    scanna::LocalOcr::new()?.read(&pages[0])?.text()
+                } else {
+                    String::new()
+                };
+                plan.save(&pages, format, &title)
+            })()),
             Self::Import(paths) => Outcome::Imported(ImportBatch::from_paths(paths)),
             Self::DiscoverScanners => Outcome::Scanners(scanner::discover()),
             Self::ReadScanSources(device) => Outcome::Sources(scanner::sources(&device)),

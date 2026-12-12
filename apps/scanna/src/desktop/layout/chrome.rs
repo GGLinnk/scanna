@@ -6,68 +6,98 @@ use crate::{
     printer,
 };
 
-use super::preview::scanner_mark;
+const QUICK_FORMATS: [ExportFormat; 4] = [
+    ExportFormat::Pdf,
+    ExportFormat::Tiff,
+    ExportFormat::Png,
+    ExportFormat::Jpeg,
+];
 
-pub(super) fn toolbar(
-    workspace: &mut Workspace,
-    ui: &mut egui::Ui,
-    frame: &eframe::Frame,
-    active: bool,
-) {
+pub(super) fn toolbar(w: &mut Workspace, ui: &mut egui::Ui, frame: &eframe::Frame, active: bool) {
     ui.horizontal(|ui| {
-        scanner_mark(ui, 30.0);
-        ui.label(RichText::new("Scanna").size(22.0).strong());
-        ui.separator();
-        if ui
-            .add_enabled(active, theme::button("Import images"))
-            .on_hover_text(shortcut(egui::Key::O))
-            .clicked()
-        {
-            workspace.choose_images(frame, ui.ctx());
+        let has_pages = w.document.page().is_some();
+        let wide = ui.available_width() > 1000.;
+        let action = |ui: &mut egui::Ui, enabled: bool, title: &str, tip: &str| {
+            ui.add_enabled(enabled, theme::quiet(title))
+                .on_hover_text(tip)
+                .clicked()
+        };
+        if action(ui, active, "Import images", &shortcut(egui::Key::O)) {
+            w.choose_images(frame, ui.ctx());
         }
-        let has_pages = !workspace.document.pages().is_empty();
-        if ui
-            .add_enabled(
-                active && has_pages && printer::AVAILABLE,
-                theme::button("Print"),
-            )
-            .on_hover_text(shortcut(egui::Key::P))
-            .on_disabled_hover_text("Printing requires a document and a supported printer backend.")
-            .clicked()
-        {
-            workspace.open_printer(ui.ctx());
+        if action(
+            ui,
+            active && has_pages && printer::AVAILABLE,
+            "Print",
+            &shortcut(egui::Key::P),
+        ) {
+            w.open_printer(ui.ctx());
+        }
+        ui.separator();
+        if action(
+            ui,
+            active && !w.edits.history.is_empty(),
+            "↶",
+            &format!("Undo ({})", shortcut(egui::Key::Z)),
+        ) {
+            w.undo(ui.ctx());
+        }
+        if action(ui, active && !w.edits.future.is_empty(), "↷", "Redo") {
+            w.redo(ui.ctx());
+        }
+        if wide {
+            ui.separator();
+            if action(
+                ui,
+                active && has_pages,
+                "Read text",
+                "Recognize the selection locally",
+            ) {
+                w.recognize(ui.ctx());
+            }
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let export_hint = match workspace.export_format {
-                ExportFormat::Pdf => "Export all pages as one PDF",
-                ExportFormat::Tiff => "Export all pages as one TIFF",
-                ExportFormat::Png | ExportFormat::Jpeg => "Export the selected page",
-            };
             if ui
-                .add_enabled(active && has_pages, theme::button("Export"))
-                .on_hover_text(format!("{export_hint} ({})", shortcut(egui::Key::S)))
+                .add_enabled(active && has_pages, theme::primary("Export"))
+                .on_hover_text(format!(
+                    "Export {} ({})",
+                    if w.edits.marked.is_empty() {
+                        "document"
+                    } else {
+                        "selection"
+                    },
+                    shortcut(egui::Key::S)
+                ))
                 .on_disabled_hover_text("Scan or import a page to export it.")
                 .clicked()
             {
-                workspace.export(frame, ui.ctx());
+                w.export(frame, ui.ctx());
             }
-            egui::Frame::new()
-                .fill(theme::BACKGROUND)
-                .corner_radius(6)
-                .stroke(egui::Stroke::new(1.0, theme::BORDER))
-                .inner_margin(3)
-                .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    ui.add_enabled_ui(active, |ui| {
-                        for format in ExportFormat::ALL.into_iter().rev() {
-                            ui.selectable_value(
-                                &mut workspace.export_format,
-                                format,
-                                format.label(),
-                            );
+            ui.add_enabled_ui(active, |ui| {
+                ui.spacing_mut().item_spacing.x = 1.;
+                let extra = !QUICK_FORMATS.contains(&w.export_format);
+                let label = if extra {
+                    w.export_format.label()
+                } else {
+                    "More"
+                };
+                ui.menu_button(label, |ui| {
+                    for format in ExportFormat::ALL
+                        .into_iter()
+                        .filter(|f| !QUICK_FORMATS.contains(f))
+                    {
+                        if ui
+                            .selectable_value(&mut w.export_format, format, format.label())
+                            .clicked()
+                        {
+                            ui.close();
                         }
-                    });
+                    }
                 });
+                for format in QUICK_FORMATS.into_iter().rev() {
+                    ui.selectable_value(&mut w.export_format, format, format.label());
+                }
+            });
             ui.label(theme::muted("File format"));
         });
     });
@@ -88,8 +118,8 @@ pub(super) fn status(workspace: &mut Workspace, ui: &mut egui::Ui) {
         if !workspace.status.details.is_empty() && ui.small_button("Details").clicked() {
             workspace.show_details = true;
         }
-        if workspace.removed_page.is_some() && ui.small_button("Undo removal").clicked() {
-            workspace.undo_remove(ui.ctx());
+        if workspace.edits.removed && ui.small_button("Undo removal").clicked() {
+            workspace.undo(ui.ctx());
         }
         let tint = if workspace.status.success {
             theme::SUCCESS
