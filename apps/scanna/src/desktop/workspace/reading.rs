@@ -150,3 +150,63 @@ impl Workspace {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use scanna::OcrProvider;
+
+    #[test]
+    fn reusing_the_review_window_preserves_edits_until_a_successful_replacement() {
+        let ctx = egui::Context::default();
+        let mut w = Workspace::empty();
+        w.receive_test_scan(&ctx);
+        w.frame_book();
+        w.scanner.options.export.recognition.provider = OcrProvider::Block;
+        w.recognize(&ctx);
+        w.finish_pending_for_test(&ctx);
+        let reading = w.edits.reading.as_ref().unwrap();
+        assert_eq!(reading.text.len(), 2);
+        assert!(reading.current(&w));
+        let original_id = reading.id;
+        let reading = w.edits.reading.as_mut().unwrap();
+        reading.step(-1);
+        assert_eq!(reading.index, 0);
+        reading.step(1);
+        reading.step(1);
+        assert_eq!(reading.index, 1);
+        reading.text[1] = "Corrected".into();
+        reading.edited = true;
+        reading.visible = false;
+        assert!(w.recognized_page().is_none());
+        w.recognize(&ctx);
+        assert!(w.worker.is_none());
+        assert_eq!(w.recognized_page().unwrap().1, "Corrected");
+        w.activate_area(1);
+        assert!(w.edits.reading.as_ref().unwrap().current(&w));
+        w.set_crop([0.75, 0., 1., 1.]);
+        assert!(!w.edits.reading.as_ref().unwrap().current(&w));
+        w.undo(&ctx);
+        assert!(w.edits.reading.as_ref().unwrap().current(&w));
+        w.scanner.options.export.recognition.language = "invalid for block".into();
+        assert!(!w.edits.reading.as_ref().unwrap().current(&w));
+        w.read_selection(&ctx);
+        assert!(w.worker.is_none());
+        assert!(w.edits.reading.as_ref().unwrap().state == ReadingState::Confirm);
+        w.read_selection(&ctx);
+        w.finish_pending_for_test(&ctx);
+        assert!(w.edits.reading.as_ref().unwrap().state == ReadingState::Failed);
+        assert_eq!(w.recognized_page().unwrap().1, "Corrected");
+        w.scanner.options.export.recognition.language.clear();
+        w.read_selection(&ctx);
+        assert!(w.worker.is_none());
+        w.read_selection(&ctx);
+        w.finish_pending_for_test(&ctx);
+        let reading = w.edits.reading.as_ref().unwrap();
+        assert!(reading.current(&w));
+        assert_ne!(reading.id, original_id);
+        assert!(!reading.edited);
+        assert_eq!(reading.index, 0);
+        assert!(reading.text.iter().all(|text| text != "Corrected"));
+    }
+}
