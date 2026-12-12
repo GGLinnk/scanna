@@ -130,12 +130,17 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
                     }
                     let [width, height] = page.dimensions();
                     let depth = page.bits_per_channel();
+                    let side = match page.sheet_side() {
+                        Some(scanna::SheetSide::Front) => "\nFront of sheet",
+                        Some(scanna::SheetSide::Back) => "\nBack of sheet",
+                        None => "",
+                    };
                     if active && let Some(target) = drag::target(workspace, ui, &tile, index) {
                         drop_at = Some(target);
                     }
                     if tile
                         .on_hover_text(format!(
-                            "{label}\n{width} × {height} px\n{depth} bits per channel"
+                            "{label}{side}\n{width} × {height} px\n{depth} bits per channel"
                         ))
                         .clicked()
                     {
