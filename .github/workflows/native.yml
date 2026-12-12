@@ -46,14 +46,14 @@ jobs:
         if: runner.os != 'Linux'
         shell: pwsh
         run: |
-          cargo run --locked --release -p scanna-app --example verify_desktop -- target/native
+          cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/native
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo run --locked --release -p scanna-app --example verify_desktop -- target/compact --compact
+          cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/compact --compact
       - name: Exercise Linux viewports
         if: runner.os == 'Linux'
         run: |
-          xvfb-run -a -s "-screen 0 1600x1000x24" cargo run --locked --release -p scanna-app --example verify_desktop -- target/native
-          xvfb-run -a -s "-screen 0 1600x1000x24" cargo run --locked --release -p scanna-app --example verify_desktop -- target/compact --compact
+          xvfb-run -a -s "-screen 0 1600x1000x24" cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/native
+          xvfb-run -a -s "-screen 0 1600x1000x24" cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/compact --compact
       - name: Acquire two pages through the SANE test driver
         if: runner.os == 'Linux'
         run: |
