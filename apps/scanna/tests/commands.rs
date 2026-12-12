@@ -23,6 +23,8 @@ mod reordering;
 #[path = "commands/series_groups.rs"]
 mod series_groups;
 mod support;
+#[path = "commands/tiff_groups.rs"]
+mod tiff_groups;
 
 use std::{
     fs,
