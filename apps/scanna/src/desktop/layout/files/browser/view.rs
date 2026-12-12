@@ -41,9 +41,10 @@ impl Browser {
             {
                 next = Some(path.to_owned());
             }
+            let navigation = theme::button_width(ui, "Go") + theme::button_width(ui, "Refresh");
             let location = ui.add(
-                egui::TextEdit::singleline(&mut self.address)
-                    .desired_width((ui.available_width() - 112.).max(95.))
+                theme::field(&mut self.address)
+                    .desired_width((ui.available_width() - navigation).max(theme::FIELD_HEIGHT))
                     .hint_text("Folder path"),
             );
             if focus_address {
@@ -67,9 +68,14 @@ impl Browser {
             self.load(next, false, ui.ctx());
         }
         ui.horizontal(|ui| {
+            let filters = theme::button_width(ui, "New folder")
+                + theme::label_width(ui, "Show hidden")
+                + ui.spacing().icon_width
+                + ui.spacing().icon_spacing
+                + ui.spacing().item_spacing.x;
             let search = ui.add(
-                egui::TextEdit::singleline(&mut self.search)
-                    .desired_width((ui.available_width() - 222.).max(100.))
+                theme::field(&mut self.search)
+                    .desired_width((ui.available_width() - filters).max(theme::FIELD_HEIGHT))
                     .hint_text("Filter by name"),
             );
             if focus_search {
@@ -123,7 +129,7 @@ impl Browser {
                 scroll = true;
             }
         }
-        let row_height = 26.;
+        let row_height = theme::FIELD_HEIGHT;
         let mut area = egui::ScrollArea::vertical()
             .max_height(height)
             .auto_shrink([false, false])
@@ -190,14 +196,18 @@ impl Browser {
         self.poll(mode);
         let mut enter = ui.input(|i| i.key_pressed(Key::Enter));
         self.navigation(ui, mode, &mut enter);
-        ui.separator();
-        let height = (ui.available_height() - 101.).max(40.);
+        theme::separate_sections(ui);
+        let height = (ui.available_height()
+            - theme::CONTROL_HEIGHT
+            - theme::FIELD_HEIGHT
+            - theme::PADDING as f32 * 2.)
+            .max(theme::FIELD_HEIGHT);
         self.rows(ui, mode, height, &mut enter);
-        ui.separator();
+        theme::separate_sections(ui);
         if let Some(name) = &mut self.creating {
             ui.horizontal(|ui| {
                 ui.label("New folder");
-                ui.add(egui::TextEdit::singleline(name).desired_width(f32::INFINITY));
+                ui.add(theme::field(name).desired_width(f32::INFINITY));
             });
         } else {
             match mode {
@@ -206,10 +216,7 @@ impl Browser {
                         ui.label(format.label());
                         ui.label(theme::muted(format!("{} selected", pages.len())));
                         if ui
-                            .add(
-                                egui::TextEdit::singleline(&mut self.name)
-                                    .desired_width(f32::INFINITY),
-                            )
+                            .add(theme::field(&mut self.name).desired_width(f32::INFINITY))
                             .changed()
                         {
                             self.current = None;
@@ -255,6 +262,9 @@ impl Browser {
         }
         let label = if self.creating.is_some() {
             "Create folder"
+        } else if self.folder().is_some() && !matches!(mode, FileMode::Folder | FileMode::Batch(..))
+        {
+            "Open folder"
         } else if self.replace.is_some() {
             "Replace file"
         } else {
@@ -266,16 +276,15 @@ impl Browser {
                 | FileMode::Reader
                 | FileMode::Calibration
                 | FileMode::Authorities => "Open",
-                FileMode::Export(..) if self.folder().is_some() => "Open folder",
                 FileMode::Export(..) => "Save",
                 FileMode::Folder | FileMode::Batch(..) => "Choose folder",
             }
         };
-        let enabled = active && self.ready && self.pending.is_none();
+        let enabled = active && self.can_submit(mode);
         ui.with_layout(
             egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true),
             |ui| {
-                ui.set_height(32.);
+                ui.set_height(theme::CONTROL_HEIGHT);
                 if ui.add_enabled(enabled, theme::primary(ui, label)).clicked() {
                     enter = true;
                 }
@@ -297,7 +306,7 @@ impl Browser {
                 }
             },
         );
-        if enter && enabled {
+        if enter && active {
             self.submit(mode, ui.ctx())
         } else {
             None

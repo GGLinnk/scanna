@@ -158,6 +158,27 @@ impl Browser {
         Some((vec![path], replace))
     }
 
+    fn can_submit(&self, mode: &FileMode) -> bool {
+        if !self.ready || self.pending.is_some() {
+            return false;
+        }
+        if let Some(name) = &self.creating {
+            return listing::simple_name(name);
+        }
+        if self.folder().is_some() {
+            return true;
+        }
+        match mode {
+            FileMode::Folder | FileMode::Batch(..) => true,
+            FileMode::Export(..) => listing::simple_name(self.name.trim()),
+            _ => self.selection.iter().any(|&index| {
+                self.entries
+                    .get(index)
+                    .is_some_and(|entry| !entry.directory)
+            }),
+        }
+    }
+
     fn submit(&mut self, mode: &FileMode, ctx: &egui::Context) -> Option<(Vec<PathBuf>, bool)> {
         if self.pending.is_some() || !self.ready {
             return None;
@@ -220,6 +241,34 @@ impl Browser {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn opening_requires_a_current_choice_and_filtering_clears_the_action() {
+        let mut browser = Browser {
+            ready: true,
+            ..Default::default()
+        };
+        browser.entries.push(Entry {
+            path: "sheet.png".into(),
+            name: "sheet.png".into(),
+            directory: false,
+            hidden: false,
+            size: 1,
+        });
+        let mode = FileMode::Import;
+        browser.filter(&mode);
+        assert!(!browser.can_submit(&mode));
+        browser.select(0, egui::Modifiers::NONE, &mode);
+        assert!(browser.can_submit(&mode));
+        browser.search = "unrelated".to_owned();
+        browser.filter(&mode);
+        assert!(!browser.can_submit(&mode));
+        assert!(browser.can_submit(&FileMode::Folder));
+        browser.creating = Some("../invalid".into());
+        assert!(!browser.can_submit(&FileMode::Folder));
+        browser.creating = Some("Archive".into());
+        assert!(browser.can_submit(&FileMode::Folder));
+    }
+
     #[test]
     fn replacement_requires_a_second_action_on_the_same_path() {
         let mut browser = Browser {
