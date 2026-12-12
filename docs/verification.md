@@ -43,7 +43,10 @@ It opens **Select pages** with `Ctrl+Shift+A` and submits a page beyond the end 
 The window stays open until a corrected list is submitted.
 It opens the window again through `Alt+E` and `P`, cancels a different list and removes the two original marks.
 Undo restores the three pages.
-It checks twenty-three window centers with a tolerance of two physical pixels when the host exposes bounds.
+The script enters a group name, changes the selection in the main window and tries Enter again.
+It checks that no page was changed and that the draft remains open.
+It then adopts the new selection with `Alt+U`, groups all three pages and undoes that single edit.
+It checks twenty-four window centers with a tolerance of two physical pixels when the host exposes bounds.
 The folder, post-save program, color profile, private HTTPS authority and OCR program windows use a deliberately moved profile window as their parent.
 The model chooser uses a separately moved analysis window as its parent.
 The protected destination uses the last center of the password window after a deliberate move.
@@ -58,19 +61,19 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.10 local runner passed 219 workspace tests on Windows and 206 on Ubuntu under WSL.
-The console configuration passed 44 checks on each host.
-The Windows console also passed all 34 command tests in an unoptimized build.
+The 0.2.11 local runner passed 232 workspace tests on Windows and 219 on Ubuntu under WSL.
+The console configuration passed 47 checks on each host.
+The Windows console also passed all 37 command tests in an unoptimized build.
 The debug build previously exhausted the Windows stack on startup.
 The parser now handles scanning, conversion, reading and model analysis in separate argument types.
 The Windows run also passed the SANE library check.
 The Linux runner exercises both SANE and CUPS with and without desktop support.
-Windows and X11 each measured 46 identical window centers and reopened six five-page PDFs across the two window sizes.
+Windows and X11 each measured 48 identical window centers and reopened six five-page PDFs across the two window sizes.
 Each host also reopened two pairs of encrypted group PDFs.
-With X11 at 150 percent scale, each axis of all 46 comparisons differed by at most half a physical pixel.
+With X11 at 150 percent scale, each axis of all 48 comparisons differed by at most half a physical pixel.
 The scaled workspace frames measured 1830 by 1170 and 1320 by 870 pixels.
-A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 70 application frames and reopened the same ten documents.
-The Wayland backend provided no window positions for the 46 comparisons.
+A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 74 application frames and reopened the same ten documents.
+The Wayland backend provided no window positions for the 48 comparisons.
 The compositor controls placement on that backend.
 The local macOS ARM64 check was a cross-target Clippy pass.
 The Windows and Linux ZIP archives were extracted and checked against both executables, the manual, the MIT license and the Inter license.
@@ -115,6 +118,32 @@ The [console tests](../apps/scanna/tests/commands.rs) reopen an ordered subset a
 Both extracted consoles converted `3,2-3,2` from a three-page TIFF to an encrypted PDF.
 MuPDF on Windows and Poppler on Ubuntu found one portrait page followed by one landscape page and extracted `42871` from both.
 An out-of-range request left the original PDF digest intact.
+
+## Group assignment
+
+The [group window](../apps/scanna/src/desktop/layout/pages/grouping.rs) keeps the field label and original page numbers visible while typing.
+This follows the [W3C guidance on labels](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html).
+The [layout tests](../apps/scanna/src/desktop/layout/pages/grouping/tests.rs) compare label and action centers in both themes at four scales.
+A pointer test changes the selection and checks that a blocked click adds no undo entry.
+The next click adopts the new target without submitting it.
+The [library tests](../crates/scanna/src/document/group_target.rs) distinguish two regions of the same snapshot and reject a changed view or an intervening group edit.
+An edit elsewhere in the document leaves an unchanged target available.
+
+An early stop with two regions and one group name previously left no file for either page.
+The [recovery test](../crates/scanna/tests/workflow.rs) now reopens an ungrouped TIFF batch in capture order across a two-page file limit.
+An unavailable post-save program and an extra image format stay unused during recovery.
+The [command tests](../apps/scanna/tests/commands.rs) preserve the earlier file and verify that the password still protects the recovered pages.
+A group count error stops further feeder batches.
+The same input error during conversion produces no output.
+
+Both programs in each Windows and Linux package processed an early stop with two unequal regions and one group name.
+They reported failure and preserved the first recovery file.
+MuPDF and Poppler opened the second file with the supplied password and rejected an incorrect password.
+Both reported page widths of 158.4 and 475.2 points in that order.
+A shared group name produced the same two widths in the requested subfolder.
+The Linux virtual feeder returned three pages for two names.
+With a two-page file limit, both Linux programs recovered one encrypted two-page PDF and one encrypted single-page PDF.
+A separate Unix test interrupted a two-region scan and verified exit status 130 and both recovered pages.
 
 ## Sequential capture
 
