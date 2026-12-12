@@ -223,8 +223,15 @@ impl Input {
         );
         let bounds = if let Some(area) = request.area {
             let maximum = self.maximum;
+            if [area.width, area.height]
+                .into_iter()
+                .zip(maximum)
+                .any(|(length, limit)| length == crate::ScanArea::TO_EDGE && limit == u32::MAX)
+            {
+                return Err(NetworkError::Capabilities);
+            }
             Some(
-                area.within(maximum, [REGION_DPI as f32; 2])
+                area.pixels_within(maximum, [REGION_DPI as f32; 2])
                     .map_err(|_| NetworkError::Capabilities)?,
             )
         } else {
