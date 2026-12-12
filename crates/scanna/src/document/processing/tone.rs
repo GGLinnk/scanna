@@ -1,4 +1,8 @@
-use image::{DynamicImage, GrayImage, Luma};
+use super::{
+    defaults::{BLUE, BYTE_MAX, SEPIA, TINT_WEIGHTS},
+    sample::{Color, Sample},
+};
+use image::{DynamicImage, GrayImage, Luma, Pixel, Rgb};
 use serde::{Deserialize, Serialize};
 
 const BLOCK_RADIUS: u32 = 15;
@@ -32,22 +36,30 @@ impl Tone {
                 image
             }
             Self::Sepia | Self::Blue => {
-                let tint = if self == Self::Sepia {
-                    [255., 224., 174.]
-                } else {
-                    [170., 215., 255.]
-                };
-                let mut rgb = image.into_rgb8();
-                for pixel in rgb.pixels_mut() {
-                    let [r, g, b] = pixel.0.map(f32::from);
-                    let intensity = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.;
-                    pixel.0 = tint.map(|channel| (channel * intensity).round() as u8);
+                let color = if self == Self::Sepia { SEPIA } else { BLUE };
+                match image {
+                    DynamicImage::ImageRgb16(_) | DynamicImage::ImageLuma16(_) => {
+                        DynamicImage::ImageRgb16(tint(image.into_rgb16(), color))
+                    }
+                    _ => DynamicImage::ImageRgb8(tint(image.into_rgb8(), color)),
                 }
-                DynamicImage::ImageRgb8(rgb)
             }
             Self::Document => DynamicImage::ImageLuma8(document(&image.to_luma8())),
         }
     }
+}
+
+fn tint<T: Sample>(mut rgb: Color<T>, color: [f32; 3]) -> Color<T>
+where
+    Rgb<T>: Pixel<Subpixel = T>,
+{
+    let [red, green, blue] = TINT_WEIGHTS;
+    for pixel in rgb.pixels_mut() {
+        let [r, g, b] = pixel.0.map(|v| v.into() as f32);
+        let intensity = (red * r + green * g + blue * b) / BYTE_MAX as f32;
+        pixel.0 = color.map(|channel| T::clip((channel * intensity).round() as i32));
+    }
+    rgb
 }
 
 // Sliding vertical sums keep memory proportional to row width at high DPI.

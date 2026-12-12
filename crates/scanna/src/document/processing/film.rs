@@ -1,5 +1,8 @@
-use super::Levels;
-use image::RgbImage;
+use super::{
+    Levels,
+    sample::{Color, Sample},
+};
+use image::{Pixel, Rgb};
 use serde::{Deserialize, Serialize};
 
 /// Color response selected for a photographic original.
@@ -17,14 +20,16 @@ pub enum Film {
 }
 
 impl Film {
-    pub(super) fn apply(self, image: &mut RgbImage) {
+    pub(super) fn apply<T: Sample>(self, image: &mut Color<T>)
+    where
+        Rgb<T>: Pixel<Subpixel = T>,
+    {
         if self == Self::Off {
             return;
         }
         if self == Self::MonoNegative {
-            let gray = image::imageops::grayscale(image);
-            for (p, g) in image.pixels_mut().zip(gray.pixels()) {
-                p.0 = [g[0]; 3];
+            for p in image.pixels_mut() {
+                p.0 = [p.to_luma()[0]; 3];
             }
         }
         let levels = Levels {

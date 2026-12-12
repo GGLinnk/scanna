@@ -1,4 +1,4 @@
-use image::{DynamicImage, Rgb};
+use image::{DynamicImage, Luma, Rgb};
 use imageproc::geometric_transformations::{Border, Interpolation, rotate_about_center_no_crop};
 
 const INK_LIMIT: u8 = 210;
@@ -64,10 +64,26 @@ pub(super) fn deskew(image: DynamicImage) -> DynamicImage {
 }
 
 pub(super) fn rotate(image: DynamicImage, degrees: f32) -> DynamicImage {
-    DynamicImage::ImageRgb8(rotate_about_center_no_crop(
-        &image.into_rgb8(),
-        degrees.to_radians(),
-        Interpolation::Bilinear,
-        Border::Constant(Rgb([u8::MAX; 3])),
-    ))
+    let angle = degrees.to_radians();
+    let method = Interpolation::Bilinear;
+    match image {
+        DynamicImage::ImageLuma16(gray) => DynamicImage::ImageLuma16(rotate_about_center_no_crop(
+            &gray,
+            angle,
+            method,
+            Border::Constant(Luma([u16::MAX])),
+        )),
+        DynamicImage::ImageRgb16(rgb) => DynamicImage::ImageRgb16(rotate_about_center_no_crop(
+            &rgb,
+            angle,
+            method,
+            Border::Constant(Rgb([u16::MAX; 3])),
+        )),
+        other => DynamicImage::ImageRgb8(rotate_about_center_no_crop(
+            &other.into_rgb8(),
+            angle,
+            method,
+            Border::Constant(Rgb([u8::MAX; 3])),
+        )),
+    }
 }
