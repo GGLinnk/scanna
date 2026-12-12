@@ -116,6 +116,7 @@ pub(super) fn acquire(
         let mut page = Page::from_image(image, name)?;
         page.set_dpi(Some([dpi as f32; 2]));
         preview.update(|| Some((page.preview(), page.dimensions())));
+        preview.completed(&page);
         batch.pages.push(page);
     }
     Ok(Acquisition {

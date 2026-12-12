@@ -40,15 +40,35 @@ impl IWiaTransferCallback_Impl for Callback_Impl {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .complete();
             if let Some(path) = path {
-                self.preview.finish_page(|| {
-                    let image = image::ImageReader::open(path)
-                        .ok()?
-                        .with_guessed_format()
-                        .ok()?
-                        .decode()
-                        .ok()?;
-                    Some(crate::scanner::acquisition::preview::sample_page(&image))
-                });
+                if self.preview.observes_pages() {
+                    let batch = crate::document::ImportBatch::from_paths(vec![path.clone()]);
+                    if batch.failures.is_empty() && !batch.pages.is_empty() {
+                        for page in &batch.pages {
+                            self.preview.completed(page);
+                        }
+                        self.preview.finish_page(|| {
+                            batch.pages.last().map(|p| (p.preview(), p.dimensions()))
+                        });
+                        self.streams
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .decoded
+                            .insert(path, batch);
+                    } else {
+                        // A driver may retain an exclusive file lock until Download returns.
+                        self.preview.finish_page(|| None);
+                    }
+                } else {
+                    self.preview.finish_page(|| {
+                        let image = image::ImageReader::open(path)
+                            .ok()?
+                            .with_guessed_format()
+                            .ok()?
+                            .decode()
+                            .ok()?;
+                        Some(crate::scanner::acquisition::preview::sample_page(&image))
+                    });
+                }
             }
         }
         if self.cancel.load(Ordering::Relaxed) {

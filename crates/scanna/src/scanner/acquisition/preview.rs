@@ -3,7 +3,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+use crate::Page;
 use image::RgbaImage;
+type PageCallback = Arc<dyn Fn(&Page) + Send + Sync>;
 
 const PREVIEW_INTERVAL: Duration = Duration::from_millis(100);
 const PREVIEW_EDGE: u32 = 768;
@@ -16,6 +18,7 @@ pub type ScanFrame = (RgbaImage, [u32; 2]);
 pub struct ScanPreview {
     publish: Arc<dyn Fn(ScanFrame) + Send + Sync>,
     previous: Arc<Mutex<Option<Instant>>>,
+    page: Option<PageCallback>,
     #[cfg(any(windows, target_os = "linux"))]
     delivered: Arc<std::sync::atomic::AtomicBool>,
 }
@@ -26,9 +29,31 @@ impl ScanPreview {
         Self {
             publish: Arc::new(publish),
             previous: Arc::default(),
+            page: None,
             #[cfg(any(windows, target_os = "linux"))]
             delivered: Arc::default(),
         }
+    }
+
+    /// Receives each completed physical page before the final batch is returned.
+    ///
+    /// The callback runs on the transfer thread and should return promptly.
+    /// Clone a page to retain its snapshot for an independent preview.
+    #[must_use]
+    pub fn on_page(mut self, publish: impl Fn(&Page) + Send + Sync + 'static) -> Self {
+        self.page = Some(Arc::new(publish));
+        self
+    }
+
+    pub(in crate::scanner) fn completed(&self, page: &Page) {
+        if let Some(publish) = &self.page {
+            publish(page);
+        }
+    }
+
+    #[cfg(windows)]
+    pub(in crate::scanner) fn observes_pages(&self) -> bool {
+        self.page.is_some()
     }
 
     pub(in crate::scanner) fn update(&self, render: impl FnOnce() -> Option<ScanFrame>) {

@@ -49,3 +49,28 @@ fn flatbed_preview_is_reduced_and_grayscale_is_selectable() {
     assert_eq!(page.dpi(), Some([96., 96.]));
     assert_eq!(page.render().unwrap().color(), image::ColorType::L8);
 }
+
+#[test]
+fn asynchronous_duplex_scan_yields_each_snapshot_once_before_completion() {
+    let device = Scanner::sample();
+    let source = scanner::sources(&device).unwrap().remove(2);
+    let request = source.request(&device, source.defaults(), false).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let preview = ScanPreview::new(|_| {}).on_page(move |page| tx.send(page.clone()).unwrap());
+    let mut task = scanna::ScanTask::start(request, preview).unwrap();
+    let start = std::time::Instant::now();
+    let result = loop {
+        if let Some(result) = task.poll() {
+            break result.unwrap();
+        }
+        assert!(start.elapsed() < std::time::Duration::from_secs(30));
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
+    let received: Vec<_> = rx.try_iter().collect();
+    assert_eq!(received.len(), 4);
+    for (page, original) in received.iter().zip(&result.batch.pages) {
+        assert!(page.same_view(original));
+    }
+    assert!(task.finished());
+    assert!(task.poll().is_none());
+}

@@ -1,5 +1,8 @@
 pub(super) mod preview;
 mod request;
+mod task;
+pub(super) use task::Reservation;
+pub use task::ScanTask;
 
 pub use preview::{ScanFrame, ScanPreview};
 pub use request::ScanRequest;

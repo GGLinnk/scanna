@@ -29,4 +29,4 @@ pub use document::{
     PaperFormat, Reduction, TextLayer, Tone, Word,
 };
 pub use printer::{Orientation, PrintRequest, Printer, PrinterError};
-pub use scanner::{Acquisition, ScanPreview, ScanRequest, Scanner, ScannerError, Source};
+pub use scanner::{Acquisition, ScanPreview, ScanRequest, ScanTask, Scanner, ScannerError, Source};

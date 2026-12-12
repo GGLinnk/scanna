@@ -64,7 +64,7 @@ pub(in crate::scanner) fn acquire(
     let callback: IWiaTransferCallback = Callback {
         streams: streams.clone(),
         cancel: cancel.clone(),
-        preview,
+        preview: preview.clone(),
     }
     .into();
     // Download calls the Rust callback with an output stream for each acquired image.
@@ -96,8 +96,26 @@ pub(in crate::scanner) fn acquire(
         issue = Some(ScannerError::EmptyScan);
     }
 
+    let mut decoded = std::mem::take(
+        &mut streams
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .decoded,
+    );
+    let mut batch = ImportBatch::default();
+    for path in paths {
+        let mut scanned = decoded.remove(&path).unwrap_or_else(|| {
+            let result = ImportBatch::from_paths(vec![path]);
+            for page in &result.pages {
+                preview.completed(page);
+            }
+            result
+        });
+        batch.pages.append(&mut scanned.pages);
+        batch.failures.append(&mut scanned.failures);
+    }
     Ok(Acquisition {
-        batch: ImportBatch::from_paths(paths),
+        batch,
         issue,
         canceled,
     })

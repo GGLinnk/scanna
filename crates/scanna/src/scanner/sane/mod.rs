@@ -168,7 +168,10 @@ pub(super) fn acquire(
                 });
                 let number = batch.pages.len() + 1;
                 match Page::from_image(image, format!("Scan {number:03}")) {
-                    Ok(page) => batch.pages.push(page),
+                    Ok(page) => {
+                        preview.completed(&page);
+                        batch.pages.push(page);
+                    }
                     Err(error) => break Some(error.into()),
                 }
                 if !feeder {

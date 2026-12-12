@@ -1,9 +1,11 @@
-use std::path::PathBuf;
+use crate::document::ImportBatch;
+use std::{collections::HashMap, path::PathBuf};
 
 pub(super) struct Streams {
     folder: PathBuf,
     paths: Vec<PathBuf>,
     complete: usize,
+    pub(super) decoded: HashMap<PathBuf, ImportBatch>,
 }
 
 impl Streams {
@@ -12,6 +14,7 @@ impl Streams {
             folder,
             paths: Vec::new(),
             complete: 0,
+            decoded: HashMap::new(),
         }
     }
 
@@ -25,6 +28,9 @@ impl Streams {
     }
 
     pub(super) fn complete(&mut self) -> Option<PathBuf> {
+        if self.complete == self.paths.len() {
+            return None;
+        }
         self.complete = self.paths.len();
         self.paths.last().cloned()
     }

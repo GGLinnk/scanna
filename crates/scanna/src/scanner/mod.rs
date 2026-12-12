@@ -15,7 +15,7 @@ mod wia;
 
 use std::sync::{Arc, atomic::AtomicBool};
 
-pub use acquisition::{Acquisition, ScanFrame, ScanPreview, ScanRequest};
+pub use acquisition::{Acquisition, ScanFrame, ScanPreview, ScanRequest, ScanTask};
 pub use controls::{Control, Values, color_label};
 pub use device::Scanner;
 pub use source::Source;
@@ -26,6 +26,15 @@ pub const AVAILABLE: bool = cfg!(any(windows, target_os = "linux", target_os = "
 /// Discovery, negotiation and transfer failures.
 #[derive(Debug, thiserror::Error)]
 pub enum ScannerError {
+    /// A transfer already owns this device.
+    #[error("The scanner is busy")]
+    Busy,
+    /// The operating system could not start a transfer thread.
+    #[error("Could not start the acquisition thread")]
+    Start(#[source] std::io::Error),
+    /// The transfer thread exited without a result.
+    #[error("The acquisition thread stopped unexpectedly")]
+    Interrupted,
     /// A driverless discovery or transfer operation failed.
     #[error("AirScan operation failed")]
     Network(#[from] NetworkError),
@@ -137,6 +146,7 @@ pub fn acquire(
     if request.scanner_id == sample::ID {
         return sample::acquire(&request, &cancel, &preview);
     }
+    let _reservation = acquisition::Reservation::claim(&request.scanner_id)?;
     if let Some(base) = request.scanner_id.strip_prefix(airscan::PREFIX) {
         return airscan::acquire(base, &request, &cancel, &preview);
     }

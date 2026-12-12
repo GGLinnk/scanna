@@ -49,7 +49,10 @@ impl<'a> Transfer<'a> {
                     let name = format!("Scan {:03}", self.page_number);
                     let image = page.into_image().map_err(band_error)?;
                     match Page::from_image(image, name.clone()) {
-                        Ok(page) => self.batch.pages.push(page),
+                        Ok(page) => {
+                            self.preview.completed(&page);
+                            self.batch.pages.push(page);
+                        }
                         Err(error) => self.batch.failures.push((PathBuf::from(name), error)),
                     }
                 }
@@ -65,6 +68,9 @@ impl<'a> Transfer<'a> {
             if let Some(page) = scanned.pages.last() {
                 self.preview
                     .update(|| Some((page.preview(), page.uncropped_dimensions())));
+            }
+            for page in &scanned.pages {
+                self.preview.completed(page);
             }
             self.batch.pages.append(&mut scanned.pages);
             self.batch.failures.append(&mut scanned.failures);
