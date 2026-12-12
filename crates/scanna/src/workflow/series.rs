@@ -1,67 +1,121 @@
+mod timer;
+
 use super::ScanProfile;
 use crate::{Page, ScanRequest, Source};
-use std::sync::Arc;
+use std::{num::NonZeroU32, sync::Arc, time::Duration};
+use timer::Timer;
 
 /// A capture series freezes the frame and device settings until the last capture.
 #[derive(Clone, Debug)]
 pub struct ScanSeries {
     profile: ScanProfile,
     completed: usize,
-    batches: Option<u32>,
+    feeder: bool,
+    captures: u32,
+    limit: Option<NonZeroU32>,
+    timer: Timer,
     identity: Arc<()>,
 }
 
 impl ScanSeries {
-    /// Rejects previews, missing requests and feeder sources.
+    /// Starts an open-ended series on a flatbed with a matching capture profile.
     pub fn begin(source: &Source, profile: ScanProfile) -> Option<Self> {
-        let request = profile.request.as_ref()?;
-        if source.feeder || source.id != request.source_id || !profile.valid() {
+        Self::begin_flatbed(source, profile, None)
+    }
+
+    /// Starts a flatbed series with an optional number of physical scans.
+    ///
+    /// Each scan can produce several pages or no retained pages.
+    /// The limit applies only to this series and leaves the saved profile unchanged.
+    /// Previews, invalid settings and mismatched sources return no series.
+    pub fn begin_flatbed(
+        source: &Source,
+        profile: ScanProfile,
+        limit: Option<NonZeroU32>,
+    ) -> Option<Self> {
+        if source.feeder {
             return None;
         }
-        Some(Self {
-            profile,
-            completed: 0,
-            batches: None,
-            identity: Arc::default(),
-        })
+        Self::start(source, profile, limit)
     }
 
     /// Starts a repeated feeder session with a fixed source and processing profile.
     ///
     /// The caller can poll again after an empty tray without recording a completed batch.
     pub fn begin_feeder(source: &Source, profile: ScanProfile) -> Option<Self> {
+        if !source.feeder {
+            return None;
+        }
+        let limit = NonZeroU32::new(profile.batch.feeder_limit);
+        Self::start(source, profile, limit)
+    }
+
+    fn start(source: &Source, profile: ScanProfile, limit: Option<NonZeroU32>) -> Option<Self> {
         let request = profile.request.as_ref()?;
-        if !source.feeder || source.id != request.source_id || !profile.valid() {
+        if source.id != request.source_id
+            || (request.feeder_duplex.is_some()
+                && request.feeder_duplex != source.feeder.then_some(source.duplex))
+            || !profile.valid()
+        {
             return None;
         }
         Some(Self {
             profile,
             completed: 0,
-            batches: Some(0),
+            feeder: source.feeder,
+            captures: 0,
+            limit,
+            timer: Timer::Idle,
             identity: Arc::default(),
         })
     }
 
     /// Returns the feeder batch count or no count for a flatbed series.
     pub fn batches(&self) -> Option<u32> {
-        self.batches
+        self.feeder.then_some(self.captures)
+    }
+
+    /// Returns the completed flatbed scans or nonempty feeder batches.
+    pub fn captures(&self) -> u32 {
+        self.captures
+    }
+
+    /// Returns the requested number of physical scans or batches, if bounded.
+    pub fn capture_limit(&self) -> Option<NonZeroU32> {
+        self.limit
+    }
+
+    fn finished(&self) -> bool {
+        self.limit.is_some_and(|limit| self.captures >= limit.get())
     }
 
     /// Records a completed feeder batch and returns whether another one is due.
     ///
     /// A zero limit allows the caller to continue until canceled.
     pub fn finish_batch(&mut self) -> bool {
-        let Some(count) = &mut self.batches else {
+        self.feeder && self.finish_capture()
+    }
+
+    /// Records one successful flatbed scan or nonempty feeder batch.
+    ///
+    /// Returns whether another acquisition is allowed.
+    /// Call [`Self::record`] separately for the number of logical output pages.
+    /// An empty feeder poll must only call [`Self::schedule_next`].
+    #[must_use]
+    pub fn finish_capture(&mut self) -> bool {
+        if !self.finished() {
+            self.captures = self.captures.saturating_add(1);
+        }
+        if self.finished() {
+            self.timer = Timer::Idle;
             return false;
-        };
-        *count = count.saturating_add(1);
-        let limit = self.profile.batch.feeder_limit;
-        limit == 0 || *count < limit
+        }
+        true
     }
 
     /// Returns the polling delay, including a short pause when no interval is configured.
-    pub fn feeder_delay(&self) -> std::time::Duration {
-        std::time::Duration::from_secs(u64::from(self.profile.interval_seconds.max(1)))
+    pub fn feeder_delay(&self) -> Duration {
+        Duration::from_secs(u64::from(self.profile.interval_seconds.max(1)))
     }
 
     /// Returns the same settings for each manual or timed acquisition.
