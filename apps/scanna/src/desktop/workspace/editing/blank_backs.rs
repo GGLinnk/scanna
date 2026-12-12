@@ -42,14 +42,41 @@ impl Status {
 }
 
 impl Workspace {
-    pub(in crate::desktop) fn select_blank_backs(&mut self, ctx: &egui::Context) {
-        let pages = self.document.pages();
-        let scope = if self.edits.marked.is_empty() {
-            PageSelection::all(pages).ok()
+    pub(in crate::desktop) fn pair_sides(&mut self, choice: &PageSelection) -> bool {
+        let original = self.document.clone();
+        match self.document.record_sides(choice) {
+            Ok(true) => {
+                self.remember(original);
+                self.dirty = true;
+                true
+            }
+            Ok(false) => false,
+            Err(error) => {
+                self.status = Status::failure("Could not pair these pages.", &error);
+                false
+            }
+        }
+    }
+
+    fn review_scope(&self) -> Option<PageSelection> {
+        if self.edits.marked.is_empty() {
+            PageSelection::all(self.document.pages()).ok()
         } else {
             self.group_selection()
-        };
-        let Some(scope) = scope else {
+        }
+    }
+
+    pub(in crate::desktop) fn has_back(&self) -> bool {
+        self.review_scope().is_some_and(|scope| {
+            scope
+                .side_indices(self.document.pages(), scanna::SheetSide::Back)
+                .is_ok_and(|mut indices| indices.next().is_some())
+        })
+    }
+
+    pub(in crate::desktop) fn select_blank_backs(&mut self, ctx: &egui::Context) {
+        let pages = self.document.pages();
+        let Some(scope) = self.review_scope() else {
             return;
         };
         let Ok(backs) = scope.blank_backs(pages) else {

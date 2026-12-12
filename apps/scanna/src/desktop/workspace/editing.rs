@@ -23,6 +23,7 @@ pub(in crate::desktop) struct Edits {
     pub marked: BTreeSet<usize>,
     range_anchor: Option<usize>,
     pub page_list: Option<String>,
+    pub page_side: Option<scanna::SheetSide>,
     pub group_finder: Option<crate::desktop::layout::GroupFinder>,
     pub group_name: String,
     pub group_target: Option<GroupTarget>,
