@@ -1,0 +1,70 @@
+mod api;
+mod destinations;
+mod options;
+
+use std::{ffi::CString, os::unix::ffi::OsStrExt};
+
+use crate::{
+    document::ExportFormat,
+    printer::{Orientation, PrintRequest, Printer, PrinterError},
+};
+
+use self::{api::Api, destinations::Destinations, options::Options};
+
+pub(in crate::printer) fn discover() -> Result<Vec<Printer>, PrinterError> {
+    let api = Api::load()?;
+    Ok(Destinations::read(&api)?.printers())
+}
+
+pub(in crate::printer) fn submit(request: PrintRequest) -> Result<i32, PrinterError> {
+    let api = Api::load()?;
+    if !Destinations::read(&api)?
+        .printers()
+        .iter()
+        .any(|printer| printer.name == request.printer)
+    {
+        return Err(PrinterError::Cups {
+            action: "open the selected printer",
+            reason: "The queue is no longer available. Refresh the printer list.".into(),
+        });
+    }
+    let folder = tempfile::tempdir().map_err(PrinterError::PrintFile)?;
+    let path = folder.path().join("Scanna.pdf");
+    ExportFormat::Pdf.write(&request.pages, &path)?;
+    let destination =
+        CString::new(request.printer).map_err(|error| invalid("read the printer name", error))?;
+    let path = CString::new(path.as_os_str().as_bytes())
+        .map_err(|error| invalid("read the print spool path", error))?;
+    let mut options = Options::new(&api);
+    options.add(
+        c"copies",
+        &CString::new(request.copies.max(1).to_string()).expect("decimal copies contain no NUL"),
+    )?;
+    options.add(c"print-scaling", c"fit")?;
+    match request.orientation {
+        Orientation::PrinterDefault => {}
+        Orientation::Portrait => options.add(c"orientation-requested", c"3")?,
+        Orientation::Landscape => options.add(c"orientation-requested", c"4")?,
+    }
+    // CUPS consumes the local PDF synchronously and returns the queued job ID.
+    let job = unsafe {
+        (api.print_file)(
+            destination.as_ptr(),
+            path.as_ptr(),
+            c"Scanna document".as_ptr(),
+            options.count,
+            options.ptr,
+        )
+    };
+    if job <= 0 {
+        return Err(api.error("submit the print job"));
+    }
+    Ok(job)
+}
+
+fn invalid(action: &'static str, error: impl std::fmt::Display) -> PrinterError {
+    PrinterError::Cups {
+        action,
+        reason: error.to_string(),
+    }
+}

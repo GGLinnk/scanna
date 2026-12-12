@@ -1,0 +1,7 @@
+/target/
+/.mmcp.toml
+/HANDOFF.md
+.env
+.env.*
+*.pem
+*.key

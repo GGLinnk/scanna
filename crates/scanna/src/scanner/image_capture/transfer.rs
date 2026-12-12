@@ -1,0 +1,102 @@
+use std::path::{Path, PathBuf};
+
+use crate::{
+    document::{ImportBatch, Page},
+    scanner::{Acquisition, ScanPreview, ScannerError},
+};
+
+use super::raster::{Band, Raster};
+
+pub(super) struct Transfer<'a> {
+    pub(super) directory: &'a Path,
+    pub(super) use_bands: bool,
+    preview: ScanPreview,
+    page: Option<Raster>,
+    batch: ImportBatch,
+    page_number: usize,
+}
+
+impl<'a> Transfer<'a> {
+    pub(super) fn new(directory: &'a Path, preview: ScanPreview, use_bands: bool) -> Self {
+        Self {
+            directory,
+            preview,
+            use_bands,
+            page: None,
+            batch: ImportBatch::default(),
+            page_number: 0,
+        }
+    }
+
+    pub(super) fn receive(
+        &mut self,
+        bands: Vec<Result<Band, &'static str>>,
+        paths: Vec<PathBuf>,
+    ) -> Result<(), ScannerError> {
+        if self.use_bands {
+            for band in bands {
+                let band = band.map_err(band_error)?;
+                let page = match &mut self.page {
+                    Some(page) => page,
+                    None => self.page.insert(Raster::new(&band).map_err(band_error)?),
+                };
+                page.append(band).map_err(band_error)?;
+                self.preview.update(|| Some(page.preview()));
+                if page.complete()
+                    && let Some(page) = self.page.take()
+                {
+                    self.page_number += 1;
+                    let name = format!("Scan {:03}", self.page_number);
+                    let image = page.into_image().map_err(band_error)?;
+                    match Page::from_image(image, name.clone()) {
+                        Ok(page) => self.batch.pages.push(page),
+                        Err(error) => self.batch.failures.push((PathBuf::from(name), error)),
+                    }
+                }
+            }
+        } else {
+            let mut scanned = ImportBatch::from_paths(
+                paths
+                    .into_iter()
+                    .filter_map(|path| path.canonicalize().ok())
+                    .filter(|path| path.starts_with(self.directory))
+                    .collect(),
+            );
+            if let Some(page) = scanned.pages.last() {
+                self.preview
+                    .update(|| Some((page.preview(), page.uncropped_dimensions())));
+            }
+            self.batch.pages.append(&mut scanned.pages);
+            self.batch.failures.append(&mut scanned.failures);
+        }
+        Ok(())
+    }
+
+    pub(super) fn finish(self, issue: Option<ScannerError>, canceled: bool) -> Acquisition {
+        let issue = issue.or_else(|| {
+            if canceled {
+                None
+            } else if self.page.is_some() {
+                Some(band_error(
+                    "The scanner stopped before sending the whole page.",
+                ))
+            } else if self.batch.pages.is_empty() && self.batch.failures.is_empty() {
+                Some(ScannerError::EmptyScan)
+            } else {
+                None
+            }
+        });
+        Acquisition {
+            batch: self.batch,
+            issue,
+            canceled,
+        }
+    }
+}
+
+fn band_error(reason: &'static str) -> ScannerError {
+    ScannerError::ImageCapture {
+        action: "read the scan bands",
+        reason: reason.into(),
+    }
+}

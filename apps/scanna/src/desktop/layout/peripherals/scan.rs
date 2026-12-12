@@ -1,0 +1,378 @@
+use std::sync::atomic::Ordering;
+
+use eframe::egui::{self, RichText};
+
+use crate::{
+    desktop::{Workspace, layout::chrome, theme},
+    scanner::{self, Control, Values, color_label},
+};
+
+pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
+    let active = !workspace.scanner_busy() && scanner::AVAILABLE;
+    let settings_enabled = active && workspace.scanner.series_pages().is_none();
+    egui::Panel::bottom("scan-actions")
+        .frame(egui::Frame::NONE)
+        .show_separator_line(false)
+        .show(ui, |ui| actions(workspace, ui, active));
+    egui::ScrollArea::vertical()
+        .id_salt("scanner-settings")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.heading("Scan document");
+            ui.add_space(6.0);
+            ui.add_enabled_ui(settings_enabled, |ui| device(workspace, ui));
+            if let Some(worker) = &workspace.scanner_worker {
+                ui.horizontal(|ui| {
+                    ui.add(egui::Spinner::new().size(14.0));
+                    ui.label(theme::muted(worker.label()));
+                });
+            } else if !scanner::AVAILABLE {
+                ui.label(theme::muted(
+                    "Direct scanning is unavailable on this platform.",
+                ));
+            } else if !workspace.scanner.status.text.is_empty() {
+                let status = &workspace.scanner.status;
+                let message = if status.details.is_empty() {
+                    theme::muted(&status.text)
+                } else {
+                    RichText::new(&status.text).color(theme::ERROR)
+                };
+                ui.label(message);
+                if !status.details.is_empty() {
+                    egui::CollapsingHeader::new("Scanner details").show(ui, |ui| {
+                        for detail in &status.details {
+                            ui.add(egui::Label::new(detail).selectable(true).wrap());
+                        }
+                    });
+                }
+            }
+            ui.separator();
+            ui.add_enabled_ui(settings_enabled, |ui| settings(workspace, ui));
+        });
+}
+
+fn device(workspace: &mut Workspace, ui: &mut egui::Ui) {
+    let mut refresh = false;
+    let label = ui
+        .horizontal(|ui| {
+            let label = ui.label(RichText::new("Scanner").strong());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                refresh = ui
+                    .small_button("Refresh")
+                    .on_hover_text("Find connected scanners")
+                    .clicked();
+            });
+            label
+        })
+        .inner;
+    if refresh {
+        workspace.refresh_scanners(ui.ctx());
+    }
+    let mut selected = workspace.scanner.device;
+    ui.add_enabled_ui(!workspace.scanner.devices.is_empty(), |ui| {
+        let device = workspace.scanner.devices.get(selected);
+        let name = device.map_or("No scanner selected", |device| device.label.as_str());
+        egui::ComboBox::from_id_salt("scanner-device")
+            .width(ui.available_width())
+            .selected_text(name)
+            .truncate()
+            .show_ui(ui, |ui| {
+                for (index, scanner) in workspace.scanner.devices.iter().enumerate() {
+                    ui.selectable_value(&mut selected, index, &scanner.label);
+                }
+            })
+            .response
+            .labelled_by(label.id)
+            .on_hover_text(name);
+    });
+    if selected != workspace.scanner.device {
+        workspace.choose_scanner(selected, ui.ctx());
+    }
+}
+
+fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
+    let label = ui.label(RichText::new("Source").strong());
+    let mut selected = workspace.scanner.source;
+    let source = workspace.scanner.sources.get(selected);
+    ui.add_enabled_ui(source.is_some(), |ui| {
+        egui::ComboBox::from_id_salt("scanner-source")
+            .width(ui.available_width())
+            .selected_text(source.map_or("No source selected", |source| source.label.as_str()))
+            .truncate()
+            .show_ui(ui, |ui| {
+                for (index, source) in workspace.scanner.sources.iter().enumerate() {
+                    ui.selectable_value(&mut selected, index, &source.label);
+                }
+            })
+            .response
+            .labelled_by(label.id);
+    });
+    if selected != workspace.scanner.source {
+        workspace.select_source(selected);
+    }
+
+    let source = workspace.scanner.sources.get(selected);
+    let [resolution, color, brightness, contrast] = &mut workspace.scanner.settings;
+    let mut changed = number(
+        ui,
+        "Resolution",
+        source.and_then(|s| s.resolution.as_ref()),
+        resolution,
+        |value| format!("{value} DPI"),
+    );
+    changed |= number(
+        ui,
+        "Color mode",
+        source.and_then(|s| s.color.as_ref()),
+        color,
+        |value| color_label(value).to_owned(),
+    );
+    if let Some(source) = source {
+        for (title, control, setting) in [
+            ("Brightness", source.brightness.as_ref(), brightness),
+            ("Contrast", source.contrast.as_ref(), contrast),
+        ] {
+            if control.is_some() {
+                changed |= number(ui, title, control, setting, |value| value.to_string());
+            }
+        }
+    }
+    if changed {
+        workspace.scan_settings_changed();
+    }
+}
+
+fn number(
+    ui: &mut egui::Ui,
+    title: &str,
+    control: Option<&Control>,
+    setting: &mut Option<i32>,
+    label: impl Fn(i32) -> String,
+) -> bool {
+    let title_label = ui.label(RichText::new(title).strong());
+    let (Some(control), Some(value)) = (control, setting) else {
+        ui.add_enabled_ui(false, |ui| {
+            egui::ComboBox::from_id_salt(title)
+                .width(ui.available_width())
+                .selected_text("Device default")
+                .show_ui(ui, |_| {})
+                .response
+                .labelled_by(title_label.id);
+        });
+        return false;
+    };
+    let previous = *value;
+    match &control.values {
+        Values::List(values) => {
+            egui::ComboBox::from_id_salt(title)
+                .width(ui.available_width())
+                .selected_text(label(*value))
+                .show_ui(ui, |ui| {
+                    for &item in values {
+                        ui.selectable_value(value, item, label(item));
+                    }
+                })
+                .response
+                .labelled_by(title_label.id);
+        }
+        &Values::Range { min, max, step } => {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().slider_width = (ui.available_width() - 70.0).max(64.0);
+                ui.add(
+                    egui::Slider::new(value, min..=max)
+                        .step_by(f64::from(step.max(1)))
+                        .custom_formatter(|number, _| label(number as i32)),
+                )
+                .labelled_by(title_label.id);
+            });
+            *value = control.values.nearest(*value);
+        }
+    }
+    *value != previous
+}
+
+fn scan_button(
+    ui: &mut egui::Ui,
+    name: &'static str,
+    enabled: bool,
+    button: egui::Button<'_>,
+) -> egui::Response {
+    ui.push_id(name, |ui| {
+        let id = ui.next_auto_id();
+        if ui.memory(|memory| memory.has_focus(id)) {
+            // egui activates a focused button on key repeats as well as the first press.
+            ui.input_mut(|input| {
+                input.events.retain(|event| {
+                    !matches!(
+                        event,
+                        egui::Event::Key {
+                            key: egui::Key::Enter | egui::Key::Space,
+                            pressed: true,
+                            repeat: true,
+                            ..
+                        }
+                    )
+                })
+            });
+        }
+        ui.add_enabled(enabled, button)
+    })
+    .inner
+}
+
+fn series_controls(
+    ui: &mut egui::Ui,
+    active: bool,
+    count: usize,
+) -> (egui::Response, egui::Response) {
+    let noun = if count == 1 { "page" } else { "pages" };
+    ui.label(RichText::new(format!("{count} {noun} scanned in this series")).strong());
+    ui.label("Turn or replace the page, then press Enter.");
+    let size = egui::vec2(ui.available_width(), theme::CONTROL_HEIGHT);
+    let next = scan_button(
+        ui,
+        "next-series-page",
+        active,
+        theme::primary("Scan next page").min_size(size),
+    );
+    let finish = scan_button(
+        ui,
+        "finish-series",
+        active,
+        theme::button("Finish series").min_size(size),
+    );
+    (next, finish)
+}
+
+fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
+    ui.separator();
+    if let Some(cancel) = &workspace.scanner.cancel {
+        let canceling = cancel.load(Ordering::Relaxed);
+        let label = if canceling {
+            "Canceling…"
+        } else {
+            "Cancel scan"
+        };
+        let cancel =
+            theme::button(label).min_size(egui::vec2(ui.available_width(), theme::CONTROL_HEIGHT));
+        if scan_button(ui, "cancel-scan", !canceling, cancel).clicked() {
+            workspace.cancel_scan();
+        }
+        return;
+    }
+    if let Some(count) = workspace.scanner.series_pages() {
+        let (next, finish) = series_controls(ui, active, count);
+        if next.clicked() {
+            workspace.run_scan(false, ui.ctx());
+        } else if finish.clicked() {
+            workspace.finish_series();
+        }
+        return;
+    }
+    let source = workspace.scanner.sources.get(workspace.scanner.source);
+    let preview = theme::button("Preview scan")
+        .min_size(egui::vec2(ui.available_width(), theme::CONTROL_HEIGHT));
+    if scan_button(
+        ui,
+        "scan-preview",
+        active && source.is_some_and(|s| !s.feeder),
+        preview,
+    )
+    .on_hover_text("Acquire an overview of the scanner bed")
+    .on_disabled_hover_text("Preview requires a flatbed source.")
+    .clicked()
+    {
+        workspace.run_scan(true, ui.ctx());
+    }
+    ui.columns(2, |columns| {
+        let width = columns[0].available_width();
+        let size = egui::vec2(width, theme::CONTROL_HEIGHT);
+        if scan_button(
+            &mut columns[0],
+            "scan-one-page",
+            active && !workspace.scanner.sources.is_empty(),
+            theme::primary("Scan").min_size(size),
+        )
+        .on_hover_text(chrome::shortcut(egui::Key::N))
+        .on_disabled_hover_text("Select a connected scanner and source to scan.")
+        .clicked()
+        {
+            workspace.run_scan(false, columns[0].ctx());
+        }
+        if scan_button(
+            &mut columns[1],
+            "start-series",
+            active && workspace.scanner.can_start_series(),
+            theme::button("Scan series").min_size(size),
+        )
+        .on_hover_text("Scan flatbed pages one at a time with the same settings")
+        .on_disabled_hover_text("A series uses a flatbed. A feeder scans its batch automatically.")
+        .clicked()
+        {
+            workspace.start_series(columns[1].ctx());
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Context, Event, Key, Modifiers, RawInput};
+
+    #[derive(Copy, Clone)]
+    enum Focus {
+        Next,
+        Finish,
+        Editor,
+    }
+
+    fn key(pressed: bool, repeat: bool) -> Event {
+        Event::Key {
+            key: Key::Enter,
+            physical_key: Some(Key::Enter),
+            pressed,
+            repeat,
+            modifiers: Modifiers::NONE,
+        }
+    }
+
+    fn frame(ctx: &Context, focus: Option<Focus>, events: Vec<Event>) -> [bool; 3] {
+        let input = RawInput {
+            events,
+            ..RawInput::default()
+        };
+        let mut activated = [false; 3];
+        let mut text = String::new();
+        let mut output = ctx.run_ui(input, |ui| {
+            activated[0] |= Workspace::take_series_enter(ui.ctx());
+            let (next, finish) = series_controls(ui, true, 1);
+            let editor = ui.text_edit_singleline(&mut text);
+            activated[1] |= next.clicked();
+            activated[2] |= finish.clicked();
+            match focus {
+                Some(Focus::Next) => next.request_focus(),
+                Some(Focus::Finish) => finish.request_focus(),
+                Some(Focus::Editor) => editor.request_focus(),
+                None => {}
+            }
+        });
+        output.textures_delta.clear();
+        activated
+    }
+
+    #[test]
+    fn enter_advances_once_and_respects_the_focused_series_control() {
+        for (focus, expected) in [
+            (None, [true, false, false]),
+            (Some(Focus::Next), [false, true, false]),
+            (Some(Focus::Finish), [false, false, true]),
+            (Some(Focus::Editor), [false, false, false]),
+        ] {
+            let ctx = Context::default();
+            frame(&ctx, focus, vec![]);
+            assert_eq!(frame(&ctx, None, vec![key(true, false)]), expected);
+            assert_eq!(frame(&ctx, None, vec![key(true, true)]), [false; 3]);
+            assert_eq!(frame(&ctx, None, vec![key(false, false)]), [false; 3]);
+        }
+    }
+}

@@ -1,0 +1,29 @@
+[package]
+name = "scanna-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Local desktop scanning and document assembly"
+default-run = "scanna"
+
+[[bin]]
+name = "scanna"
+path = "src/main.rs"
+
+[features]
+default = ["desktop"]
+desktop = ["dep:eframe", "dep:rfd"]
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+ctrlc.workspace = true
+eframe = { workspace = true, optional = true }
+image.workspace = true
+rfd = { workspace = true, optional = true }
+scanna.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,273 @@
+mod api;
+mod options;
+mod raster;
+mod session;
+mod source;
+
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use crate::{
+    document::{ImportBatch, Page},
+    scanner::{
+        Acquisition, Control, ScanPreview, ScanRequest, Scanner, ScannerError, Source, Values,
+    },
+};
+
+use self::{
+    api::{Api, CANCELLED, EOF, NO_DOCS, Parameters, check},
+    options::{BRIGHTNESS, CONTRAST, MODE, RESOLUTION},
+    raster::Frame,
+    session::{Session, text},
+};
+
+const READ_BUFFER_BYTES: usize = 64 * 1024;
+const MONOCHROME: i32 = 0;
+const GRAYSCALE: i32 = 2;
+const RGB: i32 = 3;
+
+pub(super) fn discover() -> Result<Vec<Scanner>, ScannerError> {
+    let api = Api::load()?;
+    let mut list = std::ptr::null();
+    // The device array remains valid until SANE exits or is asked to enumerate again.
+    check(unsafe { (api.get_devices)(&mut list, 0) }, "list scanners")?;
+    let mut devices = Vec::new();
+    while !list.is_null() {
+        let Some(device) = (unsafe { (*list).as_ref() }) else {
+            break;
+        };
+        let id = text(device.name);
+        let label = format!("{} {}", text(device.vendor), text(device.model))
+            .trim()
+            .to_owned();
+        devices.push(Scanner {
+            label: if label.is_empty() { id.clone() } else { label },
+            id,
+        });
+        list = unsafe { list.add(1) };
+    }
+    Ok(devices)
+}
+
+pub(super) fn sources(scanner: &Scanner) -> Result<Vec<Source>, ScannerError> {
+    let api = Api::load()?;
+    let session = Session::open(&api, &scanner.id)?;
+    let names = source::names(&session);
+    let mut sources = Vec::new();
+    for name in &names {
+        source::select(&session, name)?;
+        let label = if name.is_empty() {
+            "Scanner default"
+        } else {
+            name
+        };
+        if source::can_choose_sides(name, &names)
+            && let Some(current) = session.duplex_enabled()
+        {
+            let describe = |duplex| {
+                let id = source::mode_id(name, duplex, &names);
+                let sides = if duplex { "two-sided" } else { "one-sided" };
+                source_controls(&session, id, format!("{label} ({sides})"), true)
+            };
+            let initial = describe(current);
+            match session.set_duplex(!current) {
+                Ok(()) => {
+                    sources.push(initial);
+                    sources.push(describe(!current));
+                    session.set_duplex(current)?;
+                    continue;
+                }
+                Err(
+                    ScannerError::SourceMissing
+                    | ScannerError::Sane {
+                        status: api::UNSUPPORTED | api::INVALID,
+                        ..
+                    },
+                ) => {
+                    if session.duplex_enabled() != Some(current) {
+                        session.set_duplex(current)?;
+                    }
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        sources.push(source_controls(
+            &session,
+            name.clone(),
+            label.to_owned(),
+            source::is_feeder(name),
+        ));
+    }
+    Ok(sources)
+}
+
+fn source_controls(session: &Session<'_>, id: String, label: String, feeder: bool) -> Source {
+    let available: Vec<_> = session
+        .strings(MODE)
+        .iter()
+        .filter_map(|name| mode_index(name))
+        .collect();
+    let color = session
+        .string(MODE)
+        .and_then(|name| mode_index(&name))
+        .filter(|_| !available.is_empty())
+        .map(|current| Control {
+            current,
+            values: Values::List(available),
+        });
+    Source {
+        id,
+        label,
+        feeder,
+        resolution: session.number(RESOLUTION),
+        color,
+        brightness: session.number(BRIGHTNESS),
+        contrast: session.number(CONTRAST),
+    }
+}
+
+pub(super) fn acquire(
+    request: ScanRequest,
+    cancel: &AtomicBool,
+    preview: ScanPreview,
+) -> Result<Acquisition, ScannerError> {
+    let api = Api::load()?;
+    let session = Session::open(&api, &request.scanner_id)?;
+    let names = source::names(&session);
+    let (name, duplex) = source::selection(&request.source_id, &names)?;
+    source::select(&session, name)?;
+    if let Some(enabled) = duplex {
+        if !source::can_choose_sides(name, &names) || session.duplex_enabled().is_none() {
+            return Err(ScannerError::SourceMissing);
+        }
+        session.set_duplex(enabled)?;
+    }
+    if let Some(color) = request.color {
+        let setting = session
+            .strings(MODE)
+            .into_iter()
+            .find(|mode| mode_index(mode) == Some(color))
+            .ok_or(ScannerError::SourceMissing)?;
+        session.set_string(MODE, &setting)?;
+    }
+    session.set_number(RESOLUTION, request.resolution)?;
+    session.set_number(BRIGHTNESS, request.brightness)?;
+    session.set_number(CONTRAST, request.contrast)?;
+    if duplex.is_some() && session.duplex_enabled() != duplex {
+        return Err(ScannerError::SourceMissing);
+    }
+    let feeder = duplex.is_some() || source::is_feeder(name);
+    let mut batch = ImportBatch::default();
+    let issue = loop {
+        if cancel.load(Ordering::Relaxed) {
+            break None;
+        }
+        match read_page(&session, cancel, &preview) {
+            Ok(Some(image)) => {
+                preview.finish_page(|| {
+                    Some(crate::scanner::acquisition::preview::sample_page(&image))
+                });
+                let number = batch.pages.len() + 1;
+                match Page::from_image(image, format!("Scan {number:03}")) {
+                    Ok(page) => batch.pages.push(page),
+                    Err(error) => break Some(error.into()),
+                }
+                if !feeder {
+                    break None;
+                }
+            }
+            Ok(None) => break None,
+            Err(ScannerError::Sane {
+                status: NO_DOCS, ..
+            }) => break batch.pages.is_empty().then_some(ScannerError::FeederEmpty),
+            Err(ScannerError::Sane {
+                status: CANCELLED, ..
+            }) if cancel.load(Ordering::Relaxed) => break None,
+            Err(error) => break Some(error),
+        }
+    };
+    let canceled = cancel.load(Ordering::Relaxed);
+    let issue =
+        issue.or_else(|| (!canceled && batch.pages.is_empty()).then_some(ScannerError::EmptyScan));
+    Ok(Acquisition {
+        batch,
+        issue,
+        canceled,
+    })
+}
+
+fn read_page(
+    session: &Session<'_>,
+    cancel: &AtomicBool,
+    preview: &ScanPreview,
+) -> Result<Option<image::DynamicImage>, ScannerError> {
+    let mut frames = Vec::new();
+    let mut buffer = vec![0u8; READ_BUFFER_BYTES];
+    loop {
+        check(
+            unsafe { (session.api.start)(session.handle) },
+            "start the scan",
+        )?;
+        let mut params = Parameters::default();
+        check(
+            unsafe { (session.api.parameters)(session.handle, &mut params) },
+            "read scan dimensions",
+        )?;
+        let last = params.last_frame != 0;
+        frames.push(Frame {
+            params,
+            bytes: Vec::new(),
+        });
+        loop {
+            if cancel.load(Ordering::Relaxed) {
+                return Ok(None);
+            }
+            let mut received = 0;
+            // The read buffer is sized to the byte count passed to SANE.
+            let status = unsafe {
+                (session.api.read)(
+                    session.handle,
+                    buffer.as_mut_ptr(),
+                    buffer.len() as i32,
+                    &mut received,
+                )
+            };
+            if status != EOF {
+                check(status, "read the scan")?;
+            }
+            let chunk = usize::try_from(received)
+                .ok()
+                .and_then(|count| buffer.get(..count))
+                .ok_or(ScannerError::Raster)?;
+            let frame = frames
+                .last_mut()
+                .expect("the active frame was just started");
+            frame
+                .bytes
+                .try_reserve(chunk.len())
+                .map_err(|_| ScannerError::Raster)?;
+            frame.bytes.extend_from_slice(chunk);
+            if !chunk.is_empty() {
+                preview.update(|| raster::preview(&frames));
+            }
+            if status == EOF {
+                break;
+            }
+        }
+        if last {
+            return raster::decode(&frames).map(Some);
+        }
+    }
+}
+
+fn mode_index(value: &str) -> Option<i32> {
+    let value = value.to_ascii_lowercase();
+    if value.contains("gray") || value.contains("grey") {
+        Some(GRAYSCALE)
+    } else if value.contains("color") || value.contains("colour") {
+        Some(RGB)
+    } else if value.contains("lineart") || value.contains("binary") || value.contains("black") {
+        Some(MONOCHROME)
+    } else {
+        None
+    }
+}

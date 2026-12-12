@@ -1,0 +1,55 @@
+mod chrome;
+mod pages;
+mod peripherals;
+mod preview;
+#[cfg(test)]
+mod tests;
+
+use eframe::egui;
+
+use super::{Workspace, theme};
+
+pub(super) use preview::CanvasView;
+
+const SCANNER_WIDTH: f32 = 268.0;
+const COMPACT_SCANNER_WIDTH: f32 = 232.0;
+const MAX_SCANNER_WIDTH: f32 = 380.0;
+const MIN_PREVIEW_WIDTH: f32 = 600.0;
+const COMPACT_WINDOW_WIDTH: f32 = 1000.0;
+const HEADER_MARGIN: i8 = 10;
+const STRIP_MARGIN: i8 = 8;
+const STATUS_MARGIN: i8 = 4;
+
+pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, frame: &eframe::Frame) {
+    let active = workspace.worker.is_none();
+    egui::Panel::top("toolbar")
+        .frame(theme::bar(HEADER_MARGIN))
+        .show(ui, |ui| chrome::toolbar(workspace, ui, frame, active));
+    egui::Panel::bottom("status")
+        .frame(theme::bar(STATUS_MARGIN))
+        .show(ui, |ui| chrome::status(workspace, ui));
+    let scanner_width = if ui.available_width() < COMPACT_WINDOW_WIDTH {
+        COMPACT_SCANNER_WIDTH
+    } else {
+        SCANNER_WIDTH
+    };
+    let max_width =
+        (ui.available_width() - MIN_PREVIEW_WIDTH).clamp(COMPACT_SCANNER_WIDTH, MAX_SCANNER_WIDTH);
+    egui::Panel::left("scan-controls")
+        .default_size(scanner_width)
+        .size_range(COMPACT_SCANNER_WIDTH..=max_width)
+        .frame(theme::panel())
+        .show(ui, |ui| peripherals::scan::draw(workspace, ui));
+    egui::Panel::bottom("document-pages")
+        .frame(theme::bar(STRIP_MARGIN))
+        .show(ui, |ui| pages::draw(workspace, ui, active));
+    egui::CentralPanel::default()
+        .frame(
+            egui::Frame::new()
+                .fill(theme::BACKGROUND)
+                .inner_margin(theme::PADDING),
+        )
+        .show(ui, |ui| preview::draw(workspace, ui, frame, active));
+    chrome::dialogs(workspace, ui);
+    peripherals::draw(workspace, ui);
+}

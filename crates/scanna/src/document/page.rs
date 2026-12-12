@@ -1,0 +1,210 @@
+use std::{io::BufWriter, path::Path, sync::Arc};
+
+use image::{DynamicImage, ImageFormat, RgbaImage, imageops};
+use tempfile::NamedTempFile;
+
+use super::{DocumentError, PaperFormat, crop::PixelRegion};
+
+const PREVIEW_EDGE: u32 = 960;
+const THUMBNAIL_EDGE: u32 = 72;
+const MAX_QUARTER_TURNS: u8 = 4;
+
+#[derive(Clone)]
+pub struct Page {
+    source: Arc<NamedTempFile>,
+    name: String,
+    dimensions: [u32; 2],
+    preview: Arc<RgbaImage>,
+    quarter_turns: u8,
+    crop: PixelRegion,
+    paper_format: PaperFormat,
+    dpi: Option<[f32; 2]>,
+}
+
+impl Page {
+    /// Creates a page snapshot from a decoded image.
+    pub fn from_image(image: DynamicImage, name: String) -> Result<Self, DocumentError> {
+        let source = NamedTempFile::with_suffix(".png").map_err(DocumentError::TemporaryFile)?;
+        let mut writer = BufWriter::new(source.as_file());
+        image
+            .write_to(&mut writer, ImageFormat::Png)
+            .map_err(DocumentError::Encode)?;
+        std::io::Write::flush(&mut writer).map_err(DocumentError::Write)?;
+        drop(writer);
+
+        let dimensions = [image.width(), image.height()];
+        Ok(Self {
+            source: Arc::new(source),
+            name,
+            dimensions,
+            preview: Arc::new(if image.width().max(image.height()) > PREVIEW_EDGE {
+                image.thumbnail(PREVIEW_EDGE, PREVIEW_EDGE).into_rgba8()
+            } else {
+                image.into_rgba8()
+            }),
+            quarter_turns: 0,
+            crop: PixelRegion::entire(dimensions),
+            paper_format: PaperFormat::default(),
+            dpi: None,
+        })
+    }
+
+    /// Returns the original file name.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Returns the identity of this page's temporary snapshot.
+    pub fn snapshot_path(&self) -> &Path {
+        self.source.path()
+    }
+
+    /// Returns the edited dimensions in pixels.
+    pub fn dimensions(&self) -> [u32; 2] {
+        let crop = self.crop.rotated(self.dimensions, self.quarter_turns);
+        [crop.width, crop.height]
+    }
+
+    /// Returns the oriented full-page dimensions before cropping.
+    pub fn uncropped_dimensions(&self) -> [u32; 2] {
+        let [width, height] = self.dimensions;
+        if self.quarter_turns.is_multiple_of(2) {
+            [width, height]
+        } else {
+            [height, width]
+        }
+    }
+
+    /// Returns normalized left, top, right and bottom edges on the oriented full page.
+    pub fn crop(&self) -> [f32; 4] {
+        self.crop
+            .rotated(self.dimensions, self.quarter_turns)
+            .normalized(self.uncropped_dimensions())
+    }
+
+    /// Sets the normalized oriented crop and reports whether any source pixel edge changed.
+    pub fn set_crop(&mut self, bounds: [f32; 4]) -> bool {
+        if let Some(region) = self.source_region(bounds)
+            && self.crop != region
+        {
+            self.crop = region;
+            return true;
+        }
+        false
+    }
+
+    fn source_region(&self, bounds: [f32; 4]) -> Option<PixelRegion> {
+        let dimensions = self.uncropped_dimensions();
+        let inverse_turns = (MAX_QUARTER_TURNS - self.quarter_turns) % MAX_QUARTER_TURNS;
+        Some(PixelRegion::from_normalized(bounds, dimensions)?.rotated(dimensions, inverse_turns))
+    }
+
+    /// Returns the paper size selected for this page.
+    pub fn paper_format(&self) -> PaperFormat {
+        self.paper_format
+    }
+
+    /// Changes the paper size used for output.
+    pub fn set_paper_format(&mut self, format: PaperFormat) {
+        self.paper_format = format;
+    }
+
+    /// Returns horizontal and vertical pixels per inch in the displayed orientation.
+    pub fn dpi(&self) -> Option<[f32; 2]> {
+        self.dpi
+    }
+
+    /// Records a known positive source resolution.
+    pub fn set_dpi(&mut self, dpi: Option<[f32; 2]>) {
+        self.dpi = dpi.filter(|axes| axes.iter().all(|value| value.is_finite() && *value > 0.0));
+    }
+
+    /// Applies a clockwise or counterclockwise quarter-turn.
+    pub fn rotate(&mut self, clockwise: bool) {
+        let step = if clockwise { 1 } else { MAX_QUARTER_TURNS - 1 };
+        self.quarter_turns = (self.quarter_turns + step) % MAX_QUARTER_TURNS;
+        self.paper_format = self.paper_format.rotated();
+        if let Some(axes) = &mut self.dpi {
+            axes.swap(0, 1);
+        }
+    }
+
+    /// Returns a monitor-sized preview of the edited page.
+    pub fn preview(&self) -> RgbaImage {
+        self.cropped_preview(PREVIEW_EDGE)
+    }
+
+    /// Returns the entire oriented preview for interactive cropping.
+    pub fn uncropped_preview(&self) -> RgbaImage {
+        self.orient(DynamicImage::ImageRgba8(self.preview.as_ref().clone()))
+            .into_rgba8()
+    }
+
+    /// Returns a small image for the page list.
+    pub fn thumbnail(&self) -> RgbaImage {
+        self.cropped_preview(THUMBNAIL_EDGE)
+    }
+
+    fn cropped_preview(&self, max_edge: u32) -> RgbaImage {
+        let image = self.preview.as_ref();
+        let region = self
+            .crop
+            .scaled(self.dimensions, [image.width(), image.height()]);
+        let view = imageops::crop_imm(image, region.x, region.y, region.width, region.height);
+        let longest = region.width.max(region.height);
+        let preview = if longest > max_edge {
+            let scaled = |length| {
+                ((u64::from(length) * u64::from(max_edge) + u64::from(longest / 2))
+                    / u64::from(longest))
+                .max(1) as u32
+            };
+            imageops::thumbnail(&*view, scaled(region.width), scaled(region.height))
+        } else {
+            view.to_image()
+        };
+        self.orient(DynamicImage::ImageRgba8(preview)).into_rgba8()
+    }
+
+    /// Loads detail from the oriented full page, rounding each normalized edge to its nearest pixel edge.
+    pub fn detail_preview(
+        &self,
+        bounds: [f32; 4],
+        max_edge: u32,
+    ) -> Result<RgbaImage, DocumentError> {
+        let region = self
+            .source_region(bounds)
+            .filter(|_| max_edge > 0)
+            .ok_or(DocumentError::InvalidPreviewRegion)?;
+        let image = self.render_region(region)?;
+        let image = if image.width().max(image.height()) > max_edge {
+            image.thumbnail(max_edge, max_edge)
+        } else {
+            image
+        };
+        Ok(image.into_rgba8())
+    }
+
+    /// Loads the full-resolution crop in its current orientation for output.
+    pub fn render(&self) -> Result<DynamicImage, DocumentError> {
+        self.render_region(self.crop)
+    }
+
+    fn render_region(&self, region: PixelRegion) -> Result<DynamicImage, DocumentError> {
+        let image = image::open(self.source.path()).map_err(DocumentError::Decode)?;
+        let cropped = if region == PixelRegion::entire(self.dimensions) {
+            image
+        } else {
+            image.crop_imm(region.x, region.y, region.width, region.height)
+        };
+        Ok(self.orient(cropped))
+    }
+
+    fn orient(&self, image: DynamicImage) -> DynamicImage {
+        match self.quarter_turns {
+            1 => image.rotate90(),
+            2 => image.rotate180(),
+            3 => image.rotate270(),
+            _ => image,
+        }
+    }
+}
