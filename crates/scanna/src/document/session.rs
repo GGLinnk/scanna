@@ -1,4 +1,4 @@
-use super::Page;
+use super::{Page, PageMove, PageSelection, PageSelectionError};
 
 /// Ordered pages with an optional focused page.
 #[derive(Default, Clone)]
@@ -88,6 +88,36 @@ impl Document {
             self.pages.insert(to, page);
             self.select(to);
         }
+    }
+
+    /// Moves a selection as one edit and keeps the same page in focus.
+    ///
+    /// Returns the new selection or `None` for an unchanged order.
+    ///
+    /// # Errors
+    ///
+    /// A missing page or destination leaves the order and focus unchanged.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use scanna::{Document, Page, PageMove, PageNumber};
+    ///
+    /// let page = Page::from_image(image::DynamicImage::new_luma8(8, 8), "Sheet".into())?;
+    /// let mut document = Document::default();
+    /// document.append(vec![page; 4]);
+    /// let last = PageNumber::new(4).unwrap();
+    /// let moved = document.move_pages(&"1, 3".parse()?, PageMove::After(last))?;
+    /// assert_eq!(moved, Some("3-4".parse()?));
+    /// assert_eq!(document.selection(), Some(2));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn move_pages(
+        &mut self,
+        selection: &PageSelection,
+        movement: PageMove,
+    ) -> Result<Option<PageSelection>, PageSelectionError> {
+        selection.apply_move(&mut self.pages, movement, self.selected.as_mut())
     }
 
     /// Replaces a successful edit in place and keeps the current selection.
