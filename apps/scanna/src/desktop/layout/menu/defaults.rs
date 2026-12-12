@@ -46,6 +46,7 @@ pub(super) const MENUS: [(&str, Key, &[Entry]); 6] = [
             ("Finish series", Key::F, Finish),
             ("Cancel scan", Key::C, Cancel),
             ("Turn backs 180°", Key::B, RotateBacks),
+            ("Skip blank backs", Key::K, SkipBlankBacks),
             ("Refresh scanners", Key::R, Refresh),
             ("Find AirScan devices", Key::A, Network),
             ("Use image as scanner…", Key::I, ImageSource),
@@ -78,6 +79,7 @@ pub(super) const MENUS: [(&str, Key, &[Entry]); 6] = [
             ("Apply selection", Key::Y, Apply),
             ("Read text", Key::T, Read),
             ("Analyze page", Key::Z, Analyze),
+            ("Select blank backs", Key::K, SelectBlankBacks),
         ],
     ),
     (

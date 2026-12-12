@@ -27,6 +27,7 @@ pub(super) enum Command {
     Scan,
     Preview,
     RotateBacks,
+    SkipBlankBacks,
     Series,
     NextGroup,
     Timer,
@@ -41,6 +42,7 @@ pub(super) enum Command {
     Left,
     Right,
     SelectedBacks,
+    SelectBlankBacks,
     Book,
     NextArea,
     Split,
@@ -90,6 +92,7 @@ impl Command {
             Scan => (command, Key::N),
             Preview => (shift, Key::P),
             RotateBacks => (shift, Key::U),
+            SkipBlankBacks => (shift, Key::H),
             Series => (shift, Key::N),
             NextGroup => (shift, Key::J),
             Timer => (shift, Key::L),
@@ -99,6 +102,7 @@ impl Command {
             Left => (shift, Key::R),
             Right => (command, Key::R),
             SelectedBacks => (command, Key::U),
+            SelectBlankBacks => (command, Key::K),
             Book => (shift, Key::B),
             Split => (shift, Key::X),
             Earlier => (command, Key::ArrowLeft),
@@ -142,7 +146,8 @@ impl Command {
             Read => w.can_open_reading(),
             Export | Searchable | Text | ExportGroups | Protect | Print | Remove | Left | Right
             | Analyze | Page | Group | SelectAll | SelectPages => has,
-            SelectedBacks => {
+            SelectBlankBacks if w.edits.marked.is_empty() => w.document.pages().len() >= 2,
+            SelectedBacks | SelectBlankBacks => {
                 let marked = &w.edits.marked;
                 marked.len() >= 2 && marked.last().is_some_and(|&i| i < w.document.pages().len())
             }
@@ -165,7 +170,8 @@ impl Command {
             Clear => !w.edits.marked.is_empty(),
             Scan => !w.scanner_busy() && scanner.request(false).is_some(),
             Preview => !w.scanner_busy() && scanner.request(true).is_some(),
-            RotateBacks => !w.scanner_busy() && scanner.can_rotate_backs(),
+            RotateBacks => !w.scanner_busy() && scanner.can_edit_duplex(),
+            SkipBlankBacks => w.can_skip_blank_backs(),
             Series => {
                 !w.scanner_busy() && (scanner.can_start_series() || scanner.can_repeat_feeder())
             }
@@ -222,6 +228,9 @@ impl Command {
             Scan => w.run_scan(false, ctx),
             Preview => w.run_scan(true, ctx),
             RotateBacks => w.scanner.toggle_backs(),
+            SkipBlankBacks => {
+                w.set_skip_blank_backs(!w.skips_blank_backs());
+            }
             Series => w.start_series(ctx),
             NextGroup => w.open_next_group(ctx),
             Timer => w.scanner.toggle_timer(ctx),
@@ -243,6 +252,7 @@ impl Command {
             }
             Left | Right => w.rotate(self == Right, ctx),
             SelectedBacks => w.rotate_selected_backs(ctx),
+            SelectBlankBacks => w.select_blank_backs(ctx),
             Book => w.frame_book(),
             NextArea => super::super::preview::regions::cycle(w),
             Split => w.split_areas(ctx),

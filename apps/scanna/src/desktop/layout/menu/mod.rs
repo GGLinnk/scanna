@@ -324,10 +324,13 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                 .add_enabled_ui(enabled, |ui| {
                                     let area_label;
                                     let keep_backs = command == RotateBacks && w.duplex_back() == scanna::DuplexBack::Rotate180;
+                                    let keep_blanks = command == SkipBlankBacks && w.skips_blank_backs();
                                     let title = if command == Timer && w.scanner.timer_paused() {
                                         "Resume timer"
                                     } else if keep_backs {
                                         "Keep original backs"
+                                    } else if keep_blanks {
+                                        "Keep blank backs"
                                     } else if command == Rescan && w.scanner.options.regions.len() > 1 {
                                         area_label = format!("Rescan area {}", w.scanner.region + 1);
                                         &area_label
@@ -362,6 +365,28 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                     } else if command == SelectedBacks {
                                         response.on_hover_text("Turn every second marked page in document order. The first marked page is a front.")
                                             .on_disabled_hover_text("Select at least two pages in front and back order.")
+                                    } else if command == SelectBlankBacks {
+                                        let hint = if w.edits.marked.is_empty() {
+                                            "Review blank backs in the whole document. Page 1 is a front."
+                                        } else {
+                                            "Review blank backs among marked pages in document order. The first marked page is a front."
+                                        };
+                                        response.on_hover_text(hint)
+                                            .on_disabled_hover_text("Use at least two pages in front and back order.")
+                                    } else if command == SkipBlankBacks {
+                                        let hint = if keep_blanks {
+                                            "Keep blank backs on future scans."
+                                        } else {
+                                            super::SKIP_BACKS_HINT
+                                        };
+                                        let unavailable = if w.series().is_some() || w.scanner_busy() {
+                                            "Wait for the scan or series to finish."
+                                        } else if w.scanner.options.cleanup.skip_blank {
+                                            super::ALL_BLANKS_HINT
+                                        } else {
+                                            "Choose a duplex feeder to skip blank backs."
+                                        };
+                                        response.on_hover_text(hint).on_disabled_hover_text(unavailable)
                                     } else if command == RotateBacks {
                                         let hint = if keep_backs {
                                             "Keep the scanner's orientation for future backs. Pages already scanned stay as they are."
@@ -383,7 +408,7 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                         response.on_hover_text("Replace the current page with its numbered areas.")
                                             .on_disabled_hover_text("Frame areas on a document page first.")
                                     } else if command == Insert {
-                                        response.on_hover_text("Insert every scanned face and area after the current page.")
+                                        response.on_hover_text("Insert the retained pages and areas after the current page.")
                                     } else {
                                         response
                                     }
