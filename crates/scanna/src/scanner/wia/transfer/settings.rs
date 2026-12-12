@@ -1,7 +1,7 @@
 use windows::Win32::Devices::ImageAcquisition::{
     ALL_PAGES, IWiaPropertyStorage, WIA_COMPRESSION_NONE, WIA_IPA_COMPRESSION, WIA_IPA_DATATYPE,
     WIA_IPA_FORMAT, WIA_IPS_BRIGHTNESS, WIA_IPS_CONTRAST, WIA_IPS_PAGES, WIA_IPS_XRES,
-    WIA_IPS_YRES, WiaImgFmt_BMP,
+    WIA_IPS_YRES, WiaImgFmt_BMP, WiaImgFmt_MEMORYBMP,
 };
 
 use crate::scanner::{ScanRequest, ScannerError};
@@ -12,6 +12,22 @@ pub(super) fn apply(
     storage: &IWiaPropertyStorage,
     request: &ScanRequest,
     feeder: bool,
+) -> Result<(), ScannerError> {
+    configure(storage, request, feeder, &WiaImgFmt_BMP)
+}
+
+pub(in crate::scanner::wia) fn memory(
+    storage: &IWiaPropertyStorage,
+    request: &ScanRequest,
+) -> Result<(), ScannerError> {
+    configure(storage, request, false, &WiaImgFmt_MEMORYBMP)
+}
+
+fn configure(
+    storage: &IWiaPropertyStorage,
+    request: &ScanRequest,
+    feeder: bool,
+    format: &windows::core::GUID,
 ) -> Result<(), ScannerError> {
     for (id, value, action) in [
         (WIA_IPA_DATATYPE, request.color, "apply the color mode"),
@@ -45,7 +61,7 @@ pub(super) fn apply(
         }
     }
     // BMP is the interoperable WIA transfer format for scanner sources.
-    properties::write_guid(storage, WIA_IPA_FORMAT, &WiaImgFmt_BMP)
+    properties::write_guid(storage, WIA_IPA_FORMAT, format)
         .map_err(driver_error("configure the scanner transfer format"))?;
     let uncompressed = WIA_COMPRESSION_NONE as i32;
     if let Some(compression) = properties::control(storage, WIA_IPA_COMPRESSION)

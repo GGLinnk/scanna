@@ -1,6 +1,6 @@
 use windows::{
     Win32::Devices::ImageAcquisition::{
-        IWiaItem2, IWiaPropertyStorage, WIA_CATEGORY_FEEDER, WIA_CATEGORY_FILM,
+        IEnumWIA_DEV_INFO, IWiaItem2, IWiaPropertyStorage, WIA_CATEGORY_FEEDER, WIA_CATEGORY_FILM,
         WIA_CATEGORY_FLATBED, WIA_DEVINFO_ENUM_LOCAL, WIA_DIP_DEV_ID, WIA_DIP_DEV_NAME,
         WIA_DIP_DEV_TYPE, WIA_IPA_DATATYPE, WIA_IPA_FULL_ITEM_NAME, WIA_IPA_ITEM_NAME,
         WIA_IPS_BRIGHTNESS, WIA_IPS_CONTRAST, WIA_IPS_XRES, WiaItemTypeImage, WiaItemTypeTransfer,
@@ -10,17 +10,42 @@ use windows::{
 
 use crate::scanner::{Scanner, ScannerError, Source};
 
-use super::{apartment::Apartment, driver_error, duplex, manager, properties};
+use super::{apartment::Apartment, driver_error, duplex, legacy, manager, properties};
 
 // GET_STIDEVICE_TYPE extracts the major device type from the high word.
 const STI_DEVICE_TYPE_SCANNER: u16 = 1;
 
 pub(in crate::scanner) fn discover() -> Result<Vec<Scanner>, ScannerError> {
     let _apartment = Apartment::initialize()?;
-    let manager = manager()?;
-    // Local enumeration includes scanners registered with the Windows imaging service.
-    let items = unsafe { manager.EnumDeviceInfo(WIA_DEVINFO_ENUM_LOCAL as i32) }
-        .map_err(driver_error("list scanners"))?;
+    let modern = manager().and_then(|manager| {
+        // Both versions return the same device information enumerator.
+        unsafe { manager.EnumDeviceInfo(WIA_DEVINFO_ENUM_LOCAL as i32) }
+            .map_err(driver_error("list scanners"))
+            .and_then(devices)
+    });
+    let old = legacy::manager().and_then(|manager| {
+        // Only enumerate registered devices. Never invoke a WIA selection dialog.
+        unsafe { manager.EnumDeviceInfo(WIA_DEVINFO_ENUM_LOCAL as i32) }
+            .map_err(driver_error("list legacy scanners"))
+            .and_then(devices)
+    });
+    let mut scanners = match (modern, old) {
+        (Ok(mut current), Ok(older)) => {
+            for device in older {
+                if !current.iter().any(|entry| entry.id == device.id) {
+                    current.push(device);
+                }
+            }
+            current
+        }
+        (Ok(list), Err(_)) | (Err(_), Ok(list)) => list,
+        (Err(error), Err(_)) => return Err(error),
+    };
+    scanners.sort_by(|left, right| left.label.cmp(&right.label));
+    Ok(scanners)
+}
+
+fn devices(items: IEnumWIA_DEV_INFO) -> Result<Vec<Scanner>, ScannerError> {
     let mut scanners = Vec::new();
     loop {
         let mut item = None;
@@ -41,12 +66,23 @@ pub(in crate::scanner) fn discover() -> Result<Vec<Scanner>, ScannerError> {
             });
         }
     }
-    scanners.sort_by(|left, right| left.label.cmp(&right.label));
     Ok(scanners)
 }
 
 pub(in crate::scanner) fn sources(scanner: &Scanner) -> Result<Vec<Source>, ScannerError> {
     let _apartment = Apartment::initialize()?;
+    let result = modern_sources(scanner);
+    if result.as_ref().is_ok_and(|sources| !sources.is_empty()) {
+        return result;
+    }
+    match legacy::sources(scanner) {
+        Ok(sources) if !sources.is_empty() => Ok(sources),
+        Err(error) if result.is_ok() => Err(error),
+        _ => result,
+    }
+}
+
+fn modern_sources(scanner: &Scanner) -> Result<Vec<Source>, ScannerError> {
     let root = connect(&scanner.id)?;
     // WIA 2.0 exposes acquisition sources as children of the scanner root.
     let items = unsafe { root.EnumChildItems(None) }.map_err(driver_error("list scan sources"))?;

@@ -238,6 +238,14 @@ Unknown capabilities remain unspecified.
 A failed naming request stops that export and preserves earlier files.
 Use `--no-model` to retry with built-in rules.
 
+### Windows scanner compatibility
+
+Scanna lists registered WIA scanners without a system dialog.
+If WIA 2 does not provide usable sources, Scanna checks the older WIA interface before a transfer starts.
+Legacy sources carry a WIA 1 label.
+For an older feeder, the application asks for one sheet at a time and publishes each completed face.
+A failed transfer never triggers another scan on a different interface.
+
 ## Data and recognition
 
 Scanna keeps page snapshots in temporary files during editing.

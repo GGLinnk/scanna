@@ -53,13 +53,17 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [Open Scanline processing](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Regions, curves, balance, film, dust, grain, sharpening, descreening, orientation and cleanup | RGB dust filtering needs a physical film comparison. |
 | [Open Scanline export](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Multipage PDF and TIFF, raster formats, batch conversion and password protection | [Protection tests](../crates/scanna/tests/protected.rs) verify decryption and invalid passwords. |
 | [Open Scanline extensions](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Local printed-text recognition with bundled ONNX models | [Inference tests](../crates/scanna/tests/inference.rs) cover user-selected models and numeric samples. JPEG XL round trips through a separate decoder. External recognition engines remain a gap. |
-| [pagescan acquisition](https://docs.rs/pagescan/latest/pagescan/) | Discovery, capability checks, synchronous acquisition, background task, cancellation and device reservations | Driver testing is pending and legacy WIA 1.0 is unsupported. |
+| [pagescan acquisition](https://docs.rs/pagescan/latest/pagescan/) | Discovery, capability checks, synchronous acquisition, background task, cancellation and device reservations | [Legacy WIA](../crates/scanna/src/scanner/wia/legacy/) tests cover source capabilities, memory bitmaps, rewritten bands and cancellation. Physical drivers still need testing. |
 | [pagescan output](https://docs.rs/pagescan/latest/pagescan/output/) | Ordered snapshots, folder output and multipage PDF | [Executable tests](../apps/scanna/tests/commands.rs) run the compiled binary on synthetic images. |
 
 The custom title bar keeps acquisition in the main window.
 The menu uses [Windows access key guidance](https://learn.microsoft.com/en-us/windows/apps/design/input/access-keys).
 Window controls and file actions draw on [GNOME header bars](https://developer.gnome.org/hig/patterns/containers/header-bars.html) and [Apple file management guidance](https://developer.apple.com/design/human-interface-guidelines/file-management).
 File windows use native viewports and asynchronous directory reads to keep other windows usable.
+
+The [Microsoft transfer reference](https://learn.microsoft.com/en-us/windows-hardware/drivers/image/data-transfer-between-windows-vista-application-and-legacy-driver) describes the memory bitmap format and per-sheet feeder calls.
+The [SANE test backend](https://www.sane-project.org/man/sane-test.5.html) is a software driver.
+Its output exercises the system scanning interface without operating a physical device.
 
 ## Hardware acceptance
 

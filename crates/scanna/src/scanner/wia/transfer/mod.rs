@@ -2,7 +2,7 @@ mod bitmap;
 mod callback;
 mod preview_stream;
 mod progress;
-mod settings;
+pub(super) mod settings;
 
 use std::sync::{
     Arc, Mutex,
@@ -33,6 +33,9 @@ pub(in crate::scanner) fn acquire(
     cancel: Arc<AtomicBool>,
     preview: ScanPreview,
 ) -> Result<Acquisition, ScannerError> {
+    if super::legacy::selected(&request.source_id) {
+        return super::legacy::acquire(request, cancel, preview);
+    }
     let folder = tempfile::tempdir().map_err(ScannerError::TemporaryStorage)?;
     let _apartment = Apartment::initialize()?;
     let root = connect(&request.scanner_id)?;

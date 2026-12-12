@@ -1,6 +1,7 @@
 mod apartment;
 mod discovery;
 mod duplex;
+mod legacy;
 mod properties;
 mod transfer;
 
