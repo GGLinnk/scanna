@@ -164,6 +164,39 @@ impl Workspace {
         true
     }
 
+    /// Selects an advertised feeder and configures the next repeated run.
+    ///
+    /// The limit counts nonempty batches. A zero interval waits one second.
+    /// Switching sources resets device settings, the scan area and the sheet limit.
+    /// Returns false without changes for an unknown feeder or a busy or active session.
+    pub fn configure_feeder_series(
+        &mut self,
+        source_id: &str,
+        interval_seconds: u32,
+        limit: Option<std::num::NonZeroU32>,
+    ) -> bool {
+        if self.scanner_busy()
+            || self.series().is_some()
+            || self.scanner.devices.get(self.scanner.device).is_none()
+        {
+            return false;
+        }
+        let Some(index) = self
+            .scanner
+            .sources
+            .iter()
+            .position(|source| source.feeder && source.id == source_id)
+        else {
+            return false;
+        };
+        if index != self.scanner.source {
+            self.select_source(index);
+        }
+        self.scanner.options.interval_seconds = interval_seconds;
+        self.scanner.options.batch.feeder_limit = limit.map_or(0, std::num::NonZeroU32::get);
+        true
+    }
+
     /// Returns the active flatbed or feeder session, including its timer and progress.
     pub fn series(&self) -> Option<&scanna::ScanSeries> {
         self.scanner.series.as_ref()
