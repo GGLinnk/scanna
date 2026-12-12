@@ -35,8 +35,8 @@ pub use document::{
     AreaIndex, Cleanup, ColorProfile, ContactSheet, Document, DocumentError, ExportFormat,
     ExportSettings, Film, GroupName, GroupTarget, GroupTargetChanged, ImportBatch, Levels,
     LocalOcr, OcrPack, OcrProvider, Page, PageMove, PageNumber, PageSelection, PageSelectionError,
-    PaperFormat, Recognition, Reduction, Resize, ScanTarget, ScanTargetError, TextEditError,
-    TextLayer, TextReview, TextRevision, Tone, Word,
+    PaperFormat, Recognition, Reduction, Resize, ScanTarget, ScanTargetError, SheetSide,
+    TextEditError, TextLayer, TextReview, TextRevision, Tone, Word,
 };
 pub use printer::{
     Orientation, PrintPage, PrintPreview, PrintQueue, PrintRequest, Printer, PrinterError,

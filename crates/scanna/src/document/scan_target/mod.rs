@@ -88,7 +88,7 @@ impl ScanTarget {
     /// Places the completed scans and returns their committed views for filing.
     ///
     /// An insertion keeps the order and groups of the new pages.
-    /// A replacement inherits the old group when one was assigned.
+    /// A replacement inherits the original sheet side and any assigned group.
     /// The first new page receives focus.
     ///
     /// # Errors
@@ -121,6 +121,9 @@ impl ScanTarget {
                     return Err(ScanTargetError::MultiplePages { count: scans.len() });
                 }
                 let mut replacement = first.clone();
+                if let Some(side) = self.original.sheet_side() {
+                    replacement.set_sheet_side(side);
+                }
                 if let Some(group) = self.original.group() {
                     replacement.set_group(group);
                 }

@@ -32,7 +32,7 @@ mod tests;
 pub use batch::ImportBatch;
 pub use error::DocumentError;
 pub use export::{ExportFormat, ExportSettings};
-pub use page::{AreaIndex, Page, TextEditError, TextReview, TextRevision};
+pub use page::{AreaIndex, Page, SheetSide, TextEditError, TextReview, TextRevision};
 pub use paper::PaperFormat;
 pub(crate) use pixels::over_white;
 pub use session::Document;

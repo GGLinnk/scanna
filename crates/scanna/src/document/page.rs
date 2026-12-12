@@ -7,7 +7,11 @@ mod error;
 pub use error::TextEditError;
 mod review;
 pub use review::{TextReview, TextRevision};
+mod sheet_side;
+pub use sheet_side::SheetSide;
 mod text;
+mod tiff_side;
+pub(super) use defaults::PAGE_NAME;
 
 use std::{
     io::{BufWriter, Write},
@@ -27,6 +31,7 @@ use defaults::{MAX_QUARTER_TURNS, PREVIEW_EDGE, THUMBNAIL_EDGE};
 pub struct Page {
     source: Arc<NamedTempFile>,
     blank_source: bool,
+    side: Option<SheetSide>,
     history: Arc<text::History>,
     correction: Option<Correction>,
     name: String,
@@ -74,6 +79,7 @@ impl Page {
         Ok(Self {
             source: Arc::new(source),
             blank_source: super::Cleanup::blank_snapshot(&image),
+            side: None,
             history: Arc::default(),
             correction: None,
             name,
@@ -93,6 +99,29 @@ impl Page {
             paper_format: PaperFormat::default(),
             dpi: None,
         })
+    }
+
+    /// Returns the captured sheet side, if the source recorded it.
+    ///
+    /// Duplex transfers and Scanna TIFFs retain this information through edits.
+    /// An ordinary imported image has no recorded side.
+    pub fn sheet_side(&self) -> Option<SheetSide> {
+        self.side
+    }
+
+    pub(crate) fn set_sheet_side(&mut self, side: SheetSide) {
+        self.side = Some(side);
+        for view in self.area_views_mut() {
+            view.side = Some(side);
+        }
+    }
+
+    pub(crate) fn inherit_origin(&mut self, original: &Self) {
+        self.series.clone_from(&original.series);
+        self.side = original.side;
+        self.rotation_locked = original.rotation_locked;
+        // A processed crop cannot establish that its whole source was blank.
+        self.blank_source &= original.blank_source;
     }
 
     /// Returns the optional document group used for batch operations.
@@ -196,7 +225,7 @@ impl Page {
             && self.same_areas(other)
     }
 
-    /// Returns whether the complete source snapshot is nearly white.
+    /// Returns whether the source and any processed snapshot were both nearly white.
     ///
     /// The test uses [super::Cleanup::is_blank] before software crops and turns.
     /// A blank region of a printed source does not make the entire side blank.

@@ -255,8 +255,7 @@ impl Cleanup {
         let mut result = Page::from_image(image, page.name().to_owned())?;
         result.set_dpi(dpi);
         result.set_paper_format(page.paper_format());
-        result.series.clone_from(&page.series);
-        result.rotation_locked = page.rotation_locked;
+        result.inherit_origin(page);
         result.set_group(page.group().unwrap_or_default());
         Ok(Some(result))
     }
