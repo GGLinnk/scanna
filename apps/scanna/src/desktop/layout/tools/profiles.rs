@@ -171,6 +171,31 @@ fn output(w: &mut Workspace, ui: &mut egui::Ui) {
             ui.add(egui::DragValue::new(&mut batch.max_pages).range(0..=99999));
             ui.label(theme::muted("0 for unlimited"));
         });
+        let mut contact = batch.contact_sheet.is_some();
+        if ui
+            .checkbox(&mut contact, "Add a numbered PNG contact sheet")
+            .on_hover_text("Use the final crops and rotations. Each group starts a new sheet.")
+            .changed()
+        {
+            batch.contact_sheet = contact.then(scanna::ContactSheet::default);
+        }
+        if let Some(grid) = &mut batch.contact_sheet {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Columns");
+                ui.add(
+                    egui::DragValue::new(&mut grid.columns)
+                        .range(1..=scanna::ContactSheet::MAX_COLUMNS),
+                );
+                ui.label("Rows");
+                ui.add(
+                    egui::DragValue::new(&mut grid.rows).range(1..=scanna::ContactSheet::MAX_ROWS),
+                );
+                ui.label(theme::muted(format!(
+                    "Up to {} pages per sheet",
+                    grid.capacity()
+                )));
+            });
+        }
         ui.label(theme::muted("Also save"));
         ui.horizontal_wrapped(|ui| {
             for format in scanna::ExportFormat::ALL {

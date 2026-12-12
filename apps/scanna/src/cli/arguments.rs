@@ -311,6 +311,10 @@ pub(crate) struct Options {
     /// Limit pages per multipage output file. Zero disables the limit.
     #[arg(long, requires = "folder")]
     pub max_pages: Option<usize>,
+    /// Add numbered PNG contact sheets per group. Defaults to 4x5. Use off to disable.
+    #[arg(long, requires = "folder", value_name = "COLSxROWS", num_args = 0..=1,
+        require_equals = true, default_missing_value = "4x5", value_parser = contact_grid)]
+    pub(super) contact_sheet: Option<ContactGrid>,
     /// Also save each batch in this format. Repeat for multiple formats.
     #[arg(long,requires="folder",value_parser=["pdf","png","jpeg","tiff","bmp","webp","gif","jxl","txt"])]
     pub also: Vec<String>,
@@ -432,6 +436,30 @@ fn region(value: &str) -> Result<[f32; 4], &'static str> {
         return Err("Expected an ordered rectangle within 0..1");
     }
     Ok(edges)
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct ContactGrid(pub Option<scanna::ContactSheet>);
+
+fn contact_grid(value: &str) -> Result<ContactGrid, &'static str> {
+    if value.eq_ignore_ascii_case("off") {
+        return Ok(ContactGrid(None));
+    }
+    let (columns, rows) = value
+        .split_once(['x', 'X'])
+        .ok_or("Use a grid such as 4x5 or off")?;
+    let grid = scanna::ContactSheet {
+        columns: columns
+            .parse()
+            .map_err(|_| "Invalid contact sheet column count")?,
+        rows: rows
+            .parse()
+            .map_err(|_| "Invalid contact sheet row count")?,
+    };
+    if !grid.valid() {
+        return Err("Choose 1 to 10 columns and 1 to 12 rows");
+    }
+    Ok(ContactGrid(Some(grid)))
 }
 
 fn paper(value: &str) -> Result<scanna::PaperFormat, &'static str> {

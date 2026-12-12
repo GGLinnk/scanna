@@ -410,6 +410,9 @@ impl Options {
         if let Some(max) = self.max_pages {
             profile.batch.max_pages = max;
         }
+        if let Some(grid) = self.contact_sheet {
+            profile.batch.contact_sheet = grid.0;
+        }
         for ext in &self.also {
             profile
                 .batch
