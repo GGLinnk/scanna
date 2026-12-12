@@ -14,6 +14,17 @@ pub enum PageTurn {
     Half,
 }
 
+impl PageTurn {
+    /// Turns a page and its numbered areas, preserving its sheet identity.
+    pub fn apply(self, page: &mut Page) {
+        match self {
+            Self::Left => page.rotate(false),
+            Self::Right => page.rotate(true),
+            Self::Half => page.rotate_half_turn(),
+        }
+    }
+}
+
 impl PageSelection {
     /// Turns every selected page once, in place, including its numbered areas.
     ///
@@ -30,11 +41,7 @@ impl PageSelection {
     ) -> Result<usize, PageSelectionError> {
         let mut count = 0;
         for index in self.indices(pages)? {
-            match turn {
-                PageTurn::Left => pages[index].rotate(false),
-                PageTurn::Right => pages[index].rotate(true),
-                PageTurn::Half => pages[index].rotate_half_turn(),
-            }
+            turn.apply(&mut pages[index]);
             count += 1;
         }
         Ok(count)
