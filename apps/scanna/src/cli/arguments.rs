@@ -50,6 +50,8 @@ pub(crate) enum Command {
         #[arg(long)]
         show: bool,
     },
+    /// List direct printer queues and identify the system default.
+    Printers,
     /// List device identifiers, source identifiers and available resolutions.
     Devices {
         /// Also discover AirScan devices on the local network.
@@ -288,6 +290,12 @@ pub(crate) struct Options {
     /// Native printer queue name.
     #[arg(long)]
     pub print_to: Option<String>,
+    /// Number of complete copies to print, from one to 999.
+    #[arg(long, requires = "print_to", conflicts_with_all = ["output","folder"], value_parser = clap::value_parser!(u16).range(1..=999))]
+    pub copies: Option<u16>,
+    /// Override the print queue's default orientation.
+    #[arg(long, requires = "print_to", conflicts_with_all = ["output","folder"], value_parser = ["portrait", "landscape"])]
+    pub orientation: Option<String>,
     #[arg(short, long)]
     pub profile: Option<String>,
     #[arg(long)]

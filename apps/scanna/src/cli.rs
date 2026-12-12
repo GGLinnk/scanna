@@ -34,6 +34,13 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             Ok(())
         }
         None => export_images(args.images, &args.export.context("Missing export path")?),
+        Some(Command::Printers) => {
+            for queue in scanna::printer::discover()? {
+                let preference = if queue.is_default { "\tdefault" } else { "" };
+                println!("{}{preference}", queue.name);
+            }
+            Ok(())
+        }
         Some(Command::Devices { network }) => {
             let mut devices = match scanner::discover() {
                 Ok(devices) => devices,
@@ -410,6 +417,17 @@ impl Options {
         {
             bail!("Choose --output, --folder, --print-to or a profile with an output folder");
         }
+        if let Some(name) = &self.print_to {
+            // Validate before feeding any paper. Submission rechecks for removed queues.
+            if !scanna::printer::discover()?
+                .iter()
+                .any(|queue| &queue.name == name)
+            {
+                bail!("Unknown printer. Run scanna printers to list available queues.");
+            }
+            profile.format = ExportFormat::Pdf;
+            profile.batch.copies.clear();
+        }
         if !profile.valid() {
             bail!("Invalid capture or output settings");
         }
@@ -460,8 +478,12 @@ impl Options {
             let job = scanna::printer::submit(scanna::PrintRequest {
                 printer: printer.clone(),
                 pages,
-                copies: 1,
-                orientation: Default::default(),
+                copies: self.copies.unwrap_or(1),
+                orientation: match self.orientation.as_deref() {
+                    Some("portrait") => scanna::Orientation::Portrait,
+                    Some("landscape") => scanna::Orientation::Landscape,
+                    _ => scanna::Orientation::PrinterDefault,
+                },
             })?;
             println!("Print job {job}");
         } else if let Some(path) = &self.output {
