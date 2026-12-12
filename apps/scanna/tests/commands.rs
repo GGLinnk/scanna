@@ -1,5 +1,7 @@
 //! Launches the compiled binary in an isolated output directory without a desktop or device.
 
+#[path = "commands/airscan.rs"]
+mod airscan;
 #[path = "commands/blank_backs.rs"]
 mod blank_backs;
 #[path = "commands/corrections.rs"]
@@ -22,6 +24,8 @@ mod recovery;
 mod reordering;
 #[path = "commands/series_groups.rs"]
 mod series_groups;
+#[path = "fixtures/airscan.rs"]
+mod service;
 mod support;
 #[path = "commands/tiff_groups.rs"]
 mod tiff_groups;

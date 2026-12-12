@@ -1,0 +1,174 @@
+//! A loopback service with incompatible color profiles and four faces in one TIFF.
+
+use std::{
+    io::{BufRead, BufReader, Read, Write},
+    net::TcpListener,
+    thread::{self, JoinHandle},
+    time::{Duration, Instant},
+};
+
+const CAPS: &str = r#"<scan:ScannerCapabilities xmlns:scan="urn:scanner" xmlns:pwg="urn:pwg">
+  <scan:Adf><scan:AdfDuplexInputCaps><scan:SettingProfiles>
+    <scan:SettingProfile>
+      <scan:ColorModes><scan:ColorMode>RGB24</scan:ColorMode></scan:ColorModes>
+      <pwg:DocumentFormat>image/jpeg</pwg:DocumentFormat>
+      <scan:SupportedResolutions><scan:DiscreteResolution>
+        <scan:XResolution>300</scan:XResolution><scan:YResolution>300</scan:YResolution>
+      </scan:DiscreteResolution></scan:SupportedResolutions>
+    </scan:SettingProfile>
+    <scan:SettingProfile>
+      <scan:ColorModes><scan:ColorMode>Grayscale8</scan:ColorMode></scan:ColorModes>
+      <scan:DocumentFormatExt>image/tiff</scan:DocumentFormatExt>
+      <scan:SupportedResolutions><scan:DiscreteResolution>
+        <scan:XResolution>600</scan:XResolution><scan:YResolution>600</scan:YResolution>
+      </scan:DiscreteResolution></scan:SupportedResolutions>
+    </scan:SettingProfile>
+  </scan:SettingProfiles></scan:AdfDuplexInputCaps></scan:Adf>
+</scan:ScannerCapabilities>"#;
+
+fn sheets() -> Vec<u8> {
+    let source = image::load_from_memory(include_bytes!(
+        "../../../../crates/scanna/assets/sample.png"
+    ))
+    .unwrap()
+    .to_luma8();
+    let pages: Vec<_> = (1..=4)
+        .map(|face| {
+            let mut pixels = source.clone();
+            for x in 0..face {
+                pixels.put_pixel(x, 0, image::Luma([face as u8]));
+            }
+            scanna::Page::from_image(pixels.into(), "Sheet".into()).unwrap()
+        })
+        .collect();
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("stack.tiff");
+    scanna::ExportFormat::Tiff.write_new(&pages, &file).unwrap();
+    std::fs::read(file).unwrap()
+}
+
+fn reply(listener: &TcpListener, expected: &str, status: &str, data: &[u8]) {
+    let start = Instant::now();
+    let mut stream = loop {
+        match listener.accept() {
+            Ok((socket, _)) => break socket,
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                assert!(
+                    start.elapsed() < Duration::from_secs(30),
+                    "Waiting for {expected}"
+                );
+                thread::sleep(Duration::from_millis(5));
+            }
+            Err(error) => panic!("Local scanner listener failed {error}"),
+        }
+    };
+    stream.set_nonblocking(false).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let mut reader = BufReader::new(&stream);
+    let mut line = String::new();
+    reader.read_line(&mut line).unwrap();
+    assert!(line.starts_with(expected), "{line}");
+    let mut size = 0;
+    loop {
+        line.clear();
+        assert!(reader.read_line(&mut line).unwrap() > 0);
+        if line == "\r\n" {
+            break;
+        }
+        if let Some(length) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+            size = length.trim().parse().unwrap();
+        }
+    }
+    if expected.starts_with("POST") {
+        let mut body = vec![0; size];
+        reader.read_exact(&mut body).unwrap();
+        let body = String::from_utf8(body).unwrap();
+        for field in [
+            "<scan:ColorMode>Grayscale8",
+            "<pwg:DocumentFormat>image/tiff",
+            "<scan:XResolution>600",
+            "<scan:YResolution>600",
+            "<scan:Duplex>true",
+        ] {
+            assert!(body.contains(field), "{body}");
+        }
+    }
+    write!(
+        stream,
+        "HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+        data.len()
+    )
+    .unwrap();
+    stream.write_all(data).unwrap();
+}
+
+pub fn start(probe_only: bool) -> (String, JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    let server = thread::spawn(move || {
+        let capabilities = || {
+            reply(
+                &listener,
+                "GET /eSCL/ScannerCapabilities ",
+                "200 OK",
+                CAPS.as_bytes(),
+            )
+        };
+        capabilities();
+        if probe_only {
+            return;
+        }
+        capabilities();
+        reply(
+            &listener,
+            "POST /eSCL/ScanJobs ",
+            "201 Created\r\nLocation: /eSCL/ScanJobs/35",
+            &[],
+        );
+        reply(
+            &listener,
+            "GET /eSCL/ScanJobs/35/NextDocument ",
+            "200 OK",
+            &sheets(),
+        );
+        reply(
+            &listener,
+            "GET /eSCL/ScanJobs/35/NextDocument ",
+            "404 Not Found",
+            &[],
+        );
+        reply(
+            &listener,
+            "DELETE /eSCL/ScanJobs/35 ",
+            "204 No Content",
+            &[],
+        );
+    });
+    (endpoint, server)
+}
+
+pub fn check(pages: &[scanna::Page]) {
+    assert_eq!(pages.len(), 4);
+    for (index, page) in pages.iter().enumerate() {
+        let front = index % 2 == 0;
+        assert_eq!(
+            page.sheet_side(),
+            Some(if front {
+                scanna::SheetSide::Front
+            } else {
+                scanna::SheetSide::Back
+            })
+        );
+        assert_eq!(page.dpi(), Some([600., 600.]));
+        let pixels = page.render().unwrap().to_luma8();
+        let (x, y) = if front {
+            (0, 0)
+        } else {
+            (pixels.width() - 1, pixels.height() - 1)
+        };
+        assert_eq!(pixels.get_pixel(x, y)[0], index as u8 + 1);
+    }
+}
