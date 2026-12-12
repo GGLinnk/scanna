@@ -1,4 +1,6 @@
 mod acquisition;
+mod airscan;
+pub use airscan::{NetworkError, discover_airscan};
 mod controls;
 mod device;
 mod source;
@@ -21,6 +23,8 @@ pub const AVAILABLE: bool = cfg!(any(windows, target_os = "linux", target_os = "
 
 #[derive(Debug, thiserror::Error)]
 pub enum ScannerError {
+    #[error("AirScan operation failed")]
+    Network(#[from] NetworkError),
     #[cfg(any(windows, target_os = "macos"))]
     #[error("Could not prepare temporary storage for the scan")]
     TemporaryStorage(#[source] std::io::Error),
@@ -37,13 +41,10 @@ pub enum ScannerError {
         #[source]
         source: windows::core::Error,
     },
-    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     #[error("That scan source is no longer available. Refresh the scanner list")]
     SourceMissing,
-    #[cfg(any(windows, target_os = "linux"))]
     #[error("The document feeder is empty")]
     FeederEmpty,
-    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     #[error("The scanner returned no complete pages")]
     EmptyScan,
     #[cfg(target_os = "linux")]
@@ -83,6 +84,9 @@ pub fn discover() -> Result<Vec<Scanner>, ScannerError> {
 
 /// Reads the available sources and controls from one scanner.
 pub fn sources(scanner: &Scanner) -> Result<Vec<Source>, ScannerError> {
+    if let Some(base) = scanner.id.strip_prefix(airscan::PREFIX) {
+        return airscan::sources(base);
+    }
     #[cfg(windows)]
     return wia::sources(scanner);
     #[cfg(target_os = "linux")]
@@ -102,6 +106,9 @@ pub fn acquire(
     cancel: Arc<AtomicBool>,
     preview: ScanPreview,
 ) -> Result<Acquisition, ScannerError> {
+    if let Some(base) = request.scanner_id.strip_prefix(airscan::PREFIX) {
+        return airscan::acquire(base, &request, &cancel, &preview);
+    }
     #[cfg(windows)]
     return wia::acquire(request, cancel, preview);
     #[cfg(target_os = "linux")]

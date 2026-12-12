@@ -1,4 +1,5 @@
-#[derive(Clone)]
+/// Device and driver settings for one acquisition or a flatbed preview.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ScanRequest {
     pub scanner_id: String,
     pub source_id: String,
