@@ -35,6 +35,10 @@ The [desktop scenario](../apps/scanna/examples/verify_desktop.rs) sends input to
 It uses sample sheets, synthetic files and a disposable output directory.
 Frame requests capture application surfaces only.
 The script verifies series advancement, menu mnemonics, page rotation, a local image source, simultaneous windows, three imported images and a five-page PDF reopened with an independent parser.
+A second session starts a three-scan series and pauses with `Ctrl+Shift+L`.
+Enter advances once and keeps the timer paused.
+The script opens the Scan menu, resumes with `T` and waits for automatic completion.
+It checks the final page count and the release of the series settings.
 It checks twenty-one window centers with a tolerance of two physical pixels when the host exposes bounds.
 The folder, post-save program, color profile, private HTTPS authority and OCR program windows use a deliberately moved profile window as their parent.
 The model chooser uses a separately moved analysis window as its parent.
@@ -50,15 +54,17 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.7 local runner passed 179 workspace tests on Windows and 163 on Ubuntu under WSL.
-The console configuration passed 34 checks on Windows and 33 on Ubuntu.
+The 0.2.8 local runner passed 195 workspace tests on Windows and 180 on Ubuntu under WSL.
+The console configuration passed 42 checks on each host.
+The Windows console also passed all 32 command tests in an unoptimized build.
+Splitting the image adjustment arguments reduced the parser's stack use at startup.
 The Windows run also passed the SANE library check.
 The Linux run included separate successful SANE and CUPS checks.
 Windows and X11 each measured 42 identical window centers and reopened six five-page PDFs across the two window sizes.
 Each host also reopened two pairs of encrypted group PDFs.
 With X11 at 150 percent scale, each axis of all 42 comparisons differed by at most half a physical pixel.
 The scaled workspace frames measured 1830 by 1170 and 1320 by 870 pixels.
-A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 54 application frames and reopened the same ten documents.
+A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 60 application frames and reopened the same ten documents.
 The Wayland backend provided no window positions for the 42 comparisons.
 The compositor controls placement on that backend.
 The local macOS ARM64 check was a cross-target Clippy pass.
@@ -86,11 +92,29 @@ An underline identifies the active tab.
 The [palette tests](../apps/scanna/src/desktop/theme.rs) compare enabled text against four backgrounds in both themes and check the primary action separately.
 They use the WCAG thresholds for [normal text](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) of 4.5 to 1 and [control outlines](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) of 3 to 1.
 These checks cover specific color combinations and do not establish accessibility conformance.
-The [layout tests](../apps/scanna/src/desktop/layout/tests.rs) compare the vertical centers of text boxes in six control rows at 100, 125, 150 and 200 percent scale in both themes.
+The [layout tests](../apps/scanna/src/desktop/layout/tests.rs) compare the vertical centers of text boxes in seven control rows at 100, 125, 150 and 200 percent scale in both themes.
 The tolerance is one logical point.
 The tests also check compact labels and activate the profile window through the rendered control.
 A long document name must stay between the final menu and the window controls with the modified indicator visible.
 The [profile recovery tests](../apps/scanna/src/desktop/workspace/profiles/removal/tests.rs) undo a deletion after a failed write and preserve a newer profile from a second writer.
+
+## Sequential capture
+
+The [timing guidance](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html) informed the manual default and explicit pause control.
+The [Fluent progress guidelines](https://fluent2.microsoft.design/components/web/react/core/progressbar/usage) informed the separate counts for completed scans and retained pages.
+The compact workspace replaces locked controls with a readable summary of the source and settings.
+[Layout tests](../apps/scanna/src/desktop/layout/tests.rs) activate Pause and Resume in both themes.
+[Menu tests](../apps/scanna/src/desktop/layout/menu/tests.rs) cover the accelerator and the access key.
+
+The [series tests](../crates/scanna/tests/series.rs) advance a deterministic clock through a pause with 3.75 seconds remaining.
+They distinguish empty feeder polls, dropped blank pages and multiple pages per scan.
+The [workspace tests](../apps/scanna/src/desktop/workspace/tests.rs) file four regions from two book scans while excluding a page outside the series.
+The [command tests](../apps/scanna/tests/commands.rs) cover early group completion, invalid commands, input errors, encrypted recovery and end of input.
+The Unix interrupt test signals only its own child process and expects status 130 with one completed flatbed scan or feeder batch.
+The extracted Windows console held a one-second countdown paused for 2.2 seconds.
+It remained paused for another 1.3 seconds after an explicit advance.
+Resuming completed three two-region scans and MuPDF reopened the six-page document.
+A separate invalid-input check preserved the original file and an earlier recovery copy while producing a password-protected recovery PDF.
 
 ## Functional comparison
 
