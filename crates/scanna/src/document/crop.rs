@@ -1,5 +1,5 @@
 /// A nonempty rectangle bounded by source pixel edges.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) struct PixelRegion {
     pub x: u32,
     pub y: u32,
