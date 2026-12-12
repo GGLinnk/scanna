@@ -4,6 +4,8 @@
 #[cfg(target_os = "linux")]
 #[path = "verify_desktop/linux.rs"]
 mod linux;
+#[path = "verify_desktop/tiff_groups.rs"]
+mod tiff_groups;
 #[cfg(windows)]
 #[path = "verify_desktop/windows.rs"]
 mod windows;
@@ -126,6 +128,9 @@ struct Arguments {
     isolated_desktop: bool,
     /// Output folder for images of the synthetic session.
     output: PathBuf,
+    /// Limit verification to the series and TIFF group sharing workflow.
+    #[arg(long)]
+    tiff_groups: bool,
     /// Use the smallest supported window.
     #[arg(long)]
     compact: bool,
@@ -167,6 +172,7 @@ struct Scenario {
     original: Option<PathBuf>,
     ordered_pages: Vec<PathBuf>,
     compact: bool,
+    tiff_groups: bool,
     child_key: ChildKey,
     idle: usize,
     released: Option<Key>,
@@ -296,6 +302,15 @@ impl Scenario {
             ViewportId::from_hash_of(PROTECT),
             Event::Text(SECRET.into()),
         ));
+    }
+
+    fn finish_captures(&mut self) -> Result<bool> {
+        for (name, capture) in self.captures.drain(..) {
+            capture
+                .recv_timeout(Duration::from_secs(3))
+                .with_context(|| format!("Missing native frame {name}"))??;
+        }
+        Ok(true)
     }
 
     fn capture(&mut self, ctx: &egui::Context, name: &str, window: ViewportId) {
@@ -869,6 +884,9 @@ impl Scenario {
             } else {
                 Modifiers::CTRL
             };
+        if self.tiff_groups && self.step >= 7 {
+            return self.check_tiff_groups(ctx, input, command);
+        }
         let root = ViewportId::ROOT;
         let pages = self.workspace.document().pages();
         let action = match self.step {
@@ -2426,14 +2444,7 @@ impl Scenario {
                 println!("Verified manual pairing, empty range recovery and undo");
                 None
             }
-            270 => {
-                for (name, capture) in self.captures.drain(..) {
-                    capture
-                        .recv_timeout(Duration::from_secs(3))
-                        .with_context(|| format!("Missing native frame {name}"))??;
-                }
-                return Ok(true);
-            }
+            270 => return self.finish_captures(),
             _ => anyhow::bail!("Unexpected desktop step"),
         };
         if let Some((modifiers, key)) = action {
@@ -2534,6 +2545,9 @@ fn main() -> Result<()> {
             creation
                 .egui_ctx
                 .add_plugin(ScriptedChildren(child_key.clone()));
+            if args.tiff_groups {
+                creation.egui_ctx.add_plugin(tiff_groups::Tab);
+            }
             let mut workspace = Workspace::sample(&creation.egui_ctx);
             workspace.set_file_directory(fixture.path().to_owned());
             Ok(Box::new(Scenario {
@@ -2553,6 +2567,7 @@ fn main() -> Result<()> {
                 original: None,
                 ordered_pages: Vec::new(),
                 compact: args.compact,
+                tiff_groups: args.tiff_groups,
                 idle: 0,
                 released: None,
                 captures: Vec::new(),
