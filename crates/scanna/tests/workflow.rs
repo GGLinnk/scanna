@@ -1,0 +1,149 @@
+use image::{DynamicImage, Rgb, RgbImage};
+use scanna::{
+    Cleanup, Document, ExportFormat, ImportBatch, OutputPlan, Page, ProfileStore, ScanProfile,
+    ScanSeries, Scanner, Source, Tone,
+};
+
+fn sheet() -> Page {
+    Page::from_image(
+        DynamicImage::ImageRgb8(RgbImage::from_fn(160, 80, |x, y| {
+            Rgb([x as u8, y as u8, 120])
+        })),
+        "sheet".into(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn profiles_round_trip_and_a_bad_frame_cannot_replace_the_file() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("profiles.json");
+    let mut store = ProfileStore::load(&path).unwrap();
+    let profile = ScanProfile {
+        group: "Receipts".into(),
+        regions: vec![[0., 0., 0.5, 1.]],
+        ..Default::default()
+    };
+    store.profiles.insert("Receipts".into(), profile.clone());
+    store.active = Some("Receipts".into());
+    store.save(&path).unwrap();
+    assert_eq!(ProfileStore::load(&path).unwrap(), store);
+    store.profiles.get_mut("Receipts").unwrap().regions[0][2] = 0.;
+    assert!(store.save(&path).is_err());
+    assert_eq!(
+        ProfileStore::load(&path).unwrap().profiles["Receipts"],
+        profile
+    );
+}
+
+#[test]
+fn series_freezes_two_regions_and_counts_logical_pages() {
+    let device = Scanner {
+        id: "a".into(),
+        label: "scanner".into(),
+    };
+    let mut source = Source {
+        id: "flat".into(),
+        label: "Glass".into(),
+        feeder: false,
+        resolution: None,
+        color: None,
+        brightness: None,
+        contrast: None,
+    };
+    let mut profile = ScanProfile {
+        request: source.request(&device, source.defaults(), false),
+        regions: vec![[0.5, 0., 1., 1.], [0., 0., 0.5, 1.]],
+        group: "Book".into(),
+        ..Default::default()
+    };
+    let mut series = ScanSeries::begin(&source, profile.clone()).unwrap();
+    profile.regions.clear();
+    let mut document = Document::default();
+    for _ in 0..2 {
+        let pages = series.profile().process(vec![sheet()]).unwrap();
+        series.record(pages.len());
+        document.append(pages);
+    }
+    assert_eq!(series.completed(), 4);
+    assert_eq!(document.pages()[0].dimensions(), [80, 80]);
+    assert_eq!(
+        document.pages()[0]
+            .render()
+            .unwrap()
+            .to_rgb8()
+            .get_pixel(0, 0)[0],
+        80
+    );
+    assert_eq!(
+        document.pages()[1]
+            .render()
+            .unwrap()
+            .to_rgb8()
+            .get_pixel(0, 0)[0],
+        0
+    );
+    document.assign_group(&[0, 2], "Back");
+    document.reorder(0, 3);
+    assert_eq!(document.groups(), ["Book", "Back"]);
+    assert_eq!(document.collect_pages(Some("Back")).len(), 2);
+    assert_eq!(document.selection(), Some(3));
+    source.feeder = true;
+    assert!(ScanSeries::begin(&source, profile).is_none());
+    assert!(source.request(&device, source.defaults(), true).is_none());
+}
+
+#[test]
+fn automatic_output_preserves_names_and_cannot_escape_the_chosen_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let plan = OutputPlan {
+        directory: dir.path().to_owned(),
+        template: "{title}".into(),
+        automatic: true,
+    };
+    let files = plan
+        .save(&[sheet(), sheet()], ExportFormat::Png, "../x")
+        .unwrap();
+    assert_eq!(files.len(), 2);
+    assert_ne!(files[0], files[1]);
+    assert!(files.iter().all(|p| p.parent() == Some(dir.path())));
+    let extra = plan.save(&[sheet()], ExportFormat::Png, "../x").unwrap();
+    assert!(!files.contains(&extra[0]));
+    assert_eq!(ImportBatch::from_paths(files).pages.len(), 2);
+}
+
+#[test]
+fn processing_trims_white_space_and_skips_blanks_only_when_requested() {
+    let mut pixels = RgbImage::from_pixel(120, 80, Rgb([255; 3]));
+    let blank = Page::from_image(DynamicImage::ImageRgb8(pixels.clone()), "blank".into()).unwrap();
+    let cleanup = Cleanup {
+        skip_blank: true,
+        trim: true,
+        tone: Tone::Document,
+        mirror: true,
+        ..Default::default()
+    };
+    assert!(cleanup.apply(&blank).unwrap().is_none());
+    assert!(Cleanup::default().apply(&blank).unwrap().is_some());
+    for x in 20..50 {
+        for y in 10..25 {
+            pixels.put_pixel(x, y, Rgb([0; 3]));
+        }
+    }
+    let original = Page::from_image(DynamicImage::ImageRgb8(pixels), "text".into()).unwrap();
+    let changed = cleanup.apply(&original).unwrap().unwrap();
+    assert_eq!(changed.dimensions(), [38, 23]);
+    assert_eq!(original.dimensions(), [120, 80]);
+    assert_eq!(changed.render().unwrap().to_luma8().get_pixel(4, 4)[0], 0);
+}
+
+#[test]
+fn every_single_image_encoder_reopens() {
+    let dir = tempfile::tempdir().unwrap();
+    for format in ExportFormat::ALL.into_iter().filter(|f| !f.is_multipage()) {
+        let path = dir.path().join(format!("image.{}", format.extension()));
+        format.write(&[sheet()], &path).unwrap();
+        assert_eq!(ExportFormat::from_path(&path).unwrap(), format);
+        assert_eq!(image::image_dimensions(&path).unwrap(), (160, 80));
+    }
+}

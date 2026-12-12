@@ -1,0 +1,43 @@
+use super::ScanProfile;
+use crate::{ScanRequest, Source};
+
+/// A flatbed series freezes the frame and device settings until the last capture.
+#[derive(Clone, Debug)]
+pub struct ScanSeries {
+    profile: ScanProfile,
+    completed: usize,
+}
+
+impl ScanSeries {
+    /// Rejects previews, missing requests and feeder sources.
+    pub fn begin(source: &Source, profile: ScanProfile) -> Option<Self> {
+        let request = profile.request.as_ref()?;
+        if source.feeder || source.id != request.source_id || !profile.valid() {
+            return None;
+        }
+        Some(Self {
+            profile,
+            completed: 0,
+        })
+    }
+
+    /// Returns the same settings for each manual or timed acquisition.
+    pub fn request(&self) -> Option<ScanRequest> {
+        self.profile.request.clone()
+    }
+
+    /// Returns the locked processing and output preferences.
+    pub fn profile(&self) -> &ScanProfile {
+        &self.profile
+    }
+
+    /// Records finished logical pages only.
+    pub fn record(&mut self, added: usize) {
+        self.completed = self.completed.saturating_add(added);
+    }
+
+    /// Returns the number of retained output pages.
+    pub fn completed(&self) -> usize {
+        self.completed
+    }
+}

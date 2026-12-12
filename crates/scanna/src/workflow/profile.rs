@@ -1,0 +1,87 @@
+use super::OutputPlan;
+use crate::{Cleanup, DocumentError, ExportFormat, Page, PaperFormat, ScanRequest};
+use serde::{Deserialize, Serialize};
+
+/// Reusable acquisition, framing, processing and output choices.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ScanProfile {
+    /// Driver settings, absent for device-independent image processing.
+    pub request: Option<ScanRequest>,
+    /// Physical output sheet and default centered scan frame.
+    pub paper: PaperFormat,
+    /// Normalized left, top, right and bottom edges in capture order.
+    pub regions: Vec<[f32; 4]>,
+    /// Optional group assigned to every output page.
+    pub group: String,
+    /// Zero waits for a manual trigger between flatbed captures.
+    pub interval_seconds: u32,
+    /// Corrections applied after splitting into individual pages.
+    pub cleanup: Cleanup,
+    /// Default encoder for this profile.
+    pub format: ExportFormat,
+    /// Destination and file naming preferences.
+    pub output: OutputPlan,
+}
+
+impl ScanProfile {
+    /// Checks every persisted setting before a profile can be applied.
+    pub fn valid(&self) -> bool {
+        self.paper.millimeters().is_none_or(|sides| {
+            sides
+                .into_iter()
+                .all(|side| side.is_finite() && side > 0. && side <= PaperFormat::MAX_CUSTOM_MM)
+        }) && self
+            .regions
+            .iter()
+            .all(|r| r.iter().all(|p| (0.0..=1.0).contains(p)) && r[0] < r[2] && r[1] < r[3])
+            && self.cleanup.valid()
+            && self
+                .request
+                .as_ref()
+                .is_none_or(|r| !r.preview && r.resolution.is_none_or(|dpi| dpi > 0))
+            && self.output.valid()
+    }
+
+    /// Converts one physical scan into ordered logical pages without changing the source.
+    pub fn frame(&self, mut page: Page) -> Result<Vec<Page>, DocumentError> {
+        if page.dpi().is_none() {
+            page.set_dpi(
+                self.request
+                    .as_ref()
+                    .and_then(|r| r.resolution)
+                    .map(|dpi| [dpi as f32; 2]),
+            );
+        }
+        page.set_paper_format(self.paper);
+        if !self.group.is_empty() {
+            page.set_group(&self.group);
+        }
+        if !self.regions.is_empty() {
+            return page.regions(&self.regions);
+        }
+        if self.paper != PaperFormat::Original {
+            page.set_crop(
+                self.paper
+                    .centered_crop(page.uncropped_dimensions(), page.dpi()),
+            );
+        }
+        Ok(vec![page])
+    }
+
+    /// Processes a batch in source order, preserving region order within each sheet.
+    pub fn process(&self, pages: Vec<Page>) -> Result<Vec<Page>, DocumentError> {
+        if !self.valid() {
+            return Err(DocumentError::InvalidProcessing);
+        }
+        let mut result = Vec::new();
+        for page in pages {
+            for view in self.frame(page)? {
+                if let Some(cleaned) = self.cleanup.apply(&view)? {
+                    result.push(cleaned);
+                }
+            }
+        }
+        Ok(result)
+    }
+}
