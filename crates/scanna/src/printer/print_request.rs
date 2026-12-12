@@ -14,6 +14,15 @@ pub struct PrintRequest {
 }
 
 impl PrintRequest {
+    /// Returns one copy in print order without contacting the queue.
+    ///
+    /// # Errors
+    ///
+    /// An empty request cannot be previewed.
+    pub fn preview(&self) -> Result<super::PrintPreview<'_>, crate::PageSelectionError> {
+        super::PrintPreview::all(&self.pages)
+    }
+
     /// Submits the ordered document once without consuming its pages.
     ///
     /// The caller can keep the document open or call [`super::recover`] after an error.

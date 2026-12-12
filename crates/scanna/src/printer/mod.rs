@@ -1,5 +1,7 @@
 mod error;
 pub use error::PrinterError;
+mod print_page;
+mod print_preview;
 mod print_queue;
 mod print_request;
 mod recovery;
@@ -12,6 +14,8 @@ mod cups;
 #[cfg(windows)]
 mod spooler;
 
+pub use print_page::PrintPage;
+pub use print_preview::PrintPreview;
 pub use print_queue::PrintQueue;
 pub use print_request::{Orientation, PrintRequest};
 pub use queue::Printer;

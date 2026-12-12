@@ -38,7 +38,10 @@ pub use document::{
     Recognition, Reduction, Resize, ScanTarget, ScanTargetError, TextEditError, TextLayer,
     TextReview, TextRevision, Tone, Word,
 };
-pub use printer::{Orientation, PrintQueue, PrintRequest, Printer, PrinterError, QueueState};
+pub use printer::{
+    Orientation, PrintPage, PrintPreview, PrintQueue, PrintRequest, Printer, PrinterError,
+    QueueState,
+};
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub use scanner::SaneWorker;
 pub use scanner::{
