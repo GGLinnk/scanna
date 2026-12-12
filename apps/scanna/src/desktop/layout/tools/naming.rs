@@ -37,7 +37,7 @@ pub(super) fn settings(w: &mut Workspace, ui: &mut egui::Ui) {
                 request = Some(Operation::ListModels(model.server, Some(model.model.clone())));
             }
         });
-        ui.add(egui::TextEdit::singleline(&mut model.model).hint_text("Model identifier").desired_width(f32::INFINITY));
+        ui.add(theme::field(&mut model.model).hint_text("Model identifier").desired_width(f32::INFINITY));
         let mut supports_images = None;
         if let Some((server, entries)) = &w.preferences.models && *server == model.server {
             egui::ScrollArea::vertical().id_salt("local-models").max_height(122.).show(ui, |ui| {

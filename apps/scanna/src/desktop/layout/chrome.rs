@@ -15,7 +15,7 @@ const QUICK_FORMATS: [ExportFormat; 4] = [
 ];
 
 pub(super) fn toolbar(w: &mut Workspace, ui: &mut egui::Ui, active: bool) {
-    ui.horizontal(|ui| {
+    theme::action_row(ui, |ui| {
         let has_pages = w.document.page().is_some();
         let wide = ui.available_width() > 1000.;
         let action = |ui: &mut egui::Ui, enabled: bool, title: &str, tip: &str| {
@@ -40,7 +40,7 @@ pub(super) fn toolbar(w: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         ) {
             w.open_printer(ui.ctx());
         }
-        ui.separator();
+        theme::separate_tools(ui);
         if action(
             ui,
             active && !w.edits.history.is_empty(),
@@ -53,7 +53,7 @@ pub(super) fn toolbar(w: &mut Workspace, ui: &mut egui::Ui, active: bool) {
             w.redo(ui.ctx());
         }
         if wide {
-            ui.separator();
+            theme::separate_tools(ui);
             if action(
                 ui,
                 active && has_pages,
@@ -163,7 +163,7 @@ pub(super) fn dialogs(workspace: &mut Workspace, ui: &mut egui::Ui) {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 for detail in &workspace.status.details {
                     ui.add(egui::Label::new(detail).selectable(true).wrap());
-                    ui.separator();
+                    theme::separate_sections(ui);
                 }
             });
         })

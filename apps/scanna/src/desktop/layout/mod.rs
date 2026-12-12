@@ -24,7 +24,7 @@ use super::{Workspace, theme};
 pub(super) use preview::CanvasView;
 
 const SCANNER_WIDTH: f32 = 268.0;
-const COMPACT_SCANNER_WIDTH: f32 = 232.0;
+const COMPACT_SCANNER_WIDTH: f32 = 252.0;
 const MAX_SCANNER_WIDTH: f32 = 380.0;
 const MIN_PREVIEW_WIDTH: f32 = 600.0;
 const COMPACT_WINDOW_WIDTH: f32 = 1000.0;
@@ -32,10 +32,13 @@ const TITLE_HEIGHT: f32 = 38.;
 const HEADER_MARGIN: i8 = 7;
 const STRIP_MARGIN: i8 = 8;
 const STATUS_MARGIN: i8 = 4;
+const MIN_TOOL_WIDTH: f32 = 500.;
+const MIN_TOOL_HEIGHT: f32 = 370.;
 
 pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
     let active = workspace.worker.is_none();
     egui::Panel::top("title-bar")
+        .show_separator_line(false)
         .exact_size(TITLE_HEIGHT)
         .frame(egui::Frame::new().fill(theme::palette(ui.ctx()).title))
         .show(ui, |ui| {
@@ -46,7 +49,8 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
         .frame(theme::bar(ui.ctx(), HEADER_MARGIN))
         .show(ui, |ui| chrome::toolbar(workspace, ui, active));
     egui::Panel::bottom("status")
-        .frame(theme::bar(ui.ctx(), STATUS_MARGIN))
+        .show_separator_line(false)
+        .frame(theme::bar(ui.ctx(), STATUS_MARGIN).fill(theme::palette(ui.ctx()).title))
         .show(ui, |ui| chrome::status(workspace, ui));
     let scanner_width = if ui.available_width() < COMPACT_WINDOW_WIDTH {
         COMPACT_SCANNER_WIDTH
@@ -61,6 +65,7 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
         .frame(theme::panel(ui.ctx()))
         .show(ui, |ui| peripherals::scan::draw(workspace, ui));
     egui::Panel::bottom("document-pages")
+        .show_separator_line(false)
         .frame(theme::bar(ui.ctx(), STRIP_MARGIN))
         .show(ui, |ui| pages::draw(workspace, ui, active));
     egui::CentralPanel::default()

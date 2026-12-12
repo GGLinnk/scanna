@@ -211,7 +211,7 @@ pub(super) fn draw(w: &mut Workspace, parent: &egui::Ui) {
                 ui.ctx().copy_text(form.result.clone());
             }
         });
-        ui.separator();
+        theme::separate_sections(ui);
         egui::ScrollArea::vertical().show(ui, |ui| {
             ui.add(
                 egui::TextEdit::multiline(&mut form.result)

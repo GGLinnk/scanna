@@ -12,12 +12,26 @@ fn render(
     ctx: &egui::Context,
     events: Vec<Event>,
 ) -> BTreeMap<String, Rect> {
+    render_at(workspace, ctx, events, 1.0)
+}
+
+fn render_at(
+    workspace: &mut Workspace,
+    ctx: &egui::Context,
+    events: Vec<Event>,
+    scale: f32,
+) -> BTreeMap<String, Rect> {
     let screen = Rect::from_min_size(Pos2::ZERO, MIN_WINDOW_SIZE.into());
-    let input = egui::RawInput {
+    let mut input = egui::RawInput {
         screen_rect: Some(screen),
         events,
         ..Default::default()
     };
+    input
+        .viewports
+        .get_mut(&egui::ViewportId::ROOT)
+        .unwrap()
+        .native_pixels_per_point = Some(scale);
     let output = ctx.run_ui(input, |ui| super::draw(workspace, ui));
     let labels = output
         .shapes
@@ -26,11 +40,13 @@ fn render(
             let egui::Shape::Text(text) = &clipped.shape else {
                 return None;
             };
+            // Ink bounds include descenders. Alignment uses the full line box.
             let bounds = text.visual_bounding_rect();
+            let line = text.galley.rect.translate(text.pos.to_vec2());
             let visible = screen.intersect(clipped.clip_rect).expand(1.0);
             visible
                 .contains_rect(bounds)
-                .then(|| (text.galley.text().to_owned(), bounds))
+                .then(|| (text.galley.text().to_owned(), line))
         })
         .collect();
     output.drop_without_applying_deltas();
@@ -45,7 +61,9 @@ fn compact_workspace_exposes_scan_controls_and_accepts_a_file_format_before_impo
     render(&mut workspace, &ctx, vec![]);
     let controls = render(&mut workspace, &ctx, vec![]);
     for label in [
-        "Scan document",
+        "Capture",
+        "Profiles",
+        "Adjust",
         "Scanner",
         "Source",
         "Preview scan",
@@ -72,9 +90,13 @@ fn compact_workspace_exposes_scan_controls_and_accepts_a_file_format_before_impo
 }
 
 fn click(workspace: &mut Workspace, ctx: &egui::Context, target: Rect) {
+    click_at(workspace, ctx, target, 1.);
+}
+
+fn click_at(workspace: &mut Workspace, ctx: &egui::Context, target: Rect, scale: f32) {
     let pos = target.center();
     for pressed in [true, false] {
-        render(
+        render_at(
             workspace,
             ctx,
             vec![
@@ -86,6 +108,7 @@ fn click(workspace: &mut Workspace, ctx: &egui::Context, target: Rect) {
                     modifiers: egui::Modifiers::NONE,
                 },
             ],
+            scale,
         );
     }
 }
@@ -148,4 +171,66 @@ fn compact_workspace_keeps_the_selected_page_and_its_editing_tools_in_view() {
     let status = render(&mut workspace, &ctx, vec![]);
     click(&mut workspace, &ctx, status["Undo removal"]);
     assert_eq!(workspace.document.page().unwrap().name(), "Back");
+}
+
+#[test]
+fn toolbar_and_capture_actions_share_a_visible_vertical_center() {
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            check_control_rows(appearance, scale);
+        }
+    }
+}
+
+fn check_control_rows(appearance: egui::Theme, scale: f32) {
+    let context = egui::Context::default();
+    context.set_theme(appearance);
+    theme::configure(&context);
+    let mut workspace = Workspace::empty();
+    let device = crate::scanner::Scanner::sample();
+    workspace.scanner.sources = crate::scanner::sources(&device).unwrap();
+    workspace.scanner.devices.push(device);
+    workspace.scanner.reset_for_source(0);
+    render_at(&mut workspace, &context, vec![], scale);
+    let labels = render_at(&mut workspace, &context, vec![], scale);
+    assert_eq!(context.pixels_per_point(), scale);
+    for row in [
+        &[
+            "Import images",
+            "Print",
+            "File format",
+            "PDF",
+            "TIFF",
+            "PNG",
+            "JPEG",
+            "More",
+            "Export",
+        ][..],
+        &["Capture", "Adjust", "Preview"],
+        &["Resolution", "Color mode"],
+        &["Group", "Series delay"],
+        &["Profiles", "Preview scan"],
+        &["Scan", "Scan series"],
+    ] {
+        let reference = labels[row[0]].center().y;
+        for &label in row {
+            let center = labels
+                .get(label)
+                .unwrap_or_else(|| panic!("{label} is clipped"))
+                .center()
+                .y;
+            assert!(
+                (center - reference).abs() <= 1.0,
+                "{label} at {center}, expected {reference} with scale {scale}"
+            );
+        }
+    }
+    for label in ["Sample scanner", "Flatbed", "RGB", "Manual", "Optional"] {
+        assert!(
+            labels.contains_key(label),
+            "{label} unavailable in the compact layout"
+        );
+    }
+    click_at(&mut workspace, &context, labels["Profiles"], scale);
+    assert!(workspace.preferences.visible);
 }

@@ -1,4 +1,6 @@
+mod defaults;
 use crate::desktop::theme::Icon;
+use defaults::*;
 use std::sync::atomic::Ordering;
 
 use eframe::egui::{self, RichText};
@@ -23,7 +25,7 @@ pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui:
             workspace.edits.adjusting = true;
         }
     });
-    ui.separator();
+    theme::separate_sections(ui);
     egui::ScrollArea::vertical()
         .id_salt("scanner-settings")
         .auto_shrink([false, false])
@@ -32,11 +34,10 @@ pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui:
                 super::super::tools::adjustments(workspace, ui);
                 return;
             }
-            ui.heading("Scan document");
             ui.add_enabled_ui(settings_enabled, |ui| device(workspace, ui));
             if let Some(worker) = &workspace.scanner_worker {
                 ui.horizontal(|ui| {
-                    ui.add(egui::Spinner::new().size(14.0));
+                    ui.add(egui::Spinner::new().size(BUSY_INDICATOR));
                     ui.label(theme::muted(worker.label()));
                 });
             } else if !scanner::AVAILABLE {
@@ -65,38 +66,60 @@ pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui:
             {
                 workspace.choose_sample(ui.ctx());
             }
-            ui.separator();
             ui.add_enabled_ui(settings_enabled, |ui| {
                 settings(workspace, ui);
-                ui.separator();
+                theme::separate_sections(ui);
                 profile_controls(workspace, ui);
             });
         });
 }
 
 fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
-    let name = workspace
-        .preferences
-        .store
-        .active
-        .as_deref()
-        .unwrap_or("Profiles and devices");
-    if ui
-        .add(theme::tool(Icon::Adjust, name).truncate())
-        .on_hover_text("Profiles, AirScan and automatic output")
-        .clicked()
-    {
-        workspace.preferences.visible = true;
+    let scanner = &mut workspace.scanner;
+    let group_editor = |ui: &mut egui::Ui, name: &mut String| {
+        let group = ui.label(theme::emphasis("Group"));
+        ui.add(
+            theme::field(name)
+                .hint_text("Optional")
+                .desired_width(f32::INFINITY),
+        )
+        .labelled_by(group.id);
+    };
+    if scanner.can_start_series() {
+        let gap = ui.spacing().item_spacing.x;
+        let width = (ui.available_width() - gap - SERIES_TIME_WIDTH).max(MINIMUM_GROUP_WIDTH);
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.set_width(width);
+                group_editor(ui, &mut scanner.options.group);
+            });
+            ui.vertical(|ui| {
+                ui.set_width(SERIES_TIME_WIDTH);
+                let label = ui.label(theme::emphasis("Series delay"));
+                ui.add_sized(
+                    [SERIES_TIME_WIDTH, theme::FIELD_HEIGHT],
+                    egui::DragValue::new(&mut scanner.options.interval_seconds).custom_formatter(
+                        |seconds, _| {
+                            if seconds == 0. {
+                                "Manual".to_owned()
+                            } else {
+                                format!("{seconds:.0} s")
+                            }
+                        },
+                    ),
+                )
+                .labelled_by(label.id)
+                .on_hover_text(
+                    "Zero waits for Enter. A positive delay starts the next scan automatically.",
+                );
+            });
+        });
+        return;
     }
-    ui.add(
-        egui::TextEdit::singleline(&mut workspace.scanner.options.group)
-            .hint_text("New scans · group name")
-            .desired_width(f32::INFINITY),
-    );
-    if workspace.scanner.can_repeat_feeder() {
-        let scanner = &mut workspace.scanner;
+    group_editor(ui, &mut scanner.options.group);
+    if scanner.can_repeat_feeder() {
         let sides = if scanner.sources[scanner.source].duplex {
-            2
+            DUPLEX_FACES
         } else {
             1
         };
@@ -125,25 +148,13 @@ fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
             ui.label("Batches");
             ui.add(
-                egui::DragValue::new(&mut workspace.scanner.options.batch.feeder_limit)
-                    .range(0..=99999),
+                egui::DragValue::new(&mut scanner.options.batch.feeder_limit)
+                    .range(0..=MAX_BATCH_COUNT),
             )
             .on_hover_text("Zero repeats until stopped");
             ui.label("Delay");
-            ui.add(
-                egui::DragValue::new(&mut workspace.scanner.options.interval_seconds).suffix(" s"),
-            )
-            .on_hover_text("The feeder waits at least one second between requests");
-        });
-    } else if workspace.scanner.can_start_series() {
-        ui.horizontal(|ui| {
-            ui.label("Series delay");
-            ui.add(
-                egui::DragValue::new(&mut workspace.scanner.options.interval_seconds).suffix(" s"),
-            )
-            .on_hover_text(
-                "Zero waits for Enter. A positive delay starts the next scan automatically.",
-            );
+            ui.add(egui::DragValue::new(&mut scanner.options.interval_seconds).suffix(" s"))
+                .on_hover_text("The feeder waits at least one second between requests");
         });
     }
 }
@@ -152,7 +163,7 @@ fn device(workspace: &mut Workspace, ui: &mut egui::Ui) {
     let mut refresh = false;
     let label = ui
         .horizontal(|ui| {
-            let label = ui.label(RichText::new("Scanner").strong());
+            let label = ui.label(theme::emphasis("Scanner"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 refresh = ui
                     .add(theme::quiet("Refresh"))
@@ -188,7 +199,7 @@ fn device(workspace: &mut Workspace, ui: &mut egui::Ui) {
 }
 
 fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
-    let label = ui.label(RichText::new("Source").strong());
+    let label = ui.label(theme::emphasis("Source"));
     let mut selected = workspace.scanner.source;
     let source = workspace.scanner.sources.get(selected);
     ui.add_enabled_ui(source.is_some(), |ui| {
@@ -228,7 +239,7 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
             |value| color_label(value).to_owned(),
         )
     };
-    let compact = ui.input(|input| input.content_rect().height() < 680.)
+    let compact = ui.input(|input| input.content_rect().height() < COMPACT_HEIGHT)
         && source.is_some_and(|s| {
             [&s.resolution, &s.color].into_iter().all(|control| {
                 matches!(
@@ -241,7 +252,7 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
             })
         });
     let mut changed = if compact {
-        ui.columns(2, |columns| {
+        ui.columns(COMPACT_COLUMNS, |columns| {
             resolution_field(&mut columns[0]) | color_field(&mut columns[1])
         })
     } else {
@@ -303,7 +314,7 @@ fn number(
     setting: &mut Option<i32>,
     label: impl Fn(i32) -> String,
 ) -> bool {
-    let title_label = ui.label(RichText::new(title).strong());
+    let title_label = ui.label(theme::emphasis(title));
     let (Some(control), Some(value)) = (control, setting) else {
         ui.add_enabled_ui(false, |ui| {
             egui::ComboBox::from_id_salt(title)
@@ -318,9 +329,25 @@ fn number(
     let previous = *value;
     match &control.values {
         Values::List(values) => {
+            let full = label(*value);
+            let short = if ui.available_width() < ICON_ACTION_WIDTH {
+                match full.as_str() {
+                    "Black and white" => "B&W",
+                    "Dithered black and white" => "Dithered",
+                    "Threshold color" => "Threshold",
+                    "Dithered color" => "Dithered",
+                    "Driver-specific color" => "Custom",
+                    value => value
+                        .strip_prefix("Color (")
+                        .and_then(|mode| mode.strip_suffix(')'))
+                        .unwrap_or(value),
+                }
+            } else {
+                &full
+            };
             egui::ComboBox::from_id_salt(title)
                 .width(ui.available_width())
-                .selected_text(label(*value))
+                .selected_text(short)
                 .truncate()
                 .show_ui(ui, |ui| {
                     for &item in values {
@@ -329,7 +356,7 @@ fn number(
                 })
                 .response
                 .labelled_by(title_label.id)
-                .on_hover_text(label(*value));
+                .on_hover_text(full);
         }
         &Values::Range { min, max, step } => {
             ui.horizontal(|ui| {
@@ -353,25 +380,28 @@ fn scan_button(
     enabled: bool,
     button: egui::Button<'_>,
 ) -> egui::Response {
-    ui.push_id(name, |ui| {
-        let id = ui.next_auto_id();
-        if ui.memory(|memory| memory.has_focus(id)) {
-            // egui activates a focused button on key repeats as well as the first press.
-            ui.input_mut(|input| {
-                input.events.retain(|event| {
-                    !matches!(
-                        event,
-                        egui::Event::Key {
-                            key: egui::Key::Enter | egui::Key::Space,
-                            pressed: true,
-                            repeat: true,
-                            ..
-                        }
-                    )
-                })
-            });
-        }
-        ui.add_enabled(enabled, button)
+    ui.vertical_centered(|ui| {
+        ui.push_id(name, |ui| {
+            let id = ui.next_auto_id();
+            if ui.memory(|memory| memory.has_focus(id)) {
+                // egui activates a focused button on key repeats as well as the first press.
+                ui.input_mut(|input| {
+                    input.events.retain(|event| {
+                        !matches!(
+                            event,
+                            egui::Event::Key {
+                                key: egui::Key::Enter | egui::Key::Space,
+                                pressed: true,
+                                repeat: true,
+                                ..
+                            }
+                        )
+                    })
+                });
+            }
+            ui.add_enabled(enabled, button)
+        })
+        .inner
     })
     .inner
 }
@@ -401,7 +431,7 @@ fn series_controls(
 }
 
 fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
-    ui.separator();
+    theme::separate_sections(ui);
     if let Some(cancel) = &workspace.scanner.cancel {
         let canceling = cancel.load(Ordering::Relaxed);
         let label = if canceling {
@@ -453,24 +483,49 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         }
         return;
     }
-    let source = workspace.scanner.sources.get(workspace.scanner.source);
-    let preview = theme::tool(Icon::Preview, "Preview scan")
-        .min_size(egui::vec2(ui.available_width(), theme::CONTROL_HEIGHT));
-    if scan_button(
-        ui,
-        "scan-preview",
-        active && source.is_some_and(|s| !s.feeder),
-        preview,
-    )
-    .on_hover_text("Acquire an overview of the scanner bed")
-    .on_disabled_hover_text("Preview requires a flatbed source.")
-    .clicked()
-    {
-        workspace.run_scan(true, ui.ctx());
-    }
+    // Allow two equal actions to fit even when the sidebar is dragged to its minimum.
+    ui.spacing_mut().button_padding.x = ui.spacing().button_padding.y;
+    ui.columns(COMPACT_COLUMNS, |columns| {
+        let name = workspace
+            .preferences
+            .store
+            .active
+            .as_deref()
+            .unwrap_or("Profiles");
+        let profiles = theme::tool(Icon::Adjust, name).truncate();
+        if columns[0]
+            .vertical_centered(|ui| ui.add_enabled(active, profiles))
+            .inner
+            .on_hover_text(format!(
+                "Profiles and devices ({})",
+                chrome::shortcut(egui::Key::Comma)
+            ))
+            .clicked()
+        {
+            workspace.preferences.visible = true;
+        }
+        let source = workspace.scanner.sources.get(workspace.scanner.source);
+        let preview = if columns[1].available_width() >= ICON_ACTION_WIDTH {
+            theme::tool(Icon::Preview, "Preview scan")
+        } else {
+            theme::quiet("Preview scan")
+        };
+        if scan_button(
+            &mut columns[1],
+            "scan-preview",
+            active && source.is_some_and(|source| !source.feeder),
+            preview,
+        )
+        .on_hover_text("Acquire an overview of the scanner bed")
+        .on_disabled_hover_text("Preview requires a flatbed source.")
+        .clicked()
+        {
+            workspace.run_scan(true, columns[1].ctx());
+        }
+    });
     let scan_action = theme::primary(ui, "Scan");
     let feeder = workspace.scanner.can_repeat_feeder();
-    ui.columns(2, |columns| {
+    ui.columns(COMPACT_COLUMNS, |columns| {
         let width = columns[0].available_width();
         let size = egui::vec2(width, theme::CONTROL_HEIGHT);
         if scan_button(
@@ -485,15 +540,17 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         {
             workspace.run_scan(false, columns[0].ctx());
         }
+        let label = if feeder { "Repeat" } else { "Scan series" };
+        let series = if width >= ICON_ACTION_WIDTH {
+            egui::Button::new((Icon::Stack.atom(), label))
+        } else {
+            egui::Button::new(label)
+        };
         if scan_button(
             &mut columns[1],
             "start-series",
             active && (feeder || workspace.scanner.can_start_series()),
-            egui::Button::new((
-                Icon::Stack.atom(),
-                if feeder { "Repeat" } else { "Scan series" },
-            ))
-            .min_size(size),
+            series.min_size(size),
         )
         .on_hover_text(if feeder {
             "Repeat feeder batches, waiting for paper when empty"

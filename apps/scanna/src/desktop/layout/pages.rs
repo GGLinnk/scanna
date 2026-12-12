@@ -1,8 +1,8 @@
-use eframe::egui::{self, RichText};
+use eframe::egui;
 
 use crate::desktop::{Workspace, theme};
 
-const TILE_WIDTH: f32 = 156.0;
+const TILE_WIDTH: f32 = 184.0;
 const TILE_HEIGHT: f32 = 46.0;
 const THUMBNAIL_EDGE: f32 = 32.0;
 const TOOLS_MIN_WIDTH: f32 = 720.0;
@@ -10,12 +10,12 @@ const TOOLS_MIN_WIDTH: f32 = 720.0;
 pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     let count = workspace.document.pages().len();
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Pages").strong());
+        ui.label(theme::emphasis("Pages"));
         ui.label(theme::muted(count.to_string()));
         if let Some(worker) = &workspace.worker
             && worker.received > 0
         {
-            ui.separator();
+            theme::separate_tools(ui);
             ui.label(theme::muted(format!("Received {}", worker.received)));
             for item in &worker.recent {
                 ui.add(egui::Image::new(item).max_width(28.).max_height(28.));
@@ -47,23 +47,24 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     let selected = workspace.document.selection();
     let mut clicked = None;
     let mut drop_at = None;
-    let mut area = egui::ScrollArea::horizontal();
+    let stride = TILE_WIDTH + ui.spacing().item_spacing.x;
+    let extent = count as f32 * stride - ui.spacing().item_spacing.x;
+    let overflow = extent > ui.available_width();
+    let mut area = egui::ScrollArea::new([overflow, false]);
     if workspace.edits.scroll_to_page
         && let Some(index) = selected
     {
-        let stride = TILE_WIDTH + ui.spacing().item_spacing.x;
         area = area.horizontal_scroll_offset(
             (index as f32 * stride - (ui.available_width() - stride) * 0.5).max(0.),
         );
         workspace.edits.scroll_to_page = false;
     }
-    area.id_salt("document-pages")
+    area.id_salt(("document-pages", overflow))
         .auto_shrink([false, true])
         .show_viewport(ui, |ui, viewport| {
-            let stride = TILE_WIDTH + ui.spacing().item_spacing.x;
             let first = ((viewport.min.x / stride).floor() as usize).min(count);
             let end = ((viewport.max.x / stride).ceil() as usize).min(count);
-            ui.set_min_width(count as f32 * stride - ui.spacing().item_spacing.x);
+            ui.set_min_width(extent);
             ui.horizontal(|ui| {
                 ui.add_space(first as f32 * stride);
                 for index in first..end {
@@ -75,7 +76,7 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
                         .max_width(THUMBNAIL_EDGE)
                         .max_height(THUMBNAIL_EDGE);
                     let label = if let Some(group) = page.group() {
-                        format!("{}   {group} · {}", index + 1, page.name())
+                        format!("{}   {group}\n{}", index + 1, page.name())
                     } else {
                         format!("{}   {}", index + 1, page.name())
                     };
@@ -84,7 +85,20 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
                     } else {
                         workspace.edits.marked.contains(&index)
                     };
-                    let tile = egui::Button::image_and_text(image, label)
+                    let width = TILE_WIDTH
+                        - THUMBNAIL_EDGE
+                        - ui.spacing().button_padding.x * 2.
+                        - ui.spacing().icon_spacing;
+                    let mut caption = egui::text::LayoutJob::simple(
+                        label.clone(),
+                        egui::TextStyle::Small.resolve(ui.style()),
+                        theme::palette(ui.ctx()).text,
+                        width,
+                    );
+                    caption.wrap.max_rows = if page.group().is_some() { 2 } else { 1 };
+                    caption.wrap.break_anywhere = true;
+                    let caption = ui.fonts_mut(|fonts| fonts.layout_job(caption));
+                    let tile = egui::Button::image_and_text(image, caption)
                         .selected(marked)
                         .frame_when_inactive(marked)
                         .sense(egui::Sense::click_and_drag())
@@ -116,7 +130,7 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
                         }
                     }
                     if tile
-                        .on_hover_text(format!("{}\n{width} × {height} px", page.name()))
+                        .on_hover_text(format!("{label}\n{width} × {height} px"))
                         .clicked()
                     {
                         clicked = Some(index);

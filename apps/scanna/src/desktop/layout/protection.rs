@@ -50,7 +50,7 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
         ui.add_space(6.);
         ui.label(theme::muted("Opening password"));
         let first = ui.add(
-            egui::TextEdit::singleline(&mut *form.password)
+            theme::field(&mut *form.password)
                 .password(true)
                 .desired_width(f32::INFINITY),
         );
@@ -59,7 +59,7 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
         }
         ui.label(theme::muted("Repeat password"));
         let second = ui.add(
-            egui::TextEdit::singleline(&mut *form.confirmation)
+            theme::field(&mut *form.confirmation)
                 .password(true)
                 .desired_width(f32::INFINITY),
         );
@@ -74,17 +74,12 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.checkbox(&mut form.per_group, "Split by group")
                 .on_hover_text("One PDF per group (Alt+G)");
-            ui.separator();
+            ui.add_space(theme::SECTION_SPACE);
             ui.label("Pages per PDF");
             ui.add(egui::DragValue::new(&mut form.max_pages).range(0..=99999));
             ui.label(theme::muted("0 for all"));
         });
         let batch = form.per_group || form.max_pages != 0;
-        ui.label(theme::muted(if batch {
-            "Only protected PDFs will be saved. File names remain visible."
-        } else {
-            "Extra copies and contact sheets are excluded."
-        }));
         let valid = ExportFormat::valid_password(&form.password);
         let same = form.password == form.confirmation;
         if !valid && !form.password.is_empty() {
@@ -94,6 +89,12 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
             );
         } else if !form.confirmation.is_empty() && !same {
             ui.colored_label(theme::palette(ui.ctx()).error, "The passwords differ.");
+        } else {
+            ui.label(theme::muted(if batch {
+                "Only protected PDFs will be saved. File names remain visible."
+            } else {
+                "Extra copies and contact sheets are excluded."
+            }));
         }
         let ready = valid
             && same

@@ -1,4 +1,4 @@
-use super::{TITLE_HEIGHT, menu::window, preview::scanner_mark};
+use super::{MIN_TOOL_HEIGHT, MIN_TOOL_WIDTH, TITLE_HEIGHT, menu::window, preview::scanner_mark};
 use crate::desktop::theme;
 use eframe::egui::{self, Key, Modifiers, ViewportBuilder, ViewportId};
 
@@ -44,7 +44,7 @@ pub(super) fn owned(
         .with_title(format!("{title} · Scanna"))
         .with_decorations(false)
         .with_inner_size(size)
-        .with_min_inner_size([size[0].min(500.), size[1].min(310.)]);
+        .with_min_inner_size([size[0].min(MIN_TOOL_WIDTH), size[1].min(MIN_TOOL_HEIGHT)]);
     if opening {
         let origin = centered(
             owner,
@@ -80,6 +80,7 @@ pub(super) fn owned(
             });
         }
         egui::Panel::top(("tool-bar", title))
+            .show_separator_line(false)
             .exact_size(TITLE_HEIGHT)
             .frame(egui::Frame::new().fill(theme::palette(ui.ctx()).title))
             .show(ui, |ui| {
@@ -89,7 +90,7 @@ pub(super) fn owned(
                     ui.add_space(10.);
                     scanner_mark(ui, 22.);
                     ui.add_space(6.);
-                    ui.strong(title);
+                    ui.label(theme::emphasis(title));
                     close |= window::controls(ui, None);
                 });
                 window::resize(ui);

@@ -56,7 +56,7 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         if texture.is_none() {
             return;
         }
-        ui.separator();
+        theme::separate_tools(ui);
         for (editing, label, hint) in [
             (
                 true,

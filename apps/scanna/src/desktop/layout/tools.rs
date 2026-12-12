@@ -2,14 +2,14 @@ mod color;
 mod naming;
 mod profiles;
 use crate::desktop::{Workspace, theme};
-use eframe::egui::{self, RichText};
+use eframe::egui;
 use scanna::{Cleanup, Tone};
 
 pub(super) fn adjustments(w: &mut Workspace, ui: &mut egui::Ui) {
     let active = w.worker.is_none() && w.scanner.series_pages().is_none();
     ui.add_enabled_ui(active, |ui| {
         let cleanup = &mut w.scanner.options.cleanup;
-        ui.label(RichText::new("Color treatment").strong());
+        ui.label(theme::emphasis("Color treatment"));
         ui.horizontal_wrapped(|ui| {
             for (tone, label) in [
                 (Tone::Color, "Color"),
@@ -33,7 +33,7 @@ pub(super) fn adjustments(w: &mut Workspace, ui: &mut egui::Ui) {
             &mut cleanup.contrast,
             -Cleanup::MAX_CONTRAST..=Cleanup::MAX_CONTRAST,
         ));
-        ui.separator();
+        theme::separate_sections(ui);
         for (setting, label) in [
             (&mut cleanup.white_balance, "White balance"),
             (&mut cleanup.auto_orient, "Orient printed pages"),
@@ -94,7 +94,7 @@ pub(super) fn dialogs(w: &mut Workspace, ui: &mut egui::Ui) {
                 format!("{count} pages selected")
             });
             let field = ui.add(
-                egui::TextEdit::singleline(&mut w.edits.group)
+                theme::field(&mut w.edits.group)
                     .hint_text("Group name")
                     .desired_width(f32::INFINITY),
             );
