@@ -146,7 +146,12 @@ Apply them to the selection or the whole document to change existing pages.
 | Protect PDF | Enter a password twice and optionally include searchable text. |
 | Save to profile folder | Apply the current output settings without opening another window. |
 
-Use Ctrl-click to toggle a page and Shift-click to extend a selection.
+Use Ctrl-click to toggle pages.
+Click a starting page, then Shift-click an endpoint or press Shift+Left or Shift+Right.
+The starting page stays fixed when you extend, shorten or reverse the range.
+Returning to the starting page keeps just that page selected.
+A plain click or a new selection resets the starting page.
+
 Choose **Edit > Select pages** to enter numbers or ranges in a separate window.
 For example, `5, 1, 3-5` marks pages 1, 3, 4 and 5 once each.
 The count updates as you type.
@@ -155,7 +160,22 @@ If you remove a page while the window is open, Scanna checks the numbers against
 The initial print range and export use the selected pages in document order.
 Without a selection, a single-image export uses the current page and a multipage export uses the whole document.
 An export window keeps a snapshot of the pages that were selected when it opened.
-Hover over a shortened page title to see its full name.
+A grouped thumbnail reserves its second line for the page name.
+Hover over a shortened title or thumbnail to read the full text.
+
+### Select a group
+
+1. Open **Edit > Select group** with `Ctrl+J`.
+2. Type part of a name to narrow the list.
+3. Use the up and down arrows to choose a group by name and page count.
+4. Press Enter or double-click the group.
+
+The search ignores case and keeps differently capitalized names separate.
+The document stays available while you search.
+If the chosen group disappears, choose another or press Escape to cancel.
+The **Groups** menu also lists names directly for documents with up to four groups.
+Choose **Edit > Ungroup** to remove the group assignment from the selected pages.
+Undo restores the names.
 
 ### Insert a scan or replace a page
 
@@ -248,6 +268,9 @@ Use the underlined letters, arrows, Enter and Escape to navigate.
 | `F5` | Refresh devices. |
 | `Ctrl+A` | Select all pages. |
 | `Ctrl+Shift+A` | Select pages by number, also available through `Alt+E` then `P`. |
+| `Shift+Left`, `Shift+Right` | Adjust the range endpoint, also available through `Alt+E` then `B` or `F`. |
+| `Ctrl+J` or `Alt+E`, then `S` | Find and select a group. |
+| `Alt+E`, then `N` | Ungroup the selection. |
 | `Ctrl+D` | Clear the selection. |
 | `Ctrl+G` | Group selected pages. |
 | `Alt+U` in Group pages | Use the revised selection without losing the draft name. |
@@ -344,6 +367,7 @@ Keep deployment variables scoped to the process that needs them, especially outp
 | `scanna convert book.tiff --select-pages "1, 3-5" -o sample.pdf` | Save four pages in document order. |
 | `scanna convert book.tiff --move-pages "1, 3-4" --move-to after:5 -o sorted.pdf` | Place pages 1, 3 and 4 after the original fifth page. |
 | `scanna convert cover.png book.tiff --select-pages 1,3 --print-to Office` | Print the cover and the second page of the TIFF. |
+| `scanna convert book.tiff --input-group A --input-group B --input-group A --select-group A -o receipts.pdf` | Export pages 1 and 3 of a three-page TIFF. |
 | `scanna convert a.png b.png --groups A,B --folder out --name "{group}/Scan {counter:02}" --also png` | Write PDFs and individual PNGs in two folders. |
 | `scanna scan --device sample --source duplex --folder scans --contact-sheet=2x2` | Save the PDF and a numbered overview of four faces. |
 | `scanna read scan.png --json` | Print recognized word coordinates and rotation as one JSON record per page. |
@@ -421,9 +445,16 @@ Overlaps and repeated numbers keep each page once in document order.
 An empty list, a descending range or a missing page stops the command before writing or printing.
 For `scan`, `--pages` still limits acquisition.
 
+Repeat `--input-group NAME` once per imported page to label the original pages before filtering.
+Quote a name that contains spaces or a comma.
+Names follow their pages during moves and folder output splits by group.
+Use `--select-group NAME` to keep one exact, case-sensitive group within the pages retained by `--select-pages`.
+A missing group, an empty intersection or a different number of labels and pages stops the command before output.
+A profile group or explicit output groups can relabel the result.
+
 Use `--move-pages LIST` and `--move-to DESTINATION` together with `convert`.
-Number both the list and the destination from 1 after `--select-pages` has filtered the input.
-The move precedes image processing, grouping, export and printing.
+Number both the list and the destination from 1 after the page and group filters.
+The move precedes image processing, output grouping, export and printing.
 Use `earlier` or `later` to shift each selected run by one position.
 Use `before:N` or `after:N` to gather all selected pages beside page N.
 A selected destination keeps the current order.
@@ -926,6 +957,9 @@ Parse a page list with `"1,3-5".parse::<scanna::PageSelection>()`.
 Use `PageSelection::indices` for zero-based positions or `PageSelection::retain` to filter a page vector in place.
 Both check the entire list before returning any positions or changing the vector.
 Build a compact page list from zero-based positions with `PageSelection::from_indices`.
+Use `Document::group_counts` for group names and sizes in order of first appearance.
+Call `PageSelection::for_group` to select the positions of one named group.
+A missing name returns `None`.
 Use `PageMove::Before` or `PageMove::After` with a one-based `PageNumber`.
 Call `PageSelection::preview_move` to check the future positions without changing the order.
 Use `PageSelection::reorder` for a slice or `Document::move_pages` to keep focus on the same page.
