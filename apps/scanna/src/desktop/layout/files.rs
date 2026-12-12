@@ -58,7 +58,7 @@ impl Workspace {
     pub(in crate::desktop) fn open_export(&mut self, ctx: &egui::Context) {
         let format = self.export_format;
         let settings = &self.scanner.options.batch;
-        let batch = settings.per_group || settings.max_pages > 0 || !settings.copies.is_empty();
+        let batch = settings.needs_folder();
         let pages = if batch || format.is_multipage() || !self.edits.marked.is_empty() {
             self.output_pages()
         } else {

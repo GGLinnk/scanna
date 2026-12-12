@@ -360,3 +360,14 @@ fn contact_sheets_continue_in_group_order_and_preserve_earlier_outputs() {
     assert!(!profile.valid());
     assert!(profile.save_batch(&pages, "Test").is_err());
 }
+
+#[test]
+fn an_overview_alone_requires_a_folder_but_a_feeder_limit_does_not() {
+    let mut batch = scanna::BatchOptions {
+        feeder_limit: 2,
+        ..Default::default()
+    };
+    assert!(!batch.needs_folder());
+    batch.contact_sheet = Some(scanna::ContactSheet::default());
+    assert!(batch.needs_folder());
+}

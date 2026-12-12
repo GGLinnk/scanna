@@ -47,6 +47,16 @@ pub struct BatchOptions {
     pub contact_sheet: Option<crate::ContactSheet>,
 }
 
+impl BatchOptions {
+    /// Returns whether the selected output rules require a folder destination.
+    pub fn needs_folder(&self) -> bool {
+        self.per_group
+            || self.max_pages > 0
+            || !self.copies.is_empty()
+            || self.contact_sheet.is_some()
+    }
+}
+
 fn now() -> OffsetDateTime {
     OffsetDateTime::now_local().unwrap_or_else(|_| OffsetDateTime::now_utc())
 }
