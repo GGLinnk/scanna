@@ -13,6 +13,7 @@ scanna = { path = "crates/scanna" }
 hex = "0.4.3"
 httpdate = "1.0.3"
 sha2 = "0.11.3"
+stringprep = "0.1.5"
 anyhow = "1.0.105"
 base64 = "0.23.1"
 clap = { version = "4.6.10", features = ["derive", "env"] }

@@ -4445,6 +4445,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "stringprep",
  "tempfile",
  "thiserror 2.0.21",
  "tiff",
