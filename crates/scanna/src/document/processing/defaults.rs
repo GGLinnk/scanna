@@ -1,0 +1,9 @@
+pub(super) const BYTE_MAX: i32 = u8::MAX as i32;
+pub(super) const WORD_UNIT: i32 = u16::MAX as i32 / BYTE_MAX;
+pub(super) const PERCENT: i32 = 100;
+pub(super) const AUTO_TAIL: usize = 200;
+pub(super) const WHITE_TAIL: usize = 100;
+pub(super) const LUMA_WEIGHTS: [i32; 3] = [54, 183, 19];
+pub(super) const LUMA_SCALE: i32 = 256;
+pub(super) const HUE_LUMA: [f64; 3] = [0.213, 0.715, 0.072];
+pub(super) const HUE_GREEN: [f64; 3] = [0.143, 0.140, -0.283];

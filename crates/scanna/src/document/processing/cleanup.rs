@@ -1,14 +1,13 @@
 use image::{DynamicImage, Rgb, RgbImage};
 use serde::{Deserialize, Serialize};
 
-use super::{Film, Levels, Reduction, Tone, geometry};
+use super::{Film, Levels, Reduction, Tone, geometry, histogram};
 use crate::document::{DocumentError, Page, Recognition, over_white, pixels::over_white16};
 
 const INK_THRESHOLD: u8 = 225;
 const MIN_INK_PER_MILLION: u64 = 100;
 const SHARPEN_SIGMA: f32 = 1.2;
 const SHARPEN_THRESHOLD: i32 = 8;
-const WHITE_PERCENTILE: usize = 100;
 
 /// Reproducible corrections applied to the visible crop in reading orientation.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -253,7 +252,7 @@ impl Cleanup {
         Reduction::filter(&mut image, self.grain, self.dust);
         self.film.apply(&mut image);
         if self.white_balance {
-            balance(&mut image);
+            histogram::balance(&mut image);
         }
         self.levels.apply(&mut image);
         if let Some(profile) = &self.color_profile {
@@ -307,31 +306,4 @@ pub(crate) fn flatten(image: DynamicImage) -> RgbImage {
     RgbImage::from_fn(rgba.width(), rgba.height(), |x, y| {
         Rgb(over_white(rgba.get_pixel(x, y).0))
     })
-}
-
-fn balance(image: &mut RgbImage) {
-    const LEVELS: usize = u8::MAX as usize + 1;
-    let mut bins = [[0_usize; LEVELS]; 3];
-    for pixel in image.pixels() {
-        for (channel, histogram) in pixel.0.into_iter().zip(&mut bins) {
-            histogram[channel as usize] += 1;
-        }
-    }
-    let discard = image.pixels().len() / WHITE_PERCENTILE;
-    let whites = bins.map(|histogram| {
-        let mut count = 0;
-        (1..=u8::MAX)
-            .rev()
-            .find(|&v| {
-                count += histogram[v as usize];
-                count > discard
-            })
-            .unwrap_or(u8::MAX)
-    });
-    for pixel in image.pixels_mut() {
-        for (channel, white) in pixel.0.iter_mut().zip(whites) {
-            *channel =
-                (u16::from((*channel).min(white)) * u16::from(u8::MAX) / u16::from(white)) as u8;
-        }
-    }
 }

@@ -1,11 +1,14 @@
 mod calibration;
 pub use calibration::ColorProfile;
 mod cleanup;
+mod defaults;
 mod film;
 mod geometry;
+mod histogram;
 mod levels;
 mod reduction;
 mod resize;
+mod sample;
 pub use film::Film;
 pub use levels::Levels;
 pub use reduction::Reduction;

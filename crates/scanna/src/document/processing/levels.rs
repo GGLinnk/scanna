@@ -1,13 +1,17 @@
-use image::RgbImage;
+use image::{Pixel, Rgb};
 use serde::{Deserialize, Serialize};
 
-const MID: i32 = 128;
-const MAX: u8 = u8::MAX;
-const LEVELS: usize = MAX as usize + 1;
-const TAIL_FRACTION: usize = 200;
-const HUNDRED: f32 = 100.;
+use super::{
+    defaults::{AUTO_TAIL, LUMA_SCALE, LUMA_WEIGHTS, PERCENT},
+    histogram,
+    sample::{Color, Sample},
+};
 
 /// Tone curve, exposure and chroma adjustments for color scans.
+///
+/// Black, white, curve coordinates and channel shifts use a common scale of 0 to 255.
+/// A step spans 257 sample values on 16-bit input.
+/// Intermediate samples retain their precision during interpolation.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Levels {
@@ -34,7 +38,7 @@ impl Default for Levels {
         Self {
             automatic: false,
             black: 0,
-            white: MAX,
+            white: u8::MAX,
             gamma: 100,
             saturation: 0,
             hue: 0,
@@ -56,91 +60,90 @@ impl Levels {
             && self.curve.windows(2).all(|p| p[0][0] < p[1][0])
     }
 
-    fn interpolate(&self, x: u8) -> u8 {
-        let mut a = [0, 0];
-        for &b in self.curve.iter().chain(std::iter::once(&[MAX, MAX])) {
-            if x == b[0] {
-                return b[1];
-            }
-            if x < b[0] {
-                let t = f32::from(x - a[0]) / f32::from(b[0] - a[0]);
-                return (f32::from(a[1]) * (1. - t) + f32::from(b[1]) * t).round() as u8;
-            }
-            a = b;
+    fn interpolate<T: Sample>(&self, x: i32) -> i32 {
+        if self.curve.is_empty() {
+            return x;
         }
-        x
+        let next = self
+            .curve
+            .partition_point(|p| i32::from(p[0]) * T::UNIT < x);
+        let [x1, y1] = self
+            .curve
+            .get(next)
+            .copied()
+            .unwrap_or([u8::MAX; 2])
+            .map(|v| i32::from(v) * T::UNIT);
+        if x == x1 {
+            return y1;
+        }
+        let [x0, y0] = self.curve[..next]
+            .last()
+            .copied()
+            .unwrap_or_default()
+            .map(|v| i32::from(v) * T::UNIT);
+        let t = f64::from(x - x0) / f64::from(x1 - x0);
+        (f64::from(y0) + f64::from(y1 - y0) * t).round() as i32
     }
 
-    fn channel_table(&self, [minimum, maximum]: [u8; 2], shift: i16) -> [u8; LEVELS] {
-        std::array::from_fn(|value| {
-            let scaled =
-                (value as f32 - f32::from(minimum)) * f32::from(MAX) / f32::from(maximum - minimum);
-            let fixed = ((scaled + f32::from(shift) - f32::from(self.black))
-                / f32::from(self.white - self.black))
-            .clamp(0., 1.);
-            let gamma = fixed.powf(HUNDRED / f32::from(self.gamma));
-            self.interpolate((gamma * f32::from(MAX)).round() as u8)
-        })
+    fn channel_table<T: Sample>(&self, [lo, hi]: [i32; 2], shift: i16) -> Vec<i32> {
+        let [lo, hi] = if lo < hi { [lo, hi] } else { [0, T::WHITE] };
+        let bias = (i32::from(shift) - i32::from(self.black)) * T::UNIT;
+        let span = f64::from(i32::from(self.white - self.black) * T::UNIT);
+        let exponent = f64::from(PERCENT) / f64::from(self.gamma);
+        (0..=T::WHITE)
+            .map(|value| {
+                let scaled = f64::from(value - lo) * f64::from(T::WHITE) / f64::from(hi - lo);
+                let fixed = ((scaled + f64::from(bias)) / span).clamp(0., 1.);
+                let gamma = fixed.powf(exponent);
+                self.interpolate::<T>((gamma * f64::from(T::WHITE)).round() as i32)
+            })
+            .collect()
     }
 
-    pub(super) fn apply(&self, image: &mut RgbImage) {
+    pub(super) fn apply<T: Sample>(&self, image: &mut Color<T>)
+    where
+        Rgb<T>: Pixel<Subpixel = T>,
+    {
         if *self == Self::default() {
             return;
         }
         let bounds = if self.automatic {
-            percentiles(image)
+            histogram::bounds(image, AUTO_TAIL)
         } else {
-            [[0, MAX]; 3]
+            [[0, T::WHITE]; 3]
         };
         let tables: [_; 3] = std::array::from_fn(|channel| {
-            self.channel_table(bounds[channel], self.channels[channel])
+            self.channel_table::<T>(bounds[channel], self.channels[channel])
         });
+        let [r, g, b] = LUMA_WEIGHTS;
         for pixel in image.pixels_mut() {
-            let rgb: [i32; 3] =
-                std::array::from_fn(|i| i32::from(tables[i][usize::from(pixel[i])]));
-            // Fixed-point Rec. 709 luminance with coefficients summing to 256.
-            let luma = (54 * rgb[0] + 183 * rgb[1] + 19 * rgb[2] + MID) >> 8;
-            pixel.0 = rgb
-                .map(|c| (c + (c - luma) * i32::from(self.saturation) / 100).clamp(0, 255) as u8);
+            let rgb: [i32; 3] = std::array::from_fn(|i| tables[i][pixel[i].into() as usize]);
+            let [red, green, blue] = rgb;
+            let luma = (r * red + g * green + b * blue + LUMA_SCALE / 2) / LUMA_SCALE;
+            pixel.0 = rgb.map(|c| T::clip(c + (c - luma) * i32::from(self.saturation) / PERCENT));
         }
         if self.hue != 0 {
-            image::imageops::colorops::huerotate_in_place(image, i32::from(self.hue));
+            T::rotate_hue(image, self.hue);
         }
     }
-}
-
-fn percentiles(image: &RgbImage) -> [[u8; 2]; 3] {
-    let mut hist = [[0_usize; LEVELS]; 3];
-    for pixel in image.pixels() {
-        for (samples, c) in hist.iter_mut().zip(pixel.0) {
-            samples[usize::from(c)] += 1;
-        }
-    }
-    let discard = image.pixels().len() / TAIL_FRACTION;
-    hist.map(|bins| {
-        let mut count = 0;
-        let lo = (0..=MAX)
-            .find(|&v| {
-                count += bins[usize::from(v)];
-                count > discard
-            })
-            .unwrap_or(0);
-        count = 0;
-        let hi = (0..=MAX)
-            .rev()
-            .find(|&v| {
-                count += bins[usize::from(v)];
-                count > discard
-            })
-            .unwrap_or(MAX);
-        if lo < hi { [lo, hi] } else { [0, MAX] }
-    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use image::Rgb;
+    use image::RgbImage;
+    #[test]
+    fn identity_curve_retains_every_integer_sample() {
+        let mut ramp = Color::from_fn(256, 256, |x, y| Rgb([(y * 256 + x) as u16; 3]));
+        let expected = ramp.clone();
+        let levels = Levels {
+            curve: vec![[0, 0], [64, 64], [127, 127], [238, 238], [255, 255]],
+            ..Default::default()
+        };
+        levels.apply(&mut ramp);
+        assert!(ramp == expected);
+    }
+
     #[test]
     fn levels_span_the_range_and_honor_piecewise_interpolation() {
         let mut img = RgbImage::from_fn(3, 1, |x, _| Rgb([50 + 50 * x as u8; 3]));
