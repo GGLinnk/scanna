@@ -155,9 +155,7 @@ fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
                 ui.add_sized(
                     [width, theme::FIELD_HEIGHT],
                     egui::DragValue::new(&mut scanner.capture_limit)
-                        .custom_formatter(|count, _| {
-                            if count == 0. { "Any".into() } else { format!("{count:.0}") }
-                        }),
+                        .custom_formatter(|n, _| count_label(n, "Any")),
                 )
                 .labelled_by(label.id)
                 .on_hover_text(
@@ -167,46 +165,89 @@ fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
         });
         return;
     }
-    group_editor(ui, &mut scanner.options.group);
-    if scanner.can_repeat_feeder() {
-        let sides = if scanner.sources[scanner.source].duplex {
-            DUPLEX_FACES
-        } else {
-            1
-        };
-        let mut sheets = scanner.page_limit / sides;
-        ui.horizontal(|ui| {
-            let label = ui.label("Sheets per batch");
-            if ui
-                .add(
-                    egui::DragValue::new(&mut sheets)
-                        .range(0..=i32::MAX as u32 / sides)
-                        .custom_formatter(|n, _| {
-                            if n == 0.0 {
-                                "All".into()
-                            } else {
-                                format!("{n:.0}")
-                            }
-                        }),
-                )
+    if !scanner.can_repeat_feeder() {
+        group_editor(ui, &mut scanner.options.group);
+        return;
+    }
+    if ui.ctx().viewport_rect().height() >= COMPACT_HEIGHT {
+        group_editor(ui, &mut scanner.options.group);
+        theme::separate_groups(ui);
+        ui.label(theme::emphasis("Feeder settings").heading());
+        ui.add_space(theme::SECTION_SPACE);
+    }
+    feeder_controls(workspace, ui);
+}
+
+fn feeder_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
+    let scanner = &mut workspace.scanner;
+    let sides = if scanner.sources[scanner.source].duplex {
+        DUPLEX_FACES
+    } else {
+        1
+    };
+    let mut sheets = scanner.page_limit / sides;
+    // A zero interval means manual on glass, but the feeder always waits at least one second.
+    let mut delay = scanner.options.interval_seconds.max(1);
+    let batches = &mut scanner.options.batch.feeder_limit;
+    let width = (ui.available_width() - 2. * ui.spacing().item_spacing.x) / FEEDER_COLUMNS as f32;
+    let stacked = [
+        sheets.to_string(),
+        batches.to_string(),
+        format!("{delay} s"),
+    ]
+    .iter()
+    .any(|value| theme::button_width(ui, value) > width);
+    let fields = [
+        (
+            "Sheets",
+            egui::DragValue::new(&mut sheets)
+                .range(0..=i32::MAX as u32 / sides)
+                .custom_formatter(|n, _| count_label(n, "All")),
+            "Sheets per batch. Zero scans the whole stack, including blank sheets.",
+        ),
+        (
+            "Batches",
+            egui::DragValue::new(batches)
+                .range(0..=MAX_BATCH_COUNT)
+                .clamp_existing_to_range(false)
+                .custom_formatter(|n, _| count_label(n, "Any")),
+            "Number of batches to repeat. Zero continues until you finish.",
+        ),
+        (
+            "Delay",
+            egui::DragValue::new(&mut delay)
+                .range(1..=u32::MAX)
+                .suffix(" s"),
+            "Seconds between feeder requests. The minimum is one second.",
+        ),
+    ];
+    let mut changed = [false; FEEDER_COLUMNS];
+    let count = if stacked { 1 } else { fields.len() };
+    ui.columns(count, |columns| {
+        for (index, (name, field, hint)) in fields.into_iter().enumerate() {
+            let ui = &mut columns[index % count];
+            let label = ui.label(theme::emphasis(name));
+            changed[index] = ui
+                .add_sized([ui.available_width(), theme::FIELD_HEIGHT], field)
                 .labelled_by(label.id)
-                .on_hover_text("Zero scans the whole stack, including blank sheets")
-                .changed()
-            {
-                scanner.page_limit = sheets * sides;
-            }
-        });
-        ui.horizontal_wrapped(|ui| {
-            ui.label("Batches");
-            ui.add(
-                egui::DragValue::new(&mut scanner.options.batch.feeder_limit)
-                    .range(0..=MAX_BATCH_COUNT),
-            )
-            .on_hover_text("Zero repeats until stopped");
-            ui.label("Delay");
-            ui.add(egui::DragValue::new(&mut scanner.options.interval_seconds).suffix(" s"))
-                .on_hover_text("The feeder waits at least one second between requests");
-        });
+                .on_hover_text(hint)
+                .changed();
+        }
+    });
+    let [sheet_change, _, delay_change] = changed;
+    if sheet_change {
+        scanner.page_limit = sheets * sides;
+    }
+    if delay_change {
+        scanner.options.interval_seconds = delay;
+    }
+}
+
+fn count_label(value: f64, empty: &str) -> String {
+    if value == 0. {
+        empty.to_owned()
+    } else {
+        format!("{value:.0}")
     }
 }
 
@@ -489,6 +530,26 @@ fn series_controls(ui: &mut egui::Ui, active: bool) -> (egui::Response, egui::Re
     (next, finish)
 }
 
+fn profiles(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
+    let name = workspace
+        .preferences
+        .store
+        .active
+        .as_deref()
+        .unwrap_or("Profiles");
+    let profiles = theme::tool(Icon::Adjust, name).truncate();
+    if ui
+        .add_enabled(active, profiles)
+        .on_hover_text(format!(
+            "Profiles and devices ({})",
+            chrome::shortcut(egui::Key::Comma)
+        ))
+        .clicked()
+    {
+        workspace.preferences.visible = true;
+    }
+}
+
 fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     theme::separate_sections(ui);
     if let Some(transfer) = &workspace.scanner.transfer {
@@ -505,23 +566,8 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         }
         return;
     }
-    if let Some(series) = workspace.series() {
-        let feeder = series.batches().is_some();
+    if workspace.series().is_some() {
         series::progress(workspace, ui, active);
-        if feeder {
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .add_enabled(active, theme::primary(ui, "Scan now"))
-                    .clicked()
-                {
-                    workspace.run_scan(false, ui.ctx());
-                }
-                if ui.add(theme::quiet("Stop")).clicked() {
-                    workspace.cancel_scan();
-                }
-            });
-            return;
-        }
         let (next, finish) = series_controls(ui, active);
         if next.clicked() {
             workspace.run_scan(false, ui.ctx());
@@ -532,46 +578,58 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     }
     // Allow two equal actions to fit even when the sidebar is dragged to its minimum.
     ui.spacing_mut().button_padding.x = ui.spacing().button_padding.y;
-    ui.columns(COMPACT_COLUMNS, |columns| {
-        let name = workspace
-            .preferences
-            .store
-            .active
-            .as_deref()
-            .unwrap_or("Profiles");
-        let profiles = theme::tool(Icon::Adjust, name).truncate();
-        if columns[0]
-            .vertical_centered(|ui| ui.add_enabled(active, profiles))
-            .inner
-            .on_hover_text(format!(
-                "Profiles and devices ({})",
-                chrome::shortcut(egui::Key::Comma)
-            ))
-            .clicked()
-        {
-            workspace.preferences.visible = true;
-        }
-        let source = workspace.scanner.sources.get(workspace.scanner.source);
-        let preview = if columns[1].available_width() >= FULL_CONTROL_WIDTH {
-            theme::tool(Icon::Preview, "Preview scan")
-        } else {
-            theme::quiet("Preview scan")
-        };
-        if scan_button(
-            &mut columns[1],
-            "scan-preview",
-            active && source.is_some_and(|source| !source.feeder),
-            preview,
-        )
-        .on_hover_text("Acquire an overview of the scanner bed")
-        .on_disabled_hover_text("Preview requires a flatbed source.")
-        .clicked()
-        {
-            workspace.run_scan(true, columns[1].ctx());
-        }
-    });
-    let scan_action = theme::primary(ui, "Scan");
     let feeder = workspace.scanner.can_repeat_feeder();
+    if feeder {
+        theme::action_row(ui, |ui| {
+            if ui.ctx().viewport_rect().height() < COMPACT_HEIGHT {
+                let label = ui.label(theme::emphasis("Group"));
+                let width = ui.available_width() - PROFILE_WIDTH - theme::SECTION_SPACE * 2.;
+                ui.add_enabled_ui(active, |ui| {
+                    ui.add_sized(
+                        [width, theme::FIELD_HEIGHT],
+                        theme::field(&mut workspace.scanner.options.group)
+                            .id_salt("feeder-group")
+                            .hint_text("Optional"),
+                    )
+                    .labelled_by(label.id);
+                });
+            } else {
+                let source = &workspace.scanner.sources[workspace.scanner.source];
+                ui.label(theme::muted(if source.duplex {
+                    "2 sides per sheet"
+                } else {
+                    "1 side per sheet"
+                }));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.set_max_width(PROFILE_WIDTH);
+                profiles(workspace, ui, active);
+            });
+        });
+    } else {
+        ui.columns(COMPACT_COLUMNS, |columns| {
+            columns[0].vertical_centered(|ui| profiles(workspace, ui, active));
+            let source = workspace.scanner.sources.get(workspace.scanner.source);
+            let preview = if columns[1].available_width() >= FULL_CONTROL_WIDTH {
+                theme::tool(Icon::Preview, "Preview scan")
+            } else {
+                theme::quiet("Preview scan")
+            };
+            if scan_button(
+                &mut columns[1],
+                "scan-preview",
+                active && source.is_some_and(|source| !source.feeder),
+                preview,
+            )
+            .on_hover_text("Acquire an overview of the scanner bed")
+            .on_disabled_hover_text("Preview requires a flatbed source.")
+            .clicked()
+            {
+                workspace.run_scan(true, columns[1].ctx());
+            }
+        });
+    }
+    let scan_action = theme::primary(ui, "Scan");
     ui.columns(COMPACT_COLUMNS, |columns| {
         let width = columns[0].available_width();
         let size = egui::vec2(width, theme::CONTROL_HEIGHT);
