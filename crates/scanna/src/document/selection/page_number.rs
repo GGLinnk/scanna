@@ -1,7 +1,8 @@
 use std::num::NonZeroUsize;
 
 /// A one-based page number in the document before an edit.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(transparent)]
 pub struct PageNumber(NonZeroUsize);
 
 impl PageNumber {
