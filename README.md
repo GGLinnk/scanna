@@ -171,6 +171,13 @@ Apply them to the selection or the whole document to change existing pages.
 | Protect PDF | Enter a password twice and optionally include searchable text. |
 | Save to profile folder | Apply the current output settings without opening another window. |
 
+Watch the status bar for the number of sides received in the current transfer.
+**Incoming** shows up to four recent thumbnails before those pages enter the document.
+A scanner bed preview adds no pages.
+The series counter tracks scans and retained pages separately.
+One scanned spread can add two pages and one blank side can leave no pages after cleanup.
+Press Escape or choose **Cancel scan** to stop and keep completed sides.
+
 Use Ctrl-click to toggle pages.
 Click a starting page, then Shift-click an endpoint or press Shift+Left or Shift+Right.
 The starting page stays fixed when you extend, shorten or reverse the range.
@@ -389,6 +396,7 @@ Keep deployment variables scoped to the process that needs them, especially outp
 | `scanna scan --device sample --series 2 --interval 1 -o test.pdf` | Capture two test sheets automatically. |
 | `scanna scan --device sample -o scan.pdf --no-clobber` | Refuse an existing file before capture and check again when publishing. |
 | `scanna scan --device sample --source duplex --pages 2 -o pair.pdf` | Acquire both sides of one sheet. |
+| `scanna scan --device sample --source duplex --pages 2 --progress --book-spread -o views.pdf` | Report two sides and export four pages. |
 | `scanna scan --device sample --series 2 --book-spread -o book.pdf` | Capture two spreads as four pages. Press Enter for the second spread. |
 | `scanna convert spread.tiff --book-spread --rotate 270 -o halves.tiff` | Turn each half left and keep both pages in reading order. |
 | `scanna scan --device sample --source duplex --batches 2 --folder scans` | Save two four-page sample documents. |
@@ -475,6 +483,16 @@ An empty feeder check consumes no batch.
 | `r` then Enter | Resume with the remaining time. |
 | `q` then Enter | Finish early and save completed pages. |
 | Ctrl+C | Interrupt the job and return status 130 after recovery. |
+
+Use `scan --progress` or set `SCANNA_PROGRESS=true` to follow a job on standard error.
+For example, the first message from the sample scanner reads `Received side 1 (1320 x 820 px).`
+The dimensions include the scanner's physical bounds and precede software cropping.
+The count starts at one and continues across flatbed scans and feeder batches in the same command.
+An empty feeder check adds no side.
+These messages contain no filenames and leave standard output unchanged.
+Read both streams when redirecting output.
+Closing the diagnostic pipe leaves capture and recovery active.
+Check the exit status and the saved document to confirm the export.
 
 Use `--series 0` for an open-ended flatbed session.
 End of input finishes manual, open-ended flatbed and paused sessions.
@@ -644,7 +662,7 @@ Rust clients can call `PrintRequest::submit` by reference and pass the retained 
 
 ### Feeder limits
 
-The desktop counts sheets and the CLI counts faces.
+Set the desktop limit in sheets and the CLI limit in faces.
 Use `--pages 4` for two duplex sheets or four single-sided sheets in each acquisition.
 The count includes blank sides and precedes any crop, split or cleanup.
 A duplex job requires an even count.
@@ -1143,6 +1161,22 @@ To isolate SANE transfers in a library client, call `SaneWorker::enable` once wi
 Pass `std::time::Duration::ZERO` for manual cancellation only.
 Direct SANE access remains available without registration.
 Use `ScanTask::start` and poll it from a running event loop for non-blocking acquisition.
+Cloning `ScanTask::handle()` shares progress and cancellation.
+Dropping the task before consuming its result still requests cancellation.
+
+Use [`ScanHandle::start`](crates/scanna/src/scanner/acquisition/handle.rs) or `ScanHandle::start_profile` to deliver the final report to one worker callback.
+Dropping all handles lets this job continue while the process stays open.
+Call `cancel` on any copy to request a stop.
+A late stop cannot change a delivered report.
+Use `received` for completed physical sides in that transfer.
+The desktop exposes the current handle through `Workspace::active_scan` until it consumes the report.
+Use `is_done` or `wait_timeout(Duration::ZERO)` for a nonblocking check.
+Completion means the final callback has returned or unwound.
+Call `wait` or `wait_timeout` on a worker thread outside the callbacks.
+A timeout returns `Ok(false)` and leaves the job running.
+A blocking wait on a pending transfer returns `ScanWaitError::Callback` inside a scan callback or `ScanWaitError::MainThread` on the macOS main thread.
+Keep the macOS event loop running for Image Capture.
+
 Attach a `ScanPreview::on_page` callback to receive completed physical pages before the batch ends.
 If the worker exits without sending a result, `ScanTask::poll` returns the confirmed pages once with an interruption in `Acquisition::issue`.
 A disconnected task with no confirmed pages returns `ScannerError::Interrupted`.
