@@ -15,6 +15,7 @@ pub(in crate::desktop) enum Placement {
 #[derive(Default)]
 pub(in crate::desktop) struct Edits {
     pub marked: BTreeSet<usize>,
+    pub page_list: Option<String>,
     pub group: String,
     pub group_dialog: bool,
     pub text: Option<String>,
@@ -150,6 +151,14 @@ impl Workspace {
             .enumerate()
             .filter_map(|(i, page)| (page.group() == Some(name)).then_some(i))
             .collect();
+        self.select_indices(indices, ctx);
+    }
+
+    pub(in crate::desktop) fn select_indices(
+        &mut self,
+        indices: BTreeSet<usize>,
+        ctx: &egui::Context,
+    ) {
         if let Some(&first) = indices.first() {
             self.select(first, ctx);
         }
