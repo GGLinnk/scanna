@@ -5,7 +5,7 @@ mod reading;
 use editing::Edits;
 pub(in crate::desktop) use editing::Placement;
 use profiles::Preferences;
-pub(super) use profiles::ProfileSection;
+pub(super) use profiles::{Languages, ProfileSection};
 pub(in crate::desktop) use reading::{Reading, ReadingState};
 mod framing;
 mod peripheral_actions;

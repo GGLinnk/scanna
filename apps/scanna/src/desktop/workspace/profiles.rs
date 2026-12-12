@@ -1,4 +1,6 @@
+mod languages;
 mod removal;
+pub(in crate::desktop) use languages::Languages;
 
 use eframe::egui;
 use scanna::{ProfileStore, ScanProfile, Scanner, ScannerError};
@@ -27,6 +29,7 @@ pub(in crate::desktop) struct Preferences {
     removed: Option<Box<removal::RemovedProfile>>,
     pub message: String,
     pub section: ProfileSection,
+    pub languages: Languages,
     pub maintenance: Option<(String, Vec<scanna::Maintenance>)>,
     pub models: Option<(scanna::ModelServer, Vec<scanna::ModelInfo>)>,
 }

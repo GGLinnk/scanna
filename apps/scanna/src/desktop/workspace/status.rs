@@ -141,7 +141,9 @@ impl Status {
             | DocumentError::RecognitionInput(_)
             | DocumentError::Model(_) => READER_GUIDANCE,
             #[cfg(windows)]
-            DocumentError::WindowsOcr(_) => READER_GUIDANCE,
+            DocumentError::WindowsOcr(_)
+            | DocumentError::OcrPackageRequired
+            | DocumentError::OcrLanguage(_) => READER_GUIDANCE,
             #[cfg(target_os = "macos")]
             DocumentError::Vision(_) => READER_GUIDANCE,
             DocumentError::InvalidDestination => {
