@@ -280,6 +280,7 @@ Keep deployment variables scoped to the process that needs them, especially outp
 | `scanna convert scan.png --password-stdin -o locked.pdf` | Read a password from the first line of piped input. |
 | `scanna scan --device sample --source duplex --batches 2 --folder private --max-pages 2 --ocr --password-file -` | Split two sample batches into four separate searchable PDFs protected by the piped password. |
 | `scanna printers` | List direct print queues and mark the default. |
+| `scanna printers --status` | Include the queue condition and the reported job count. |
 | `scanna convert page.png --print-to Office` | Submit a job to the named queue. |
 | `scanna scan --profile Book --print-to Office --copies 2 --orientation landscape` | Print two copies of the scan in landscape orientation. |
 
@@ -345,8 +346,20 @@ The password remains scoped to the current invocation.
 Clearing the marks disables a pending selection print.
 
 Check the page and copy counts at the bottom of the window before printing.
+Use **Refresh** to read the current queue state.
+If the selected printer disappears, choose another printer explicitly.
+A new system default cannot redirect a pending document.
+
+| Print window | Meaning |
+| --- | --- |
+| **Queue job** | The printer may be offline, stopped or waiting for attention. |
+| **Not accepting jobs** | No submission is available until the queue accepts jobs again. |
+| **Status unavailable** | The print service supplied no reliable status. |
 
 Use the exact queue name from `scanna printers`.
+Use `scanna printers --status` to print the name, status and job count in tab-separated columns.
+A dash indicates an unknown count.
+A final `default` field identifies the system preference.
 Scanna checks for that queue before starting the scanner and again before submission.
 The default is one copy with the printer's preferred orientation.
 Use `--copies` from 1 through 999 and `--orientation portrait` or `--orientation landscape` to override these settings.
@@ -509,7 +522,12 @@ Use `--model-service` and `--model-port` to select the service during conversion
 Scanna connects only to `127.0.0.1` for naming, without proxy settings or redirects.
 Use a trusted local server and a locally hosted model because the service controls its own retention and forwarding.
 Unknown capabilities remain unspecified.
-The [Ollama request](https://docs.ollama.com/capabilities/structured-outputs) asks for a title, sender, type and date using a fixed JSON schema.
+Scanna requests the title, sender, type and date with a fixed JSON schema.
+[Ollama](https://docs.ollama.com/capabilities/structured-outputs) accepts this schema directly.
+[LM Studio](https://lmstudio.ai/docs/developer/openai-compat/structured-output) and compatible local servers receive it in `response_format`.
+When a local chat server explicitly reports an unsupported response format with HTTP 400 or 422, Scanna retries once without the format or temperature options.
+The retry uses the same local address and the same page content.
+The reply must still contain valid JSON with usable filing metadata.
 A failed naming request stops that export and preserves earlier files.
 Use `--no-model` to retry with built-in rules.
 
@@ -665,6 +683,9 @@ Process separation limits the effect of a model crash and provides no security s
 
 Use [scanna](crates/scanna/src/lib.rs) for acquisition, editing, batch export and printing.
 The library has no dependency on the desktop.
+Use `printer::queues` for direct printers, current queue conditions and available job counts.
+Use `QueueState::rejects_jobs` to check for an explicit refusal.
+Use `QueueState::delayed` to distinguish possible output delays.
 Use `ScanTask::start` and poll it from a running event loop for non-blocking acquisition.
 Attach a `ScanPreview::on_page` callback to receive completed physical pages before the batch ends.
 Use `ScanProfile::acquire` on a worker thread for overlapping feeder acquisition and recognition.
