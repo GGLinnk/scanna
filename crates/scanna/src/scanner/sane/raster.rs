@@ -203,6 +203,33 @@ pub(super) fn decode(frames: &[Frame]) -> Result<DynamicImage, ScannerError> {
 mod tests {
     use super::*;
 
+    fn plane(format: i32, sample: u8) -> Frame {
+        Frame {
+            params: Parameters {
+                format,
+                pixels_per_line: 1,
+                bytes_per_line: 1,
+                lines: 1,
+                depth: 8,
+                last_frame: 0,
+            },
+            bytes: vec![sample],
+        }
+    }
+
+    #[test]
+    fn a_repeated_plane_cannot_replace_or_extend_a_page() {
+        let planes = [
+            plane(RED, 7),
+            plane(RED, 3),
+            plane(GREEN, 5),
+            plane(BLUE, 9),
+        ];
+        assert!(matches!(decode(&planes), Err(ScannerError::Raster)));
+        assert!(matches!(decode(&planes[..3]), Err(ScannerError::Raster)));
+        assert!(matches!(decode(&planes[..2]), Err(ScannerError::Raster)));
+    }
+
     fn packed_color(bytes: Vec<u8>) -> Frame {
         Frame {
             params: Parameters {
