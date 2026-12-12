@@ -33,6 +33,18 @@ pub(crate) struct Request {
         requires = "out"
     )]
     source: Option<String>,
+    /// Set a physical scan area as for the scan command.
+    #[arg(
+        env = "SCANNA_PLUGIN_SCAN_AREA",
+        hide_env_values = true,
+        long,
+        requires = "out",
+        value_name = "AREA"
+    )]
+    scan_area: Option<super::arguments::ScanBounds>,
+    /// Request the scanner resolution used for pixel coordinates.
+    #[arg(env = "SCANNA_PLUGIN_DPI", hide_env_values = true, long, requires = "out", value_parser = clap::value_parser!(i32).range(1..))]
+    dpi: Option<i32>,
     /// Limit feeder faces per job. Use zero to clear a profile limit.
     #[arg(env = "SCANNA_PLUGIN_PAGES", hide_env_values = true, long, requires = "out", value_parser = clap::value_parser!(u32).range(0..=2147483647))]
     pages: Option<u32>,
@@ -145,7 +157,7 @@ impl Request {
             .clone()
             .or_else(|| profile.request.is_none().then(|| "sample".to_owned()));
         let job = Capture {
-            area: None,
+            area: self.scan_area,
             page_limit: self.pages,
             back: super::back_side(self.rotate_backs),
             skip_blank_backs: self.skip_blank_backs,
@@ -153,7 +165,7 @@ impl Request {
             group_controls: false,
             device,
             source: self.source.clone(),
-            dpi: None,
+            dpi: self.dpi,
             color: None,
             series: 1,
             batches: None,
