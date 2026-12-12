@@ -25,7 +25,10 @@ fn sample(ctx: &egui::Context) -> Workspace {
     assert!(reading.text[2].is_empty());
     reading.text[0] = reading.text[0].replace("42871", "90210");
     reading.text[1] = reading.text[1].replace("42871", "31415");
-    reading.edited = true;
+    reading.draft_changed();
+    reading.step(1);
+    reading.draft_changed();
+    reading.step(-1);
     workspace
 }
 
@@ -44,7 +47,7 @@ fn the_last_error_rejects_all_edits_and_recovery_preserves_marks_and_group_names
     assert!(w.edits.history.is_empty());
     let reading = w.edits.reading.as_mut().unwrap();
     assert_eq!(reading.index, 2);
-    assert!(reading.problem.as_ref().unwrap().starts_with("Page 3."));
+    assert!(reading.message().unwrap().starts_with("Page 3."));
     reading.text[2].clear();
     w.edits.marked.clear();
     w.apply_reading();
@@ -90,6 +93,34 @@ fn the_last_error_rejects_all_edits_and_recovery_preserves_marks_and_group_names
     );
     assert!(w.recognized_page().unwrap().1.contains("42871"));
     assert_eq!(w.edits.history.len(), 2);
+
+    let reading = w.edits.reading.as_mut().unwrap();
+    reading.text[0] = "Document number 42 871".into();
+    reading.draft_changed();
+    reading.step(1);
+    reading.text[1] = "Missing word".into();
+    reading.draft_changed();
+    w.apply_reading();
+    let reading = w.edits.reading.as_mut().unwrap();
+    assert_eq!(reading.index, 1);
+    assert!(reading.can_reset_line());
+    assert_eq!(reading.reset_line(), Some("Document number 42871".len()));
+    assert!(reading.edited());
+    assert_eq!(reading.text[0], "Document number 42 871");
+    assert_eq!(reading.text[1], "Document number 42871");
+    assert!(reading.message().is_none());
+    assert_eq!(w.edits.history.len(), 2);
+    w.apply_reading();
+    assert_eq!(w.edits.history.len(), 3);
+    assert_eq!(
+        w.document.pages()[0].corrected_text().unwrap().text(),
+        "Document number 42 871"
+    );
+    assert!(
+        w.document.pages()[2].output_views()[0]
+            .corrected_text()
+            .is_none()
+    );
 }
 
 #[test]

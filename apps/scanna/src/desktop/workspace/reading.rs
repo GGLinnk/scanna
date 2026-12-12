@@ -1,6 +1,9 @@
 //! Keep text drafts independent of document changes until the operator applies them.
 
 mod apply;
+mod problem;
+
+use std::collections::BTreeSet;
 
 use super::{Operation, Workspace, layout};
 use eframe::egui;
@@ -18,10 +21,10 @@ pub(in crate::desktop) enum ReadingState {
 pub(in crate::desktop) struct Reading {
     reviews: Vec<TextReview>,
     settings: Recognition,
-    pub problem: Option<String>,
+    problem: Option<problem::Problem>,
     pub text: Vec<String>,
     pub index: usize,
-    pub edited: bool,
+    drafts: BTreeSet<usize>,
     pub visible: bool,
     pub state: ReadingState,
     pub id: egui::Id,
@@ -49,7 +52,7 @@ impl Reading {
             text,
             index: 0,
             visible: true,
-            edited: false,
+            drafts: BTreeSet::new(),
             state: ReadingState::Ready,
             // A new reading must not inherit the previous text editor's undo history.
             id: egui::Id::unique(("recognized-text", std::time::Instant::now())),
@@ -133,7 +136,7 @@ impl Workspace {
             return;
         }
         if let Some(reading) = &mut self.edits.reading
-            && reading.edited
+            && reading.edited()
             && reading.state != ReadingState::Confirm
         {
             reading.state = ReadingState::Confirm;
@@ -189,7 +192,7 @@ mod tests {
         reading.step(1);
         assert_eq!(reading.index, 1);
         reading.text[1] = "Corrected".into();
-        reading.edited = true;
+        reading.draft_changed();
         reading.visible = false;
         assert!(w.recognized_page().is_none());
         w.recognize(&ctx);
@@ -218,7 +221,7 @@ mod tests {
         let reading = w.edits.reading.as_ref().unwrap();
         assert!(reading.current(&w));
         assert_ne!(reading.id, original_id);
-        assert!(!reading.edited);
+        assert!(!reading.edited());
         assert_eq!(reading.index, 0);
         assert!(reading.text.iter().all(|text| text != "Corrected"));
     }

@@ -44,7 +44,7 @@ pub(super) fn show(workspace: &mut Workspace, parent: &egui::Ui) {
         action = content(ui, reading, source, idle);
     });
     if close {
-        if reading.edited || reading.busy() {
+        if reading.edited() || reading.busy() {
             reading.visible = false;
             if reading.state == ReadingState::Confirm {
                 reading.state = ReadingState::Ready;
@@ -113,16 +113,15 @@ fn feedback(reading: &Reading, source: Source) -> &str {
         ReadingState::Ready if source == Source::Empty => {
             "The document is empty. You can still copy this text."
         }
-        ReadingState::Ready if source == Source::Changed && reading.edited => {
+        ReadingState::Ready if source == Source::Changed && reading.edited() => {
             "Pages or settings changed. Edits are for copying only."
         }
         ReadingState::Ready if source == Source::Changed => {
             "Pages or settings changed. Press Alt+U to read again."
         }
-        ReadingState::Ready if reading.edited => reading
-            .problem
-            .as_deref()
-            .unwrap_or("Apply edits for text and searchable PDF exports (Alt+A)."),
+        ReadingState::Ready if reading.edited() => reading
+            .message()
+            .unwrap_or("Edit spelling or spacing. Apply to exports with Alt+A."),
         ReadingState::Ready if reading.applied() => {
             "Edits applied. Export as text or searchable PDF."
         }
@@ -133,12 +132,16 @@ fn feedback(reading: &Reading, source: Source) -> &str {
     }
 }
 
-fn content(ui: &mut egui::Ui, reading: &mut Reading, source: Source, idle: bool) -> Action {
-    if source == Source::Empty && reading.state == ReadingState::Confirm {
-        reading.state = ReadingState::Ready;
-    }
-    let enabled = idle && !reading.busy() && source != Source::Empty;
-    navigation(ui, reading);
+fn focus_text(ui: &egui::Ui, editor: egui::Id, span: std::ops::Range<usize>) {
+    use egui::text::{CCursor, CCursorRange};
+    ui.memory_mut(|memory| memory.request_focus(editor));
+    let mut state = egui::TextEdit::load_state(ui.ctx(), editor).unwrap_or_default();
+    let range = CCursorRange::two(CCursor::new(span.start), CCursor::new(span.end));
+    state.cursor.set_char_range(Some(range));
+    state.store(ui.ctx(), editor);
+}
+
+fn editor(ui: &mut egui::Ui, reading: &mut Reading, source: Source) {
     let height = (ui.available_height()
         - theme::CONTROL_HEIGHT
         - theme::FIELD_HEIGHT
@@ -150,31 +153,78 @@ fn content(ui: &mut egui::Ui, reading: &mut Reading, source: Source, idle: bool)
         .max_height(height)
         .auto_shrink([false, false])
         .show(ui, |ui| {
+            let focus = if source == Source::Current {
+                reading.take_focus()
+            } else {
+                None
+            };
             let editable = !reading.busy();
-            let edit = egui::TextEdit::multiline(&mut reading.text[reading.index])
-                .id(id.with("text"))
-                .desired_width(f32::INFINITY)
-                .desired_rows(1);
-            let response = ui
-                .add_enabled_ui(editable, |ui| {
-                    ui.add_sized([ui.available_width(), height], edit)
-                })
-                .inner;
-            if editable && shortcut(ui, Key::E) {
-                response.request_focus();
+            let editor = id.with("text");
+            if let Some(span) = &focus {
+                focus_text(ui, editor, span.clone());
             }
-            if response.changed() {
-                reading.edited = true;
-                reading.problem = None;
-                reading.state = ReadingState::Ready;
+            let edit = egui::TextEdit::multiline(&mut reading.text[reading.index])
+                .id(editor)
+                .desired_width(f32::INFINITY)
+                .desired_rows(1)
+                .min_size(egui::vec2(0., height));
+            let output = ui.add_enabled_ui(editable, |ui| edit.show(ui)).inner;
+            if let Some(span) = focus {
+                let position = output
+                    .galley
+                    .pos_from_cursor(egui::text::CCursor::new(span.start));
+                ui.scroll_to_rect(
+                    position.translate(output.galley_pos.to_vec2()),
+                    Some(egui::Align::Center),
+                );
+            }
+            if editable && shortcut(ui, Key::E) {
+                output.response.request_focus();
+            }
+            if output.response.changed() {
+                reading.draft_changed();
             }
         });
-    ui.horizontal(|ui| {
-        ui.set_height(theme::FIELD_HEIGHT);
-        let hint = feedback(reading, source);
-        ui.add(egui::Label::new(theme::muted(hint)).truncate())
-            .on_hover_text(hint);
-    });
+    let reset = ui
+        .horizontal(|ui| {
+            ui.set_height(theme::FIELD_HEIGHT);
+            let hint = feedback(reading, source);
+            let issue = source == Source::Current && reading.message().is_some();
+            let label = if issue {
+                egui::RichText::new(hint).color(theme::palette(ui.ctx()).error)
+            } else {
+                theme::muted(hint)
+            };
+            let text = egui::Label::new(label).truncate();
+            if issue && reading.can_reset_line() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let link = ui
+                        .link("Reset line")
+                        .on_hover_text("Restore just this line to its last reading (Alt+L)");
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.add(text).on_hover_text(hint);
+                    });
+                    link.clicked() || shortcut(ui, Key::L)
+                })
+                .inner
+            } else {
+                ui.add(text).on_hover_text(hint);
+                false
+            }
+        })
+        .inner;
+    if reset && let Some(end) = reading.reset_line() {
+        focus_text(ui, id.with("text"), end..end);
+    }
+}
+
+fn content(ui: &mut egui::Ui, reading: &mut Reading, source: Source, idle: bool) -> Action {
+    if source == Source::Empty && reading.state == ReadingState::Confirm {
+        reading.state = ReadingState::Ready;
+    }
+    let enabled = idle && !reading.busy() && source != Source::Empty;
+    navigation(ui, reading);
+    editor(ui, reading, source);
     let mut action = Action::None;
     ui.horizontal(|ui| {
         ui.set_height(theme::CONTROL_HEIGHT);
@@ -218,7 +268,7 @@ fn content(ui: &mut egui::Ui, reading: &mut Reading, source: Source, idle: bool)
         {
             ui.ctx().copy_text(reading.text[reading.index].clone());
         }
-        if source == Source::Current && reading.edited && (ui
+        if source == Source::Current && reading.edited() && (ui
             .add_enabled(enabled, theme::quiet("Apply edits"))
             .on_hover_text("Apply all edited pages to text and searchable PDF exports (Alt+A)")
             .clicked()
@@ -226,7 +276,7 @@ fn content(ui: &mut egui::Ui, reading: &mut Reading, source: Source, idle: bool)
             action = Action::Apply;
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if source == Source::Current && !reading.edited && reading.applied() {
+            if source == Source::Current && !reading.edited() && reading.applied() {
                 if ui.add_enabled(enabled, theme::quiet("Restore OCR"))
                     .on_hover_text("Read the selection without applied corrections (Alt+O). Undo in the main window.")
                     .clicked() || (enabled && shortcut(ui, Key::O)) {

@@ -49,7 +49,7 @@ impl Workspace {
             return;
         };
         if self.worker.is_some()
-            || !reading.edited
+            || !reading.edited()
             || !reading.current(self)
             || reading.busy()
             || reading.state == ReadingState::Confirm
@@ -60,9 +60,7 @@ impl Workspace {
             Ok(correction) => correction,
             Err((index, reason)) => {
                 if let Some(reading) = &mut self.edits.reading {
-                    reading.state = ReadingState::Ready;
-                    reading.index = index;
-                    reading.problem = Some(format!("Page {}. {reason}", index + 1));
+                    reading.report(index, reason);
                 }
                 return;
             }
@@ -81,7 +79,7 @@ impl Workspace {
                 .iter()
                 .map(|review| review.layer().text())
                 .collect();
-            reading.edited = false;
+            reading.drafts.clear();
             reading.state = ReadingState::Ready;
             reading.problem = None;
         }
@@ -92,7 +90,7 @@ impl Workspace {
             return;
         };
         if self.worker.is_some()
-            || reading.edited
+            || reading.edited()
             || !reading.applied()
             || reading.busy()
             || !reading.current(self)

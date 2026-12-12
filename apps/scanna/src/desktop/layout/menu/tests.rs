@@ -57,7 +57,7 @@ fn the_read_shortcut_reopens_edits_after_the_last_source_is_removed() {
     w.finish_pending_for_test(&ctx);
     let reading = w.edits.reading.as_mut().unwrap();
     reading.text[0] = "Corrected number".into();
-    reading.edited = true;
+    reading.draft_changed();
     reading.visible = false;
     w.remove(&ctx);
     assert!(w.document.page().is_none());
