@@ -1,5 +1,34 @@
 use scanna::{Cleanup, ExportFormat, LocalOcr, Page};
 const SAMPLE: &[u8] = include_bytes!("../assets/sample.png");
+const PRINTED_LINES: &str =
+    "Scanna Library\nDocument number 42871\nPaper and light\nThe quick brown fox";
+
+#[test]
+fn duplex_face_marks_do_not_add_text_after_extending_a_sheet() {
+    use scanna::{ScanArea, ScanPreview, Scanner, scanner};
+    let device = Scanner::sample();
+    let source = scanner::sources(&device)
+        .unwrap()
+        .into_iter()
+        .find(|source| source.id == "duplex")
+        .unwrap();
+    let mut scan = source.request(&device, source.defaults(), false).unwrap();
+    scan.page_limit = Some(2);
+    scan.area = Some(ScanArea {
+        left: 12.7,
+        width: 148.,
+        ..ScanArea::FULL
+    });
+    let result = scanner::acquire(scan, Default::default(), ScanPreview::new(|_| {})).unwrap();
+    assert!(result.issue.is_none());
+    assert_eq!(result.batch.pages.len(), 2);
+    let engine = LocalOcr::new().unwrap();
+    for page in &result.batch.pages {
+        assert_eq!(page.dimensions(), [874, 820]);
+        let text = engine.read(page).unwrap();
+        assert_eq!(text.text(), PRINTED_LINES);
+    }
+}
 
 #[test]
 fn cropped_sideways_text_matches_the_printed_lines_and_pdf_layer() {
@@ -10,10 +39,7 @@ fn cropped_sideways_text_matches_the_printed_lines_and_pdf_layer() {
     let engine = LocalOcr::new().unwrap();
     let layer = engine.read(&page).unwrap();
     assert_eq!(layer.turns, 3);
-    assert_eq!(
-        layer.text(),
-        "Scanna Library\nDocument number 42871\nPaper and light\nThe quick brown fox"
-    );
+    assert_eq!(layer.text(), PRINTED_LINES);
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("letter.pdf");
     ExportFormat::SearchablePdf.write(&[page], &path).unwrap();
