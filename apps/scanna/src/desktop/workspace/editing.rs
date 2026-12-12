@@ -21,6 +21,7 @@ pub(in crate::desktop) struct Edits {
     pub marked: BTreeSet<usize>,
     range_anchor: Option<usize>,
     pub page_list: Option<String>,
+    pub group_finder: Option<crate::desktop::layout::GroupFinder>,
     pub group_name: String,
     pub group_target: Option<GroupTarget>,
     pub text: Option<String>,
@@ -157,15 +158,16 @@ impl Workspace {
         true
     }
 
-    pub(in crate::desktop) fn select_group(&mut self, name: &str, ctx: &egui::Context) {
-        let indices: BTreeSet<_> = self
-            .document
-            .pages()
-            .iter()
-            .enumerate()
-            .filter_map(|(i, page)| (page.group() == Some(name)).then_some(i))
-            .collect();
-        self.select_indices(indices, ctx);
+    pub(in crate::desktop) fn select_group(&mut self, name: &str, ctx: &egui::Context) -> bool {
+        let pages = self.document.pages();
+        let Some(selection) = PageSelection::for_group(pages, name) else {
+            return false;
+        };
+        let Ok(indices) = selection.indices(pages) else {
+            return false;
+        };
+        self.select_indices(indices.collect(), ctx);
+        true
     }
 
     pub(in crate::desktop) fn select_indices(

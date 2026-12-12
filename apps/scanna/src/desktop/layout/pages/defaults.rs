@@ -1,3 +1,7 @@
+pub(super) const FINDER_WINDOW: &str = "Select group";
+pub(super) const FINDER_SIZE: [f32; 2] = [440., 360.];
+pub(super) const QUICK_GROUPS: usize = 4;
+pub(super) const GROUP_MENU_WIDTH: f32 = 252.;
 pub(super) const GROUP_WINDOW: &str = "Group pages";
 pub(super) const GROUP_SIZE: [f32; 2] = [424., 214.];
 pub(super) const MOVE_WINDOW: &str = "Move pages";

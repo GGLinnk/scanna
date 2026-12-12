@@ -7,6 +7,21 @@ use scanna::GroupTarget;
 mod tests;
 
 impl Workspace {
+    pub(in crate::desktop::layout) fn can_ungroup(&self) -> bool {
+        self.indices().into_iter().any(|index| {
+            self.document
+                .pages()
+                .get(index)
+                .is_some_and(|page| page.group().is_some())
+        })
+    }
+
+    pub(in crate::desktop::layout) fn ungroup(&mut self) {
+        if let Some(target) = self.capture_group() {
+            self.group_pages(&target, "");
+        }
+    }
+
     pub(super) fn capture_group(&self) -> Option<GroupTarget> {
         GroupTarget::capture(&self.document, &self.group_selection()?).ok()
     }

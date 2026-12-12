@@ -15,6 +15,8 @@ pub(super) enum Command {
     Redo,
     SelectAll,
     SelectPages,
+    SelectGroup,
+    Ungroup,
     ExtendBack,
     ExtendForward,
     Clear,
@@ -71,6 +73,7 @@ impl Command {
             Redo => (shift, Key::Z),
             SelectAll => (command, Key::A),
             SelectPages => (shift, Key::A),
+            SelectGroup => (command, Key::J),
             ExtendBack => (Modifiers::SHIFT, Key::ArrowLeft),
             ExtendForward => (Modifiers::SHIFT, Key::ArrowRight),
             Clear => (command, Key::D),
@@ -101,7 +104,7 @@ impl Command {
             Previous => (plain, Key::PageUp),
             Insert => (command, Key::I),
             Rescan => (shift, Key::K),
-            Network | Sample | Appearance(_) => return None,
+            Network | Sample | Ungroup | Appearance(_) => return None,
         };
         Some(KeyboardShortcut::new(mods, key))
     }
@@ -123,6 +126,8 @@ impl Command {
         match self {
             Export | ExportGroups | Protect | Print | Remove | Left | Right | Read | Analyze
             | Page | Group | SelectAll | SelectPages => has,
+            SelectGroup => w.document.pages().iter().any(|page| page.group().is_some()),
+            Ungroup => w.can_ungroup(),
             SaveToProfile => has && scanner.options.output.can_save(),
             Earlier => w.can_move(scanna::PageMove::Earlier),
             Later => w.can_move(scanna::PageMove::Later),
@@ -182,6 +187,8 @@ impl Command {
             Redo => w.redo(ctx),
             SelectAll => w.select_all(),
             SelectPages => w.open_page_selection(ctx),
+            SelectGroup => w.open_group_finder(ctx),
+            Ungroup => w.ungroup(),
             Clear => w.clear_selection(),
             Group => w.open_group(ctx),
             Remove => w.remove(ctx),

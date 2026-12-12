@@ -4,6 +4,9 @@ use crate::desktop::{Workspace, theme};
 
 mod defaults;
 mod drag;
+mod finder;
+pub(in crate::desktop) use finder::GroupFinder;
+pub(super) use finder::show as finder;
 mod grouping;
 mod placement;
 pub(in crate::desktop) use placement::MoveDraft;
@@ -188,20 +191,11 @@ fn groups(workspace: &mut Workspace, ui: &mut egui::Ui) {
             workspace.open_group(ui.ctx());
             ui.close();
         }
-        let can_ungroup = workspace.indices().into_iter().any(|index| {
-            workspace
-                .document
-                .pages()
-                .get(index)
-                .is_some_and(|page| page.group().is_some())
-        });
         if ui
-            .add_enabled(can_ungroup, egui::Button::new("Ungroup"))
+            .add_enabled(workspace.can_ungroup(), egui::Button::new("Ungroup"))
             .clicked()
         {
-            if let Some(target) = workspace.capture_group() {
-                workspace.group_pages(&target, "");
-            }
+            workspace.ungroup();
             ui.close();
         }
         if ui.button("Select all").clicked() {
@@ -226,18 +220,24 @@ fn groups(workspace: &mut Workspace, ui: &mut egui::Ui) {
             workspace.clear_selection();
             ui.close();
         }
-        let names: Vec<_> = workspace
-            .document
-            .groups()
-            .into_iter()
-            .map(str::to_owned)
-            .collect();
-        if !names.is_empty() {
-            theme::separate_sections(ui);
-            ui.label(theme::muted("Document groups"));
+        let names = workspace.document.groups();
+        if names.is_empty() {
+            return;
         }
-        for name in names {
-            if ui.button(&name).clicked() {
+        theme::separate_sections(ui);
+        if ui.button("Select group…").clicked() {
+            workspace.open_group_finder(ui.ctx());
+            ui.close();
+            return;
+        }
+        if names.len() <= QUICK_GROUPS {
+            ui.set_max_width(GROUP_MENU_WIDTH);
+            let name = names.into_iter().find(|name| {
+                ui.add(egui::Button::new(*name).truncate())
+                    .on_hover_text(*name)
+                    .clicked()
+            });
+            if let Some(name) = name.map(str::to_owned) {
                 workspace.select_group(&name, ui.ctx());
                 ui.close();
             }
