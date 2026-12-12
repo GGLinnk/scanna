@@ -171,6 +171,37 @@ impl LocalOcr {
         self.read_rendered(page.active_view(), None)
     }
 
+    /// Reads one text layer per output area in document order, including empty layers.
+    ///
+    /// Each layer describes its own crop in upright coordinates.
+    /// The iterator processes the next view on demand.
+    ///
+    /// # Errors
+    ///
+    /// A failed render or recognition returns an error at the affected view.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use scanna::{AreaIndex, OcrProvider, Page, Recognition};
+    ///
+    /// let mut page = Page::from_image(image::DynamicImage::new_luma8(100, 40), "Book".into())?;
+    /// page.set_areas(&Page::BOOK_SPREAD, AreaIndex(1))?;
+    /// let reader = Recognition { provider: OcrProvider::Block, ..Default::default() }.engine()?;
+    /// let layers = reader.read_views(&[page]).collect::<Result<Vec<_>, _>>()?;
+    /// assert_eq!(layers.len(), 2);
+    /// # Ok::<(), scanna::DocumentError>(())
+    /// ```
+    pub fn read_views<'a>(
+        &'a self,
+        pages: &'a [Page],
+    ) -> impl Iterator<Item = Result<TextLayer, DocumentError>> + 'a {
+        pages
+            .iter()
+            .flat_map(Page::output_views)
+            .map(|view| self.read(view))
+    }
+
     pub(in crate::document) fn read_rendered(
         &self,
         page: &Page,
