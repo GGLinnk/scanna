@@ -141,3 +141,44 @@ fn invalid_or_reordered_corrections_never_replace_a_document() {
     let conflict = run(root, &["read", "letter.png", "--json", "--review"], b"");
     assert!(!conflict.status.success() && conflict.stdout.is_empty());
 }
+
+#[test]
+fn spacing_corrections_survive_export_and_an_ambiguous_revision_preserves_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut records = review(root);
+    let revised = records[0]["text"]
+        .as_str()
+        .unwrap()
+        .replace("Scanna", "Scan na")
+        .replace("Document number 42871", "Documentnumber 90210")
+        .replace("quick brown", "quickb rown");
+    records[0]["text"] = revised.clone().into();
+    save(root, &records);
+    let args = [
+        "convert",
+        "letter.png",
+        "--book-spread",
+        "--rotate",
+        "90",
+        "--ocr-edits",
+        "edits.jsonl",
+        "--ocr",
+        "-o",
+        "spacing.pdf",
+    ];
+    success(root, &args, b"");
+    let path = root.join("spacing.pdf");
+    let pdf = lopdf::Document::load(&path).unwrap();
+    let first = pdf.extract_text(&[1]).unwrap();
+    assert!(first.contains("Documentnumber") && first.contains("90210"));
+    assert!(first.contains("quickb") && first.contains("rown"));
+    assert!(pdf.extract_text(&[2]).unwrap().trim().is_empty());
+    let saved = fs::read(&path).unwrap();
+    records[0]["text"] = revised.replace("quickb rown", "new").into();
+    save(root, &records);
+    let rejected = run(root, &args, b"");
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("Line 4."));
+    assert_eq!(fs::read(path).unwrap(), saved);
+}
