@@ -1,6 +1,6 @@
 use super::super::{Workspace, review::Review};
 use super::{Browser, FileMode};
-use crate::desktop::theme;
+use crate::desktop::{layout, theme};
 use eframe::egui::{self, Key, Modifiers, RichText};
 use std::path::PathBuf;
 
@@ -138,8 +138,12 @@ impl Browser {
             .auto_shrink([false, false])
             .id_salt(&self.directory);
         if scroll && let Some(row) = self.current {
-            let stride = row_height + ui.spacing().item_spacing.y;
-            area = area.vertical_scroll_offset((row as f32 * stride - height * 0.5).max(0.));
+            area = area.vertical_scroll_offset(layout::centered_row_offset(
+                row,
+                self.visible.len(),
+                height,
+                ui.spacing().item_spacing.y,
+            ));
         }
         if self.pending.is_some() || self.visible.is_empty() {
             ui.allocate_ui(egui::vec2(ui.available_width(), height), |ui| {

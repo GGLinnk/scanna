@@ -122,10 +122,12 @@ impl GroupFinder {
                 .auto_shrink([false, false])
                 .max_height(height);
             if scroll && let Some(index) = *row {
-                let stride = theme::FIELD_HEIGHT + ui.spacing().item_spacing.y;
-                list = list.vertical_scroll_offset(
-                    (index as f32 * stride - (height - stride) * 0.5).max(0.),
-                );
+                list = list.vertical_scroll_offset(layout::centered_row_offset(
+                    index,
+                    matches.len(),
+                    height,
+                    ui.spacing().item_spacing.y,
+                ));
             }
             list.show_rows(ui, theme::FIELD_HEIGHT, matches.len(), |ui, range| {
                 for index in range {

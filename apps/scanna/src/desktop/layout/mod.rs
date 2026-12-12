@@ -35,6 +35,21 @@ pub(in crate::desktop) fn popup_open(ctx: &egui::Context) -> bool {
     egui::Popup::is_any_open(ctx) || ctx.any_popup_open()
 }
 
+pub(super) fn alt_shortcut(ui: &egui::Ui, key: egui::Key) -> bool {
+    ui.is_enabled()
+        && !popup_open(ui.ctx())
+        && ui.input_mut(|input| input.consume_key(egui::Modifiers::ALT, key))
+}
+
+// Center the selected row when possible. Asking for an offset past the last
+// full viewport triggers the scroll area's overscroll animation on every End.
+fn centered_row_offset(row: usize, count: usize, height: f32, spacing: f32) -> f32 {
+    let stride = theme::FIELD_HEIGHT + spacing;
+    let limit = (count as f32 * stride - spacing - height).max(0.);
+    let middle = f32::midpoint(0., height - theme::FIELD_HEIGHT);
+    (row as f32 * stride - middle).clamp(0., limit)
+}
+
 // A bottom panel starts at its previous height. Reflow once when its contents change height.
 fn bottom_panel(ui: &mut egui::Ui, panel: egui::Panel, draw: impl FnOnce(&mut egui::Ui)) {
     let edge = ui.available_rect_before_wrap().bottom();

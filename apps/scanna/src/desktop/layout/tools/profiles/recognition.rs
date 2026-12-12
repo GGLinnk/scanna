@@ -1,15 +1,9 @@
 //! Choose one local reader and keep the profile's language editable across machines.
 
 use super::{FileMode, Operation, Workspace, defaults::*, quality, theme};
-use crate::desktop::workspace::Languages;
+use crate::desktop::{layout::alt_shortcut, workspace::Languages};
 use eframe::egui::{self, Key, Modifiers, Ui};
 use scanna::{OcrProvider, Recognition, SystemOcr};
-
-fn shortcut(ui: &Ui, key: Key) -> bool {
-    ui.is_enabled()
-        && !crate::desktop::layout::popup_open(ui.ctx())
-        && ui.input_mut(|input| input.consume_key(Modifiers::ALT, key))
-}
 
 fn name(provider: OcrProvider) -> &'static str {
     match provider {
@@ -127,7 +121,7 @@ fn language(ui: &mut Ui, reader: &mut Recognition, catalog: &mut Languages) {
     if !external {
         catalog.refresh(ui.ctx());
     }
-    let focus = shortcut(ui, Key::L);
+    let focus = alt_shortcut(ui, Key::L);
     theme::action_row(ui, |ui| {
         let title = label(ui, "Language");
         let field = ui
@@ -193,11 +187,11 @@ pub(super) fn show(w: &mut Workspace, ui: &mut Ui, focus_reader: bool) {
     let settings = &mut w.scanner.options.export;
     let reader = &mut settings.recognition;
     let previous = reader.provider;
-    let mut use_pack = shortcut(ui, Key::I);
+    let mut use_pack = alt_shortcut(ui, Key::I);
     let mut choose = false;
-    if shortcut(ui, Key::A) {
+    if alt_shortcut(ui, Key::A) {
         reader.provider = OcrProvider::Automatic;
-    } else if shortcut(ui, Key::B) {
+    } else if alt_shortcut(ui, Key::B) {
         reader.provider = OcrProvider::Bundled;
     }
     theme::action_row(ui, |ui| {

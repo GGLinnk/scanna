@@ -745,3 +745,17 @@ fn the_split_action_stays_with_its_crop_controls_in_a_compact_window() {
         }
     }
 }
+
+#[test]
+fn keyboard_scrolling_stays_inside_the_first_and_last_file_or_group() {
+    let spacing = 6.;
+    let stride = theme::FIELD_HEIGHT + spacing;
+    let viewport = 5. * stride - spacing;
+    let offset = |index, count| super::centered_row_offset(index, count, viewport, spacing);
+    assert_eq!(offset(0, 0), 0.);
+    assert_eq!(offset(1, 2), 0.);
+    assert_eq!(offset(0, 240), 0.);
+    assert_eq!(offset(15, 240), 13. * stride);
+    assert_eq!(offset(238, 240), 235. * stride);
+    assert_eq!(offset(239, 240), 235. * stride);
+}
