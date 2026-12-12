@@ -147,3 +147,22 @@ fn every_single_image_encoder_reopens() {
         assert_eq!(image::image_dimensions(&path).unwrap(), (160, 80));
     }
 }
+
+#[test]
+fn clipped_unicode_titles_keep_a_unique_counter() {
+    let dir = tempfile::tempdir().unwrap();
+    let plan = OutputPlan {
+        directory: dir.path().to_owned(),
+        template: "{title} {counter}".into(),
+        automatic: true,
+    };
+    let title = "東京 🗂".repeat(90);
+    let a = plan.stem(&[], &title, 1);
+    let b = plan.stem(&[], &title, 2);
+    assert_ne!(a, b);
+    let paths = plan
+        .save(&[sheet(), sheet()], ExportFormat::Png, &title)
+        .unwrap();
+    assert_eq!(paths[0], dir.path().join(format!("{a}.png")));
+    assert_eq!(paths[1], dir.path().join(format!("{b}.png")));
+}
