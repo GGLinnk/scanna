@@ -81,6 +81,42 @@ fn flatbed_and_feeder_use_real_sane_calls_without_a_physical_scanner() {
 
 #[test]
 #[ignore = "Requires libsane and the SANE test backend"]
+fn the_far_edge_keeps_the_fractional_limit_of_each_sane_axis() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("dll.conf"), b"test\n").unwrap();
+    fs::write(
+        root.join("test.conf"),
+        b"geometry_max 182.5\ngeometry_quant 0.5\n",
+    )
+    .unwrap();
+    for (name, axis, pixels, width, height) in [
+        ("width.png", "--scan-width", "500", 500, 1750),
+        ("height.png", "--scan-height", "25mm", 1800, 250),
+    ] {
+        capture(
+            root,
+            &[
+                "--scan-area",
+                "2.5,7.5,max,max",
+                "--dpi",
+                "254",
+                axis,
+                pixels,
+                "-o",
+                name,
+            ],
+        );
+        let (w, h) = image::image_dimensions(root.join(name)).unwrap();
+        assert!(
+            w.abs_diff(width) <= 1 && h.abs_diff(height) <= 1,
+            "{name} {w} × {h}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "Requires libsane and the SANE test backend"]
 fn one_bit_color_matches_separate_planes_across_scanline_padding() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
