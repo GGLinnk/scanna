@@ -200,3 +200,55 @@ fn the_timer_accepts_both_the_accelerator_and_the_scan_menu() {
     workspace.end_series(&context);
     assert!(!Timer.enabled(&workspace));
 }
+
+#[test]
+fn tone_curve_and_apply_use_the_same_selection_from_the_menu_and_the_keyboard() {
+    use crate::desktop::worker::Outcome;
+    use std::time::{Duration, Instant};
+
+    let shortcut = Modifiers::COMMAND | Modifiers::CTRL | Modifiers::SHIFT;
+    for menu in [true, false] {
+        let ctx = egui::Context::default();
+        let mut w = Workspace::empty();
+        assert!(!Apply.enabled(&w));
+        let source = image::DynamicImage::new_luma16(9, 3);
+        let page = scanna::Page::from_image(source, "Scan".into()).unwrap();
+        w.document.append(vec![page.clone(), page.clone(), page]);
+        assert!(!Apply.enabled(&w));
+        let invoke = |w: &mut Workspace, key: Key, letter: Key| {
+            if menu {
+                send(w, &ctx, Modifiers::ALT, Some(Key::P));
+                send(w, &ctx, Modifiers::NONE, Some(letter));
+            } else {
+                send(w, &ctx, shortcut, Some(key));
+            }
+        };
+        invoke(&mut w, Key::E, Key::C);
+        assert!(w.edits.adjusting && w.edits.focus_curve && !w.menu.active());
+        w.edits.marked = [0, 2].into();
+        w.scanner.options.cleanup.brightness = 1;
+        assert!(Apply.enabled(&w));
+        invoke(&mut w, Key::Enter, Key::Y);
+        assert!(!Apply.enabled(&w));
+        let mut worker = w.worker.take().unwrap();
+        let end = Instant::now() + Duration::from_secs(8);
+        let result = loop {
+            if let Some(result) = worker.poll() {
+                break result;
+            }
+            assert!(Instant::now() < end, "Adjustment timed out");
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        let Outcome::Adjusted(changes) = result else {
+            panic!("Expected adjusted pages")
+        };
+        let changes = changes.unwrap();
+        assert_eq!(changes.len(), 2);
+        for ((index, page), expected) in changes.into_iter().zip([0, 2]) {
+            assert_eq!(index, expected);
+            let page = page.unwrap();
+            assert_eq!(page.bits_per_channel(), 16);
+            assert_eq!(page.render().unwrap().as_luma16().unwrap()[(0, 0)][0], 257);
+        }
+    }
+}

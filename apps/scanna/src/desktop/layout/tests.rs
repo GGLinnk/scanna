@@ -390,3 +390,46 @@ fn a_compact_series_keeps_pause_resume_and_both_scan_actions_visible() {
         }
     }
 }
+
+#[test]
+fn adjustments_keep_the_current_depth_centered_and_the_numeric_limits_readable() {
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            let ctx = egui::Context::default();
+            ctx.set_theme(appearance);
+            theme::configure(&ctx);
+            let mut workspace = Workspace::empty();
+            workspace.edits.adjusting = true;
+            workspace.scanner.options.cleanup.brightness = -255;
+            workspace.scanner.options.cleanup.contrast = -100;
+            let source = [
+                image::DynamicImage::new_luma16(80, 60),
+                image::DynamicImage::new_rgb8(80, 60),
+            ];
+            workspace.document.append(
+                source
+                    .into_iter()
+                    .map(|pixels| Page::from_image(pixels, "Scan".into()).unwrap())
+                    .collect(),
+            );
+            for (index, label) in ["16-bit page", "8-bit page"].into_iter().enumerate() {
+                workspace.select(index, &ctx);
+                render_at(&mut workspace, &ctx, vec![], scale);
+                let items = render_at(&mut workspace, &ctx, vec![], scale);
+                let title = items["Color treatment"];
+                let depth = items[label];
+                assert!(depth.left() > title.right());
+                assert!((title.center().y - depth.center().y).abs() <= 1.);
+                let low = items["-255"];
+                let number = items["-100"];
+                let unit = items["%"];
+                assert!((number.center().y - unit.center().y).abs() <= 1.);
+                assert!((number.right() - unit.left()).abs() <= 1.);
+                let percent = number.union(unit);
+                assert!(low.top() > items["Brightness"].bottom());
+                assert!(percent.top() > items["Contrast"].bottom());
+                assert!((low.center().x - percent.center().x).abs() <= 1.);
+            }
+        }
+    }
+}
