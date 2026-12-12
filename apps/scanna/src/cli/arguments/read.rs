@@ -6,6 +6,22 @@ use std::path::PathBuf;
 pub(crate) struct ReadArgs {
     #[arg(env = "SCANNA_READ_IMAGES", hide_env_values = true, required = true)]
     pub images: Vec<PathBuf>,
+    /// Assign one group to each imported page before selection. Repeat in input order.
+    #[arg(
+        long,
+        env = "SCANNA_READ_INPUT_GROUP",
+        hide_env_values = true,
+        value_name = "NAME"
+    )]
+    pub input_group: Vec<String>,
+    /// Select a TIFF or assigned group within the requested pages and sides.
+    #[arg(
+        long,
+        env = "SCANNA_READ_SELECT_GROUP",
+        hide_env_values = true,
+        value_name = "NAME"
+    )]
+    pub select_group: Option<String>,
     /// Read these original input pages in document order.
     #[arg(
         long,

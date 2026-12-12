@@ -201,8 +201,22 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             println!("{}", profile_path(config)?.display());
             Ok(())
         }
+        Some(Command::Groups { images }) => {
+            let mut names = Vec::new();
+            for path in images {
+                let _ = ImportBatch::visit_path(&path, |page| {
+                    names.push(page.group().map(str::to_owned));
+                    std::ops::ControlFlow::<()>::Continue(())
+                })
+                .with_context(|| path.display().to_string())?;
+            }
+            println!("{}", serde_json::to_string(&names)?);
+            Ok(())
+        }
         Some(Command::Read(arguments::ReadArgs {
             images,
+            input_group,
+            select_group,
             select_pages,
             select_side,
             rotate_selected_backs,
@@ -228,7 +242,13 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 skip_blank_backs,
                 skip_selected_blank_backs,
             )?;
-            select_views(&mut pages, select_pages, select_side)?;
+            select_views(
+                &mut pages,
+                select_pages,
+                select_side,
+                input_group,
+                select_group,
+            )?;
             skipped.remove(&mut pages)?;
             let profile = ScanProfile {
                 regions: if book_spread {
@@ -344,21 +364,14 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 options.skip_blank_backs,
                 skip_selected_blank_backs,
             )?;
-            if !input_group.is_empty() {
-                if input_group.len() != pages.len() {
-                    bail!("Supply one --input-group per imported page");
-                }
-                for (page, group) in pages.iter_mut().zip(input_group) {
-                    page.set_group(&group);
-                }
-                profile.batch.per_group = true;
-            }
-            select_views(&mut pages, select_pages, select_side)?;
-            if let Some(name) = select_group {
-                scanna::PageSelection::for_group(&pages, &name)
-                    .context("No input page in the selection belongs to this group")?
-                    .retain(&mut pages)?;
-            }
+            profile.batch.per_group |= !input_group.is_empty();
+            select_views(
+                &mut pages,
+                select_pages,
+                select_side,
+                input_group,
+                select_group,
+            )?;
             if let (Some(selection), Some(movement)) = (move_pages, move_to) {
                 selection.reorder(&mut pages, movement)?;
             }
@@ -421,10 +434,10 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 back: back_side(options.rotate_backs),
                 skip_blank_backs: options.skip_blank_backs,
                 progress: progress.then(capture::Progress::start).transpose()?,
-                group_controls: profile.batch.per_group
-                    && options.groups.is_empty()
-                    && options.output.is_none()
-                    && options.print_to.is_none(),
+                group_controls: options.groups.is_empty()
+                    && options.print_to.is_none()
+                    && (options.keep_tiff_groups
+                        || (profile.batch.per_group && options.output.is_none())),
                 device,
                 source,
                 dpi,
@@ -508,19 +521,35 @@ fn select_views(
     pages: &mut Vec<Page>,
     selection: Option<scanna::PageSelection>,
     side: Option<scanna::SheetSide>,
+    input_group: Vec<String>,
+    select_group: Option<String>,
 ) -> Result<()> {
-    let mut selection = match selection {
-        Some(choice) => choice,
-        None if side.is_some() => scanna::PageSelection::all(pages)?,
-        None => return Ok(()),
-    };
-    if let Some(side) = side {
-        selection.record_sides(pages)?;
-        selection = selection
-            .for_side(pages, side)?
-            .context("No matching sides in this selection")?;
+    if !input_group.is_empty() {
+        if input_group.len() != pages.len() {
+            bail!("Supply one --input-group per imported page");
+        }
+        for (page, group) in pages.iter_mut().zip(input_group) {
+            page.set_group(&group);
+        }
     }
-    selection.retain(pages)?;
+    if selection.is_some() || side.is_some() {
+        let mut selection = match selection {
+            Some(choice) => choice,
+            None => scanna::PageSelection::all(pages)?,
+        };
+        if let Some(side) = side {
+            selection.record_sides(pages)?;
+            selection = selection
+                .for_side(pages, side)?
+                .context("No matching sides in this selection")?;
+        }
+        selection.retain(pages)?;
+    }
+    if let Some(name) = select_group {
+        scanna::PageSelection::for_group(pages, &name)
+            .context("No input page in the selection belongs to this group")?
+            .retain(pages)?;
+    }
     Ok(())
 }
 
@@ -621,7 +650,13 @@ impl Options {
             profile.output.template.clone_from(template);
         }
         self.model.configure(&mut profile, self.name.is_some());
-        if self.split_by_group || !self.groups.is_empty() {
+        if !self.groups.is_empty()
+            && self.folder.is_none()
+            && !(self.output.is_some() && self.keep_tiff_groups)
+        {
+            bail!("--groups requires --folder or a TIFF file with --keep-tiff-groups");
+        }
+        if self.split_by_group || (!self.groups.is_empty() && self.folder.is_some()) {
             profile.batch.per_group = true;
         }
         if let Some(max) = self.max_pages {
@@ -635,6 +670,12 @@ impl Options {
                 .batch
                 .copies
                 .push(ExportFormat::from_path(Path::new(&format!("scan.{ext}")))?);
+        }
+        let writes_tiff = profile.format == ExportFormat::Tiff
+            || (self.output.is_none() && profile.batch.copies.contains(&ExportFormat::Tiff));
+        if self.keep_tiff_groups && (self.print_to.is_some() || self.print_preview || !writes_tiff)
+        {
+            bail!("--keep-tiff-groups requires TIFF output or a TIFF copy");
         }
         if self.ocr {
             if !matches!(

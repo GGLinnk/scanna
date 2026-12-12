@@ -32,12 +32,11 @@ pub(crate) struct ConvertArgs {
         value_name = "NAME"
     )]
     pub input_group: Vec<String>,
-    /// Keep a named input group after any page number filter.
+    /// Select a TIFF or assigned group within the requested pages and sides.
     #[arg(
         long,
         env = "SCANNA_SELECT_GROUP",
         hide_env_values = true,
-        requires = "input_group",
         value_name = "NAME"
     )]
     pub select_group: Option<String>,

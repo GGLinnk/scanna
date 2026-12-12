@@ -63,6 +63,39 @@ impl Options {
             capture,
             Some(capture::Completion::Stopped | capture::Completion::Failed(_))
         );
+        if !self.groups.is_empty() {
+            if self.groups.len() < pages.len() || (!partial && self.groups.len() != pages.len()) {
+                // Imports can be read again. A scanner may already have fed the entire stack.
+                if capture.is_some() {
+                    let paths = if let Some(path) = &self.output {
+                        let mut encoding = profile.export.clone();
+                        encoding.after_save = None;
+                        profile
+                            .format
+                            .write_recovered(pages, path, &encoding, password)
+                            .map(|saved| vec![saved])
+                    } else {
+                        profile.recover_ungrouped(pages, password)
+                    }
+                    .context("Cannot match the group names or save the completed scans")?;
+                    for path in paths {
+                        super::diagnostic(format_args!(
+                            "Recovered without groups at {}",
+                            path.display()
+                        ));
+                    }
+                }
+                bail!("Supply one group name per output page");
+            }
+            for (page, name) in pages.iter_mut().zip(&self.groups) {
+                page.set_group(name);
+            }
+        }
+        if self.keep_tiff_groups {
+            for page in pages.iter_mut() {
+                page.include_group_in_tiff(true);
+            }
+        }
         if let Some(path) = &self.output {
             if partial {
                 let saved = profile
@@ -86,27 +119,6 @@ impl Options {
                     .with_context(|| path.display().to_string())?;
             }
         } else {
-            if !self.groups.is_empty() {
-                if self.groups.len() < pages.len() || (!partial && self.groups.len() != pages.len())
-                {
-                    // Imports can be read again. A scanner may already have fed the entire stack.
-                    if capture.is_some() {
-                        let paths = profile
-                            .recover_ungrouped(pages, password)
-                            .context("Cannot match the group names or save the completed scans")?;
-                        for path in paths {
-                            super::diagnostic(format_args!(
-                                "Recovered without groups at {}",
-                                path.display()
-                            ));
-                        }
-                    }
-                    bail!("Supply one group name per output page");
-                }
-                for (page, name) in pages.iter_mut().zip(&self.groups) {
-                    page.set_group(name);
-                }
-            }
             let name = self.profile.as_deref().unwrap_or("Default");
             let saved = match password {
                 Some(password) => profile.save_batch_protected(pages, name, password)?,

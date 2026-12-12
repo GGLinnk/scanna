@@ -175,6 +175,11 @@ pub(crate) enum Command {
     Read(ReadArgs),
     /// Analyze one local image with a trusted ONNX image model.
     Onnx(OnnxArgs),
+    /// Print group names as a JSON array in input order, using null for ungrouped pages.
+    Groups {
+        #[arg(env = "SCANNA_GROUP_IMAGES", hide_env_values = true, required = true)]
+        images: Vec<PathBuf>,
+    },
     /// Process local images in the specified order.
     Convert(ConvertArgs),
 }
@@ -342,6 +347,18 @@ pub(crate) struct Options {
     /// Filename template for folder output.
     #[arg(env = "SCANNA_NAME", hide_env_values = true, long, requires = "folder")]
     pub name: Option<String>,
+    /// Include readable group names in TIFF output for this job.
+    #[arg(
+        env = "SCANNA_KEEP_TIFF_GROUPS",
+        hide_env_values = true,
+        long,
+        action = clap::ArgAction::Set,
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "true",
+        default_value_t = false
+    )]
+    pub keep_tiff_groups: bool,
     /// Save a separate document for each group in the output folder.
     #[arg(
         env = "SCANNA_SPLIT_BY_GROUP",
@@ -350,14 +367,13 @@ pub(crate) struct Options {
         conflicts_with_all = ["output", "print_to", "groups"]
     )]
     pub split_by_group: bool,
-    /// Give each output page a group in page order and export by group.
+    /// Assign groups in output order for folder export or a TIFF with --keep-tiff-groups.
     #[arg(
         env = "SCANNA_GROUPS",
         hide_env_values = true,
         long,
         value_delimiter = ',',
-        conflicts_with = "group",
-        requires = "folder"
+        conflicts_with = "group"
     )]
     pub groups: Vec<String>,
     /// Limit pages per multipage output file. Zero disables the limit.
