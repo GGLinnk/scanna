@@ -479,9 +479,19 @@ pub(crate) struct Options {
         env = "SCANNA_PASSWORD_STDIN",
         hide_env_values = true,
         long,
-        requires = "output"
+        conflicts_with_all = ["password_file", "print_to"]
     )]
     pub password_stdin: bool,
+    /// Read a PDF password from a private UTF-8 file or use a dash for piped input.
+    #[arg(
+        env = "SCANNA_PASSWORD_FILE",
+        hide_env_values = true,
+        long,
+        alias = "pdf-password-file",
+        value_name = "FILE",
+        conflicts_with = "print_to"
+    )]
+    pub password_file: Option<PathBuf>,
     #[arg(env = "SCANNA_TONE", hide_env_values = true, long)]
     pub tone: Option<Mode>,
     #[arg(

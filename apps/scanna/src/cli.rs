@@ -4,6 +4,7 @@ mod color;
 mod host;
 mod models;
 mod package;
+mod password;
 
 use anyhow::{Context, Result, bail};
 use arguments::Options;
@@ -276,7 +277,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 batches: if repeat { Some(0) } else { batches },
             };
             let (pages, issue) = job.run(&mut profile, |pages, profile| {
-                options.save(pages, profile, None)
+                options.save(pages, profile, password.as_ref().map(|p| p.as_str()))
             })?;
             if job.batches.is_some() && pages.is_empty() && issue.is_none() {
                 return Ok(());
@@ -475,32 +476,6 @@ impl Options {
         Ok(profile)
     }
 
-    fn password(&self, profile: &ScanProfile) -> Result<Option<zeroize::Zeroizing<String>>> {
-        use std::io::IsTerminal;
-        if !self.password_stdin {
-            return Ok(None);
-        }
-        if !matches!(
-            profile.format,
-            ExportFormat::Pdf | ExportFormat::SearchablePdf
-        ) {
-            bail!("--password-stdin requires PDF output");
-        }
-        let input = std::io::stdin();
-        if input.is_terminal() {
-            bail!("Supply a PDF password through a pipe, not an interactive terminal");
-        }
-        let mut value = zeroize::Zeroizing::new(String::new());
-        input.read_line(&mut value)?;
-        while value.ends_with(['\r', '\n']) {
-            value.pop();
-        }
-        if !ExportFormat::valid_password(&value) {
-            bail!("Invalid PDF password length or characters");
-        }
-        Ok(Some(value))
-    }
-
     fn save(
         &self,
         mut pages: Vec<Page>,
@@ -541,7 +516,12 @@ impl Options {
                     page.set_group(name);
                 }
             }
-            for path in profile.save_batch(&pages, self.profile.as_deref().unwrap_or("Default"))? {
+            let name = self.profile.as_deref().unwrap_or("Default");
+            let saved = match password {
+                Some(password) => profile.save_batch_protected(&pages, name, password)?,
+                None => profile.save_batch(&pages, name)?,
+            };
+            for path in saved {
                 println!("{}", path.display());
             }
         }

@@ -741,3 +741,157 @@ fn block_reader_places_rotated_words_in_json_and_searchable_pdf() {
     );
     assert!(!invalid.status.success());
 }
+
+#[test]
+fn runtime_password_protects_every_feeder_batch_and_split() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("secret"), b"synthetic-value\r\n").unwrap();
+    let output = run(
+        root,
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--source",
+            "duplex",
+            "--batches",
+            "2",
+            "--folder",
+            "out",
+            "--name",
+            "Part {counter:02}",
+            "--max-pages",
+            "2",
+            "--password-file",
+            "secret",
+            "--ocr",
+        ],
+        b"",
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    for stream in [output.stdout, output.stderr] {
+        assert!(!String::from_utf8_lossy(&stream).contains("synthetic-value"));
+    }
+    assert_eq!(fs::read_dir(root.join("out")).unwrap().count(), 4);
+    for counter in 1..=4 {
+        let bytes = fs::read(root.join(format!("out/Part {counter:02}.pdf"))).unwrap();
+        assert!(lopdf::Document::load_mem(&bytes).unwrap().is_encrypted());
+        let pdf = lopdf::Document::load_mem_with_options(
+            &bytes,
+            lopdf::LoadOptions::with_password("synthetic-value"),
+        )
+        .unwrap();
+        assert_eq!(pdf.get_pages().len(), 2);
+        for page in [1, 2] {
+            assert!(pdf.extract_text(&[page]).unwrap().contains("42871"));
+        }
+    }
+}
+
+#[test]
+fn invalid_or_mixed_password_requests_cannot_create_output() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for password in [
+        vec![b'a'; 4097],
+        b"first\nsecond\n".to_vec(),
+        b"x\0y".to_vec(),
+        vec![255],
+        vec![],
+    ] {
+        fs::write(root.join("private"), &password).unwrap();
+        let result = run(
+            root,
+            &[
+                "scan",
+                "--device",
+                "sample",
+                "--password-file",
+                "private",
+                "-o",
+                "failed.pdf",
+            ],
+            b"",
+        );
+        assert!(!result.status.success());
+        assert!(!root.join("failed.pdf").exists());
+    }
+    fs::write(root.join("private"), b"valid").unwrap();
+    for arguments in [
+        &["--also", "tiff"][..],
+        &["--contact-sheet"][..],
+        &["--format", "txt"][..],
+        &["--password-stdin"][..],
+        &["--print-to", "office"][..],
+    ] {
+        let args = [
+            &[
+                "scan",
+                "--device",
+                "sample",
+                "--password-file",
+                "private",
+                "--folder",
+                "output",
+            ][..],
+            arguments,
+        ]
+        .concat();
+        assert!(!run(root, &args, b"valid\n").status.success(), "{args:?}");
+        assert!(!root.join("output").exists());
+    }
+    fs::write(root.join("key.pdf"), b"keep-this-password").unwrap();
+    assert!(
+        !run(
+            root,
+            &[
+                "scan",
+                "--device",
+                "sample",
+                "--password-file",
+                "key.pdf",
+                "-o",
+                "key.pdf"
+            ],
+            b""
+        )
+        .status
+        .success()
+    );
+    assert_eq!(
+        fs::read(root.join("key.pdf")).unwrap(),
+        b"keep-this-password"
+    );
+}
+
+#[test]
+fn the_password_line_does_not_consume_manual_series_controls() {
+    let dir = tempfile::tempdir().unwrap();
+    success(
+        dir.path(),
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--series",
+            "5",
+            "--password-file",
+            "-",
+            "-o",
+            "book.pdf",
+        ],
+        b"synthetic\n\nq\n",
+    );
+    let bytes = fs::read(dir.path().join("book.pdf")).unwrap();
+    let doc = lopdf::Document::load_mem_with_options(
+        &bytes,
+        lopdf::LoadOptions::with_password("synthetic"),
+    )
+    .unwrap();
+    assert_eq!(doc.get_pages().len(), 2);
+}
