@@ -21,6 +21,7 @@ const MODEL: &str = "Open ONNX model";
 const PROFILES: &str = "Profiles and devices";
 const GROUP: &str = "Group pages";
 const SELECT: &str = "Select pages";
+const MOVE: &str = "Move pages";
 const CONFIRM: &str = "Close document";
 const SECRET: &str = "scanna-synthetic-test";
 const SECURE_BATCH: &str = "Save protected PDFs";
@@ -65,6 +66,7 @@ struct Scenario {
     step: usize,
     protection_parent: Option<egui::Pos2>,
     original: Option<PathBuf>,
+    ordered_pages: Vec<PathBuf>,
     compact: bool,
     child_key: ChildKey,
     idle: usize,
@@ -131,9 +133,9 @@ impl Scenario {
         ));
     }
 
-    fn enter_page_list(&self, value: &str) {
+    fn enter_page_number(&self, window: &str, value: &str) {
         *self.child_key.lock().unwrap() =
-            Some((ViewportId::from_hash_of(SELECT), Event::Text(value.into())));
+            Some((ViewportId::from_hash_of(window), Event::Text(value.into())));
     }
 
     fn fill_test_password(&self) {
@@ -747,7 +749,7 @@ impl Scenario {
                 None
             }
             93 => {
-                self.enter_page_list("1,4");
+                self.enter_page_number(SELECT, "1,4");
                 None
             }
             94 => {
@@ -769,7 +771,7 @@ impl Scenario {
                 None
             }
             97 => {
-                self.enter_page_list("3, 1, 3");
+                self.enter_page_number(SELECT, "3, 1, 3");
                 None
             }
             98 => {
@@ -794,22 +796,108 @@ impl Scenario {
                 self.capture(ctx, "selected-pages", root);
                 None
             }
-            101 => Some((Modifiers::ALT, Key::E)),
+            101 => {
+                self.ordered_pages = pages
+                    .iter()
+                    .map(|page| page.snapshot_path().to_owned())
+                    .collect();
+                ensure!(
+                    self.ordered_pages.len() == 3,
+                    "Expected three scans before moving pages"
+                );
+                Some((command, Key::ArrowRight))
+            }
             102 => {
-                self.capture(ctx, "edit-menu", root);
+                self.ordered_pages.swap(0, 1);
+                ensure!(
+                    self.workspace.document().selection() == Some(1)
+                        && pages
+                            .iter()
+                            .map(|page| page.snapshot_path())
+                            .eq(&self.ordered_pages),
+                    "Moving pages 1 and 3 did not produce the order 2, 1, 3"
+                );
+                self.capture(ctx, "moved-pages", root);
                 None
             }
-            103 => Some((Modifiers::NONE, Key::P)),
+            103 => Some((command, Key::Z)),
             104 => {
-                check_center(input, SELECT)?;
-                self.enter_page_list("2");
-                None
+                self.ordered_pages.swap(0, 1);
+                ensure!(
+                    self.workspace.document().selection() == Some(0)
+                        && pages
+                            .iter()
+                            .map(|page| page.snapshot_path())
+                            .eq(&self.ordered_pages),
+                    "Undo did not restore all three scans and the original focus"
+                );
+                println!("Verified moving a page selection and restoring the original order");
+                Some((command | Modifiers::SHIFT, Key::M))
             }
             105 => {
-                self.send_to(SELECT, Modifiers::NONE, Key::Escape);
+                check_center(input, MOVE)?;
+                self.enter_page_number(MOVE, "2");
                 None
             }
             106 => {
+                self.capture(ctx, "move-before", ViewportId::from_hash_of(MOVE));
+                None
+            }
+            107 => {
+                self.send_to(MOVE, Modifiers::ALT, Key::A);
+                None
+            }
+            108 => {
+                self.capture(ctx, "move-after", ViewportId::from_hash_of(MOVE));
+                None
+            }
+            109 => {
+                self.send_to(MOVE, Modifiers::NONE, Key::Enter);
+                None
+            }
+            110 => {
+                self.ordered_pages.swap(0, 1);
+                ensure!(
+                    !input
+                        .viewports
+                        .contains_key(&ViewportId::from_hash_of(MOVE))
+                        && self.workspace.document().selection() == Some(1)
+                        && pages
+                            .iter()
+                            .map(|page| page.snapshot_path())
+                            .eq(&self.ordered_pages),
+                    "Placing pages 1 and 3 after page 2 did not match the preview"
+                );
+                Some((command, Key::Z))
+            }
+            111 => {
+                self.ordered_pages.swap(0, 1);
+                ensure!(
+                    self.workspace.document().selection() == Some(0)
+                        && pages
+                            .iter()
+                            .map(|page| page.snapshot_path())
+                            .eq(&self.ordered_pages),
+                    "Undo did not reverse the page placement"
+                );
+                println!("Verified the destination window and keyboard placement after page 2");
+                Some((Modifiers::ALT, Key::E))
+            }
+            112 => {
+                self.capture(ctx, "edit-menu", root);
+                None
+            }
+            113 => Some((Modifiers::NONE, Key::P)),
+            114 => {
+                check_center(input, SELECT)?;
+                self.enter_page_number(SELECT, "2");
+                None
+            }
+            115 => {
+                self.send_to(SELECT, Modifiers::NONE, Key::Escape);
+                None
+            }
+            116 => {
                 ensure!(
                     !input
                         .viewports
@@ -818,14 +906,14 @@ impl Scenario {
                 );
                 Some((Modifiers::NONE, Key::Delete))
             }
-            107 => {
+            117 => {
                 ensure!(
                     pages.len() == 1,
                     "The original selection did not survive cancellation"
                 );
                 Some((command, Key::Z))
             }
-            108 => {
+            118 => {
                 ensure!(
                     pages.len() == 3,
                     "Undo did not restore the page selection edit"
@@ -833,7 +921,7 @@ impl Scenario {
                 println!("Verified page ranges, cancellation and undo");
                 Some((command, Key::G))
             }
-            109 => {
+            119 => {
                 check_center(input, GROUP)?;
                 *self.child_key.lock().unwrap() = Some((
                     ViewportId::from_hash_of(GROUP),
@@ -841,12 +929,12 @@ impl Scenario {
                 ));
                 None
             }
-            110 => Some((command, Key::A)),
-            111 => {
+            120 => Some((command, Key::A)),
+            121 => {
                 self.send_to(GROUP, Modifiers::NONE, Key::Enter);
                 None
             }
-            112 => {
+            122 => {
                 ensure!(
                     pages.iter().all(|page| page.group().is_none())
                         && input
@@ -857,26 +945,26 @@ impl Scenario {
                 self.capture(ctx, "group-changed", ViewportId::from_hash_of(GROUP));
                 None
             }
-            113 => {
+            123 => {
                 self.send_to(GROUP, Modifiers::ALT, Key::U);
                 None
             }
-            114 => {
+            124 => {
                 self.capture(ctx, "group-updated", ViewportId::from_hash_of(GROUP));
                 None
             }
-            115 => {
+            125 => {
                 self.send_to(GROUP, Modifiers::NONE, Key::Enter);
                 None
             }
-            116 => {
+            126 => {
                 ensure!(
                     pages.len() == 3 && pages.iter().all(|page| page.group() == Some("Receipts")),
                     "The reviewed group lost its name or pages"
                 );
                 Some((command, Key::Z))
             }
-            117 => {
+            127 => {
                 ensure!(
                     pages.len() == 3 && pages.iter().all(|page| page.group().is_none()),
                     "Grouping was not a single undo step"
@@ -890,7 +978,7 @@ impl Scenario {
                 input.dropped_files.push(Arc::new(FixtureDrop(path)));
                 None
             }
-            118 => {
+            128 => {
                 let page = self
                     .workspace
                     .document()
@@ -903,15 +991,15 @@ impl Scenario {
                 self.original = Some(page.snapshot_path().to_owned());
                 Some((command | Modifiers::SHIFT, Key::E))
             }
-            119 => None,
-            120 => Some((Modifiers::NONE, Key::Enter)),
-            121 => None,
-            122 => {
+            129 => None,
+            130 => Some((Modifiers::NONE, Key::Enter)),
+            131 => None,
+            132 => {
                 self.capture(ctx, "tone-curve", root);
                 None
             }
-            123 => Some((command | Modifiers::SHIFT, Key::Enter)),
-            124 => {
+            133 => Some((command | Modifiers::SHIFT, Key::Enter)),
+            134 => {
                 let page = self
                     .workspace
                     .document()
@@ -932,8 +1020,8 @@ impl Scenario {
                 );
                 Some((command, Key::E))
             }
-            125 => Some((command, Key::Z)),
-            126 => {
+            135 => Some((command, Key::Z)),
+            136 => {
                 let page = self
                     .workspace
                     .document()
@@ -1059,6 +1147,7 @@ fn main() -> Result<()> {
                 step: 0,
                 protection_parent: None,
                 original: None,
+                ordered_pages: Vec::new(),
                 compact: args.compact,
                 idle: 0,
                 released: None,
