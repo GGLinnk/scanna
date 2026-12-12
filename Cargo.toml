@@ -42,7 +42,7 @@ url = "2.5.9"
 libloading = "0.9.1"
 dispatch2 = "0.3.1"
 objc2 = "0.6.5"
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSArray", "NSData", "NSError", "NSGeometry", "NSIndexSet", "NSObject", "NSString", "NSURL", "NSValue", "objc2-core-foundation", "std"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSArray", "NSData", "NSDate", "NSRunLoop", "NSError", "NSGeometry", "NSIndexSet", "NSObject", "NSString", "NSURL", "NSValue", "objc2-core-foundation", "std"] }
 
 windows-core = "0.101.0"
 windows = { version = "0.101.0", features = [

@@ -8,7 +8,7 @@ mod source;
 
 #[cfg(target_os = "macos")]
 mod image_capture;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod sane;
 #[cfg(windows)]
 mod wia;
@@ -70,11 +70,11 @@ pub enum ScannerError {
     #[error("The scanner returned no complete pages")]
     EmptyScan,
     /// The system SANE library could not be loaded.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[error("Could not load the system SANE scanner library")]
     SaneLibrary(#[source] libloading::Error),
     /// The SANE backend returned an error.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[error("Could not {action} through SANE (status {status})")]
     Sane {
         /// Operation that failed.
@@ -83,7 +83,7 @@ pub enum ScannerError {
         status: i32,
     },
     /// The SANE raster format is invalid or unsupported.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[error("The scanner returned an invalid or unsupported raster")]
     Raster,
     /// Staging a decoded raster failed.
@@ -111,7 +111,21 @@ pub fn discover() -> Result<Vec<Scanner>, ScannerError> {
     #[cfg(target_os = "linux")]
     return sane::discover();
     #[cfg(target_os = "macos")]
-    return image_capture::discover();
+    {
+        let mut devices = image_capture::discover()?;
+        if sane::installed() {
+            match sane::discover() {
+                Ok(extra) => devices.extend(extra.into_iter().map(|device| Scanner {
+                    id: format!("{}{}", sane::PREFIX, device.id),
+                    label: format!("{} · SANE", device.label),
+                })),
+                Err(error) if devices.is_empty() => return Err(error),
+                // An optional backend cannot hide usable Image Capture devices.
+                Err(_) => {}
+            }
+        }
+        Ok(devices)
+    }
     #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     Err(ScannerError::Unsupported)
 }
@@ -129,7 +143,14 @@ pub fn sources(scanner: &Scanner) -> Result<Vec<Source>, ScannerError> {
     #[cfg(target_os = "linux")]
     return sane::sources(scanner);
     #[cfg(target_os = "macos")]
-    return image_capture::sources(scanner);
+    if let Some(id) = scanner.id.strip_prefix(sane::PREFIX) {
+        sane::sources(&Scanner {
+            id: id.to_owned(),
+            label: scanner.label.clone(),
+        })
+    } else {
+        image_capture::sources(scanner)
+    }
     #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     {
         let _ = scanner;
@@ -155,7 +176,18 @@ pub fn acquire(
     #[cfg(target_os = "linux")]
     return sane::acquire(request, &cancel, preview);
     #[cfg(target_os = "macos")]
-    return image_capture::acquire(request, &cancel, preview);
+    if let Some(id) = request.scanner_id.strip_prefix(sane::PREFIX) {
+        sane::acquire(
+            ScanRequest {
+                scanner_id: id.to_owned(),
+                ..request
+            },
+            &cancel,
+            preview,
+        )
+    } else {
+        image_capture::acquire(request, &cancel, preview)
+    }
     #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     {
         let _ = (request, cancel, preview);

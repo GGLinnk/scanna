@@ -20,6 +20,14 @@ use self::{
     session::{Session, text},
 };
 
+#[cfg(target_os = "macos")]
+pub(super) const PREFIX: &str = "sane+";
+
+#[cfg(target_os = "macos")]
+pub(super) fn installed() -> bool {
+    std::path::Path::new(api::LIBRARY).is_file()
+}
+
 const READ_BUFFER_BYTES: usize = 64 * 1024;
 const MONOCHROME: i32 = 0;
 const GRAYSCALE: i32 = 2;

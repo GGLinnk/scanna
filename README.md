@@ -37,7 +37,7 @@ On Windows, use the console build for interactive terminal sessions.
 | --- | --- | --- | --- |
 | Windows | WIA 2.0 driver | Windows print queue | DirectX-capable graphics driver |
 | Linux | SANE shared library and a configured backend | CUPS | Wayland or X11 with XKB and a graphics driver |
-| macOS | Image Capture device | CUPS | Metal |
+| macOS | Image Capture or [Homebrew SANE](https://formulae.brew.sh/formula/sane-backends) device | CUPS | Metal |
 
 AirScan uses the scanner's HTTP or HTTPS service on all three systems.
 Discovery sends local multicast queries when requested.

@@ -19,7 +19,7 @@ pub struct ScanPreview {
     publish: Arc<dyn Fn(ScanFrame) + Send + Sync>,
     previous: Arc<Mutex<Option<Instant>>>,
     page: Option<PageCallback>,
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     delivered: Arc<std::sync::atomic::AtomicBool>,
 }
 
@@ -30,7 +30,7 @@ impl ScanPreview {
             publish: Arc::new(publish),
             previous: Arc::default(),
             page: None,
-            #[cfg(any(windows, target_os = "linux"))]
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             delivered: Arc::default(),
         }
     }
@@ -67,14 +67,14 @@ impl ScanPreview {
         *previous = Some(Instant::now());
         drop(previous);
         if let Some(image) = render() {
-            #[cfg(any(windows, target_os = "linux"))]
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             self.delivered
                 .store(true, std::sync::atomic::Ordering::Relaxed);
             (self.publish)(image);
         }
     }
 
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     pub(in crate::scanner) fn finish_page(&self, image: impl FnOnce() -> Option<ScanFrame>) {
         *self
             .previous
@@ -90,7 +90,7 @@ impl ScanPreview {
     }
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub(in crate::scanner) fn sample_page(image: &image::DynamicImage) -> ScanFrame {
     let (width, height) = (image.width(), image.height());
     let (w, h) = dimensions(width, height);

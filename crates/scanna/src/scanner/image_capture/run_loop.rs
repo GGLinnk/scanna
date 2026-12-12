@@ -5,7 +5,16 @@ use crate::scanner::ScannerError;
 const TICK: Duration = Duration::from_millis(50);
 
 pub(super) fn tick() {
-    std::thread::sleep(TICK);
+    if objc2::MainThreadMarker::new().is_some() {
+        // Console calls need to deliver delegate messages while waiting for the scanner.
+        objc2::rc::autoreleasepool(|_| {
+            let deadline =
+                objc2_foundation::NSDate::dateWithTimeIntervalSinceNow(TICK.as_secs_f64());
+            objc2_foundation::NSRunLoop::currentRunLoop().runUntilDate(&deadline);
+        });
+    } else {
+        std::thread::sleep(TICK);
+    }
 }
 
 pub(super) fn wait<T>(

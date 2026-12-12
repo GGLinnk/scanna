@@ -4,6 +4,15 @@ use libloading::Library;
 
 use crate::scanner::ScannerError;
 
+// SANE initialization and shutdown apply to the process, including other devices.
+static SESSION: std::sync::Mutex<()> = std::sync::Mutex::new(());
+#[cfg(target_os = "linux")]
+const LIBRARY: &str = "libsane.so.1";
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+pub(super) const LIBRARY: &str = "/opt/homebrew/opt/sane-backends/lib/libsane.1.dylib";
+#[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
+pub(super) const LIBRARY: &str = "/usr/local/opt/sane-backends/lib/libsane.1.dylib";
+
 pub(super) type Handle = *mut c_void;
 type Auth = unsafe extern "C" fn(*const c_char, *mut c_char, *mut c_char);
 
@@ -60,13 +69,19 @@ pub(super) struct Api {
     exit: unsafe extern "C" fn(),
     initialized: bool,
     _library: Library,
+    _session: std::sync::MutexGuard<'static, ()>,
 }
 
 impl Api {
     pub(super) fn load() -> Result<Self, ScannerError> {
+        let guard = match SESSION.try_lock() {
+            Ok(guard) => guard,
+            Err(std::sync::TryLockError::WouldBlock) => return Err(ScannerError::Busy),
+            Err(std::sync::TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+        };
         // All symbols below use the SANE public C ABI.
         unsafe {
-            let library = Library::new("libsane.so.1").map_err(ScannerError::SaneLibrary)?;
+            let library = Library::new(LIBRARY).map_err(ScannerError::SaneLibrary)?;
             let init = *library
                 .get::<unsafe extern "C" fn(*mut c_int, Option<Auth>) -> c_int>(b"sane_init\0")
                 .map_err(ScannerError::SaneLibrary)?;
@@ -103,6 +118,7 @@ impl Api {
                     .map_err(ScannerError::SaneLibrary)?,
                 initialized: false,
                 _library: library,
+                _session: guard,
             };
             let status = init(std::ptr::null_mut(), None);
             if status != GOOD {
