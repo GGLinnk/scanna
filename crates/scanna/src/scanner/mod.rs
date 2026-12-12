@@ -3,6 +3,7 @@ mod airscan;
 pub use airscan::{NetworkError, discover_airscan};
 mod controls;
 mod device;
+mod sample;
 mod source;
 
 #[cfg(target_os = "macos")]
@@ -77,7 +78,6 @@ pub enum ScannerError {
     #[error("The scanner returned an invalid or unsupported raster")]
     Raster,
     /// Staging a decoded raster failed.
-    #[cfg(target_os = "linux")]
     #[error("Could not store a scanned page")]
     Snapshot(#[from] crate::document::DocumentError),
     /// Image Capture reported a failure.
@@ -109,6 +109,9 @@ pub fn discover() -> Result<Vec<Scanner>, ScannerError> {
 
 /// Reads the available sources and controls from one scanner.
 pub fn sources(scanner: &Scanner) -> Result<Vec<Source>, ScannerError> {
+    if scanner.id == sample::ID {
+        return Ok(sample::sources());
+    }
     if let Some(base) = scanner.id.strip_prefix(airscan::PREFIX) {
         return airscan::sources(base);
     }
@@ -131,6 +134,9 @@ pub fn acquire(
     cancel: Arc<AtomicBool>,
     preview: ScanPreview,
 ) -> Result<Acquisition, ScannerError> {
+    if request.scanner_id == sample::ID {
+        return sample::acquire(&request, &cancel, &preview);
+    }
     if let Some(base) = request.scanner_id.strip_prefix(airscan::PREFIX) {
         return airscan::acquire(base, &request, &cancel, &preview);
     }

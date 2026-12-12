@@ -36,7 +36,7 @@ pub(crate) enum Command {
     ConfigPath,
     /// Capture one feeder batch or a sequence of flatbed pages.
     Scan {
-        /// Native device ID or the full AirScan service URL.
+        /// Native device ID, AirScan service URL or sample for a built-in test sheet.
         #[arg(long, alias = "scanner")]
         device: Option<String>,
         /// Exact source ID from devices.

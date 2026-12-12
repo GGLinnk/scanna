@@ -24,6 +24,7 @@ impl Capture {
             .as_deref()
             .or_else(|| saved.map(|r| r.scanner_id.as_str()));
         let device = match id {
+            Some("sample") => Scanner::sample(),
             Some(url) if url.starts_with("http://") || url.starts_with("https://") => {
                 Scanner::airscan(url)?
             }
