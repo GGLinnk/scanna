@@ -3,11 +3,35 @@
 use std::{io::ErrorKind, path::Path};
 
 use anyhow::{Context, Result, bail};
-use scanna::{DocumentError, Page, ScanProfile};
+use scanna::{DocumentError, ExportTarget, Page, ScanProfile};
 
 use super::{Options, capture};
 
+pub(super) fn preflight(path: &Path, exclusive: bool, keep_both: bool) -> Result<ExportTarget> {
+    if exclusive {
+        match path.symlink_metadata() {
+            Ok(_) => bail!("Output already exists at {}", path.display()),
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(error).with_context(|| path.display().to_string()),
+        }
+        Ok(ExportTarget::new_file(path))
+    } else if keep_both {
+        Ok(ExportTarget::keep_both(path))
+    } else {
+        Ok(ExportTarget::review(path)?)
+    }
+}
+
 impl Options {
+    pub(super) fn prepare_output(&mut self) -> Result<()> {
+        self.target = self
+            .output
+            .as_deref()
+            .map(|path| preflight(path, self.no_clobber || self.print_preview, self.keep_both))
+            .transpose()?;
+        Ok(())
+    }
+
     pub(super) fn check_scan_destination(&self, profile: &ScanProfile) -> Result<()> {
         if self.print_to.is_some() {
             return Ok(());
@@ -113,10 +137,14 @@ impl Options {
                     .write_pdf(path, password)
                     .with_context(|| path.display().to_string())?;
             } else {
-                profile
+                let target = self.target.as_ref().context("Missing file destination")?;
+                let saved = profile
                     .format
-                    .write_with(pages, path, &profile.export, !self.no_clobber, password)
+                    .write_to(pages, target, &profile.export, password)
                     .with_context(|| path.display().to_string())?;
+                if self.keep_both {
+                    println!("{}", saved.display());
+                }
             }
         } else {
             let name = self.profile.as_deref().unwrap_or("Default");

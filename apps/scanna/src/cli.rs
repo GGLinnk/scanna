@@ -106,7 +106,12 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             let path = args
                 .export
                 .context("Headless mode requires a command or --export with input images")?;
-            export_images(args.images, &path)
+            let target = output::preflight(&path, args.no_clobber, args.keep_both)?;
+            let saved = export_images(args.images, &target)?;
+            if args.keep_both {
+                println!("{}", saved.display());
+            }
+            Ok(())
         }
         Some(Command::Printers { status }) => {
             for queue in scanna::printer::queues()? {
@@ -369,9 +374,10 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             skip_selected_blank_backs,
             move_pages,
             move_to,
-            options,
+            mut options,
         })) => {
             let mut profile = options.profile(false, config)?;
+            options.prepare_output()?;
             if options.skip_blank_backs || skip_selected_blank_backs.is_some() {
                 blank_backs::check_cleanup(&profile)?;
             }
@@ -430,6 +436,9 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
         })) => {
             let edit = placement::ScanEdit::open(placement)?;
             if edit.is_some() && options.output.is_some() {
+                if options.keep_both {
+                    bail!("Choose a new file for insertion or replacement");
+                }
                 options.no_clobber = true;
             }
             let mut profile = options.profile(
@@ -448,11 +457,12 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             if let Some(seconds) = interval {
                 profile.interval_seconds = seconds;
             }
+            options.check_scan_destination(&profile)?;
+            options.prepare_output()?;
             let password = options.password(&profile)?;
             if full_bed && let Some(request) = &mut profile.request {
                 request.area = None;
             }
-            options.check_scan_destination(&profile)?;
             let job = capture::Capture {
                 area: scan_area,
                 lengths: [scan_width, scan_height],
@@ -597,10 +607,10 @@ fn import_views(
     Ok(pages)
 }
 
-fn export_images(images: Vec<PathBuf>, destination: &Path) -> Result<()> {
-    ExportFormat::from_path(destination)?
-        .write(&import(images)?, destination)
-        .with_context(|| destination.display().to_string())
+fn export_images(images: Vec<PathBuf>, target: &scanna::ExportTarget) -> Result<PathBuf> {
+    ExportFormat::from_path(target.path())?
+        .write_to(&import(images)?, target, &Default::default(), None)
+        .with_context(|| target.path().display().to_string())
 }
 
 impl Options {
@@ -653,13 +663,6 @@ impl Options {
         }
         self.adjustments.configure(&mut profile.cleanup);
         if let Some(path) = &self.output {
-            if self.no_clobber || self.print_preview {
-                match path.symlink_metadata() {
-                    Ok(_) => bail!("Output already exists at {}", path.display()),
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                    Err(error) => return Err(error).with_context(|| path.display().to_string()),
-                }
-            }
             let format = ExportFormat::from_path(path)?;
             if self.print_preview && format != ExportFormat::Pdf {
                 bail!("Choose a new PDF for the print preview");
@@ -819,7 +822,8 @@ mod tests {
             .save(&input)
             .unwrap();
         let output = directory.path().join("result.PNG");
-        export_images(vec![input], &output).unwrap();
+        let target = scanna::ExportTarget::review(&output).unwrap();
+        assert_eq!(export_images(vec![input], &target).unwrap(), output);
         let saved = image::open(output).unwrap().to_rgb8();
         assert_eq!(saved.dimensions(), (5, 3));
         assert_eq!(saved.get_pixel(4, 2).0, [17, 35, 91]);
@@ -834,7 +838,8 @@ mod tests {
             .unwrap();
         let output = directory.path().join("result.pdf");
         std::fs::write(&output, b"existing file").unwrap();
-        assert!(export_images(vec![image, directory.path().join("missing.png")], &output).is_err());
+        let target = scanna::ExportTarget::review(&output).unwrap();
+        assert!(export_images(vec![image, directory.path().join("missing.png")], &target).is_err());
         assert_eq!(std::fs::read(&output).unwrap(), b"existing file");
     }
 }

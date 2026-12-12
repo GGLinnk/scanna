@@ -77,6 +77,23 @@ pub(crate) struct Arguments {
         requires = "images"
     )]
     pub export: Option<PathBuf>,
+    /// Refuse an existing file before importing the images.
+    #[arg(
+        long,
+        env = "SCANNA_EXPORT_NO_CLOBBER",
+        hide_env_values = true,
+        requires = "export",
+        conflicts_with = "keep_both"
+    )]
+    pub no_clobber: bool,
+    /// Save a numbered sibling on conflict and print the final path.
+    #[arg(
+        long,
+        env = "SCANNA_EXPORT_KEEP_BOTH",
+        hide_env_values = true,
+        requires = "export"
+    )]
+    pub keep_both: bool,
     /// Open these images in the desktop workspace.
     #[arg(env = "SCANNA_IMAGES", hide_env_values = true, value_name = "IMAGE")]
     pub images: Vec<PathBuf>,
@@ -353,6 +370,13 @@ pub(crate) struct Options {
         requires = "output"
     )]
     pub no_clobber: bool,
+    /// Save a numbered sibling on conflict and print the final path.
+    #[arg(long, env = "SCANNA_KEEP_BOTH", hide_env_values = true, requires = "output",
+        conflicts_with_all = ["no_clobber", "print_preview"])]
+    pub keep_both: bool,
+    // Captured during preflight, before a series starts or an input image is read.
+    #[arg(skip)]
+    pub(super) target: Option<scanna::ExportTarget>,
     /// Save a document or numbered images without replacing existing files.
     #[arg(
         env = "SCANNA_FOLDER",
