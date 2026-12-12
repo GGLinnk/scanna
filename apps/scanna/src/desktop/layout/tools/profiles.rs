@@ -1,5 +1,9 @@
 //! Keyboard-accessible profile settings share one native, non-blocking window.
 
+mod defaults;
+#[cfg(test)]
+mod tests;
+
 use crate::desktop::{
     Workspace,
     layout::{FileMode, auxiliary},
@@ -7,101 +11,104 @@ use crate::desktop::{
     worker::Operation,
     workspace::ProfileSection,
 };
+use defaults::*;
 use eframe::egui;
 
 pub(super) fn show(w: &mut Workspace, ui: &mut egui::Ui) {
     if !w.preferences.visible {
         return;
     }
-    let close = auxiliary(ui, "Profiles and devices", [580., 464.], |ui| {
-        let editable = !w.scanner_busy() && w.scanner.series_pages().is_none();
-        if editable {
-            if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::O)) {
-                w.preferences.section = ProfileSection::Filing;
-                w.open_files(FileMode::Folder, ui.ctx());
-            }
-            if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::H)) {
-                w.preferences.section = ProfileSection::Devices;
-                w.open_files(FileMode::Authorities, ui.ctx());
-            }
-            if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::C)) {
-                w.preferences.section = ProfileSection::Devices;
-                w.open_files(FileMode::Calibration, ui.ctx());
-            }
-            if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::T)) {
-                w.preferences.section = ProfileSection::Recognition;
-                w.open_files(FileMode::Reader, ui.ctx());
-            }
-            if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::P)) {
-                w.preferences.section = ProfileSection::Automation;
-                w.open_files(FileMode::Program, ui.ctx());
-            }
-        }
-        ui.add_enabled_ui(editable, |ui| profile_name(w, ui));
-        ui.horizontal_wrapped(|ui| {
-            for (section, title) in [
-                (ProfileSection::Filing, "Output"),
-                (ProfileSection::Recognition, "Recognition"),
-                (ProfileSection::Automation, "Automation"),
-                (ProfileSection::Devices, "Devices"),
-            ] {
-                if theme::tab(ui, w.preferences.section == section, title).clicked() {
-                    w.preferences.section = section;
-                }
-            }
-        });
-        theme::separate_sections(ui);
-        let height = (ui.available_height() - theme::FIELD_HEIGHT - theme::SECTION_SPACE)
-            .max(theme::FIELD_HEIGHT);
-        ui.add_enabled_ui(editable, |ui| {
-            egui::ScrollArea::vertical()
-                .id_salt(w.preferences.section)
-                .max_height(height)
-                .auto_shrink([false, false])
-                .show(ui, |ui| match w.preferences.section {
-                    ProfileSection::Filing => output(w, ui),
-                    ProfileSection::Recognition => {
-                        ui.label(theme::emphasis("Text recognition and JPEG quality"));
-                        recognition(w, ui);
-                    }
-                    ProfileSection::Automation => automation(w, ui),
-                    ProfileSection::Devices => devices(w, ui),
-                });
-        });
-        let status = if !editable {
-            "Finish the current operation before changing settings."
-        } else if w.preferences.read_only && w.preferences.message.is_empty() {
-            "Settings for this session only. Saved profiles are read-only."
-        } else if w.preferences.message.is_empty() {
-            "Save the source, crop areas, adjustments and output settings."
-        } else {
-            &w.preferences.message
-        };
-        let (undo, reload) = ui
-            .horizontal(|ui| {
-                let mut undo = false;
-                let mut reload = false;
-                if editable && w.preferences.stale {
-                    reload = ui.link("Reload list").clicked();
-                } else if editable && let Some(name) = w.preferences.deleted_name() {
-                    undo = ui
-                        .link("Undo deletion")
-                        .on_hover_text(format!("Restore profile “{name}”"))
-                        .clicked();
-                }
-                ui.add(egui::Label::new(theme::muted(status)).truncate())
-                    .on_hover_text(status);
-                (undo, reload)
-            })
-            .inner;
-        if reload {
-            w.preferences.refresh_list();
-        } else if undo {
-            w.undo_profile_deletion();
-        }
-    });
+    let close = auxiliary(ui, "Profiles and devices", WINDOW_SIZE, |ui| content(w, ui));
     if close {
         w.preferences.visible = false;
+    }
+}
+
+fn content(w: &mut Workspace, ui: &mut egui::Ui) {
+    let editable = !w.scanner_busy() && w.scanner.series_pages().is_none();
+    if editable {
+        if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::O)) {
+            w.preferences.section = ProfileSection::Filing;
+            w.open_files(FileMode::Folder, ui.ctx());
+        }
+        if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::H)) {
+            w.preferences.section = ProfileSection::Devices;
+            w.open_files(FileMode::Authorities, ui.ctx());
+        }
+        if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::C)) {
+            w.preferences.section = ProfileSection::Devices;
+            w.open_files(FileMode::Calibration, ui.ctx());
+        }
+        if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::T)) {
+            w.preferences.section = ProfileSection::Recognition;
+            w.open_files(FileMode::Reader, ui.ctx());
+        }
+        if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::P)) {
+            w.preferences.section = ProfileSection::Automation;
+            w.open_files(FileMode::Program, ui.ctx());
+        }
+    }
+    ui.add_enabled_ui(editable, |ui| profile_name(w, ui));
+    ui.horizontal_wrapped(|ui| {
+        for (section, title) in [
+            (ProfileSection::Filing, "Output"),
+            (ProfileSection::Recognition, "Recognition"),
+            (ProfileSection::Automation, "Automation"),
+            (ProfileSection::Devices, "Devices"),
+        ] {
+            if theme::tab(ui, w.preferences.section == section, title).clicked() {
+                w.preferences.section = section;
+            }
+        }
+    });
+    theme::separate_sections(ui);
+    let height = (ui.available_height() - theme::FIELD_HEIGHT - theme::SECTION_SPACE)
+        .max(theme::FIELD_HEIGHT);
+    ui.add_enabled_ui(editable, |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt(w.preferences.section)
+            .max_height(height)
+            .auto_shrink([false, false])
+            .show(ui, |ui| match w.preferences.section {
+                ProfileSection::Filing => output(w, ui),
+                ProfileSection::Recognition => {
+                    ui.label(theme::emphasis("Text recognition"));
+                    recognition(w, ui);
+                }
+                ProfileSection::Automation => automation(w, ui),
+                ProfileSection::Devices => devices(w, ui),
+            });
+    });
+    let status = if !editable {
+        "Finish the current operation before changing settings."
+    } else if w.preferences.read_only && w.preferences.message.is_empty() {
+        "Settings for this session only. Saved profiles are read-only."
+    } else if w.preferences.message.is_empty() {
+        "Save the source, crop areas, adjustments and output settings."
+    } else {
+        &w.preferences.message
+    };
+    let (undo, reload) = ui
+        .horizontal(|ui| {
+            let mut undo = false;
+            let mut reload = false;
+            if editable && w.preferences.stale {
+                reload = ui.link("Reload list").clicked();
+            } else if editable && let Some(name) = w.preferences.deleted_name() {
+                undo = ui
+                    .link("Undo deletion")
+                    .on_hover_text(format!("Restore profile “{name}”"))
+                    .clicked();
+            }
+            ui.add(egui::Label::new(theme::muted(status)).truncate())
+                .on_hover_text(status);
+            (undo, reload)
+        })
+        .inner;
+    if reload {
+        w.preferences.refresh_list();
+    } else if undo {
+        w.undo_profile_deletion();
     }
 }
 
@@ -115,15 +122,22 @@ fn profile_name(w: &mut Workspace, ui: &mut egui::Ui) {
         .collect::<Vec<_>>();
 
     theme::action_row(ui, |ui| {
-        ui.add(
-            theme::field(&mut w.preferences.name)
-                .hint_text("Profile name")
-                .desired_width((ui.available_width() - 305.).clamp(110., 260.)),
-        );
+        let name_label = ui.label("Profile name");
+        let reserve = if names.is_empty() {
+            theme::button_width(ui, "Save profile")
+        } else {
+            PICKER_WIDTH
+                + ui.spacing().item_spacing.x
+                + (theme::button_width(ui, "Update") + theme::button_width(ui, "Delete"))
+                    .max(theme::button_width(ui, "Save profile"))
+        };
+        let width = (ui.available_width() - reserve - ui.spacing().item_spacing.x).min(NAME_WIDTH);
+        ui.add(theme::field(&mut w.preferences.name).desired_width(width))
+            .labelled_by(name_label.id);
         if !names.is_empty() {
             egui::ComboBox::from_id_salt("saved-profile")
-                .width(110.)
-                .selected_text("Load profile")
+                .width(PICKER_WIDTH)
+                .selected_text("Load…")
                 .show_ui(ui, |ui| {
                     for name in names {
                         let active = w.preferences.store.active.as_ref() == Some(&name);
@@ -516,18 +530,8 @@ fn recognition(w: &mut Workspace, ui: &mut egui::Ui) {
             }
         });
     }
-    let mut compress = settings.jpeg_quality.is_some();
-    if ui
-        .checkbox(&mut compress, "Recompress JPEG and PDF images")
-        .changed()
-    {
-        settings.jpeg_quality = compress.then_some(94);
-    }
-    if let Some(value) = &mut settings.jpeg_quality {
-        ui.add(egui::Slider::new(value, 1..=100).text("Quality"));
-    } else {
-        ui.label(theme::muted("Keep original JPEG data when possible."));
-    }
+    theme::separate_sections(ui);
+    quality(ui, &mut settings.jpeg_quality);
     if choose {
         w.open_files(FileMode::Reader, ui.ctx());
     } else if use_pack {
@@ -538,5 +542,37 @@ fn recognition(w: &mut Workspace, ui: &mut egui::Ui) {
             },
             ui.ctx(),
         );
+    }
+}
+
+fn quality(ui: &mut egui::Ui, value: &mut Option<u8>) {
+    ui.label(theme::emphasis("PDF and JPEG quality"));
+    let mut enabled = value.is_some();
+    let shortcut = ui.is_enabled()
+        && !ui.ctx().any_popup_open()
+        && ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::J));
+    let change = ui
+        .checkbox(&mut enabled, RECOMPRESS)
+        .on_hover_text("Toggle JPEG recompression (Alt+J)")
+        .changed();
+    if change || shortcut {
+        *value = value
+            .is_none()
+            .then_some(scanna::ExportSettings::DEFAULT_JPEG_QUALITY);
+    }
+    if let Some(level) = value {
+        theme::action_row(ui, |ui| {
+            let label = ui.label("JPEG quality");
+            ui.add(egui::Slider::new(level, 1..=100))
+                .labelled_by(label.id);
+        });
+        ui.label(theme::muted(
+            "Even at 100, JPEG reduces 16-bit pages to 8 bits.",
+        ));
+    } else {
+        ui.label(theme::muted(
+            "PDF keeps grayscale and 16-bit detail without loss.",
+        ));
+        ui.label(theme::muted("Original JPEGs are reused when possible."));
     }
 }
