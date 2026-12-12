@@ -103,6 +103,18 @@ Keep **Scan now** and **Finish series** in the same positions for glass and feed
 
 Show **Next group** above the locked settings and align **Change…** with its label.
 
+## Page strip
+
+Use [thumbnail tiles](apps/scanna/src/desktop/layout/pages.rs) of 184 by 46 points.
+Center each preview in a 32 point square and leave 12 points before the caption.
+Keep the caption on a common left edge for portrait and landscape pages.
+
+Show the page number and group or name on the first line.
+Shorten this line independently of the second.
+Use the secondary color for the recorded side, crop count or page name.
+Never infer a side from the current page position.
+Keep the full description available on hover and in the accessibility tree.
+
 ## Page selection
 
 Open **Select pages** at 464 by 324 points.
@@ -127,8 +139,10 @@ Keep routine toolbar actions quiet until hover or focus.
 | Movement | Use the arrow keys to visit menus and available commands. |
 | Dismissal | Return to the workspace with Escape. |
 | Command list | Reserve at least 368 points inside an 8 point frame inset. |
-| Row | Use a 36 point target with 2 points between adjacent rows. |
+| Row | Keep a 36 point target with 2 points between rows, or 1 point in windows below 720 points high. |
 | Shortcut | Reserve 40 points between the label and the right-aligned accelerator. |
+
+Place **Rotate 180°** with the two quarter-turn commands and show its [accelerator](https://learn.microsoft.com/en-us/windows/apps/develop/input/keyboard-accelerators) in the shortcut column.
 
 Measure the [menu entries](apps/scanna/src/desktop/layout/menu/defaults.rs) using the platform's shortcut names.
 
