@@ -60,6 +60,7 @@ impl ContactSheet {
     ///
     /// Empty input, invalid numbering, an overfull grid or unreadable pages prevent rendering.
     pub fn render(self, pages: &[Page], first: usize) -> Result<Page, DocumentError> {
+        let pages = Page::for_output(pages);
         if pages.is_empty() {
             return Err(DocumentError::EmptyExport);
         }

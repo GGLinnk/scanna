@@ -173,6 +173,7 @@ impl ExportFormat {
 
     /// Commits the encoded document in the destination directory.
     ///
+    /// Numbered areas expand before the format's page count check.
     /// Pass a password only for PDF output and enable replacement only after confirmation.
     ///
     /// # Errors
@@ -195,6 +196,8 @@ impl ExportFormat {
         }) {
             return Err(DocumentError::InvalidPassword);
         }
+        let views = Page::for_output(pages);
+        let pages = views.as_ref();
         let Some(page) = pages.first() else {
             return Err(DocumentError::EmptyExport);
         };
