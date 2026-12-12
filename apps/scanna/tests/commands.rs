@@ -4,6 +4,8 @@
 mod corrections;
 #[path = "commands/depth.rs"]
 mod depth;
+#[path = "commands/duplex_back.rs"]
+mod duplex_back;
 #[path = "commands/group_selection.rs"]
 mod group_selection;
 #[path = "commands/placement.rs"]
