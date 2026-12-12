@@ -1167,6 +1167,64 @@ impl Scenario {
                     "Undo did not restore the original 16-bit page"
                 );
                 println!("Verified all 65,536 gray values after keyboard curve editing and undo");
+                self.workspace = Workspace::sample(ctx);
+                None
+            }
+            161 => {
+                ensure!(
+                    self.workspace
+                        .configure_flatbed_series(60, std::num::NonZeroU32::new(3)),
+                    "Timed editing session unavailable"
+                );
+                Some((command | Modifiers::SHIFT, Key::N))
+            }
+            162 => Some((command | Modifiers::SHIFT, Key::L)),
+            163 => Some((Modifiers::NONE, Key::Enter)),
+            164 => {
+                ensure!(
+                    self.workspace.series_pages() == Some(2),
+                    "Missing the second page"
+                );
+                Some((Modifiers::NONE, Key::Delete))
+            }
+            165 => {
+                ensure!(
+                    pages.len() == 1
+                        && self.workspace.series().is_some_and(|s| {
+                            s.paused() && s.captures() == 2 && s.completed() == 1
+                        }),
+                    "Removing a page changed the timer or the physical scan count"
+                );
+                self.capture(ctx, "series-edited", root);
+                None
+            }
+            166 => Some((command, Key::Z)),
+            167 => {
+                ensure!(
+                    self.workspace.series_pages() == Some(2) && pages.len() == 2,
+                    "Undo did not restore both pages in the series"
+                );
+                Some((command | Modifiers::SHIFT, Key::Z))
+            }
+            168 => {
+                ensure!(
+                    self.workspace
+                        .series()
+                        .is_some_and(|s| { s.paused() && s.captures() == 2 && s.completed() == 1 }),
+                    "Redo changed the scan count or resumed the countdown"
+                );
+                Some((command, Key::Enter))
+            }
+            169 => {
+                ensure!(
+                    self.workspace.series().is_none() && pages.len() == 1,
+                    "Finishing a paused series changed the document"
+                );
+                self.capture(ctx, "series-finished", root);
+                None
+            }
+            170 => {
+                println!("Verified two scans and one retained page after removal, undo and redo");
                 for (name, capture) in self.captures.drain(..) {
                     capture
                         .recv_timeout(Duration::from_secs(3))
