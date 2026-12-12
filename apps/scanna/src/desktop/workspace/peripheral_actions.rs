@@ -98,7 +98,7 @@ impl Workspace {
 
     pub(in crate::desktop) fn finish_series(&mut self) {
         if self.scanner.transfer.is_none()
-            && let Some(series) = self.scanner.series.take()
+            && let Some(series) = self.scanner.take_series()
         {
             let summary = Status::series_progress(&series, None);
             self.status = Status::success(format!("Series finished. {summary}."));

@@ -12,6 +12,7 @@ use scanna::{ScanProfile, ScanSeries};
 
 pub(in crate::desktop) struct ScanPanel {
     pub(in crate::desktop::workspace) series: Option<ScanSeries>,
+    pub(in crate::desktop) group_draft: Option<String>,
     pub(in crate::desktop) options: ScanProfile,
     pub(in crate::desktop) region: usize,
     pub(in crate::desktop) capture_limit: u32,
@@ -40,6 +41,7 @@ impl Default for ScanPanel {
     fn default() -> Self {
         Self {
             series: None,
+            group_draft: None,
             options: ScanProfile::default(),
             region: 0,
             capture_limit: 0,
@@ -101,7 +103,24 @@ impl ScanPanel {
         self.series.as_ref().is_some_and(ScanSeries::paused)
     }
 
+    pub(in crate::desktop) fn begin_group_edit(&mut self) {
+        if let Some(session) = &mut self.series {
+            session.pause(Instant::now());
+            self.group_draft
+                .get_or_insert_with(|| session.profile().group.clone());
+        }
+    }
+
+    pub(in crate::desktop) fn apply_group_edit(&mut self, name: &str) {
+        if let Some(session) = &mut self.series {
+            session.set_group(scanna::GroupName::new(name));
+        }
+    }
+
     pub(in crate::desktop) fn toggle_timer(&mut self, ctx: &egui::Context) {
+        if self.group_draft.is_some() {
+            return;
+        }
         if let Some(session) = &mut self.series {
             let now = Instant::now();
             if session.paused() {
@@ -139,8 +158,13 @@ impl ScanPanel {
         self.series.as_ref().map(ScanSeries::completed)
     }
 
+    pub(in crate::desktop::workspace) fn take_series(&mut self) -> Option<ScanSeries> {
+        self.group_draft = None;
+        self.series.take()
+    }
+
     pub(in crate::desktop) fn end_series(&mut self) -> Option<usize> {
-        self.series.take().map(|series| series.completed())
+        self.take_series().map(|series| series.completed())
     }
 
     pub(in crate::desktop) fn profile(&self) -> ScanProfile {
