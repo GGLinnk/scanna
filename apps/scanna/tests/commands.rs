@@ -763,6 +763,45 @@ fn invalid_capture_protects_existing_output_and_a_password_is_not_logged() {
 }
 
 #[test]
+fn the_model_receives_only_the_turned_region() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/scanna/assets");
+    let source = image::open(assets.join("sample.png")).unwrap();
+    let expected = source.crop_imm(0, 0, 660, 820).rotate270();
+    expected.save(root.join("expected.png")).unwrap();
+    source.save(root.join("source.png")).unwrap();
+    let model = assets.join("ocr/text-detection.onnx");
+    let run_model = |name, extra: &[&str]| {
+        let mut args = vec![
+            "onnx",
+            name,
+            "--model",
+            model.to_str().unwrap(),
+            "--layout",
+            "nchw",
+            "--width",
+            "128",
+            "--height",
+            "96",
+            "--limit",
+            "64",
+        ];
+        args.extend_from_slice(extra);
+        let result = run(root, &args, b"");
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        serde_json::from_slice::<serde_json::Value>(&result.stdout).unwrap()
+    };
+    let crop = run_model("source.png", &["--region", "0,0,0.5,1", "--rotate", "270"]);
+    assert_eq!(crop, run_model("expected.png", &[]));
+    assert_ne!(crop, run_model("source.png", &["--rotate", "270"]));
+}
+
+#[test]
 fn local_inference_and_word_coordinates_use_explicit_models() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/scanna/assets");
     let result = run(
