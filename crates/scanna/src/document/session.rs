@@ -1,4 +1,4 @@
-use super::{Page, PageMove, PageNumber, PageSelection, PageSelectionError};
+use super::{Page, PageMove, PageNumber, PageSelection, PageSelectionError, PageTurn};
 
 /// Ordered pages with an optional focused page.
 #[derive(Default, Clone)]
@@ -175,6 +175,36 @@ impl Document {
         if let Some(index) = self.selected {
             self.pages[index].rotate(clockwise);
         }
+    }
+
+    /// Turns the chosen pages without moving the focused page or changing the order.
+    ///
+    /// [PageSelection::rotate_pages] counts each selected source once.
+    ///
+    /// # Errors
+    ///
+    /// An empty document or a missing selected page rejects the whole edit.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use scanna::{Document, Page, PageTurn};
+    ///
+    /// let page = Page::from_image(image::DynamicImage::new_luma8(8, 6), "Original".into())?;
+    /// let mut document = Document::default();
+    /// document.append(vec![page; 4]);
+    /// document.select(2);
+    /// assert_eq!(document.rotate_pages(&"2,4".parse()?, PageTurn::Right)?, 2);
+    /// assert_eq!(document.pages()[1].dimensions(), [6, 8]);
+    /// assert_eq!(document.page().unwrap().dimensions(), [8, 6]);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn rotate_pages(
+        &mut self,
+        selection: &PageSelection,
+        turn: PageTurn,
+    ) -> Result<usize, PageSelectionError> {
+        selection.rotate_pages(&mut self.pages, turn)
     }
 
     /// Records a front-first pairing for the given pages without changing focus.
