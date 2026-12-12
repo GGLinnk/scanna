@@ -24,7 +24,6 @@ mdns-sd = { version = "0.22.1", default-features = false }
 ocrs = { version = "0.14.0", default-features = false, features = ["onnx"] }
 pdf-writer = "0.15.0"
 png = "0.18.1"
-rfd = "0.18.0"
 roxmltree = "0.21.3"
 rten = { version = "0.28.0", default-features = false, features = ["onnx_format"] }
 rustls-rustcrypto = "0.1.0-pre.0"

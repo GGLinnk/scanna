@@ -15,7 +15,7 @@ doc = false
 
 [features]
 default = ["desktop"]
-desktop = ["dep:eframe", "dep:rfd"]
+desktop = ["dep:eframe", "dep:directories"]
 
 [dependencies]
 anyhow.workspace = true
@@ -23,12 +23,13 @@ clap.workspace = true
 ctrlc.workspace = true
 eframe = { workspace = true, optional = true }
 image.workspace = true
-rfd = { workspace = true, optional = true }
+directories = { workspace = true, optional = true }
 scanna.workspace = true
 serde_json.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
+lopdf.workspace = true
 tempfile.workspace = true
 
 [[example]]

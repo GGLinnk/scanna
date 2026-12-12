@@ -7,7 +7,10 @@ use eframe::egui::{self, Event, Key, Modifiers, ViewportCommand, ViewportId};
 use scanna_app::desktop::{MIN_WINDOW_SIZE, WINDOW_SIZE, Workspace};
 use std::{
     path::PathBuf,
-    sync::mpsc::{self, Receiver, Sender},
+    sync::{
+        Arc, Mutex,
+        mpsc::{self, Receiver, Sender},
+    },
     time::{Duration, Instant},
 };
 
@@ -16,6 +19,11 @@ const SETTLE_FRAMES: usize = 6;
 const PROFILES: &str = "Profiles and devices";
 const GROUP: &str = "Group pages";
 const CONFIRM: &str = "Close document";
+const PROTECT: &str = "Password-protected PDF";
+const EXPORT: &str = "Export document";
+const IMPORT: &str = "Import images";
+const OUTPUT: &str = "Automatic output folder";
+type ChildKey = Arc<Mutex<Option<(ViewportId, Modifiers, Key)>>>;
 
 #[derive(Parser)]
 struct Arguments {
@@ -29,8 +37,10 @@ struct Arguments {
 struct Scenario {
     workspace: Workspace,
     output: PathBuf,
+    fixture: tempfile::TempDir,
     started: Instant,
     step: usize,
+    child_key: ChildKey,
     idle: usize,
     released: Option<Key>,
     captures: Vec<Receiver<image::ImageResult<()>>>,
@@ -39,6 +49,17 @@ struct Scenario {
 }
 
 fn check_center(input: &egui::RawInput, title: &str) -> Result<()> {
+    let owner = if title == OUTPUT {
+        ViewportId::from_hash_of(PROFILES)
+    } else {
+        ViewportId::ROOT
+    };
+    ensure!(
+        input
+            .viewports
+            .contains_key(&ViewportId::from_hash_of(title)),
+        "Missing {title} window"
+    );
     let rect = |id| {
         let info = input.viewports.get(&id)?;
         Some(
@@ -46,7 +67,7 @@ fn check_center(input: &egui::RawInput, title: &str) -> Result<()> {
                 * info.native_pixels_per_point.unwrap_or(1.),
         )
     };
-    let parent = rect(ViewportId::ROOT);
+    let parent = rect(owner);
     let child = rect(ViewportId::from_hash_of(title));
     if let (Some(a), Some(b)) = (parent, child) {
         println!("{title} center compared to parent {a:?} {b:?}");
@@ -63,6 +84,10 @@ fn check_center(input: &egui::RawInput, title: &str) -> Result<()> {
 }
 
 impl Scenario {
+    fn send_to(&self, title: &str, mods: Modifiers, key: Key) {
+        *self.child_key.lock().unwrap() = Some((ViewportId::from_hash_of(title), mods, key));
+    }
+
     fn capture(&mut self, ctx: &egui::Context, name: &str, window: ViewportId) {
         let path = self.output.join(format!("{name}.png"));
         let (sender, receiver) = mpsc::channel();
@@ -192,9 +217,67 @@ impl Scenario {
                     );
                 }
                 self.capture(ctx, "group", ViewportId::from_hash_of(GROUP));
-                Some((command, Key::Q))
+                self.send_to(PROFILES, Modifiers::ALT, Key::O);
+                None
             }
             11 => {
+                check_center(input, OUTPUT)?;
+                self.capture(ctx, "output-folder", ViewportId::from_hash_of(OUTPUT));
+                Some((command, Key::E))
+            }
+            12 => {
+                self.capture(ctx, "adjustments", root);
+                self.send_to(OUTPUT, Modifiers::NONE, Key::Escape);
+                None
+            }
+            13 => Some((command, Key::O)),
+            14 => {
+                check_center(input, IMPORT)?;
+                self.capture(ctx, "open", ViewportId::from_hash_of(IMPORT));
+                Some((command, Key::R))
+            }
+            15 => {
+                ensure!(
+                    pages[1].dimensions() == [1320, 820],
+                    "A file window blocked the document"
+                );
+                self.send_to(IMPORT, command, Key::A);
+                Some((command, Key::R))
+            }
+            16 => {
+                self.send_to(IMPORT, Modifiers::NONE, Key::Enter);
+                None
+            }
+            17 => {
+                ensure!(pages.len() == 5, "Three test images did not import");
+                Some((command, Key::A))
+            }
+            18 => Some((command, Key::S)),
+            19 => {
+                check_center(input, EXPORT)?;
+                self.capture(ctx, "export", ViewportId::from_hash_of(EXPORT));
+                Some((command | Modifiers::SHIFT, Key::S))
+            }
+            20 => {
+                check_center(input, PROTECT)?;
+                self.capture(ctx, "protection", ViewportId::from_hash_of(PROTECT));
+                self.send_to(EXPORT, Modifiers::NONE, Key::Enter);
+                None
+            }
+            21 => {
+                let path = self.fixture.path().join("Scanna.pdf");
+                let bytes = std::fs::read(&path).context("The export window did not save a PDF")?;
+                ensure!(
+                    bytes.starts_with(b"%PDF-")
+                        && lopdf::Document::load(&path)?.get_pages().len() == 5,
+                    "Incomplete exported PDF"
+                );
+                println!("Reopened five-page export ({} bytes)", bytes.len());
+                Some((command, Key::R))
+            }
+            22 => Some((command, Key::A)),
+            23 => Some((command, Key::Q)),
+            24 => {
                 ensure!(
                     input
                         .viewports
@@ -202,10 +285,10 @@ impl Scenario {
                     "Close protection failed"
                 );
                 check_center(input, CONFIRM)?;
-                ensure!(pages.len() == 2, "Pages lost while closing");
+                ensure!(pages.len() == 5, "Pages lost while closing");
                 Some((Modifiers::NONE, Key::Delete))
             }
-            12 => {
+            25 => {
                 ensure!(
                     pages.is_empty(),
                     "Selection could not be removed with tools open"
@@ -266,6 +349,14 @@ impl eframe::App for Scenario {
 fn main() -> Result<()> {
     let args = Arguments::parse();
     std::fs::create_dir_all(&args.output)?;
+    let fixture = tempfile::tempdir()?;
+    std::fs::create_dir(fixture.path().join("Receipts"))?;
+    for name in ["Cover.png", "Page 1.png", "Page 2.png"] {
+        std::fs::write(
+            fixture.path().join(name),
+            include_bytes!("../../../crates/scanna/assets/sample.png"),
+        )?;
+    }
     let (done, result) = mpsc::channel();
     let size = if args.compact {
         MIN_WINDOW_SIZE
@@ -286,8 +377,34 @@ fn main() -> Result<()> {
         "Scanna verification",
         options,
         Box::new(move |creation| {
+            let child_key: ChildKey = Arc::default();
+            let pending = child_key.clone();
+            creation.egui_ctx.on_begin_pass(
+                "scripted child input",
+                Arc::new(move |ui| {
+                    let mut next = pending.lock().unwrap();
+                    if let Some((id, modifiers, key)) = *next
+                        && id == ui.ctx().viewport_id()
+                    {
+                        ui.input_mut(|i| {
+                            i.events.push(Event::Key {
+                                key,
+                                physical_key: Some(key),
+                                pressed: true,
+                                repeat: false,
+                                modifiers,
+                            })
+                        });
+                        *next = None;
+                    }
+                }),
+            );
+            let mut workspace = Workspace::sample(&creation.egui_ctx);
+            workspace.set_file_directory(fixture.path().to_owned());
             Ok(Box::new(Scenario {
-                workspace: Workspace::sample(&creation.egui_ctx),
+                workspace,
+                child_key,
+                fixture,
                 output: args.output,
                 started: Instant::now(),
                 step: 0,

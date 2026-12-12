@@ -22,6 +22,18 @@ pub(super) fn auxiliary(
     parent: &egui::Ui,
     title: &'static str,
     size: [f32; 2],
+    content: impl FnMut(&mut egui::Ui),
+) -> bool {
+    let owner = parent.ctx().input(|i| i.viewport().clone());
+    owned(parent, title, size, &owner, content)
+}
+
+/// Uses the invoking viewport even if it closed before the first child frame.
+pub(super) fn owned(
+    parent: &egui::Ui,
+    title: &'static str,
+    size: [f32; 2],
+    owner: &egui::ViewportInfo,
     mut content: impl FnMut(&mut egui::Ui),
 ) -> bool {
     let id = ViewportId::from_hash_of(title);
@@ -34,13 +46,11 @@ pub(super) fn auxiliary(
         .with_inner_size(size)
         .with_min_inner_size([size[0].min(500.), size[1].min(310.)]);
     if opening {
-        let origin = ctx.input(|i| {
-            centered(
-                i.viewport(),
-                size.into(),
-                i.viewport().native_pixels_per_point.unwrap_or(1.),
-            )
-        });
+        let origin = centered(
+            owner,
+            size.into(),
+            owner.native_pixels_per_point.unwrap_or(1.),
+        );
         if let Some(position) = origin {
             builder = builder.with_position(position);
             ctx.data_mut(|d| d.insert_temp(placement, true));
@@ -51,7 +61,7 @@ pub(super) fn auxiliary(
             let child = i.raw.viewports.get(&id)?;
             let bounds = child.outer_rect.or(child.inner_rect)?;
             let target = centered(
-                i.viewport(),
+                owner,
                 bounds.size(),
                 child.native_pixels_per_point.unwrap_or(1.),
             )?;

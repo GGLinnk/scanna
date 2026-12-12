@@ -136,7 +136,14 @@ pub(super) fn profiles(w: &mut Workspace, ui: &mut egui::Ui) {
                         "Save after a scan or at the end of a series",
                     );
                     ui.horizontal(|ui| {
-                        browse = ui.add(theme::quiet("Choose folder")).clicked();
+                        let choose = ui
+                            .add(theme::quiet("Choose folder"))
+                            .on_hover_text("Choose an output folder (Alt+O)");
+                        browse = choose.clicked()
+                            || (editable
+                                && ui.input_mut(|i| {
+                                    i.consume_key(egui::Modifiers::ALT, egui::Key::O)
+                                }));
                         let label = if plan.directory.as_os_str().is_empty() {
                             "No folder selected".into()
                         } else {

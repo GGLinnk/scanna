@@ -1,0 +1,135 @@
+//! Reads the selected directory off the event thread and ignores superseded requests.
+
+use super::{FileMode, IMAGE_EXTENSIONS};
+use eframe::egui;
+use std::{
+    fs, io,
+    path::{Component, Path, PathBuf},
+    sync::mpsc::{self, Receiver},
+};
+
+pub(super) struct Entry {
+    pub path: PathBuf,
+    pub name: String,
+    pub directory: bool,
+    pub size: u64,
+    pub hidden: bool,
+}
+
+impl Entry {
+    fn read(file: fs::DirEntry) -> io::Result<Self> {
+        let path = file.path();
+        let info = fs::metadata(&path)?;
+        let name = file.file_name().to_string_lossy().into_owned();
+        let hidden = name.starts_with('.');
+        #[cfg(windows)]
+        let hidden = hidden || {
+            use std::os::windows::fs::MetadataExt;
+            info.file_attributes() & 2 != 0
+        };
+        Ok(Self {
+            path,
+            name,
+            directory: info.is_dir(),
+            size: info.len(),
+            hidden,
+        })
+    }
+
+    pub fn matches(&self, mode: &FileMode, search: &str, hidden: bool) -> bool {
+        if self.hidden && !hidden
+            || !search.is_empty() && !self.name.to_lowercase().contains(search)
+        {
+            return false;
+        }
+        if self.directory {
+            return true;
+        }
+        let ext = self
+            .path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or_default();
+        match mode {
+            FileMode::Import => IMAGE_EXTENSIONS.iter().any(|e| e.eq_ignore_ascii_case(ext)),
+            FileMode::Export(format, ..) => scanna::ExportFormat::from_path(&self.path)
+                .is_ok_and(|f| f.extension() == format.extension()),
+            FileMode::Folder | FileMode::Batch(..) => false,
+        }
+    }
+}
+
+pub(super) type Request = Receiver<io::Result<(PathBuf, Vec<Entry>)>>;
+
+/// Keep typed file names within the directory displayed to the user.
+pub(super) fn simple_name(name: &str) -> bool {
+    let path = Path::new(name);
+    !name.is_empty()
+        && !name.contains(['/', '\\', ':'])
+        && !name.chars().any(char::is_control)
+        && matches!(path.components().next(), Some(Component::Normal(_)))
+        && !name.ends_with(['.', ' '])
+}
+
+pub(super) fn read(path: PathBuf, create: bool, ctx: egui::Context) -> io::Result<Request> {
+    let (sender, receiver) = mpsc::channel();
+    std::thread::Builder::new()
+        .name("scanna-directory".into())
+        .spawn(move || {
+            let result = (|| {
+                if create {
+                    fs::create_dir(&path)?;
+                }
+                let mut rows = Vec::new();
+                for entry in fs::read_dir(&path)? {
+                    if let Ok(entry) = Entry::read(entry?) {
+                        rows.push(entry);
+                    }
+                }
+                rows.sort_by_cached_key(|e| (!e.directory, e.name.to_lowercase()));
+                Ok((path, rows))
+            })();
+            if sender.send(result).is_ok() {
+                ctx.request_repaint_of(egui::ViewportId::ROOT);
+            }
+        })?;
+    Ok(receiver)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn leaf_names_never_switch_directory() {
+        for name in [
+            "", ".", "..", "a/", "../tax", "a:b", r"\file", "x.", "x ", "a\nb",
+        ] {
+            assert!(!simple_name(name), "{name:?}");
+        }
+        assert!(simple_name("Été 2026.tiff"));
+    }
+
+    #[test]
+    fn background_listing_distinguishes_images_and_folders() {
+        let root = tempfile::tempdir().unwrap();
+        for name in ["one.JPG", ".hidden.png", "report.docx"] {
+            fs::write(root.path().join(name), []).unwrap();
+        }
+        fs::create_dir(root.path().join("folder")).unwrap();
+        let (_, rows) = read(root.path().to_owned(), false, egui::Context::default())
+            .unwrap()
+            .recv()
+            .unwrap()
+            .unwrap();
+        assert_eq!(rows.len(), 4);
+        let count = |mode: FileMode, term, hidden| {
+            rows.iter()
+                .filter(|e| e.matches(&mode, term, hidden))
+                .count()
+        };
+        assert_eq!(count(FileMode::Import, "", false), 2);
+        assert_eq!(count(FileMode::Import, "", true), 3);
+        assert_eq!(count(FileMode::Folder, "", false), 1);
+        assert_eq!(count(FileMode::Import, "one", false), 1);
+    }
+}

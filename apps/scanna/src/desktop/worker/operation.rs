@@ -36,6 +36,7 @@ pub(in crate::desktop) enum Operation {
         format: ExportFormat,
         pages: Vec<Page>,
         destination: PathBuf,
+        replace: bool,
         password: Option<zeroize::Zeroizing<String>>,
     },
 }
@@ -107,11 +108,18 @@ impl Operation {
                 format,
                 pages,
                 destination,
+                replace,
                 password,
             } => Outcome::Exported(
-                match password {
-                    Some(password) => format.write_protected(&pages, &destination, &password),
-                    None => format.write(&pages, &destination),
+                match (password, replace) {
+                    (Some(password), true) => {
+                        format.write_protected(&pages, &destination, &password)
+                    }
+                    (Some(password), false) => {
+                        format.write_protected_new(&pages, &destination, &password)
+                    }
+                    (None, true) => format.write(&pages, &destination),
+                    (None, false) => format.write_new(&pages, &destination),
                 }
                 .map(|()| (destination, (format != ExportFormat::Text).then_some(pages))),
             ),

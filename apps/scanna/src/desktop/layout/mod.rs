@@ -72,5 +72,5 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
     tools::dialogs(workspace, ui);
     protection::draw(workspace, ui);
     peripherals::draw(workspace, ui);
-    workspace.poll_files(ui.ctx());
+    workspace.poll_files(ui);
 }

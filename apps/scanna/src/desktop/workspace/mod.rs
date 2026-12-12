@@ -80,6 +80,11 @@ impl Workspace {
         workspace
     }
 
+    /// Sets the initial directory for the next file window.
+    pub fn set_file_directory(&mut self, directory: PathBuf) {
+        self.last_folder = Some(directory);
+    }
+
     /// Returns the current document without exposing mutable UI state.
     pub fn document(&self) -> &Document {
         &self.document
@@ -87,7 +92,7 @@ impl Workspace {
 
     /// Indicates whether a document or device operation is still running.
     pub fn busy(&self) -> bool {
-        self.scanner_busy() || self.files.is_some()
+        self.scanner_busy()
     }
 
     /// Returns the number of captured pages in the active flatbed series.

@@ -30,7 +30,7 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
     let Some(mut form) = w.protection.take() else {
         return;
     };
-    let mut submit = false;
+    let mut owner = None;
     let closed = auxiliary(ui, TITLE, [472., 312.], |ui| {
         ui.label("The password applies to this export only.");
         ui.add_space(6.);
@@ -57,20 +57,24 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
         } else if !form.confirmation.is_empty() && !same {
             ui.colored_label(theme::ERROR, "The passwords differ.");
         }
-        let ready = valid && same && !w.busy() && w.document.page().is_some();
-        submit = ui
+        let ready = valid && same && w.files.is_none() && !w.busy() && w.document.page().is_some();
+        if ui
             .add_enabled(ready, theme::primary("Choose destination…"))
-            .clicked();
+            .clicked()
+        {
+            owner = Some(ui.input(|i| i.viewport().clone()));
+        }
     });
-    if !closed && submit {
+    if let Some(owner) = owner {
         let format = if form.searchable {
             ExportFormat::SearchablePdf
         } else {
             ExportFormat::Pdf
         };
-        w.open_files(
+        w.open_owned(
             FileMode::Export(format, w.output_pages(), Some(form.password)),
             ui.ctx(),
+            owner,
         );
     } else if !closed {
         w.protection = Some(form);

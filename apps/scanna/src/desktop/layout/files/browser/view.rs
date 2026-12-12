@@ -1,0 +1,271 @@
+use super::{Browser, FileMode};
+use crate::desktop::theme;
+use eframe::egui::{self, Key, Modifiers, RichText};
+use std::path::PathBuf;
+
+impl Browser {
+    fn navigation(&mut self, ui: &mut egui::Ui, mode: &FileMode, enter: &mut bool) {
+        let shortcut = |mods, key| ui.ctx().input_mut(|i| i.consume_key(mods, key));
+        let focus_address = shortcut(Modifiers::COMMAND, Key::L);
+        let focus_search = shortcut(Modifiers::COMMAND, Key::F);
+        let up = shortcut(Modifiers::ALT, Key::ArrowUp);
+        if shortcut(Modifiers::NONE, Key::F5) && self.ready {
+            self.load(self.directory.clone(), false, ui.ctx());
+        }
+        let mut next = None;
+        ui.horizontal(|ui| {
+            if let Some(places) = directories::UserDirs::new() {
+                ui.menu_button("Places", |ui| {
+                    for (label, path) in [
+                        ("Home", Some(places.home_dir())),
+                        ("Desktop", places.desktop_dir()),
+                        ("Documents", places.document_dir()),
+                        ("Downloads", places.download_dir()),
+                        ("Pictures", places.picture_dir()),
+                    ] {
+                        if let Some(path) = path
+                            && ui.button(label).clicked()
+                        {
+                            next = Some(path.to_owned());
+                            ui.close();
+                        }
+                    }
+                });
+            }
+            if (ui
+                .add(theme::quiet("↑"))
+                .on_hover_text("Parent folder (Alt+Up)")
+                .clicked()
+                || up)
+                && let Some(path) = self.directory.parent()
+            {
+                next = Some(path.to_owned());
+            }
+            let location = ui.add(
+                egui::TextEdit::singleline(&mut self.address)
+                    .desired_width((ui.available_width() - 112.).max(95.))
+                    .hint_text("Folder path"),
+            );
+            if focus_address {
+                location.request_focus();
+            }
+            let typed = (location.has_focus() || location.lost_focus()) && *enter;
+            if ui.add(theme::quiet("Go")).clicked() || typed {
+                *enter = false;
+                let path = PathBuf::from(self.address.trim());
+                next = Some(if path.is_absolute() {
+                    path
+                } else {
+                    self.directory.join(path)
+                });
+            }
+            if ui.add(theme::quiet("Refresh")).clicked() {
+                next = Some(self.directory.clone());
+            }
+        });
+        if let Some(next) = next {
+            self.load(next, false, ui.ctx());
+        }
+        ui.horizontal(|ui| {
+            let search = ui.add(
+                egui::TextEdit::singleline(&mut self.search)
+                    .desired_width((ui.available_width() - 222.).max(100.))
+                    .hint_text("Filter by name"),
+            );
+            if focus_search {
+                search.request_focus();
+            }
+            let hidden = ui.checkbox(&mut self.hidden, "Show hidden").changed();
+            if hidden || search.changed() {
+                self.filter(mode);
+            }
+            if ui
+                .add_enabled(self.ready, theme::quiet("New folder"))
+                .clicked()
+            {
+                self.creating = Some(String::new());
+                self.replace = None;
+                self.message.clear();
+            }
+        });
+    }
+
+    fn rows(&mut self, ui: &mut egui::Ui, mode: &FileMode, height: f32, submit: &mut bool) {
+        let mut open = None;
+        let mut scroll = false;
+        let mods = ui.input(|i| i.modifiers);
+        if !ui.ctx().egui_wants_keyboard_input() && !self.visible.is_empty() {
+            if matches!(mode, FileMode::Import)
+                && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::A))
+            {
+                self.selection = self
+                    .visible
+                    .iter()
+                    .filter(|i| !self.entries[**i].directory)
+                    .copied()
+                    .collect();
+                self.current = None;
+            }
+            let down = ui.input(|i| i.key_pressed(Key::ArrowDown));
+            if down || ui.input(|i| i.key_pressed(Key::ArrowUp)) {
+                let row = self.current.map_or(0, |row| {
+                    if down {
+                        (row + 1).min(self.visible.len() - 1)
+                    } else {
+                        row.saturating_sub(1)
+                    }
+                });
+                self.select(row, mods, mode);
+                scroll = true;
+            }
+        }
+        let row_height = 26.;
+        let mut area = egui::ScrollArea::vertical()
+            .max_height(height)
+            .auto_shrink([false, false])
+            .id_salt(&self.directory);
+        if scroll && let Some(row) = self.current {
+            let stride = row_height + ui.spacing().item_spacing.y;
+            area = area.vertical_scroll_offset((row as f32 * stride - height * 0.5).max(0.));
+        }
+        if self.pending.is_some() || self.visible.is_empty() {
+            ui.allocate_ui(egui::vec2(ui.available_width(), height), |ui| {
+                ui.set_min_height(height);
+                if self.pending.is_some() {
+                    ui.spinner();
+                } else {
+                    ui.label(theme::muted("No matching items"));
+                }
+            });
+            return;
+        }
+        area.show_rows(ui, row_height, self.visible.len(), |ui, range| {
+            for row in range {
+                let index = self.visible[row];
+                let entry = &self.entries[index];
+                let detail = if entry.directory {
+                    "Folder".to_owned()
+                } else {
+                    format!("{} KiB", entry.size.div_ceil(1024))
+                };
+                let selected = self.selection.contains(&index);
+                let label = if entry.directory {
+                    RichText::new(format!("▸   {}", entry.name)).color(theme::ACCENT)
+                } else {
+                    RichText::new(&entry.name)
+                };
+                let item = egui::Button::new(label)
+                    .frame_when_inactive(selected)
+                    .selected(selected)
+                    .shortcut_text(detail)
+                    .truncate();
+                let response = ui
+                    .add_sized([ui.available_width(), row_height], item)
+                    .on_hover_text(&entry.name);
+                if response.clicked() {
+                    self.select(row, mods, mode);
+                }
+                if response.double_clicked() {
+                    open = self.folder();
+                    *submit = open.is_none();
+                }
+            }
+        });
+        if let Some(folder) = open {
+            self.load(folder, false, ui.ctx());
+        }
+    }
+
+    pub(in crate::desktop::layout::files) fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        mode: &FileMode,
+        active: bool,
+    ) -> Option<(Vec<PathBuf>, bool)> {
+        self.poll(mode);
+        let mut enter = ui.input(|i| i.key_pressed(Key::Enter));
+        self.navigation(ui, mode, &mut enter);
+        ui.separator();
+        let height = (ui.available_height() - 101.).max(40.);
+        self.rows(ui, mode, height, &mut enter);
+        ui.separator();
+        if let Some(name) = &mut self.creating {
+            ui.horizontal(|ui| {
+                ui.label("New folder");
+                ui.add(egui::TextEdit::singleline(name).desired_width(f32::INFINITY));
+            });
+        } else {
+            match mode {
+                FileMode::Export(format, pages, _) => {
+                    ui.horizontal(|ui| {
+                        ui.label(format.label());
+                        ui.label(theme::muted(format!("{} selected", pages.len())));
+                        if ui
+                            .add(
+                                egui::TextEdit::singleline(&mut self.name)
+                                    .desired_width(f32::INFINITY),
+                            )
+                            .changed()
+                        {
+                            self.current = None;
+                            self.selection.clear();
+                            self.message.clear();
+                            self.replace = None;
+                        }
+                    });
+                }
+                FileMode::Import => {
+                    ui.label(theme::muted(format!(
+                        "{} selected   ·   Shift-click for a range",
+                        self.selection.len()
+                    )));
+                }
+                FileMode::Folder | FileMode::Batch(..) => {
+                    let path = self.folder().unwrap_or_else(|| self.directory.clone());
+                    ui.add(egui::Label::new(theme::muted(path.display().to_string())).truncate());
+                }
+            }
+        }
+        let label = if self.creating.is_some() {
+            "Create folder"
+        } else if self.replace.is_some() {
+            "Replace file"
+        } else {
+            match mode {
+                FileMode::Import => "Open",
+                FileMode::Export(..) if self.folder().is_some() => "Open folder",
+                FileMode::Export(..) => "Save",
+                FileMode::Folder | FileMode::Batch(..) => "Choose folder",
+            }
+        };
+        let enabled = active && self.ready && self.pending.is_none();
+        ui.with_layout(
+            egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true),
+            |ui| {
+                ui.set_height(32.);
+                if ui.add_enabled(enabled, theme::primary(label)).clicked() {
+                    enter = true;
+                }
+                if ui.add(theme::quiet("Cancel")).clicked() {
+                    if self.creating.take().is_none() && self.replace.take().is_none() {
+                        self.cancelled = true;
+                    }
+                    self.message.clear();
+                    enter = false;
+                }
+                if !self.message.is_empty() {
+                    ui.add(
+                        egui::Label::new(RichText::new(&self.message).color(theme::ERROR))
+                            .truncate(),
+                    )
+                    .on_hover_text(&self.message);
+                }
+            },
+        );
+        if enter && enabled {
+            self.submit(mode, ui.ctx())
+        } else {
+            None
+        }
+    }
+}
