@@ -142,7 +142,10 @@ impl Command {
             Read => w.can_open_reading(),
             Export | Searchable | Text | ExportGroups | Protect | Print | Remove | Left | Right
             | Analyze | Page | Group | SelectAll | SelectPages => has,
-            SelectedBacks => w.edits.marked.len() >= 2 && w.group_selection().is_some(),
+            SelectedBacks => {
+                let marked = &w.edits.marked;
+                marked.len() >= 2 && marked.last().is_some_and(|&i| i < w.document.pages().len())
+            }
             SelectGroup => w.document.pages().iter().any(|page| page.group().is_some()),
             Ungroup => w.can_ungroup(),
             SaveToProfile => has && scanner.options.output.can_save(),
