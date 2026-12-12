@@ -254,6 +254,8 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
         Some(Command::Convert(arguments::ConvertArgs {
             images,
             select_pages,
+            move_pages,
+            move_to,
             options,
         })) => {
             let profile = options.profile(false, config)?;
@@ -261,6 +263,9 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             let mut pages = import(images)?;
             if let Some(selection) = select_pages {
                 selection.retain(&mut pages)?;
+            }
+            if let (Some(selection), Some(movement)) = (move_pages, move_to) {
+                selection.reorder(&mut pages, movement)?;
             }
             let pages = profile.process(pages)?;
             options.save(pages, &profile, password.as_ref().map(|p| p.as_str()), None)
