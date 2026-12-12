@@ -2223,7 +2223,33 @@ impl Scenario {
                 println!("Verified blank backs, retained fronts, review, undo and shortcuts");
                 None
             }
-            235 => {
+            235 => Some((command | Modifiers::SHIFT, Key::H)),
+            236..=239 => {
+                let (height, frame) = if self.step <= 237 {
+                    (720., "feeder-medium")
+                } else {
+                    (756., "feeder-heading")
+                };
+                if matches!(self.step, 236 | 238) {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(
+                        ctx.viewport_rect().width(),
+                        height,
+                    )));
+                } else {
+                    ensure!(
+                        (ctx.viewport_rect().height() - height).abs() <= 1.,
+                        "The compositor did not resize the workspace to {height} points"
+                    );
+                    ensure!(
+                        self.workspace.skips_blank_backs(),
+                        "Lost the duplex choice on resize"
+                    );
+                    check_mixed_feeder(pages)?;
+                    self.capture(ctx, frame, root);
+                }
+                None
+            }
+            240 => {
                 for (name, capture) in self.captures.drain(..) {
                     capture
                         .recv_timeout(Duration::from_secs(3))
