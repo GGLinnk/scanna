@@ -131,6 +131,11 @@ pub(super) fn controls(ui: &mut Ui, cleanup: &mut Cleanup, focus_curve: &mut boo
         .show(ui, |ui| levels(ui, &mut cleanup.levels, *focus_curve));
     if section.fully_open() {
         *focus_curve = false;
+    } else if *focus_curve {
+        // Keyboard focus must land on a visible action even at a high frame rate.
+        ui.ctx()
+            .animate_bool_with_time(section.header_response.id, true, 0.);
+        ui.request_repaint();
     }
     ui.collapsing("Film and restoration", |ui| {
         let film = &mut cleanup.film;

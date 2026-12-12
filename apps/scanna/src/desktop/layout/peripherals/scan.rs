@@ -21,6 +21,7 @@ pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui:
     ui.horizontal(|ui| {
         if theme::tab(ui, !workspace.edits.adjusting, "Capture").clicked() {
             workspace.edits.adjusting = false;
+            workspace.edits.focus_curve = false;
         }
         if theme::tab(ui, workspace.edits.adjusting, "Adjust").clicked() {
             workspace.edits.adjusting = true;
@@ -29,6 +30,7 @@ pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui:
     theme::separate_sections(ui);
     egui::ScrollArea::vertical()
         .id_salt("scanner-settings")
+        .animated(!workspace.edits.focus_curve)
         .auto_shrink([false, false])
         .show(ui, |ui| {
             if workspace.edits.adjusting {
