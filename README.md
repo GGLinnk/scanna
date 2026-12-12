@@ -963,7 +963,7 @@ A failed reading leaves the previous text available.
 
 ### Apply corrections to a document
 
-1. Preserve the line breaks and the number of words on each line to keep the original word positions.
+1. Edit the words and spaces while preserving the original line breaks.
    Clear a whole line to omit it from the text layer.
 2. Choose **Apply edits** with `Alt+A` to update all edited pages together.
    If a correction fails, Scanna shows the first affected page and keeps every draft without changing the document.
@@ -971,6 +971,21 @@ A failed reading leaves the previous text available.
    Both commands use the marked pages or the whole document when nothing is marked.
    They leave the toolbar format unchanged.
    If the destination window was already open, update it with `Alt+U` before saving.
+
+A spelling change keeps the original word box.
+Add or remove spaces to correct a boundary, for example `42871` to `42 871` or `note book` to `notebook`.
+Keep the letters and digits of the affected words together in the same order during this step.
+When a word splits, Scanna estimates the new positions within its box from the number of graphemes in each part.
+The actual width of printed characters can differ.
+A joined word spans the original boxes.
+Reinstating the original words restores their positions.
+Other words on the line can have separate spelling corrections.
+
+If a change cannot be matched to the printed words, Scanna opens the affected page and selects the line when its position is known.
+Correct it in place or use **Reset line** with `Alt+L` to restore that line to the last reading.
+Other edited lines and pages stay available.
+Apply the remaining changes with `Alt+A`.
+In the desktop editor, apply a spacing change before correcting the spelling of the same words.
 
 Applied words take precedence over automatic recognition, including in file names that use recognized text.
 Rotation preserves their positions.
@@ -989,7 +1004,8 @@ Export the entire document as a searchable PDF to save both the images and the c
 Run `scanna read book.tiff --book-spread --rotate 90 --review > edits.jsonl` to create a UTF-8 file.
 Each line contains one JSON record with a one-based `page`, a `fingerprint` and the editable `text`.
 Keep the records in order, including empty crops.
-Change only `text` and preserve the escaped line breaks and word counts as in the reading window.
+Change only `text` and preserve the escaped line breaks.
+The same rules for spelling and spacing apply to each line.
 Scanna accepts CRLF and a UTF-8 byte order mark.
 Protect this file separately because it contains plain text even if you later encrypt the PDF.
 
