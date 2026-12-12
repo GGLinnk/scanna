@@ -7,7 +7,7 @@ use super::{Operation, Status, Workspace};
 use crate::desktop::worker::AdjustmentResult;
 use eframe::egui;
 use revision::Revision;
-use scanna::{Cleanup, Document, GroupTarget, ImportBatch, Page, PageSelection};
+use scanna::{Cleanup, Document, GroupTarget, ImportBatch, Page, PageNumber, PageSelection};
 use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -34,8 +34,6 @@ pub(in crate::desktop) struct Edits {
     pub removed: bool,
     pub scroll_to_page: bool,
     pub dragged: Option<usize>,
-    pub page_regions: Vec<[f32; 4]>,
-    pub page_region: usize,
     pub(super) after_scan: bool,
 }
 
@@ -46,8 +44,6 @@ impl Workspace {
         }
         self.dirty = true;
         self.clear_selection();
-        self.edits.page_regions.clear();
-        self.edits.page_region = 0;
         self.edits.cropping = false;
         self.edits.scroll_to_page = true;
         self.thumbnails.clear();
@@ -65,15 +61,24 @@ impl Workspace {
     }
 
     pub(in crate::desktop) fn output_selection(&self) -> impl Iterator<Item = &Page> {
-        let pages = self.document.pages();
-        let all = self
-            .edits
-            .marked
-            .is_empty()
-            .then_some(pages)
-            .into_iter()
-            .flatten();
-        all.chain(self.marked_pages())
+        self.export_views(true)
+    }
+
+    pub(in crate::desktop) fn export_views(&self, whole: bool) -> impl Iterator<Item = &Page> {
+        let pages = if !self.edits.marked.is_empty() {
+            &[][..]
+        } else if whole {
+            self.document.pages()
+        } else {
+            self.document
+                .page()
+                .map(std::slice::from_ref)
+                .unwrap_or_default()
+        };
+        pages
+            .iter()
+            .chain(self.marked_pages())
+            .flat_map(Page::output_views)
     }
 
     pub(super) fn marked_pages(&self) -> impl Iterator<Item = &Page> {
@@ -191,19 +196,7 @@ impl Workspace {
             return;
         };
         let indices = self.indices();
-        if !self.edits.page_regions.is_empty()
-            && indices.contains(&current)
-            && let Some(page) = self.document.page()
-        {
-            let Ok(rotated) = page.rotated_regions(&self.edits.page_regions, clockwise) else {
-                self.status = Status::message("Check the crop areas before rotating the page.");
-                return;
-            };
-            self.checkpoint();
-            self.edits.page_regions = rotated;
-        } else {
-            self.checkpoint();
-        }
+        self.checkpoint();
         for index in indices {
             self.document.select(index);
             self.document.rotate(clockwise);
@@ -249,7 +242,13 @@ impl Workspace {
     fn adjust_indices(&mut self, indices: Vec<usize>, ctx: &egui::Context) {
         let pages = indices
             .into_iter()
-            .filter_map(|i| self.document.pages().get(i).cloned().map(|p| (i, p)))
+            .filter_map(|i| self.document.pages().get(i).map(|p| (i, p)))
+            .flat_map(|(i, page)| {
+                page.output_views()
+                    .iter()
+                    .cloned()
+                    .map(move |page| (i, page))
+            })
             .collect();
         self.start(
             Operation::Adjust {
@@ -275,26 +274,24 @@ impl Workspace {
                 self.status = Status::failure("Processing failed. Originals kept.", &error)
             }
             Ok(changes) => {
-                let mut retained = Vec::new();
                 let count = changes.len();
+                let kept = changes.iter().filter(|(_, page)| page.is_some()).count();
                 self.checkpoint();
-                for (index, page) in changes.into_iter().rev() {
-                    if let Some(page) = page {
-                        retained.push(page.clone());
-                        self.document.replace(index, page);
-                    } else {
-                        self.document.select(index);
-                        self.document.remove();
+                // Apply complete source groups from the end so earlier indices stay valid.
+                for source in changes.chunk_by(|a, b| a.0 == b.0).rev() {
+                    if let Some(number) = PageNumber::from_index(source[0].0) {
+                        let pages = source.iter().filter_map(|(_, page)| page.clone()).collect();
+                        self.document.replace_pages(number, pages);
                     }
                 }
-                retained.reverse();
                 self.changed(ctx);
                 self.status = Status::success(format!(
                     "Processed {}. Kept {}.",
                     Status::quantity(count, "page"),
-                    retained.len()
+                    kept
                 ));
                 if after_scan {
+                    let retained = changes.into_iter().filter_map(|(_, page)| page).collect();
                     self.completed_pages(retained, ctx);
                 }
             }
@@ -385,25 +382,11 @@ impl Workspace {
             .pages()
             .iter()
             .filter(|page| series.contains(page))
+            .flat_map(Page::output_views)
             .cloned()
             .collect();
         self.finish_series();
-        if profile.output.automatic && !pages.is_empty() {
-            self.start(
-                Operation::BatchExport {
-                    password: None,
-                    pages,
-                    profile: Box::new(profile),
-                    name: self
-                        .preferences
-                        .store
-                        .active
-                        .clone()
-                        .unwrap_or_else(|| "Default".into()),
-                },
-                ctx,
-            );
-        }
+        self.auto_export(pages, profile, ctx);
     }
 
     pub(in crate::desktop) fn recognize(&mut self, ctx: &egui::Context) {
