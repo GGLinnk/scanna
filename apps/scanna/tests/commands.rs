@@ -678,3 +678,66 @@ fn the_contact_grid_splits_overviews_without_splitting_the_document() {
     assert!(sheets.join("Book 0002.contact.png").is_file());
     assert_eq!(fs::read_dir(sheets).unwrap().count(), 3);
 }
+
+#[test]
+fn block_reader_places_rotated_words_in_json_and_searchable_pdf() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut label = image::RgbImage::from_pixel(120, 40, image::Rgb([255; 3]));
+    for (base, rows) in [
+        (1, [14, 17, 17, 31, 17, 17, 17]),
+        (7, [30, 17, 17, 30, 17, 17, 30]),
+        (18, [4, 12, 4, 4, 4, 4, 14]),
+        (24, [14, 17, 1, 2, 4, 8, 31]),
+    ] {
+        for y in 0..21 {
+            for x in 0..15 {
+                if rows[(y / 3) as usize] & (16 >> (x / 3)) != 0 {
+                    label.put_pixel(base * 3 + x, y + 6, image::Rgb([0; 3]));
+                }
+            }
+        }
+    }
+    image::imageops::rotate90(&label)
+        .save(dir.path().join("label.png"))
+        .unwrap();
+    let output = run(
+        dir.path(),
+        &["read", "label.png", "--engine", "block", "--json"],
+        b"",
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let data: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(data["turns"], 3);
+    let words = data["lines"][0].as_array().unwrap();
+    assert_eq!(words.len(), 2);
+    assert_eq!(words[0]["text"], "AB");
+    assert_eq!(words[1]["text"], "12");
+    let bounds: [f32; 4] = serde_json::from_value(words[0]["bounds"].clone()).unwrap();
+    assert_eq!(bounds, [3.0 / 120.0, 6.0 / 40.0, 36.0 / 120.0, 27.0 / 40.0]);
+    success(
+        dir.path(),
+        &[
+            "convert",
+            "label.png",
+            "--ocr",
+            "--ocr-engine",
+            "block",
+            "-o",
+            "label.pdf",
+        ],
+        b"",
+    );
+    let pdf = lopdf::Document::load(dir.path().join("label.pdf")).unwrap();
+    let text = pdf.extract_text(&[1]).unwrap();
+    assert!(text.contains("AB") && text.contains("12"), "{text}");
+    let invalid = run(
+        dir.path(),
+        &["read", "label.png", "--engine", "block", "--lang", "fr"],
+        b"",
+    );
+    assert!(!invalid.status.success());
+}

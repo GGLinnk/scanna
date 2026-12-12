@@ -26,6 +26,7 @@ const SECURE: &str = "Save protected PDF";
 const PROTECT: &str = "Password-protected PDF";
 const EXPORT: &str = "Export document";
 const IMPORT: &str = "Import images";
+const AUTHORITIES: &str = "Open AirScan authority list";
 const CALIBRATION: &str = "Open scanner color profile";
 const FILE_SOURCE: &str = "Choose scanner image";
 const READER: &str = "Choose OCR program";
@@ -71,7 +72,7 @@ struct Scenario {
 }
 
 fn check_center(input: &egui::RawInput, title: &str) -> Result<()> {
-    let owner = if matches!(title, OUTPUT | PROGRAM | READER | CALIBRATION) {
+    let owner = if matches!(title, OUTPUT | PROGRAM | READER | CALIBRATION | AUTHORITIES) {
         ViewportId::from_hash_of(PROFILES)
     } else if title == MODEL {
         ViewportId::from_hash_of(ANALYZE)
@@ -329,32 +330,49 @@ impl Scenario {
                 self.send_to(CALIBRATION, Modifiers::NONE, Key::Escape);
                 None
             }
-            25 => Some((command | Modifiers::SHIFT, Key::O)),
+            25 => {
+                self.send_to(PROFILES, Modifiers::ALT, Key::H);
+                None
+            }
             26 => {
+                check_center(input, AUTHORITIES)?;
+                self.capture(
+                    ctx,
+                    "airscan-authorities",
+                    ViewportId::from_hash_of(AUTHORITIES),
+                );
+                None
+            }
+            27 => {
+                self.send_to(AUTHORITIES, Modifiers::NONE, Key::Escape);
+                None
+            }
+            28 => Some((command | Modifiers::SHIFT, Key::O)),
+            29 => {
                 check_center(input, FILE_SOURCE)?;
                 self.capture(ctx, "image-source", ViewportId::from_hash_of(FILE_SOURCE));
                 self.send_to(FILE_SOURCE, Modifiers::NONE, Key::End);
                 None
             }
-            27 => {
+            30 => {
                 self.send_to(FILE_SOURCE, Modifiers::NONE, Key::Enter);
                 None
             }
-            28 => Some((command, Key::N)),
-            29 => {
+            31 => Some((command, Key::N)),
+            32 => {
                 ensure!(
                     pages.len() == 3 && pages[2].name().contains("Page 2"),
                     "Local image source failed"
                 );
                 Some((command, Key::Z))
             }
-            30 => Some((command, Key::O)),
-            31 => {
+            33 => Some((command, Key::O)),
+            34 => {
                 check_center(input, IMPORT)?;
                 self.capture(ctx, "open", ViewportId::from_hash_of(IMPORT));
                 Some((command, Key::R))
             }
-            32 => {
+            35 => {
                 ensure!(
                     pages[1].dimensions() == [1320, 820],
                     "A file window blocked the document"
@@ -362,21 +380,21 @@ impl Scenario {
                 self.send_to(IMPORT, command, Key::A);
                 Some((command, Key::R))
             }
-            33 => {
+            36 => {
                 self.send_to(IMPORT, Modifiers::NONE, Key::Enter);
                 None
             }
-            34 => {
+            37 => {
                 ensure!(pages.len() == 5, "Three test images did not import");
                 Some((command, Key::A))
             }
-            35 => Some((command, Key::S)),
-            36 => {
+            38 => Some((command, Key::S)),
+            39 => {
                 check_center(input, EXPORT)?;
                 self.capture(ctx, "export", ViewportId::from_hash_of(EXPORT));
                 Some((command | Modifiers::SHIFT, Key::S))
             }
-            37 => {
+            40 => {
                 check_center(input, PROTECT)?;
                 self.capture(ctx, "protection", ViewportId::from_hash_of(PROTECT));
                 let id = ViewportId::from_hash_of(PROTECT);
@@ -388,24 +406,24 @@ impl Scenario {
                 }
                 None
             }
-            38 => {
+            41 => {
                 self.fill_test_password();
                 None
             }
-            39 => {
+            42 => {
                 self.send_to(PROTECT, Modifiers::NONE, Key::Enter);
                 None
             }
-            40 => {
+            43 => {
                 self.fill_test_password();
                 None
             }
-            41 => {
+            44 => {
                 self.protection_parent = screen_center(input, ViewportId::from_hash_of(PROTECT));
                 self.send_to(PROTECT, Modifiers::NONE, Key::Enter);
                 None
             }
-            42 => {
+            45 => {
                 compare_center(input, SECURE, self.protection_parent)?;
                 ensure!(
                     input
@@ -416,11 +434,11 @@ impl Scenario {
                 self.capture(ctx, "save-protected", ViewportId::from_hash_of(SECURE));
                 None
             }
-            43 => {
+            46 => {
                 self.send_to(SECURE, Modifiers::NONE, Key::Enter);
                 None
             }
-            44 => {
+            47 => {
                 let bytes = std::fs::read(self.fixture.path().join("Scanna protected.pdf"))?;
                 ensure!(
                     lopdf::Document::load_mem(&bytes)?.is_encrypted(),
@@ -435,7 +453,7 @@ impl Scenario {
                 self.send_to(EXPORT, Modifiers::NONE, Key::Enter);
                 None
             }
-            45 => {
+            48 => {
                 let path = self.fixture.path().join("Scanna.pdf");
                 let bytes = std::fs::read(&path).context("The export window did not save a PDF")?;
                 ensure!(
@@ -446,9 +464,9 @@ impl Scenario {
                 println!("Reopened five-page export ({} bytes)", bytes.len());
                 Some((command, Key::R))
             }
-            46 => Some((command, Key::A)),
-            47 => Some((command | Modifiers::SHIFT, Key::I)),
-            48 => {
+            49 => Some((command, Key::A)),
+            50 => Some((command | Modifiers::SHIFT, Key::I)),
+            51 => {
                 check_center(input, ANALYZE)?;
                 let id = ViewportId::from_hash_of(ANALYZE);
                 if let Some(bounds) = input.viewports[&id].outer_rect {
@@ -459,24 +477,24 @@ impl Scenario {
                 }
                 None
             }
-            49 => {
+            52 => {
                 self.send_to(ANALYZE, Modifiers::ALT, Key::O);
                 None
             }
-            50 => {
+            53 => {
                 check_center(input, MODEL)?;
                 self.send_to(MODEL, Modifiers::NONE, Key::End);
                 None
             }
-            51 => {
+            54 => {
                 self.send_to(MODEL, Modifiers::NONE, Key::Enter);
                 None
             }
-            52 => {
+            55 => {
                 self.send_to(ANALYZE, command, Key::Enter);
                 None
             }
-            53 => {
+            56 => {
                 let result: serde_json::Value =
                     serde_json::from_str(self.workspace.analysis_result())
                         .context("Missing or invalid model output")?;
@@ -489,18 +507,18 @@ impl Scenario {
                 self.capture(ctx, "analysis", ViewportId::from_hash_of(ANALYZE));
                 Some((command, Key::D))
             }
-            54 => Some((command | Modifiers::SHIFT, Key::T)),
-            55 => {
+            57 => Some((command | Modifiers::SHIFT, Key::T)),
+            58 => {
                 check_center(input, "Recognized text")?;
                 self.capture(ctx, "ocr", ViewportId::from_hash_of("Recognized text"));
                 Some((command | Modifiers::SHIFT, Key::G))
             }
-            56 => {
+            59 => {
                 check_center(input, "Export to folder")?;
                 self.send_to("Export to folder", Modifiers::NONE, Key::Escape);
                 Some((command, Key::P))
             }
-            57 => {
+            60 => {
                 check_center(input, "Print document")?;
                 self.send_to("Print document", Modifiers::NONE, Key::Escape);
                 input.dropped_files.push(Arc::new(FixtureDrop(
@@ -508,13 +526,13 @@ impl Scenario {
                 )));
                 None
             }
-            58 => Some((command | Modifiers::SHIFT, Key::D)),
-            59 => {
+            61 => Some((command | Modifiers::SHIFT, Key::D)),
+            62 => {
                 check_center(input, "Operation details")?;
                 Some((command, Key::A))
             }
-            60 => Some((command, Key::Q)),
-            61 => {
+            63 => Some((command, Key::Q)),
+            64 => {
                 ensure!(
                     input
                         .viewports
@@ -525,7 +543,7 @@ impl Scenario {
                 ensure!(pages.len() == 5, "Pages lost while closing");
                 Some((Modifiers::NONE, Key::Delete))
             }
-            62 => {
+            65 => {
                 ensure!(
                     pages.is_empty(),
                     "Selection could not be removed with tools open"
