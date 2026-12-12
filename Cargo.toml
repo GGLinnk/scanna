@@ -10,6 +10,8 @@ license = "MIT"
 
 [workspace.dependencies]
 scanna = { path = "crates/scanna" }
+hex = "0.4.3"
+sha2 = "0.11.3"
 anyhow = "1.0.105"
 base64 = "0.23.1"
 clap = { version = "4.6.10", features = ["derive"] }

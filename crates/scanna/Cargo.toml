@@ -12,6 +12,7 @@ directories.workspace = true
 image.workspace = true
 imageproc.workspace = true
 getrandom.workspace = true
+hex.workspace = true
 lopdf.workspace = true
 zeroize.workspace = true
 jxl-oxide.workspace = true
@@ -27,6 +28,7 @@ rten.workspace = true
 rustls-rustcrypto.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 tiff.workspace = true
@@ -34,7 +36,7 @@ time.workspace = true
 ureq.workspace = true
 url.workspace = true
 
-[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+[target.'cfg(any(windows, target_os = "linux", target_os = "macos"))'.dependencies]
 libloading.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
