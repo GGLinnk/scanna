@@ -137,6 +137,15 @@ pub(crate) enum Command {
         /// Also discover AirScan devices on the local network.
         #[arg(env = "SCANNA_DEVICES_NETWORK", hide_env_values = true, long)]
         network: bool,
+        /// Inspect a single AirScan service without native or multicast discovery.
+        #[arg(
+            env = "SCANNA_DEVICES_AIRSCAN",
+            hide_env_values = true,
+            long,
+            conflicts_with = "network",
+            value_name = "URL"
+        )]
+        airscan: Option<String>,
     },
     /// List supported scanner maintenance actions or run one explicitly.
     Maintenance {

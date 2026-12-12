@@ -3,6 +3,7 @@ mod arguments;
 mod blank_backs;
 pub(crate) mod capture;
 mod color;
+mod devices;
 mod host;
 mod models;
 mod output;
@@ -115,8 +116,12 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             }
             Ok(())
         }
-        Some(Command::Devices { network }) => {
-            let mut devices = match scanner::discover() {
+        Some(Command::Devices { network, airscan }) => {
+            let local = match &airscan {
+                Some(endpoint) => Ok(vec![scanna::Scanner::airscan(endpoint)?]),
+                None => scanner::discover(),
+            };
+            let mut devices = match local {
                 Ok(devices) => devices,
                 Err(error) if network => {
                     diagnostic(format_args!("Native discovery: {error}"));
@@ -134,9 +139,10 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 match scanner::sources(&device) {
                     Ok(sources) => {
                         for source in sources {
-                            println!("  {}\t{}\t{:?}", source.id, source.label, source.resolution);
+                            println!("{}", devices::describe(&source));
                         }
                     }
+                    Err(error) if airscan.is_some() => return Err(error.into()),
                     Err(error) => diagnostic(format_args!("  {error}")),
                 }
             }
