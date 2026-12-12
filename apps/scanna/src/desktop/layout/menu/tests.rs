@@ -270,6 +270,10 @@ fn turning_selected_backs_is_one_reversible_edit_in_document_order() {
             workspace.receive_test_scan(&ctx);
         }
         let command = Modifiers::COMMAND | Modifiers::CTRL;
+        workspace.edits.marked = [1].into();
+        assert!(!SelectedBacks.enabled(&workspace));
+        workspace.edits.marked.insert(6);
+        assert!(!SelectedBacks.enabled(&workspace));
         workspace.document.assign_group(&[1, 3, 4], "Invoices");
         workspace.select_indices([1, 3, 4].into(), &ctx);
         workspace.document.select(3);
