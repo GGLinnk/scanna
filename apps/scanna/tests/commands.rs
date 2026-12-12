@@ -1,5 +1,7 @@
 //! Launches the compiled binary in an isolated output directory without a desktop or device.
 
+#[path = "commands/corrections.rs"]
+mod corrections;
 #[path = "commands/depth.rs"]
 mod depth;
 #[path = "commands/group_selection.rs"]
