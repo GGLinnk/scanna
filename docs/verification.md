@@ -80,9 +80,9 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.24 local runner passed 409 workspace tests on Windows and 396 on Ubuntu under WSL.
-The console configuration passed 79 checks on each host.
-The Windows console also passed all 69 command tests in an unoptimized build.
+The 0.2.25 local runner passed 419 workspace tests on Windows and 406 on Ubuntu under WSL.
+The console configuration passed 80 checks on each host.
+The Windows console also passed all 70 command tests in an unoptimized build.
 The debug build previously exhausted the Windows stack on startup.
 The parser now handles scanning, conversion, reading and model analysis in separate argument types.
 The Windows run also passed the SANE library check.
@@ -92,7 +92,7 @@ Each run reopened two three-page PDFs, six five-page PDFs and two six-page PDFs 
 Each host also reopened two pairs of encrypted group PDFs.
 With X11 at 150 percent scale, each axis of all 60 comparisons differed by at most half a physical pixel.
 The scaled workspace frames measured 1830 by 1170 and 1320 by 870 pixels.
-A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 130 application frames and reopened the same fourteen PDFs and two text files.
+A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 136 application frames and reopened the same fourteen PDFs and two text files.
 The Wayland backend provided no window positions for the 60 comparisons.
 The compositor controls placement on that backend.
 The local macOS ARM64 check was a cross-target Clippy pass.
@@ -517,6 +517,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [Open Scanline model workers](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Application-managed child processes for local ONNX files, OCR pair installation and recognition | [Worker tests](../apps/scanna/tests/worker.rs) check crop isolation, text direction, malformed requests, model rejection and recovery. The worker runs with the operator's permissions. |
 | [Open Scanline extensions](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Local printed-text recognition with bundled ONNX models | [Inference tests](../crates/scanna/tests/inference.rs) cover user-selected models and numeric samples. JPEG XL round trips through a separate decoder. The optional Tesseract interface read the sample on Ubuntu with French and English data. |
 | [pagescan acquisition](https://docs.rs/pagescan/latest/pagescan/) | Discovery, capability checks, synchronous acquisition, background task, cancellation and device reservations | [Legacy WIA](../crates/scanna/src/scanner/wia/legacy/) tests cover source capabilities, memory bitmaps, rewritten bands and cancellation. Physical drivers still need testing. |
+| [pagescan background handles](https://docs.rs/pagescan/latest/pagescan/struct.ScanHandle.html) | [ScanTask](../crates/scanna/src/scanner/acquisition/task.rs) delivers a result once and requests cancellation when dropped. | Scanna still needs a shareable handle with a timed wait for the final callback. Dropping every copy should let the scan finish. |
 | [pagescan output](https://docs.rs/pagescan/latest/pagescan/output/) | Ordered snapshots, folder output and multipage PDF | [Executable tests](../apps/scanna/tests/commands.rs) run the compiled binary on synthetic images. |
 
 The custom title bar keeps acquisition in the main window.
@@ -659,8 +660,14 @@ After the device closes, the child publishes the page count and transfer result 
 The parent allows two seconds for library shutdown, even with no transfer deadline.
 A stalled shutdown test confirms the page survives that deadline without a false interruption.
 The [report tests](../crates/scanna/src/scanner/sane/worker/outcome.rs) reject missing, damaged and inconsistent reports and preserve a driver error.
-The [Linux test](../apps/scanna/tests/sane.rs) suspends only the test job's own SANE process after the first page.
-It verifies both expiry and interruption, the preserved original, the recovered PDF and removal of the staging directory.
+The [Linux test](../apps/scanna/tests/sane.rs) suspends only the test job's own SANE process.
+It starts the timeout check after the first snapshot and the interrupt check after the second.
+The driver can publish another page before the stop takes effect.
+A controlled delay reproduced this with two published pages and just one snapshot in the parent.
+Both pages appeared in the recovered PDF.
+The test now waits for the stopped state and checks the highest published page number before counting snapshots.
+It compares the exact total with the recovered PDF, checks the exit status and original bytes, and verifies that the transfer directory is gone.
+Two more runs in each configuration repeated both stops with the same deadlines.
 The [desktop test](../apps/scanna/src/desktop/workspace/tests.rs) keeps the completed batch and the partial transfer without scheduling a new feed.
 A separate run of both extracted Linux programs used four concurrent clients.
 It checked 72 flatbed areas and 24 ten-page virtual feeder jobs.
@@ -806,10 +813,15 @@ The layout checks cover 500 by 370 and 580 by 460 in both themes at 100, 125, 15
 Across eight native layouts, the first capitals in **Page**, **Book** and **Next** shared the same vertical center.
 The initial capitals in **Copy page** and **Read again** also aligned.
 The header, guidance and secondary actions measured at least 8.51 to 1 in the light theme and 9.59 to 1 in the dark theme.
-A second check sampled the primary and secondary actions in seven states across the eight layouts.
-The initial capitals aligned in all 56 frames, including **Apply edits** after a failed correction and **Restore OCR** after success.
+A second check sampled the primary and secondary actions in ten states across the eight layouts.
+The initial capitals aligned in all 80 frames, including **Apply edits** after a failed correction and **Restore OCR** after success.
 Including the primary action, the lowest measured ratios were 7.09 to 1 in light mode and 8.60 to 1 in dark mode.
-The text in the editor measured 14.17 and 14.93 to 1 respectively.
+Unselected text in the editor measured 14.17 and 14.93 to 1 respectively.
+The error message and **Reset line** had the same vertical center in all eight layouts.
+The message measured 6.91 to 1 in the light theme and 8.51 to 1 in the dark theme.
+The link measured 7.09 and 8.66 to 1.
+The selected text measured at least 5.43 and 5.18 to 1.
+The sampled selection background disappeared completely after the reset.
 
 In the File menu, the two new export labels were 32 logical points apart at both tested scales.
 The first capital in **Export searchable PDF** aligned with the initial P in PDF.
@@ -831,6 +843,11 @@ Changing the selection during restoration keeps the applied corrections.
 Saving only the pixels or only the text leaves the unsaved indicator visible.
 A full searchable PDF clears it.
 
+Two Ubuntu workspace tests exceeded their eight-second limit while the large TIFF checks ran on both hosts.
+The same pair passed in 3.35 to 3.42 seconds across three isolated runs.
+They also passed in the full workspace with the large TIFF checks scheduled separately.
+The input image, reader and deadline stayed unchanged.
+
 The desktop scenario opens a searchable PDF destination before applying a correction.
 Saving fails until the operator updates the destination with `Alt+U`.
 The scenario reopens the PDF and the text export, restores automatic recognition and undoes both changes separately.
@@ -839,6 +856,38 @@ Only page one contained `90210`.
 Selecting the number and then the full line in MuPDF returned the exact text for each of the first two pages.
 After accounting for the quarter turn, the corrected number matched the original box on the second scan to within 0.001 PDF point on each edge.
 The decoded page images matched across layouts.
+
+### Splitting and joining words
+
+The [spacing tests](../crates/scanna/src/document/page/review/spacing.rs) keep a combining accent with its base letter and split a Hebrew word from right to left.
+A split estimates positions by grapheme count within each word box.
+A join spans the original boxes.
+When a letter moves across a column gap, the remaining letters stay inside their original box.
+Moving a boundary twice uses the original positions when the letters stay the same.
+Restoring a phrase can recover its original boxes even when another word on the line has changed.
+
+The [rotated crop test](../crates/scanna/tests/corrections.rs) splits `Scanna`, joins `Document number` and moves the space in `quick brown`.
+A second edit changes `quickb` to `quickB` after rotation.
+Previously, that spelling edit moved the right edge of the word back to its original position.
+The test now checks both adjusted words before restoring the original reading and comparing every word box.
+
+A separate Rust client wrote the original, shifted, respelled and restored readings at four orientations.
+MuPDF and Poppler opened the sixteen two-page PDFs and measured a maximum movement of zero points during the case change.
+Both readers found the original positions again after restoration.
+MuPDF also confirmed that the rendered images stayed identical across all four readings at each orientation.
+The second crop remained empty.
+
+### Correcting an incompatible line
+
+The reading window follows the W3C guidance on [identifying errors](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html), [suggesting corrections](https://www.w3.org/WAI/WCAG22/Understanding/error-suggestion.html) and [focusing the first error](https://www.w3.org/WAI/tutorials/forms/notifications/).
+The [editor tests](../apps/scanna/src/desktop/layout/tools/reading/tests.rs) check a line after `Été 東京` and a CRLF break.
+The editor focuses the first incompatible line once and keeps the message on its own page.
+A second test reads 80 lines of dot-matrix labels and scrolls to the error on line 73.
+Clicking **Reset line** keeps the correction on line one and places the caret at the end of the restored line with no selection.
+
+The desktop scenario uses `Alt+L` to recover line four while keeping `90210` on line two.
+It also changes `42871` to `42 871` on the rotated first page.
+Undo removes that correction and keeps all six output views.
 
 ### Exchanging corrections
 
@@ -850,9 +899,12 @@ MuPDF previously extracted `cœu ur` from the word `cœur` while Poppler extract
 Each invisible character in a non-ASCII word now has a matching entry in a page-specific `ToUnicode` map alongside the word's `ActualText`.
 The library test checks a word that spans two maps and includes a supplementary Unicode character.
 Each executable in both archives exported `École`, `cœur`, `東京`, `Δοκιμή` and `90210` in text and searchable PDF at four orientations.
-MuPDF checked the Windows PDFs and Poppler checked the Linux PDFs, including the empty second crop.
+The same edits split `Library` into `Libr ary`, joined `Document number` and moved the space in `quick brown`.
+MuPDF returned the exact text of each of six individual word selections in the Windows PDFs.
+Poppler found all expected words with positive width and height in the Linux PDFs.
+Both readers found no text in the second crop.
 The 270-degree check also rejected a wrong password and extracted the corrected words from a protected PDF.
-Each executable refused an invalid edit on the second crop and an incorrect fingerprint at all four orientations.
+Each executable rejected an incompatible word count on the first crop, an invalid edit on the second crop and an incorrect fingerprint at all four orientations.
 The previous PDF and the source retained their SHA-256 digests.
 
 ### Recognition engines
