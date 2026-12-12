@@ -546,3 +546,111 @@ fn book_areas_follow_rotation_and_split_from_the_menu_and_the_keyboard() {
         assert!(w.page_areas().0.is_empty());
     }
 }
+
+#[test]
+fn tools_keep_the_original_page_mnemonics_and_open_directly() {
+    let ctx = egui::Context::default();
+    let mut workspace = Workspace::empty();
+    for menu in [Key::T, Key::P] {
+        send(&mut workspace, &ctx, Modifiers::ALT, Some(menu));
+        send(&mut workspace, &ctx, Modifiers::NONE, Some(Key::C));
+        assert!(workspace.edits.adjusting && workspace.edits.focus_curve);
+        assert!(!workspace.menu.active());
+        workspace.edits.adjusting = false;
+        workspace.edits.focus_curve = false;
+    }
+    send(&mut workspace, &ctx, Modifiers::NONE, Some(Key::F10));
+    send(&mut workspace, &ctx, Modifiers::NONE, Some(Key::ArrowUp));
+    assert!(MENUS[0].2[workspace.menu.row].2 == Quit);
+    send(&mut workspace, &ctx, Modifiers::NONE, Some(Key::Tab));
+    assert!(!workspace.menu.active());
+}
+
+#[test]
+fn every_menu_keeps_groups_and_accelerators_apart_at_the_smallest_window() {
+    use crate::desktop::MIN_WINDOW_SIZE;
+    use egui::{Pos2, Rect, Shape};
+
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            let ctx = egui::Context::default();
+            ctx.set_theme(appearance);
+            theme::configure(&ctx);
+            let mut workspace = Workspace::empty();
+            workspace.receive_test_scan(&ctx);
+            let screen = Rect::from_min_size(Pos2::ZERO, MIN_WINDOW_SIZE.into());
+            let mut input = egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            };
+            input
+                .viewports
+                .get_mut(&egui::ViewportId::ROOT)
+                .unwrap()
+                .native_pixels_per_point = Some(scale);
+            for (index, &(name, _, entries)) in MENUS.iter().enumerate() {
+                workspace.menu.show(index);
+                let mut render = || {
+                    ctx.run_ui(input.clone(), |ui| {
+                        egui::Panel::top("test-title-bar")
+                            .frame(egui::Frame::NONE)
+                            .exact_size(super::super::TITLE_HEIGHT)
+                            .show(ui, |ui| {
+                                ui.set_height(super::super::TITLE_HEIGHT);
+                                draw(&mut workspace, ui);
+                            });
+                    })
+                };
+                render().drop_without_applying_deltas();
+                let frame = render();
+                let bounds = |label: &str| {
+                    frame
+                        .shapes
+                        .iter()
+                        .filter_map(|item| {
+                            let Shape::Text(text) = &item.shape else {
+                                return None;
+                            };
+                            let rect = text.galley.rect.translate(text.pos.to_vec2());
+                            if rect.top() < super::super::TITLE_HEIGHT
+                                || text.galley.text() != label
+                            {
+                                return None;
+                            }
+                            assert!(
+                                !text.galley.elided
+                                    && screen
+                                        .intersect(item.clip_rect)
+                                        .expand(1.)
+                                        .contains_rect(text.visual_bounding_rect()),
+                                "{name} at {scale}: {label} {rect:?}"
+                            );
+                            Some(rect)
+                        })
+                        .next()
+                        .unwrap_or_else(|| panic!("Missing {label} in {name} at {scale}"))
+                };
+                let mut previous = 0.;
+                for &(label, _, action) in entries {
+                    let item = bounds(label);
+                    assert!(
+                        item.center().y - previous >= theme::CONTROL_HEIGHT,
+                        "{name} at {scale}: {label}"
+                    );
+                    previous = item.center().y;
+                    if let Some(keys) = action.shortcut() {
+                        let shortcut = bounds(&ctx.format_shortcut(&keys).replace("Comma", ","));
+                        assert!(
+                            shortcut.left() - item.right() >= MENU_ACCELERATOR_GAP - 1.,
+                            "{name} at {scale}: {label} {item:?} {shortcut:?}"
+                        );
+                        assert!((item.center().y - shortcut.center().y).abs() <= 1.);
+                    }
+                }
+                let groups = frame.shapes.iter().filter(|item| matches!(&item.shape, Shape::LineSegment {points: [a, b], stroke} if stroke.color == theme::palette(&ctx).divider && a.y == b.y && a.distance(*b) > MENU_WIDTH * 0.8)).count();
+                assert!(groups > 0, "Missing section boundaries for {name}");
+                frame.drop_without_applying_deltas();
+            }
+        }
+    }
+}
