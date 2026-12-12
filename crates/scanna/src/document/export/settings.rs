@@ -3,13 +3,16 @@ use std::path::PathBuf;
 
 /// Persistent options for individual documents and folder exports.
 ///
-/// The default preserves eligible original JPEGs and runs the bundled offline recognizer.
+/// Automatic PDF output keeps eligible JPEGs and compresses rendered grayscale and 16-bit pages losslessly.
+/// The bundled recognizer runs offline.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ExportSettings {
     /// Engine and optional system language for text, naming and orientation.
     pub recognition: Recognition,
-    /// Recompress JPEG and PDF images at this quality, from 1 through 100.
+    /// Force lossy 8-bit JPEG compression for JPEG exports and every PDF page, from 1 through 100.
+    ///
+    /// Leave this unset for automatic compression.
     pub jpeg_quality: Option<u8>,
     /// Trusted program to run after committing a file.
     ///
@@ -19,6 +22,9 @@ pub struct ExportSettings {
 }
 
 impl ExportSettings {
+    /// Initial quality for JPEG encoding when the caller provides no numeric override.
+    pub const DEFAULT_JPEG_QUALITY: u8 = super::defaults::JPEG_QUALITY;
+
     /// Checks image quality, language and the optional program path without starting a process.
     pub fn valid(&self) -> bool {
         self.jpeg_quality

@@ -1,11 +1,13 @@
-use pdf_writer::{Content, Filter, Finish, Name, Pdf, Rect, Ref};
+mod samples;
 
-use super::{format::encode_jpeg, text};
+use pdf_writer::{Content, Finish, Name, Pdf, Rect, Ref};
+use samples::Samples;
+
+use super::{
+    defaults::{HALF, IMAGE_NAME},
+    text,
+};
 use crate::document::{DocumentError, LocalOcr, Page, PaperFormat};
-
-const HALF: f32 = 0.5;
-const CHANNEL_BITS: i32 = u8::BITS as i32;
-const IMAGE_NAME: Name<'static> = Name(b"Scan");
 
 pub(super) fn render(
     pages: &[Page],
@@ -30,17 +32,6 @@ pub(super) fn render(
         .count(page_refs.len() as i32);
 
     for (page, page_ref) in pages.iter().zip(page_refs) {
-        let mut image = None;
-        let bytes = if let Some(original) = page.original_jpeg(quality)? {
-            original
-        } else {
-            let rendered = page.render()?;
-            let mut encoded = Vec::new();
-            encode_jpeg(&rendered, page.dpi(), quality, &mut encoded)?;
-            image = Some(rendered);
-            encoded
-        };
-        let image_ref = next.bump();
         let content_ref = next.bump();
         let pixels = page.dimensions();
         let [width, height] = PaperFormat::Original.pdf_points(pixels, page.dpi());
@@ -54,13 +45,15 @@ pub(super) fn render(
         let scale = (paper_width / width).min(paper_height / height);
         let (draw_width, draw_height) = (width * scale, height * scale);
 
-        let mut image_object = pdf.image_xobject(image_ref, &bytes);
-        image_object.filter(Filter::DctDecode);
-        image_object.width(pixels[0] as i32);
-        image_object.height(pixels[1] as i32);
-        image_object.color_space().device_rgb();
-        image_object.bits_per_component(CHANNEL_BITS);
-        image_object.finish();
+        let image_ref = next.bump();
+        let image = if let Some(original) = page.original_jpeg(quality)? {
+            Samples::Jpeg(original).write(&mut pdf, image_ref, pixels);
+            None
+        } else {
+            let rendered = page.render()?;
+            Samples::encode(&rendered, page.dpi(), quality)?.write(&mut pdf, image_ref, pixels);
+            Some(rendered)
+        };
 
         let mut pdf_page = pdf.page(page_ref);
         pdf_page

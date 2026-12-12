@@ -8,8 +8,6 @@ use image::{DynamicImage, ImageFormat, codecs::jpeg::JpegEncoder};
 use super::{ExportSettings, pdf, protected, raster, tiff};
 use crate::document::{DocumentError, Page, processing::flatten};
 
-const JPEG_QUALITY: u8 = 94;
-
 /// Destination encoder and text recognition policy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum ExportFormat {
@@ -293,7 +291,10 @@ pub(super) fn encode_jpeg(
         .as_rgb8()
         .map(std::borrow::Cow::Borrowed)
         .unwrap_or_else(|| std::borrow::Cow::Owned(flatten(image.clone())));
-    let mut encoder = JpegEncoder::new_with_quality(writer, quality.unwrap_or(JPEG_QUALITY));
+    let mut encoder = JpegEncoder::new_with_quality(
+        writer,
+        quality.unwrap_or(ExportSettings::DEFAULT_JPEG_QUALITY),
+    );
     if let Some([x, y]) = dpi {
         use image::codecs::jpeg::{PixelDensity, PixelDensityUnit};
         encoder.set_pixel_density(PixelDensity {
