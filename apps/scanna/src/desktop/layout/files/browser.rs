@@ -1,5 +1,7 @@
 //! File window state and navigation.
 
+#[cfg(test)]
+mod group_tests;
 mod view;
 
 use super::{
@@ -22,6 +24,7 @@ pub(super) struct Browser {
     pending: Option<Request>,
     search: String,
     hidden: bool,
+    keep_groups: bool,
     name: String,
     creating: Option<String>,
     replace: Option<PathBuf>,

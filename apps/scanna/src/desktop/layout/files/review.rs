@@ -22,6 +22,23 @@ impl FileMode {
         }
     }
 
+    pub(super) fn tiff_pages(&mut self) -> Option<&mut [Page]> {
+        use scanna::ExportFormat::Tiff;
+        let pages = match self {
+            Self::Export(Tiff, pages, None, _) => pages,
+            Self::Batch(pages, profile, _, None)
+                if profile.format == Tiff || profile.batch.copies.contains(&Tiff) =>
+            {
+                pages
+            }
+            _ => return None,
+        };
+        pages
+            .iter()
+            .any(|page| page.group().is_some())
+            .then_some(pages)
+    }
+
     pub(super) fn review(&self, workspace: &Workspace) -> Review {
         let Some((saved, whole)) = self.source() else {
             return Review::Current;

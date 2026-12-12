@@ -200,13 +200,22 @@ impl Browser {
         self.poll(mode);
         let review = mode.review(workspace);
         if review != Review::Current {
+            self.keep_groups = false;
             self.replace = None;
             self.message.clear();
         }
         let mut enter = ui.input(|i| i.key_pressed(Key::Enter));
         self.navigation(ui, mode, &mut enter);
         theme::separate_sections(ui);
+        let groups =
+            self.creating.is_none() && review == Review::Current && mode.tiff_pages().is_some();
+        let group_height = if groups {
+            theme::CONTROL_HEIGHT + ui.spacing().item_spacing.y
+        } else {
+            0.
+        };
         let height = (ui.available_height()
+            - group_height
             - theme::CONTROL_HEIGHT
             - theme::FIELD_HEIGHT
             - theme::PADDING as f32 * 2.)
@@ -281,6 +290,32 @@ impl Browser {
                 }
             }
         }
+        if groups {
+            theme::action_row(ui, |ui| {
+                let shortcut = ui.input_mut(|i| i.consume_key(Modifiers::ALT, Key::G));
+                let check = ui.checkbox(&mut self.keep_groups, "Include group names in TIFF")
+                    .on_hover_text("Anyone with the TIFF can read these names. This choice applies to this export only.");
+                ui.label(theme::muted("Alt+G"));
+                const NOTICE: &str = "Anyone with the file can read them.";
+                let notice = if ui.available_width()
+                    >= theme::label_width(ui, NOTICE) + theme::SECTION_SPACE
+                {
+                    NOTICE
+                } else {
+                    "Public in the file."
+                };
+                ui.add_space(theme::SECTION_SPACE);
+                ui.label(theme::muted(notice));
+                if shortcut && !check.changed() {
+                    self.keep_groups = !self.keep_groups;
+                }
+                if shortcut || check.changed() {
+                    enter = false;
+                    self.replace = None;
+                    self.message.clear();
+                }
+            });
+        }
         let label = if self.creating.is_some() {
             "Create folder"
         } else if self.folder().is_some() && !matches!(mode, FileMode::Folder | FileMode::Batch(..))
@@ -349,7 +384,13 @@ impl Browser {
             mode.update_pages(workspace);
         }
         if enter && active && review == Review::Current && !self.cancelled {
-            self.submit(mode, ui.ctx())
+            let result = self.submit(mode, ui.ctx())?;
+            if let Some(pages) = mode.tiff_pages() {
+                for page in pages {
+                    page.include_group_in_tiff(self.keep_groups);
+                }
+            }
+            Some(result)
         } else {
             None
         }
