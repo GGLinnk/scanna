@@ -1,5 +1,8 @@
 //! Launches the compiled binary in an isolated output directory without a desktop or device.
 
+#[path = "commands/recovery.rs"]
+mod recovery;
+
 use std::{
     fs,
     io::Write,
