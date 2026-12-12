@@ -71,6 +71,7 @@ fn moving_a_selection_retains_groups_focus_and_the_undo_boundary() {
     assert!(!Previous.enabled(&w));
     send(&mut w, &ctx, Modifiers::COMMAND, Some(Key::ArrowLeft));
     verify(&w, &[0, 1, 2], 0);
+    assert_eq!(w.status.text, "Selection moved to pages 1-3.");
     assert!(!Earlier.enabled(&w));
     send(&mut w, &ctx, Modifiers::COMMAND, Some(Key::ArrowLeft));
     assert_eq!(w.edits.history.len(), history + 1);
@@ -293,4 +294,26 @@ fn tone_curve_and_apply_use_the_same_selection_from_the_menu_and_the_keyboard() 
             assert_eq!(page.render().unwrap().as_luma16().unwrap()[(0, 0)][0], 257);
         }
     }
+}
+
+#[test]
+fn the_move_window_accepts_the_shortcut_and_page_menu_mnemonic() {
+    let ctx = egui::Context::default();
+    let mut workspace = Workspace::empty();
+    workspace.receive_test_scan(&ctx);
+    assert!(!Place.enabled(&workspace));
+    workspace.receive_test_scan(&ctx);
+    assert!(Place.enabled(&workspace));
+    send(
+        &mut workspace,
+        &ctx,
+        Modifiers::COMMAND | Modifiers::SHIFT,
+        Some(Key::M),
+    );
+    assert!(workspace.move_draft.take().is_some());
+    send(&mut workspace, &ctx, Modifiers::ALT, Some(Key::P));
+    send(&mut workspace, &ctx, Modifiers::NONE, Some(Key::P));
+    assert!(workspace.move_draft.take().is_some());
+    workspace.edits.marked = [0, 1].into();
+    assert!(!Place.enabled(&workspace));
 }
