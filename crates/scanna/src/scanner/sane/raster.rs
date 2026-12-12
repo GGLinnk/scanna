@@ -196,6 +196,58 @@ pub(super) fn decode(frames: &[Frame]) -> Result<DynamicImage, ScannerError> {
 mod tests {
     use super::*;
 
+    fn packed_color(bytes: Vec<u8>) -> Frame {
+        Frame {
+            params: Parameters {
+                format: RGB,
+                pixels_per_line: 9,
+                bytes_per_line: bytes.len() as i32,
+                lines: 1,
+                depth: 1,
+                last_frame: 1,
+            },
+            bytes,
+        }
+    }
+
+    #[test]
+    fn one_bit_color_uses_one_byte_per_channel_for_eight_pixels() {
+        let frames = [packed_color(vec![
+            0b1000_1001,
+            0b0100_1010,
+            0b0010_1011,
+            0x7f,
+            0x80,
+            0x7f,
+            0xff,
+        ])];
+        let expected = [
+            [255, 0, 0],
+            [0, 255, 0],
+            [0, 0, 255],
+            [0, 0, 0],
+            [255, 255, 255],
+            [0, 0, 0],
+            [0, 255, 255],
+            [255, 0, 255],
+            [0, 255, 0],
+        ];
+        let (live, size) = preview(&frames).unwrap();
+        assert_eq!(size, [9, 1]);
+        let page = decode(&frames).unwrap().into_rgb8();
+        for (x, [r, g, b]) in expected.into_iter().enumerate() {
+            assert_eq!(live.get_pixel(x as u32, 0).0, [r, g, b, 255]);
+            assert_eq!(page.get_pixel(x as u32, 0).0, [r, g, b]);
+        }
+    }
+
+    #[test]
+    fn a_partial_rgb_triplet_cannot_supply_the_last_pixel() {
+        let frames = [packed_color(vec![0; 5])];
+        assert!(matches!(decode(&frames), Err(ScannerError::Raster)));
+        assert!(preview(&frames).is_none());
+    }
+
     #[test]
     fn one_bit_frames_drop_padding_and_preserve_rows() {
         let frame = Frame {
