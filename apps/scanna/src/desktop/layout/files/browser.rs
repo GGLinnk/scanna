@@ -179,6 +179,7 @@ impl Browser {
                     | FileMode::Program
                     | FileMode::Reader
                     | FileMode::Calibration
+                    | FileMode::Authorities
                     | FileMode::Export(..)
             )
         {
@@ -191,7 +192,8 @@ impl Browser {
             | FileMode::Model(_)
             | FileMode::Program
             | FileMode::Reader
-            | FileMode::Calibration => {
+            | FileMode::Calibration
+            | FileMode::Authorities => {
                 let paths: Vec<_> = self
                     .selection
                     .iter()

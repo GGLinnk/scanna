@@ -75,6 +75,17 @@ impl Workspace {
                     self.analysis.result = self.preferences.message.clone();
                 }
             }
+            Outcome::Authorities(result) => match result {
+                Ok(()) => {
+                    self.preferences.message =
+                        "AirScan authority list loaded for this session.".into();
+                    self.status = Status::success("AirScan authorities ready.");
+                }
+                Err(error) => {
+                    self.preferences.message = describe_error(&error);
+                    self.status = Status::failure("Cannot use these AirScan authorities.", &error);
+                }
+            },
             Outcome::ColorProfile(result) => match result {
                 Ok(transform) => {
                     self.scanner.options.cleanup.color_profile = Some(transform);

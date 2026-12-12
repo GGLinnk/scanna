@@ -13,6 +13,7 @@ type Exported = (PathBuf, Option<Vec<crate::document::Page>>);
 
 pub(in crate::desktop) enum Outcome {
     OcrPack(anyhow::Result<scanna::OcrPack>, bool),
+    Authorities(Result<(), scanna::scanner::NetworkError>),
     ColorProfile(Result<scanna::ColorProfile, DocumentError>),
     Adjusted(AdjustmentResult),
     Maintenance(

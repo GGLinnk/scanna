@@ -20,6 +20,10 @@ pub(super) fn show(w: &mut Workspace, ui: &mut egui::Ui) {
                 w.preferences.section = ProfileSection::Filing;
                 w.open_files(FileMode::Folder, ui.ctx());
             }
+            if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::H)) {
+                w.preferences.section = ProfileSection::Devices;
+                w.open_files(FileMode::Authorities, ui.ctx());
+            }
             if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::C)) {
                 w.preferences.section = ProfileSection::Devices;
                 w.open_files(FileMode::Calibration, ui.ctx());
@@ -276,6 +280,38 @@ fn devices(w: &mut Workspace, ui: &mut egui::Ui) {
         {
             w.preferences.visible = false;
             w.discover_network(ui.ctx());
+        }
+    });
+    ui.horizontal(|ui| {
+        let path = scanna::Scanner::airscan_trust();
+        let label = if path.is_some() {
+            "Change HTTPS authorities…"
+        } else {
+            "Load HTTPS authorities…"
+        };
+        if ui
+            .add(theme::quiet(label))
+            .on_hover_text("Check a private AirScan authority list for this session (Alt+H)")
+            .clicked()
+        {
+            w.open_files(FileMode::Authorities, ui.ctx());
+        }
+        if let Some(path) = path {
+            if ui
+                .add(theme::quiet("Clear"))
+                .on_hover_text("Restore standard HTTPS roots")
+                .clicked()
+            {
+                scanna::Scanner::clear_airscan_trust();
+                w.preferences.message = "Standard HTTPS roots restored.".into();
+            }
+            ui.add(
+                egui::Label::new(theme::muted(
+                    path.file_name().unwrap_or_default().to_string_lossy(),
+                ))
+                .truncate(),
+            )
+            .on_hover_text(path.display().to_string());
         }
     });
     for endpoint in w.preferences.store.network.clone() {

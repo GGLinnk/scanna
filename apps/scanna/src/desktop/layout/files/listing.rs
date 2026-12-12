@@ -54,7 +54,7 @@ impl Entry {
             FileMode::Program | FileMode::Reader => {
                 !cfg!(windows) || ext.eq_ignore_ascii_case("exe")
             }
-            FileMode::Calibration => ext.eq_ignore_ascii_case("json"),
+            FileMode::Calibration | FileMode::Authorities => ext.eq_ignore_ascii_case("json"),
             FileMode::Model(_) => ext.eq_ignore_ascii_case("onnx"),
             FileMode::Source | FileMode::Import => {
                 IMAGE_EXTENSIONS.iter().any(|e| e.eq_ignore_ascii_case(ext))

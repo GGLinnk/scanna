@@ -16,6 +16,7 @@ pub(in crate::desktop) enum Operation {
         config: Option<PathBuf>,
         install: Option<[PathBuf; 2]>,
     },
+    Authorities(PathBuf),
     ColorProfile(PathBuf),
     Import(Vec<PathBuf>),
     DiscoverNetwork,
@@ -67,6 +68,7 @@ impl Operation {
                 install: Some(_), ..
             } => "Installing recognition models",
             Self::OcrPack { .. } => "Checking installed recognition models",
+            Self::Authorities(_) => "Checking AirScan authorities",
             Self::ColorProfile(_) => "Loading scanner color profile",
             Self::Import(_) => "Importing images",
             Self::DiscoverScanners => "Finding scanners",
@@ -138,6 +140,7 @@ impl Operation {
                 };
                 Outcome::OcrPack(load(), install.is_some())
             }
+            Self::Authorities(path) => Outcome::Authorities(Scanner::set_airscan_trust(&path)),
             Self::ColorProfile(path) => Outcome::ColorProfile(scanna::ColorProfile::load(&path)),
             Self::Import(paths) => Outcome::Imported(ImportBatch::from_paths(paths)),
             Self::DiscoverScanners => Outcome::Scanners(scanner::discover()),

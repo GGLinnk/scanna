@@ -20,6 +20,7 @@ pub(in crate::desktop) enum FileMode {
     Program,
     Reader,
     Calibration,
+    Authorities,
     Model(super::analysis::ModelFile),
     Folder,
     Export(
@@ -34,6 +35,7 @@ pub(in crate::desktop) enum FileMode {
 impl FileMode {
     fn title(&self) -> &'static str {
         match self {
+            Self::Authorities => "Open AirScan authority list",
             Self::Calibration => "Open scanner color profile",
             Self::Reader => "Choose OCR program",
             Self::Program => "Choose post-save program",
@@ -137,7 +139,15 @@ impl Workspace {
         while index < files.len() {
             let pending = &mut files[index];
             let mut result = None;
-            let source = matches!(pending.mode, FileMode::Source | FileMode::Calibration);
+            let source = matches!(
+                pending.mode,
+                FileMode::Source
+                    | FileMode::Calibration
+                    | FileMode::Authorities
+                    | FileMode::Reader
+                    | FileMode::Program
+                    | FileMode::Folder
+            );
             let enabled = self.worker.is_none()
                 && (!source || (!self.scanner_busy() && self.scanner.series_pages().is_none()));
             let close = owned(
@@ -181,6 +191,7 @@ impl Workspace {
             _ => path.parent().map(|dir| dir.to_owned()),
         };
         let operation = match mode {
+            FileMode::Authorities => Operation::Authorities(path),
             FileMode::Calibration => Operation::ColorProfile(path),
             FileMode::Reader => {
                 let reader = &mut self.scanner.options.export.recognition;

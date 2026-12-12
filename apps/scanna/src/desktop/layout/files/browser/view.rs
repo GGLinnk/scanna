@@ -219,6 +219,9 @@ impl Browser {
                         }
                     });
                 }
+                FileMode::Authorities => {
+                    ui.label(theme::muted("Select a trusted JSON list with HTTPS origins, PEM filenames and SHA-256 digests."));
+                }
                 FileMode::Calibration => {
                     ui.label(theme::muted(
                         "Choose a JSON matrix or a measured RGB target.",
@@ -261,7 +264,8 @@ impl Browser {
                 | FileMode::Model(_)
                 | FileMode::Program
                 | FileMode::Reader
-                | FileMode::Calibration => "Open",
+                | FileMode::Calibration
+                | FileMode::Authorities => "Open",
                 FileMode::Export(..) if self.folder().is_some() => "Open folder",
                 FileMode::Export(..) => "Save",
                 FileMode::Folder | FileMode::Batch(..) => "Choose folder",
