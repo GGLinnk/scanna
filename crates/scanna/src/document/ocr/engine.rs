@@ -25,6 +25,18 @@ impl LocalOcr {
         )
     }
 
+    /// Loads a pair of compatible local ONNX recognition models.
+    ///
+    /// # Errors
+    ///
+    /// Loading fails when a file is missing or the model graph is unsupported.
+    pub fn from_files(
+        detection: &std::path::Path,
+        recognition: &std::path::Path,
+    ) -> Result<Self, DocumentError> {
+        Self::from_models(Model::load_file(detection)?, Model::load_file(recognition)?)
+    }
+
     /// Uses an alternative pair of compatible detection and recognition models.
     pub fn from_models(detector: Model, recognizer: Model) -> Result<Self, DocumentError> {
         Ok(Self(OcrEngine::new(OcrEngineParams {

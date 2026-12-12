@@ -14,6 +14,8 @@
 
 /// Immutable image snapshots, editable pages and atomic exports.
 pub mod document;
+/// Trusted local ONNX image models.
+pub mod inference;
 /// Native print queues and job submission.
 pub mod printer;
 /// Device discovery, capabilities and cancellable transfers.

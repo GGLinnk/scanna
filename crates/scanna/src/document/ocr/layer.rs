@@ -1,5 +1,5 @@
 /// Recognized word in normalized reading coordinates, measured from the top left.
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, Clone, Debug)]
 pub struct Word {
     /// Printed text recognized within the box.
     pub text: String,
@@ -8,7 +8,7 @@ pub struct Word {
 }
 
 /// Reading order and placement relative to the rendered page.
-#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, Clone, Debug, Default)]
 pub struct TextLayer {
     /// Clockwise quarter turns from displayed pixels to upright text.
     pub turns: u8,
