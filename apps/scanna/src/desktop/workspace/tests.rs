@@ -165,6 +165,34 @@ fn closing_from_the_title_or_shortcut_keeps_all_tools_live() {
 }
 
 #[test]
+fn failed_exports_keep_dirty_pages_and_explain_how_to_retry() {
+    use crate::desktop::worker::Outcome;
+    use scanna::DocumentError;
+    let ctx = egui::Context::default();
+    let mut workspace = flatbed();
+    workspace.receive_test_scan(&ctx);
+    workspace.finish(
+        Outcome::Exported(Err(DocumentError::RecognitionUnavailable)),
+        &ctx,
+    );
+    assert!(workspace.status.text.contains("1 page still open"));
+    assert!(workspace.status.guidance.contains("Protect PDF"));
+    assert_eq!(workspace.document.pages().len(), 1);
+    assert!(workspace.dirty && !workspace.status.success);
+    workspace.receive_test_scan(&ctx);
+    workspace.finish(
+        Outcome::BatchExport(Err(DocumentError::InvalidDestination)),
+        &ctx,
+    );
+    assert!(workspace.status.text.contains("2 pages still open"));
+    assert!(workspace.status.guidance.contains("folder"));
+    assert_eq!(workspace.document.pages().len(), 2);
+    assert!(workspace.dirty && !workspace.status.success);
+    workspace.request_close(&ctx);
+    assert!(workspace.close_dialog && !workspace.allow_close);
+}
+
+#[test]
 fn an_export_snapshot_cannot_clear_newer_unsaved_edits() {
     use crate::desktop::worker::Outcome;
     let ctx = egui::Context::default();
