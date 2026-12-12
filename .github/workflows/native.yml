@@ -1,0 +1,48 @@
+name: Native checks
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+      RUSTDOCFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Linux display and Vulkan software renderer
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libxkbcommon-dev libfontconfig1-dev libwayland-dev mesa-vulkan-drivers
+      - run: rustc --version --verbose
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - run: cargo doc --workspace --no-deps --document-private-items --locked
+      - run: cargo test --workspace --locked --release
+      - run: cargo test --locked --release -p scanna-app --no-default-features
+      - run: cargo build --locked --release -p scanna-app --example verify_desktop
+      - name: Exercise Windows and macOS viewports
+        if: runner.os != 'Linux'
+        run: cargo run --locked --release -p scanna-app --example verify_desktop -- target/native
+      - name: Exercise Linux viewports
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" cargo run --locked --release -p scanna-app --example verify_desktop -- target/native
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: desktop-${{ matrix.os }}
+          path: target/native/*.png
+          if-no-files-found: warn
+          retention-days: 7
