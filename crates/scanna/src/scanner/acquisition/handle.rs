@@ -23,7 +23,7 @@ thread_local! {
 struct Completion {
     done: Mutex<bool>,
     ready: Condvar,
-    received: AtomicUsize,
+    received: Arc<AtomicUsize>,
     interrupted: AtomicBool,
 }
 
@@ -135,16 +135,24 @@ impl ScanHandle {
         )
     }
 
+    pub(super) fn controller(cancel: Arc<AtomicBool>) -> Self {
+        Self {
+            cancel,
+            completion: Arc::default(),
+        }
+    }
+
+    pub(super) fn interrupted(&self) -> bool {
+        self.completion.interrupted.load(Ordering::Acquire)
+    }
+
     fn launch(
         capture: bool,
         preview: ScanPreview,
         transfer: impl FnOnce(Arc<AtomicBool>, ScanPreview) -> Report + Send + 'static,
         finish: impl FnOnce(Report) + Send + 'static,
     ) -> Result<Self, ScannerError> {
-        let handle = Self {
-            cancel: Arc::default(),
-            completion: Arc::default(),
-        };
+        let handle = Self::controller(Arc::default());
         let worker = handle.clone();
         std::thread::Builder::new()
             .name("scanna-acquisition".into())
@@ -153,11 +161,9 @@ impl ScanHandle {
                 let (send, snapshots) = mpsc::channel();
                 let events = preview.guarded(worker.clone());
                 let events = if capture {
-                    let progress = Arc::clone(&worker.completion);
-                    events.observe(move |page| {
-                        if send.send(page.clone()).is_ok() {
-                            progress.received.fetch_add(1, Ordering::Relaxed);
-                        }
+                    let received = Arc::clone(&worker.completion.received);
+                    events.into_pages(received, move |page| {
+                        let _ = send.send(page);
                     })
                 } else {
                     events
@@ -166,12 +172,24 @@ impl ScanHandle {
                 let result = catch_unwind(AssertUnwindSafe(|| {
                     transfer(Arc::clone(&worker.cancel), events)
                 }));
+                let pages: Vec<_> = snapshots.try_iter().collect();
                 let report = match result {
-                    Ok(report) if !worker.completion.interrupted.load(Ordering::Acquire) => report,
-                    _ => Acquisition::interrupted(
-                        snapshots.try_iter().collect(),
-                        worker.cancellation_requested(),
-                    ),
+                    Ok(Ok(mut report)) if !worker.interrupted() => {
+                        if capture {
+                            report.batch.pages = pages;
+                        }
+                        Ok(report)
+                    }
+                    Ok(Err(error)) if !worker.interrupted() && pages.is_empty() => Err(error),
+                    Ok(Err(error)) if !worker.interrupted() => Ok(Acquisition {
+                        batch: crate::ImportBatch {
+                            pages,
+                            ..Default::default()
+                        },
+                        issue: Some(error),
+                        canceled: worker.cancellation_requested(),
+                    }),
+                    _ => Acquisition::interrupted(pages, worker.cancellation_requested()),
                 };
                 drop(snapshots);
                 IN_CALLBACK.set(true);
@@ -183,16 +201,17 @@ impl ScanHandle {
 
     // Stop at the Rust boundary before unwinding through any native driver.
     pub(super) fn notify(&self, callback: impl FnOnce()) {
-        if self.completion.interrupted.load(Ordering::Acquire) {
-            return;
-        }
-        let previous = IN_CALLBACK.replace(true);
-        let outcome = catch_unwind(AssertUnwindSafe(callback));
-        IN_CALLBACK.set(previous);
-        if outcome.is_err() {
+        if !self.interrupted() && !Self::call(callback) {
             self.completion.interrupted.store(true, Ordering::Release);
             self.cancel();
         }
+    }
+
+    pub(super) fn call(callback: impl FnOnce()) -> bool {
+        let previous = IN_CALLBACK.replace(true);
+        let outcome = catch_unwind(AssertUnwindSafe(callback));
+        IN_CALLBACK.set(previous);
+        outcome.is_ok()
     }
 
     /// Requests cancellation without waiting for the driver.
