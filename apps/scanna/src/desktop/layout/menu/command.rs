@@ -26,6 +26,7 @@ pub(super) enum Command {
     Remove,
     Scan,
     Preview,
+    ScanArea,
     RotateBacks,
     SkipBlankBacks,
     Series,
@@ -92,6 +93,7 @@ impl Command {
             Remove => (plain, Key::Delete),
             Scan => (command, Key::N),
             Preview => (shift, Key::P),
+            ScanArea => (shift, Key::C),
             RotateBacks => (shift, Key::U),
             SkipBlankBacks => (shift, Key::H),
             Series => (shift, Key::N),
@@ -169,6 +171,7 @@ impl Command {
             Clear => !w.edits.marked.is_empty(),
             Scan => !w.scanner_busy() && scanner.request(false).is_some(),
             Preview => !w.scanner_busy() && scanner.request(true).is_some(),
+            ScanArea => !series && !w.scanner_busy() && scanner.request(false).is_some(),
             RotateBacks => !w.scanner_busy() && scanner.can_edit_duplex(),
             SkipBlankBacks => w.can_skip_blank_backs(),
             Series => {
@@ -226,6 +229,7 @@ impl Command {
             Remove => w.remove(ctx),
             Scan => w.run_scan(false, ctx),
             Preview => w.run_scan(true, ctx),
+            ScanArea => w.open_scan_area(ctx),
             RotateBacks => w.scanner.toggle_backs(),
             SkipBlankBacks => {
                 w.set_skip_blank_backs(!w.skips_blank_backs());

@@ -36,8 +36,12 @@ pub(in crate::desktop) fn separate_tools(ui: &mut Ui) {
 }
 
 pub(in crate::desktop) fn separate_groups(ui: &mut Ui) {
+    group_boundary(ui, GROUP_PADDING);
+}
+
+pub(in crate::desktop) fn group_boundary(ui: &mut Ui, vertical_padding: f32) {
     let (slot, _) = ui.allocate_exact_size(
-        vec2(ui.available_width(), GROUP_PADDING * 2.),
+        vec2(ui.available_width(), vertical_padding + vertical_padding),
         egui::Sense::hover(),
     );
     let painter = ui.painter();

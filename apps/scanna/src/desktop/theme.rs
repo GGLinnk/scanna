@@ -8,7 +8,9 @@ pub(super) use defaults::{
     SECTION_SPACE,
 };
 pub(super) use icon::Icon;
-pub(super) use spacing::{action_row, separate_groups, separate_sections, separate_tools};
+pub(super) use spacing::{
+    action_row, group_boundary, separate_groups, separate_sections, separate_tools,
+};
 pub(super) use typography::emphasis;
 
 use eframe::egui::{self, Color32, CornerRadius, Margin, RichText, Stroke};

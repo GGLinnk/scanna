@@ -40,6 +40,7 @@ pub(super) const MENUS: [(&str, Key, &[Entry]); 6] = [
         &[
             ("Scan now", Key::N, Scan),
             ("Preview bed", Key::P, Preview),
+            ("Scan area…", Key::E, ScanArea),
             ("Start series", Key::S, Series),
             ("Change next group…", Key::G, NextGroup),
             ("Pause timer", Key::T, Timer),
@@ -117,6 +118,7 @@ pub(super) const MENU_WIDTH: f32 = 368.;
 pub(super) const MENU_INSET: i8 = 8;
 pub(super) const MENU_ROW_GAP: f32 = 2.;
 pub(super) const COMPACT_MENU_ROW_GAP: f32 = 1.;
+pub(super) const SCAN_MENU_MIN_HEIGHT: f32 = 600.;
 pub(super) const MENU_TEXT_PADDING: f32 = 12.;
 pub(super) const MENU_ACCELERATOR_GAP: f32 = 40.;
 pub(super) const ICON_SIZE: f32 = 11.;

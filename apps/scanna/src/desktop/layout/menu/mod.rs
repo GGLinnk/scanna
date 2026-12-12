@@ -300,7 +300,11 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                     egui::Frame::popup(ui.style()).inner_margin(MENU_INSET).show(ui, |ui| {
                         ui.set_width(menu_width(ui, items));
                         ui.spacing_mut().button_padding.x = MENU_TEXT_PADDING;
-                        ui.spacing_mut().item_spacing.y = if ui.ctx().viewport_rect().height() < super::ROOMY_HEIGHT {
+                        let height = ui.ctx().viewport_rect().height();
+                        let tight = height < defaults::SCAN_MENU_MIN_HEIGHT && items.iter().any(|entry| entry.2 == ScanArea);
+                        ui.spacing_mut().item_spacing.y = if tight {
+                            0.
+                        } else if height < super::ROOMY_HEIGHT {
                             COMPACT_MENU_ROW_GAP
                         } else {
                             MENU_ROW_GAP
@@ -322,7 +326,11 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                     | Details
                                     | Appearance(egui::ThemePreference::System)
                             ) {
-                                theme::separate_groups(ui);
+                                if tight {
+                                    theme::group_boundary(ui, theme::ITEM_SPACE);
+                                } else {
+                                    theme::separate_groups(ui);
+                                }
                             }
                             let enabled = command.enabled(w);
                             let response = ui
@@ -367,6 +375,9 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                     let response = ui.add(button);
                                     if command == SaveToProfile && !w.scanner.options.output.can_save() {
                                         response.on_disabled_hover_text("In Profiles and devices, choose an output folder and a valid filename.")
+                                    } else if command == ScanArea {
+                                        response.on_hover_text("Set the physical area before scanning or previewing.")
+                                            .on_disabled_hover_text("Select a scanner and finish the active operation first.")
                                     } else if command == HalfTurn {
                                         response.on_hover_text("Rotate every marked page, or the current page if none are marked.")
                                             .on_disabled_hover_text("Choose a page after the current operation finishes.")
