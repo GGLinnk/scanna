@@ -36,8 +36,8 @@ impl<'a> Transfer<'a> {
     }
 
     pub(super) fn at_limit(&self) -> bool {
-        let received = self.batch.pages.len() + self.batch.failures.len();
-        self.limit.is_some_and(|pages| received >= pages as usize)
+        self.limit
+            .is_some_and(|pages| self.page_number >= pages as usize)
     }
 
     pub(super) fn receive(
@@ -61,10 +61,7 @@ impl<'a> Transfer<'a> {
                     let name = format!("Scan {:03}", self.page_number);
                     let image = page.into_image().map_err(band_error)?;
                     match Page::from_image(image, name.clone()) {
-                        Ok(mut page) => {
-                            self.preview.completed(self.page_number - 1, &mut page);
-                            self.batch.pages.push(page);
-                        }
+                        Ok(page) => self.preview.accept(&mut self.batch, page),
                         Err(error) => self.batch.failures.push((PathBuf::from(name), error)),
                     }
                 }
@@ -85,18 +82,16 @@ impl<'a> Transfer<'a> {
                         continue;
                     }
                 };
-                let mut scanned = ImportBatch::from_paths(vec![path]);
-                if let Some(page) = scanned.pages.last() {
+                if let Err(error) = ImportBatch::visit_path(&path, |page| {
                     self.preview
                         .update(|| Some((page.preview(), page.uncropped_dimensions())));
-                }
-                for page in &mut scanned.pages {
-                    self.preview.completed(self.page_number, page);
+                    self.preview.accept(&mut self.batch, page);
                     self.page_number += 1;
+                    std::ops::ControlFlow::<()>::Continue(())
+                }) {
+                    self.page_number += 1;
+                    self.batch.failures.push((path, error));
                 }
-                self.page_number += scanned.failures.len();
-                self.batch.pages.append(&mut scanned.pages);
-                self.batch.failures.append(&mut scanned.failures);
             }
         }
         Ok(())
@@ -110,7 +105,7 @@ impl<'a> Transfer<'a> {
                 Some(band_error(
                     "The scanner stopped before sending the whole page.",
                 ))
-            } else if self.batch.pages.is_empty() && self.batch.failures.is_empty() {
+            } else if self.page_number == 0 {
                 Some(ScannerError::EmptyScan)
             } else {
                 None
