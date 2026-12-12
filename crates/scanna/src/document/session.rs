@@ -1,4 +1,4 @@
-use super::{Page, PageMove, PageSelection, PageSelectionError};
+use super::{Page, PageMove, PageNumber, PageSelection, PageSelectionError};
 
 /// Ordered pages with an optional focused page.
 #[derive(Default, Clone)]
@@ -8,9 +8,16 @@ pub struct Document {
 }
 
 impl Document {
-    /// Lists pages in export order.
+    /// Lists editable source pages in document order.
     pub fn pages(&self) -> &[Page] {
         &self.pages
+    }
+
+    /// Lists every output view in source order, then in numbered area order.
+    ///
+    /// Editing and page selections still address the entries of [Self::pages].
+    pub fn output_views(&self) -> impl Iterator<Item = &Page> {
+        self.pages.iter().flat_map(Page::output_views)
     }
 
     /// Returns the selected page index, when the document contains pages.
@@ -139,6 +146,28 @@ impl Document {
         if let Some(slot) = self.pages.get_mut(index) {
             *slot = page;
         }
+    }
+
+    /// Replaces one source with its processed views in a single edit.
+    ///
+    /// An empty list removes the source.
+    /// Focus follows the same source or the first replacement when the focus was processed.
+    /// A missing source leaves the document unchanged.
+    pub fn replace_pages(&mut self, number: PageNumber, pages: Vec<Page>) {
+        let index = number.index();
+        if index >= self.pages.len() {
+            return;
+        }
+        let count = pages.len();
+        self.pages.splice(index..=index, pages);
+        self.selected = self.selected.and_then(|selected| {
+            let next = if index < selected {
+                selected - 1 + count
+            } else {
+                selected
+            };
+            self.pages.len().checked_sub(1).map(|last| next.min(last))
+        });
     }
 
     /// Rotates the selected page in place.
