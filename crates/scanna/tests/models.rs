@@ -13,11 +13,24 @@ fn service(
     protocol: ModelService,
     replies: Vec<(&'static str, Value)>,
 ) -> (ModelServer, JoinHandle<Vec<Value>>) {
+    service_with_status(
+        protocol,
+        replies
+            .into_iter()
+            .map(|(prefix, reply)| (prefix, "200 OK", reply))
+            .collect(),
+    )
+}
+
+fn service_with_status(
+    protocol: ModelService,
+    replies: Vec<(&'static str, &'static str, Value)>,
+) -> (ModelServer, JoinHandle<Vec<Value>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let job = thread::spawn(move || {
         let mut requests = Vec::new();
-        for (prefix, reply) in replies {
+        for (prefix, status, reply) in replies {
             let (mut client, _) = listener.accept().unwrap();
             client
                 .set_read_timeout(Some(Duration::from_secs(8)))
@@ -47,7 +60,7 @@ fn service(
             let status = if reply.is_null() {
                 "307 Temporary Redirect\r\nLocation: http://127.0.0.1:1/other"
             } else {
-                "200 OK"
+                status
             };
             let payload = reply.to_string();
             write!(client,"HTTP/1.1 {status}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{payload}",payload.len()).unwrap();
@@ -135,6 +148,16 @@ fn studio_filters_embeddings_and_image_only_never_includes_ocr() {
     );
     let requests = job.join().unwrap();
     assert!(!requests[2].to_string().contains("Excluded text"));
+    assert_eq!(requests[2]["temperature"], 0);
+    assert_eq!(requests[2]["response_format"]["type"], "json_schema");
+    assert_eq!(
+        requests[2]["response_format"]["json_schema"]["strict"],
+        true
+    );
+    assert_eq!(
+        requests[2]["response_format"]["json_schema"]["schema"]["additionalProperties"],
+        false
+    );
     assert!(
         requests[2]["messages"][1]["content"][1]["image_url"]["url"]
             .as_str()
@@ -182,4 +205,89 @@ fn server_data_cannot_supply_path_components_or_redirect_a_document() {
         )))
     ));
     job.join().unwrap();
+}
+
+#[test]
+fn older_chat_servers_can_decline_the_schema_without_receiving_extra_inputs() {
+    let chat = "POST /v1/chat/completions ";
+    let (server, job) = service_with_status(
+        ModelService::Compatible,
+        vec![
+            (
+                chat,
+                "422 Unprocessable Content",
+                json!({"error":{"param":"response_format","code":"unsupported_parameter"}}),
+            ),
+            (
+                chat,
+                "200 OK",
+                json!({"choices":[{"message":{"content":r#"{"title":"Index"}"#}}]}),
+            ),
+        ],
+    );
+    let model = NamingModel {
+        server,
+        model: "test".into(),
+        input: ModelInput::Text,
+    };
+    let frame = image::DynamicImage::new_rgb8(48, 36);
+    assert_eq!(
+        model.suggest("A sample", Some(&frame)).unwrap().title,
+        "Index"
+    );
+    let requests = job.join().unwrap();
+    let schema = &requests[0]["response_format"]["json_schema"]["schema"];
+    assert_eq!(
+        schema["required"],
+        json!(["title", "sender", "type", "date"])
+    );
+    assert_eq!(requests[0]["messages"], requests[1]["messages"]);
+    assert!(requests[1].get("response_format").is_none());
+    assert!(requests[1].get("temperature").is_none());
+    assert!(!requests[1].to_string().contains("image_url"));
+}
+
+#[test]
+fn schema_errors_and_unrelated_rejections_do_not_resend_a_page() {
+    let chat = "POST /v1/chat/completions ";
+    for error in [
+        json!({"error":{"message":"Unsupported model"}}),
+        json!({"error":{"param":"response_format","message":"Invalid schema"}}),
+        json!({"error":{"message":"Cannot parse document"}}),
+    ] {
+        let (server, job) = service_with_status(
+            ModelService::Compatible,
+            vec![(chat, "400 Bad Request", error)],
+        );
+        let model = NamingModel {
+            server,
+            model: "test".into(),
+            input: ModelInput::Text,
+        };
+        assert!(matches!(
+            model.suggest("A sample", None),
+            Err(scanna::ModelError::Status(400))
+        ));
+        assert_eq!(job.join().unwrap().len(), 1);
+    }
+}
+
+#[test]
+fn a_second_format_rejection_ends_the_request() {
+    let chat = "POST /v1/chat/completions ";
+    let error = json!({"error":{"message":"The server does not support response_format"}});
+    let (server, job) = service_with_status(
+        ModelService::Studio,
+        vec![(chat, "400 Bad Request", error); 2],
+    );
+    let model = NamingModel {
+        server,
+        model: "test".into(),
+        input: ModelInput::Text,
+    };
+    assert!(matches!(
+        model.suggest("A sample", None),
+        Err(scanna::ModelError::Status(400))
+    ));
+    assert_eq!(job.join().unwrap().len(), 2);
 }
