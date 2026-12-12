@@ -208,6 +208,22 @@ Clear a stale preview when a selection becomes invalid.
 
 Open menus immediately and keep essential status readable without motion.
 
+## Folder exports
+
+Keep the output folder, filename preview, grouping choice and page limit visible before the advanced settings.
+Pair each accelerator with its label and align the page limit with its unit.
+
+Use the status bar for a [nonblocking result](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/infobar).
+Leave the document focused until the user requests **Operation details**.
+Keep an open report stable while the user works in another window.
+
+Apply the [list and details pattern](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/list-details) to saved files.
+Reserve at most 40% of the row for the folder name.
+Show the selected path in full below the list.
+Let both labels shorten independently and show the full path on hover.
+Keep the failed destination outside the saved list and its copy commands.
+Use a text label and the error color together.
+
 ## Validation
 
 Check [rendered layouts and interactions](docs/verification.md#desktop-readability) in both themes and at fractional scale.
