@@ -157,6 +157,27 @@ Without a selection, a single-image export uses the current page and a multipage
 An export window keeps a snapshot of the pages that were selected when it opened.
 Hover over a shortened page title to see its full name.
 
+### Insert a scan or replace a page
+
+1. Select the page to replace or the page that should precede the new scans.
+2. Check the source, adjustments and the active crop area.
+3. Choose **Page > Rescan page** or **Page > Insert scan after**.
+
+**Rescan page** uses one flatbed capture or the first face from a one-sided feeder.
+With several areas, the menu shows the active area number.
+The other areas stay available for the next scan.
+A replacement keeps the original group if one exists, including for automatic filing.
+A blank discarded by cleanup leaves the original in place.
+
+**Insert scan after** keeps the order of every captured face and crop area, including both sides of a duplex sheet.
+The first new page receives focus.
+Use `Ctrl+Z` once to undo the insertion or replacement, including its adjustments.
+Undo affects the open document.
+Files already written by automatic filing stay on disk.
+
+On interruption, Scanna leaves the target page intact and adds any completed pages at the end.
+If cleanup fails, the original framed scans remain available there for review.
+
 ### Move pages
 
 Choose **Page > Move pages** or press `Ctrl+Shift+M`.
@@ -235,6 +256,8 @@ Use the underlined letters, arrows, Enter and Escape to navigate.
 | `Ctrl+Shift+Z` | Redo. |
 | `Ctrl+R` | Rotate right. |
 | `Ctrl+Shift+R` | Rotate left. |
+| `Ctrl+I` or `Alt+P`, then `I` | Insert a scan after the current page. |
+| `Ctrl+Shift+K` or `Alt+P`, then `S` | Rescan the current page using the active area. |
 | `Ctrl+Left`, `Ctrl+Right` | Move each selected run or the current page one position. |
 | `Ctrl+Shift+M` or `Alt+P`, then `P` | Move the selection beside a numbered page. |
 | `Alt+B`, `Alt+A` in Move pages | Place the selection before or after the destination. |
@@ -299,6 +322,9 @@ Keep deployment variables scoped to the process that needs them, especially outp
 | `scanna config-path` | Show the per-user settings path. |
 | `scanna profiles` | List saved profiles. |
 | `scanna profiles --show Book` | Print one profile as JSON. |
+| `scanna scan --device sample --document book.tiff --rescan-page 2 -o fixed.tiff` | Replace page 2 and keep the original file. |
+| `scanna scan --profile Book --document book.tiff --rescan-page 3 --rescan-region 2 -o corrected.pdf` | Use only the second area of the saved spread. |
+| `scanna scan --device sample --source duplex --pages 2 --document book.tiff --insert-after 1 -o extended.pdf` | Insert both faces of one sheet after the first page. |
 | `scanna scan --profile Book --series 10 -o chapter.pdf` | Make up to ten flatbed scans with the saved settings. |
 | `scanna scan --device sample --series 0 --region 0,0,0.5,1 --region 0.5,0,1,1 -o book.pdf` | Keep two pages per scan until the series ends. |
 | `scanna scan --device file:/absolute/path/book.tif -o book.pdf` | Read all TIFF pages as a scan source. |
@@ -342,6 +368,27 @@ Keep deployment variables scoped to the process that needs them, especially outp
 Each acquisition reads the current contents of the selected file.
 A TIFF preview shows its first page and a full scan returns every page in order.
 Saved profiles store the local file URL, including its path.
+
+### Scan into an existing document
+
+Use `--document FILE` with either `--insert-after PAGE` or `--rescan-page PAGE`.
+Repeat `--document` for several images or multipage TIFF files in reading order.
+Page numbers start at 1 across all inputs.
+The scanner receives a request only after the input pages and target have been checked.
+Choose a new path for `-o`.
+This mode refuses to replace an existing file even without `--no-clobber`.
+
+Only new scans receive the capture profile's regions, cleanup and `--rotate`.
+The final encoding and output groups apply to the assembled document.
+A rescan takes one face and requires a one-sided source.
+Use `--rescan-region N` to choose one of several areas, numbered from 1.
+An empty rescan leaves the original document unchanged.
+For an ambiguous replacement, check the recovery files for the captured pages.
+
+An insertion accepts a flatbed series or the ordered pages of a feeder job.
+An early finish with `q` inserts the completed scans.
+For separate feeder batches each output starts with the same original document.
+An interrupted acquisition recovers only completed scans without assembling a partial replacement.
 
 ### Sequential capture
 
@@ -883,6 +930,10 @@ Use `PageMove::Before` or `PageMove::After` with a one-based `PageNumber`.
 Call `PageSelection::preview_move` to check the future positions without changing the order.
 Use `PageSelection::reorder` for a slice or `Document::move_pages` to keep focus on the same page.
 Both return the resulting selection on a change and `None` if the order stays the same.
+Call `ScanTarget::rescan` or `ScanTarget::insert_after` with the document and a `PageNumber` before acquisition.
+Use `ScanTarget::prepare` with the selected source to obtain the job profile.
+After acquisition and processing succeed, call `ScanTarget::apply` and use the returned views for filing.
+A changed target, an empty batch or multiple candidates for a replacement leave the document untouched.
 Call `GroupTarget::capture` before editing a group and pass the live list to `GroupTarget::apply`.
 A changed page or selection rejects the entire edit.
 Use `ScanProfile::recover_ungrouped` to preserve an unassigned batch in capture order.
