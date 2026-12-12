@@ -4,7 +4,7 @@ use pdf_writer::{Content, Finish, Name, Pdf, Rect, Ref};
 use samples::Samples;
 
 use super::{
-    defaults::{HALF, IMAGE_NAME},
+    defaults::{HALF, IMAGE_NAME, OCR_FONT},
     text,
 };
 use crate::document::{DocumentError, LocalOcr, Page, PaperFormat};
@@ -55,19 +55,6 @@ pub(super) fn render(
             Some(rendered)
         };
 
-        let mut pdf_page = pdf.page(page_ref);
-        pdf_page
-            .parent(page_tree)
-            .media_box(Rect::new(0.0, 0.0, paper_width, paper_height))
-            .contents(content_ref);
-        let mut resources = pdf_page.resources();
-        resources.x_objects().pair(IMAGE_NAME, image_ref);
-        if let Some(font) = font {
-            resources.fonts().pair(text::FONT, font);
-        }
-        resources.finish();
-        pdf_page.finish();
-
         let mut content = Content::new();
         content.save_state().transform([
             draw_width,
@@ -78,9 +65,10 @@ pub(super) fn render(
             (paper_height - draw_height) * HALF,
         ]);
         content.x_object(IMAGE_NAME).restore_state();
+        let mut fonts = text::Fonts::default();
         if let Some(engine) = ocr {
             let layer = engine.read_rendered(page, image)?;
-            text::write(
+            fonts.write(
                 &mut content,
                 &layer,
                 [
@@ -92,6 +80,24 @@ pub(super) fn render(
             );
         }
         pdf.stream(content_ref, &content.finish());
+        let mapped = fonts.finish(&mut pdf, &mut next);
+
+        let mut pdf_page = pdf.page(page_ref);
+        pdf_page
+            .parent(page_tree)
+            .media_box(Rect::new(0.0, 0.0, paper_width, paper_height))
+            .contents(content_ref);
+        let mut resources = pdf_page.resources();
+        resources.x_objects().pair(IMAGE_NAME, image_ref);
+        if let Some(font) = font {
+            let mut names = resources.fonts();
+            names.pair(OCR_FONT, font);
+            for (name, reference) in mapped {
+                names.pair(Name(name.as_bytes()), reference);
+            }
+        }
+        resources.finish();
+        pdf_page.finish();
     }
     Ok(pdf.finish())
 }
