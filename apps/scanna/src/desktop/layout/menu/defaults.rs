@@ -7,6 +7,8 @@ pub(super) const MENUS: [(&str, Key, &[Entry]); 5] = [
         &[
             ("Open images…", Key::O, Open),
             ("Export…", Key::E, Export),
+            ("Export searchable PDF…", Key::B, Searchable),
+            ("Export text…", Key::T, Text),
             ("Save to profile folder", Key::S, SaveToProfile),
             ("Export by group…", Key::G, ExportGroups),
             ("Protect PDF…", Key::D, Protect),

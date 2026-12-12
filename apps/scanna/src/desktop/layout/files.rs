@@ -52,6 +52,8 @@ impl FileMode {
             Self::Batch(_, _, _, Some(_)) => super::protection::FOLDER,
             Self::Batch(..) => "Export to folder",
             Self::Export(_, _, Some(_), _) => super::protection::DESTINATION,
+            Self::Export(ExportFormat::SearchablePdf, ..) => "Export searchable PDF",
+            Self::Export(ExportFormat::Text, ..) => "Export text",
             Self::Export(..) => "Export document",
         }
     }
@@ -80,6 +82,16 @@ impl Workspace {
             FileMode::Export(format, pages, None, self.scanner.options.export.clone())
         };
         self.open_files(mode, ctx);
+    }
+
+    pub(super) fn open_document_export(&mut self, format: ExportFormat, ctx: &egui::Context) {
+        let pages = self.output_pages();
+        if !pages.is_empty() {
+            self.open_files(
+                FileMode::Export(format, pages, None, self.scanner.options.export.clone()),
+                ctx,
+            );
+        }
     }
 
     pub(super) fn output_profile(&self) -> ScanProfile {

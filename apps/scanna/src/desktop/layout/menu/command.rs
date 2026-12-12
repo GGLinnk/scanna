@@ -5,6 +5,8 @@ use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
 pub(super) enum Command {
     Open,
     Export,
+    Searchable,
+    Text,
     ExportGroups,
     SaveToProfile,
     Protect,
@@ -109,7 +111,9 @@ impl Command {
             Previous => (plain, Key::PageUp),
             Insert => (command, Key::I),
             Rescan => (shift, Key::K),
-            Network | Sample | Ungroup | NextArea | Appearance(_) => return None,
+            Network | Sample | Ungroup | NextArea | Searchable | Text | Appearance(_) => {
+                return None;
+            }
         };
         Some(KeyboardShortcut::new(mods, key))
     }
@@ -130,8 +134,8 @@ impl Command {
         }
         match self {
             Read => w.can_open_reading(),
-            Export | ExportGroups | Protect | Print | Remove | Left | Right | Analyze | Page
-            | Group | SelectAll | SelectPages => has,
+            Export | Searchable | Text | ExportGroups | Protect | Print | Remove | Left | Right
+            | Analyze | Page | Group | SelectAll | SelectPages => has,
             SelectGroup => w.document.pages().iter().any(|page| page.group().is_some()),
             Ungroup => w.can_ungroup(),
             SaveToProfile => has && scanner.options.output.can_save(),
@@ -181,6 +185,8 @@ impl Command {
             Appearance(preference) => ctx.set_theme(preference),
             Open => w.open_files(super::super::FileMode::Import, ctx),
             Export => w.open_export(ctx),
+            Searchable => w.open_document_export(scanna::ExportFormat::SearchablePdf, ctx),
+            Text => w.open_document_export(scanna::ExportFormat::Text, ctx),
             ExportGroups => w.export_groups(ctx),
             SaveToProfile => w.save_to_profile(ctx),
             Protect => w.open_protection(ctx),

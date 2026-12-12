@@ -36,6 +36,8 @@ impl Browser {
         if let FileMode::Export(format, _, password, _) = mode {
             let base = if password.is_some() {
                 "Scanna protected"
+            } else if *format == ExportFormat::SearchablePdf {
+                "Scanna searchable"
             } else {
                 "Scanna"
             };
