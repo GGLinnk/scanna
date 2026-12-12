@@ -44,6 +44,9 @@ pub(crate) struct Request {
         requires = "out"
     )]
     rotate_backs: bool,
+    /// Override profile cleanup for all blank pages, including fronts.
+    #[arg(env = "SCANNA_PLUGIN_SKIP_BLANK", hide_env_values = true, long, num_args=0..=1, require_equals=true, default_missing_value="true")]
+    skip_blank: Option<bool>,
     /// Omit only blank backs of a complete duplex transfer.
     #[arg(
         long,
@@ -133,6 +136,9 @@ impl Request {
             format = profile.format;
         }
         profile.format = format;
+        if let Some(skip) = self.skip_blank {
+            profile.cleanup.skip_blank = skip;
+        }
         // An unconfigured host must never start the first physical device by accident.
         let device = self
             .device
