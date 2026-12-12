@@ -422,10 +422,14 @@ fn portable_archive_contains_the_executable_and_notices_without_local_settings()
         "scanna-cli"
     };
     let entry = format!("Scanna/{stem}{}", std::env::consts::EXE_SUFFIX);
-    assert_eq!(
-        archive.by_name(&entry).unwrap().size(),
-        fs::metadata(env!("CARGO_BIN_EXE_scanna")).unwrap().len()
-    );
+    let manifest: serde_json::Value =
+        serde_json::from_reader(archive.by_name("Scanna/build.json").unwrap()).unwrap();
+    let binary = fs::read(env!("CARGO_BIN_EXE_scanna")).unwrap();
+    use sha2::Digest;
+    let hash = hex::encode(sha2::Sha256::digest(&binary));
+    assert_eq!(manifest["binaries"][&entry]["sha256"], hash);
+    assert_eq!(manifest["binaries"][&entry]["bytes"], binary.len());
+    assert_eq!(archive.by_name(&entry).unwrap().size(), binary.len() as u64);
     assert!(!run(dir.path(), &flags, b"").status.success());
 }
 
@@ -644,4 +648,33 @@ fn installed_ocr_pair_survives_failed_updates_and_detects_changed_copies() {
     assert!(!root.join("failed.pdf").exists());
     assert!(command(&install).status.success());
     assert_eq!(command(&status).stdout, installed.stdout);
+}
+
+#[test]
+fn the_contact_grid_splits_overviews_without_splitting_the_document() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut args = [
+        "scan",
+        "--device",
+        "sample",
+        "--source",
+        "duplex",
+        "--pages",
+        "2",
+        "--folder",
+        "sheets",
+        "--name",
+        "Book",
+        "--contact-sheet=0x3",
+    ];
+    assert!(!run(dir.path(), &args, b"").status.success());
+    let sheets = dir.path().join("sheets");
+    assert!(!sheets.exists());
+    *args.last_mut().unwrap() = "--contact-sheet=1x1";
+    success(dir.path(), &args, b"");
+    let pdf = lopdf::Document::load(sheets.join("Book.pdf")).unwrap();
+    assert_eq!(pdf.get_pages().len(), 2);
+    assert!(sheets.join("Book.contact.png").is_file());
+    assert!(sheets.join("Book 0002.contact.png").is_file());
+    assert_eq!(fs::read_dir(sheets).unwrap().count(), 3);
 }
