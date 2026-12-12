@@ -161,3 +161,23 @@ fn an_unwinding_final_callback_releases_the_waiters() {
     rx.try_recv().unwrap();
     assert!(handle.is_done());
 }
+
+#[test]
+fn dropping_a_polling_owner_still_cancels_the_scan_even_with_a_shared_observer() {
+    let (page, arrived) = mpsc::channel();
+    let (release, gate) = mpsc::channel();
+    let gate = Mutex::new(gate);
+    let events = ScanPreview::new(|_| {}).on_page(move |_| {
+        page.send(()).unwrap();
+        gate.lock().unwrap().recv_timeout(LIMIT).unwrap();
+    });
+    let task = scanna::ScanTask::start(request(), events).unwrap();
+    let observer = task.handle().clone();
+    arrived.recv_timeout(LIMIT).unwrap();
+    drop(task);
+    assert!(observer.cancellation_requested());
+    release.send(()).unwrap();
+    assert!(observer.wait_timeout(LIMIT).unwrap());
+    assert_eq!(observer.received(), 1);
+    assert!(arrived.try_recv().is_err());
+}
