@@ -16,7 +16,7 @@ pub(super) struct BlankBacks(HashSet<PathBuf>);
 
 impl BlankBacks {
     pub(super) fn identify(
-        pages: &[Page],
+        pages: &mut [Page],
         whole: bool,
         pairs: Option<PageSelection>,
     ) -> Result<Self> {
@@ -25,6 +25,8 @@ impl BlankBacks {
             None if whole => PageSelection::all(pages)?,
             None => return Ok(Self(HashSet::new())),
         };
+        // Keep inferred fronts recognizable if the filtered stack is saved as TIFF.
+        selection.record_sides(pages)?;
         // Each imported face has its own snapshot, even for repeated input filenames.
         let sources = selection
             .blank_backs(pages)?

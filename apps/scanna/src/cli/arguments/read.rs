@@ -14,6 +14,9 @@ pub(crate) struct ReadArgs {
         value_name = "LIST"
     )]
     pub select_pages: Option<scanna::PageSelection>,
+    /// Keep fronts or backs within the selected pages. Pair unmarked stacks front first.
+    #[arg(long, env = "SCANNA_READ_SELECT_SIDE", hide_env_values = true, value_parser = super::sheet_side, value_name = "front|back")]
+    pub select_side: Option<scanna::SheetSide>,
     /// Turn every second page of this front-first list before any filtering or crops.
     /// Keep other pages unchanged. The numbers refer to the original input.
     #[arg(
@@ -24,7 +27,7 @@ pub(crate) struct ReadArgs {
         value_name = "LIST"
     )]
     pub rotate_selected_backs: Option<scanna::PageSelection>,
-    /// Skip only blank backs in this front-first list of original pages.
+    /// Skip blank backs in this list. Pair unmarked stacks front first.
     #[arg(
         long,
         env = "SCANNA_READ_SKIP_SELECTED_BLANK_BACKS",
@@ -44,7 +47,7 @@ pub(crate) struct ReadArgs {
         conflicts_with = "region"
     )]
     pub book_spread: bool,
-    /// Turn even input pages 180 degrees before selection, cropping and recognition.
+    /// Turn backs 180 degrees before filtering. Pair unmarked stacks front first.
     #[arg(long, env = "SCANNA_READ_ROTATE_BACKS", hide_env_values = true)]
     pub rotate_backs: bool,
     /// Omit blank backs before cropping. Keep blank fronts.

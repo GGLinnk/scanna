@@ -49,6 +49,9 @@ pub(crate) struct ConvertArgs {
         value_name = "LIST"
     )]
     pub select_pages: Option<scanna::PageSelection>,
+    /// Keep fronts or backs within the selected pages. Pair unmarked stacks front first.
+    #[arg(long, env = "SCANNA_SELECT_SIDE", hide_env_values = true, value_parser = super::sheet_side, value_name = "front|back")]
+    pub select_side: Option<scanna::SheetSide>,
     /// Turn every second page of this front-first list before any filtering or crops.
     /// Keep other pages unchanged. The numbers refer to the original input.
     #[arg(
@@ -59,7 +62,7 @@ pub(crate) struct ConvertArgs {
         value_name = "LIST"
     )]
     pub rotate_selected_backs: Option<scanna::PageSelection>,
-    /// Skip only blank backs in this front-first list of original pages.
+    /// Skip blank backs in this list. Pair unmarked stacks front first.
     #[arg(
         long,
         env = "SCANNA_SKIP_SELECTED_BLANK_BACKS",

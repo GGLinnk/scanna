@@ -503,6 +503,14 @@ fn contact_grid(value: &str) -> Result<ContactGrid, &'static str> {
     Ok(ContactGrid(Some(grid)))
 }
 
+fn sheet_side(value: &str) -> Result<scanna::SheetSide, &'static str> {
+    match value {
+        "front" => Ok(scanna::SheetSide::Front),
+        "back" => Ok(scanna::SheetSide::Back),
+        _ => Err("Choose front or back"),
+    }
+}
+
 fn paper(value: &str) -> Result<scanna::PaperFormat, &'static str> {
     use scanna::PaperFormat::*;
     match value.to_ascii_lowercase().as_str() {

@@ -195,6 +195,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
         Some(Command::Read(arguments::ReadArgs {
             images,
             select_pages,
+            select_side,
             rotate_selected_backs,
             skip_blank_backs,
             skip_selected_blank_backs,
@@ -214,13 +215,11 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             let mut pages =
                 import_views(images, rotate_backs, rotate_selected_backs, &page_region)?;
             let skipped = blank_backs::BlankBacks::identify(
-                &pages,
+                &mut pages,
                 skip_blank_backs,
                 skip_selected_blank_backs,
             )?;
-            if let Some(selection) = select_pages {
-                selection.retain(&mut pages)?;
-            }
+            select_views(&mut pages, select_pages, select_side)?;
             skipped.remove(&mut pages)?;
             let profile = ScanProfile {
                 regions: if book_spread {
@@ -314,6 +313,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             input_group,
             select_group,
             select_pages,
+            select_side,
             rotate_selected_backs,
             skip_selected_blank_backs,
             move_pages,
@@ -331,7 +331,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 &page_region,
             )?;
             let skipped = blank_backs::BlankBacks::identify(
-                &pages,
+                &mut pages,
                 options.skip_blank_backs,
                 skip_selected_blank_backs,
             )?;
@@ -344,9 +344,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 }
                 profile.batch.per_group = true;
             }
-            if let Some(selection) = select_pages {
-                selection.retain(&mut pages)?;
-            }
+            select_views(&mut pages, select_pages, select_side)?;
             if let Some(name) = select_group {
                 scanna::PageSelection::for_group(&pages, &name)
                     .context("No input page in the selection belongs to this group")?
@@ -497,6 +495,26 @@ fn import(images: Vec<PathBuf>) -> Result<Vec<Page>> {
     Ok(batch.pages)
 }
 
+fn select_views(
+    pages: &mut Vec<Page>,
+    selection: Option<scanna::PageSelection>,
+    side: Option<scanna::SheetSide>,
+) -> Result<()> {
+    let mut selection = match selection {
+        Some(choice) => choice,
+        None if side.is_some() => scanna::PageSelection::all(pages)?,
+        None => return Ok(()),
+    };
+    if let Some(side) = side {
+        selection.record_sides(pages)?;
+        selection = selection
+            .for_side(pages, side)?
+            .context("No matching sides in this selection")?;
+    }
+    selection.retain(pages)?;
+    Ok(())
+}
+
 fn import_views(
     images: Vec<PathBuf>,
     rotate_backs: bool,
@@ -505,7 +523,7 @@ fn import_views(
 ) -> Result<Vec<Page>> {
     let mut pages = import(images)?;
     if let Some(pairs) = selection {
-        pairs.rotate_backs(&mut pages)?;
+        pairs.rotate_paired_backs(&mut pages)?;
     } else if rotate_backs {
         scanna::DuplexBack::Rotate180.apply(&mut pages);
     }
