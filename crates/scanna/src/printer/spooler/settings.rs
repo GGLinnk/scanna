@@ -109,7 +109,9 @@ fn check_port(handle: PRINTER_HANDLE) -> Result<(), PrinterError> {
     }
     .map_err(system_error("read the selected printer port"))?;
     let entry = unsafe { &*buffer.ptr::<PRINTER_INFO_2W>() };
-    if !supports_direct_print(entry) {
+    if !supports_direct_print(entry)
+        || super::state::condition(entry.Status, entry.Attributes).rejects_jobs()
+    {
         return Err(PrinterError::QueueUnavailable);
     }
     Ok(())

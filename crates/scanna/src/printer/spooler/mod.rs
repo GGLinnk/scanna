@@ -3,6 +3,7 @@ mod discovery;
 mod job;
 mod layout;
 mod settings;
+mod state;
 
 pub(in crate::printer) use discovery::discover;
 pub(in crate::printer) use job::submit;

@@ -9,7 +9,7 @@ use windows::{
     core::{PCWSTR, PWSTR},
 };
 
-use crate::printer::{Printer, PrinterError};
+use crate::printer::{PrintQueue, Printer, PrinterError};
 
 use super::{buffer::SpoolBuffer, system_error};
 
@@ -18,7 +18,7 @@ const DIRECT_PORT_PREFIXES: &[&str] = &[
     "USB", "DOT4", "WSD", "IP_", "LPT", "COM", "BTH", "IPP", "TCP", "HTTP", "\\\\",
 ];
 
-pub(in crate::printer) fn discover() -> Result<Vec<Printer>, PrinterError> {
+pub(in crate::printer) fn discover() -> Result<Vec<PrintQueue>, PrinterError> {
     let flags = PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS;
     let mut needed = 0;
     let mut count = 0;
@@ -61,17 +61,22 @@ pub(in crate::printer) fn discover() -> Result<Vec<Printer>, PrinterError> {
     for entry in entries {
         let name = text(entry.pPrinterName);
         if !name.is_empty() && supports_direct_print(entry) {
-            printers.push(Printer {
-                is_default: default.as_ref() == Some(&name),
-                name,
+            printers.push(PrintQueue {
+                printer: Printer {
+                    is_default: default.as_ref() == Some(&name),
+                    name,
+                },
+                state: super::state::condition(entry.Status, entry.Attributes),
+                jobs: Some(entry.cJobs),
             });
         }
     }
     printers.sort_by(|left, right| {
         right
+            .printer
             .is_default
-            .cmp(&left.is_default)
-            .then_with(|| left.name.cmp(&right.name))
+            .cmp(&left.printer.is_default)
+            .then_with(|| left.printer.name.cmp(&right.printer.name))
     });
     Ok(printers)
 }
