@@ -4,7 +4,7 @@ use super::{
     packets, program,
 };
 use std::{
-    fs::{self, File},
+    fs,
     io::{self, Write},
     process::{Child, Stdio},
     sync::atomic::{AtomicBool, Ordering},
@@ -86,6 +86,28 @@ impl Job {
         Ok(job)
     }
 
+    fn wait_for_unload(&mut self) -> Result<(), ScannerError> {
+        // The device is closed. Limit the wait for sane_exit even with no transfer deadline.
+        match program::wait(&mut self.child, STOP_GRACE, POLL) {
+            Ok(status) if status.success() => Ok(()),
+            Ok(_) => Err(ScannerError::Interrupted),
+            Err(error) if error.kind() == io::ErrorKind::TimedOut => {
+                // wait killed and reaped the process. Still require the exact page count.
+                if self
+                    .child
+                    .try_wait()
+                    .map_err(ScannerError::Start)?
+                    .is_some()
+                {
+                    Ok(())
+                } else {
+                    Err(ScannerError::Interrupted)
+                }
+            }
+            Err(error) => Err(ScannerError::Start(error)),
+        }
+    }
+
     fn receive(
         &mut self,
         batch: &mut ImportBatch,
@@ -96,7 +118,8 @@ impl Job {
         let mut progress = Instant::now();
         let mut stop = None;
         let mut timed_out = false;
-        let mut exited: Option<bool> = None;
+        let mut exited = None;
+        let report = self.directory.path().join(OUTCOME);
         let frame = self.directory.path().join(FRAME);
         loop {
             if exited.is_none() && stop.is_none() && cancel.load(Ordering::Relaxed) {
@@ -106,7 +129,8 @@ impl Job {
             if exited.is_none() && stop.is_some_and(|start: Instant| start.elapsed() >= STOP_GRACE)
             {
                 let _ = self.child.kill();
-                exited = Some(self.child.wait().map_err(ScannerError::Start)?.success());
+                self.child.wait().map_err(ScannerError::Start)?;
+                exited = Some(Err(ScannerError::Interrupted));
             }
             if let Some(image) = packets::take_frame(&frame) {
                 preview.update(|| Some(image));
@@ -127,21 +151,26 @@ impl Job {
                 progress = Instant::now();
                 continue;
             }
-            if let Some(success) = exited {
+            if let Some(result) = exited {
                 if cancel.load(Ordering::Relaxed) {
                     return Ok(None);
                 }
-                if timed_out || !success {
+                if timed_out {
                     return Err(ScannerError::Interrupted);
                 }
-                let file = File::open(self.directory.path().join(OUTCOME))
-                    .map_err(|_| ScannerError::Interrupted)?;
-                let outcome: Outcome =
-                    serde_json::from_reader(file).map_err(|_| ScannerError::Interrupted)?;
-                return Ok(outcome.issue());
+                result?;
+                return Outcome::read(&report, batch.pages.len());
             }
             if let Some(status) = self.child.try_wait().map_err(ScannerError::Start)? {
-                exited = Some(status.success());
+                exited = Some(if status.success() {
+                    Ok(())
+                } else {
+                    Err(ScannerError::Interrupted)
+                });
+                continue;
+            }
+            if stop.is_none() && report.try_exists().map_err(ScannerError::Start)? {
+                exited = Some(self.wait_for_unload());
                 continue;
             }
             if stop.is_none() && !idle.is_zero() && progress.elapsed() >= idle {
@@ -159,6 +188,36 @@ mod tests {
     use super::*;
     use image::DynamicImage;
     use std::{process::Command, sync::mpsc};
+
+    #[test]
+    fn a_stalled_unload_after_device_close_keeps_the_confirmed_result() {
+        let directory = tempfile::tempdir().unwrap();
+        let image = DynamicImage::new_luma8(590, 295);
+        packets::send_page(
+            &directory.path().join(packets::page_name(0)),
+            image,
+            Some(300),
+        )
+        .unwrap();
+        Outcome::Complete
+            .publish(&directory.path().join(OUTCOME), 1)
+            .unwrap();
+        let child = Command::new("/bin/sleep").arg("30").spawn().unwrap();
+        let mut job = Job { child, directory };
+        let mut batch = ImportBatch::default();
+        let started = Instant::now();
+        let result = job.receive(
+            &mut batch,
+            &ScanPreview::new(|_| {}),
+            &AtomicBool::new(false),
+            Duration::ZERO,
+        );
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert!(matches!(result, Ok(None)));
+        assert!(job.child.try_wait().unwrap().is_some());
+        assert_eq!(batch.pages.len(), 1);
+        assert_eq!(batch.pages[0].dimensions(), [590, 295]);
+    }
 
     #[test]
     fn stalled_drivers_release_the_job_and_keep_every_published_page() {

@@ -157,7 +157,8 @@ pub(super) fn acquire(
         return worker.acquire(request, cancel, preview);
     }
     let mut batch = ImportBatch::default();
-    let issue = transfer(&request, cancel, &preview, |image, dpi| {
+    let api = Api::load()?;
+    let issue = transfer(&api, &request, cancel, &preview, |image, dpi| {
         append(&mut batch, &preview, image, dpi)
     })?;
     Ok(finish(batch, cancel, issue))
@@ -190,13 +191,13 @@ fn finish(batch: ImportBatch, cancel: &AtomicBool, issue: Option<ScannerError>) 
 
 // Return setup failures directly. Preserve every complete page on later errors.
 fn transfer(
+    api: &Api,
     request: &ScanRequest,
     cancel: &AtomicBool,
     preview: &ScanPreview,
     mut deliver: impl FnMut(image::DynamicImage, Option<i32>) -> Result<(), ScannerError>,
 ) -> Result<Option<ScannerError>, ScannerError> {
-    let api = Api::load()?;
-    let session = Session::open(&api, &request.scanner_id)?;
+    let session = Session::open(api, &request.scanner_id)?;
     let names = source::names(&session);
     let (name, duplex) = source::selection(&request.source_id, &names)?;
     source::select(&session, name)?;

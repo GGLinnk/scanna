@@ -104,15 +104,16 @@ impl SaneWorker {
             let _ = packets::send_frame(frame);
         });
         let mut index = 0;
-        let result = super::transfer(&request, &cancel, &preview, |image, dpi| {
-            packets::send_page(Path::new(&packets::page_name(index)), image, dpi)?;
-            index += 1;
-            Ok(())
-        });
-        let outcome = Outcome::from_transfer(result);
-        packets::publish(Path::new(OUTCOME), |writer| {
-            serde_json::to_writer(writer, &outcome).map_err(io::Error::other)
-        })
-        .map_err(ScannerError::Start)
+        // Close the device before publishing. A driver may then hang unloading its libraries.
+        let api = super::Api::load();
+        let result = match api {
+            Ok(ref api) => super::transfer(api, &request, &cancel, &preview, |image, dpi| {
+                packets::send_page(Path::new(&packets::page_name(index)), image, dpi)?;
+                index += 1;
+                Ok(())
+            }),
+            Err(error) => Err(error),
+        };
+        Outcome::from_transfer(result).publish(Path::new(OUTCOME), index)
     }
 }
