@@ -2,7 +2,9 @@ mod completion;
 mod controls;
 mod defaults;
 mod error;
+mod progress;
 pub(crate) use error::Interrupted;
+pub(super) use progress::Progress;
 
 use anyhow::{Context, Result, bail};
 pub(super) use completion::Completion;
@@ -22,6 +24,7 @@ pub(super) struct Capture {
     pub dpi: Option<i32>,
     pub area: Option<scanna::ScanArea>,
     pub page_limit: Option<u32>,
+    pub progress: Option<Progress>,
     pub color: Option<String>,
     pub series: u32,
     pub batches: Option<u32>,
@@ -59,8 +62,15 @@ impl Capture {
         let signal = Arc::clone(&cancel);
         ctrlc::set_handler(move || signal.store(true, Ordering::Relaxed))?;
         let mut pages = Vec::new();
-        let completion =
-            collect(series, profile, &cancel, &mut pages, save).unwrap_or_else(Completion::Failed);
+        let completion = collect(
+            series,
+            profile,
+            &cancel,
+            self.progress.as_ref(),
+            &mut pages,
+            save,
+        )
+        .unwrap_or_else(Completion::Failed);
         Ok((pages, completion))
     }
 
@@ -145,6 +155,7 @@ fn collect(
     mut series: Option<ScanSeries>,
     profile: &ScanProfile,
     cancel: &Arc<AtomicBool>,
+    progress: Option<&Progress>,
     pages: &mut Vec<Page>,
     mut save: impl FnMut(Vec<Page>, &ScanProfile) -> Result<()>,
 ) -> Result<Completion> {
@@ -158,7 +169,11 @@ fn collect(
             session.start_transfer();
         }
         let mut empty = true;
-        match profile.acquire(Arc::clone(cancel), ScanPreview::new(|_| {})) {
+        let mut events = ScanPreview::new(|_| {});
+        if let Some(progress) = progress {
+            events = progress.observe(events);
+        }
+        match profile.acquire(Arc::clone(cancel), events) {
             Err(scanna::ScannerError::FeederEmpty) if repeated => {}
             Err(_) if cancel.load(Ordering::Relaxed) => return Err(Interrupted.into()),
             Err(error) => return Err(error.into()),

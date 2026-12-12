@@ -351,6 +351,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             series,
             batches,
             pages,
+            progress,
             repeat,
             interval,
             placement,
@@ -384,6 +385,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             let job = capture::Capture {
                 area: scan_area,
                 page_limit: pages,
+                progress: progress.then(capture::Progress::start).transpose()?,
                 device,
                 source,
                 dpi,

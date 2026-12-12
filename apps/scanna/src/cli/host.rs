@@ -125,6 +125,7 @@ impl Request {
         let job = Capture {
             area: None,
             page_limit: self.pages,
+            progress: None,
             device,
             source: self.source.clone(),
             dpi: None,

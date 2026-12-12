@@ -37,13 +37,17 @@ pub(crate) struct ScanArgs {
     /// Use zero to clear the profile limit and scan the whole stack.
     #[arg(env = "SCANNA_PAGES", hide_env_values = true, long, value_parser = clap::value_parser!(u32).range(0..=2147483647))]
     pub pages: Option<u32>,
+    /// Report each side on standard error with its dimensions before software cropping.
+    #[arg(env = "SCANNA_PROGRESS", hide_env_values = true, long)]
+    pub progress: bool,
     /// Wait for paper after each feeder batch until interrupted.
     #[arg(env = "SCANNA_REPEAT", hide_env_values = true, long, conflicts_with_all=["series","output","print_to","batches"])]
     pub repeat: bool,
     /// Save this many feeder batches separately, waiting for paper between jobs.
     #[arg(env = "SCANNA_BATCHES", hide_env_values = true, long,conflicts_with_all=["series","output","print_to"],value_parser=clap::value_parser!(u32).range(1..))]
     pub batches: Option<u32>,
-    /// Delay in seconds between automatic captures. Zero selects manual advance.
+    /// Delay in seconds between automatic captures.
+    /// Zero selects manual flatbed advance or one-second feeder polling.
     #[arg(env = "SCANNA_INTERVAL", hide_env_values = true, long)]
     pub interval: Option<u32>,
     #[command(flatten)]
