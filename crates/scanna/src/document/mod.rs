@@ -14,7 +14,7 @@ mod group_target;
 pub use group_target::{GroupTarget, GroupTargetChanged};
 mod ocr;
 pub(crate) use ocr::ModelPair;
-pub use ocr::{LocalOcr, OcrPack, OcrProvider, Recognition, TextLayer, Word};
+pub use ocr::{LocalOcr, OcrPack, OcrProvider, Recognition, SystemOcr, TextLayer, Word};
 mod page;
 mod paper;
 mod pixels;

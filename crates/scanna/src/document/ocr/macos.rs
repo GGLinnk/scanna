@@ -1,11 +1,27 @@
 //! Apple Vision recognizes the displayed image without a temporary file.
 
-use super::Word;
+use super::{SystemOcr, Word};
 use crate::DocumentError;
 use image::RgbImage;
 use objc2::{AnyThread, rc::autoreleasepool};
 use objc2_foundation::{NSArray, NSData, NSDictionary, NSRange, NSString};
 use objc2_vision::{VNImageRequestHandler, VNRecognizeTextRequest, VNRequest};
+
+pub(super) fn languages() -> Result<SystemOcr, DocumentError> {
+    if !objc2::available!(macos = 12.0) {
+        return Ok(SystemOcr::ManualLanguage);
+    }
+    autoreleasepool(|_| {
+        let request = VNRecognizeTextRequest::new();
+        // The request and its retained language list stay in the same autorelease pool.
+        let supported = unsafe { request.supportedRecognitionLanguagesAndReturnError() }
+            .map_err(|error| DocumentError::Vision(error.to_string()))?;
+        let languages = (0..supported.count())
+            .map(|index| supported.objectAtIndex(index).to_string())
+            .collect();
+        Ok(SystemOcr::available(languages))
+    })
+}
 
 pub(super) fn read(pixels: &RgbImage, language: &str) -> Result<Vec<Vec<Word>>, DocumentError> {
     let mut bytes = Vec::new();

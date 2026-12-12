@@ -4,7 +4,9 @@ mod layer;
 mod pack;
 mod pair;
 mod signal;
+mod system;
 pub(crate) use pair::ModelPair;
+pub use system::SystemOcr;
 mod tesseract;
 
 #[cfg(windows)]

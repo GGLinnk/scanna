@@ -25,6 +25,16 @@ pub enum DocumentError {
     /// A separately installed recognizer could not read this page.
     #[error("The selected text reader failed. Check its executable and language packs")]
     ExternalReader(#[source] io::Error),
+    /// A portable Windows executable cannot use the system reader.
+    #[cfg(windows)]
+    #[error(
+        "Windows OCR needs a packaged Scanna app. Use Bundled or Automatic in the portable build"
+    )]
+    OcrPackageRequired,
+    /// The selected language tag has no matching Windows recognizer.
+    #[cfg(windows)]
+    #[error("Windows OCR cannot read {0}. Choose an installed language from ocr-languages")]
+    OcrLanguage(String),
     /// Windows failed to run its text recognizer.
     #[cfg(windows)]
     #[error("Windows text recognition failed")]

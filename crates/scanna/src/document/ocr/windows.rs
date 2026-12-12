@@ -1,7 +1,7 @@
 //! Windows OCR for applications with package identity and installed language support.
 
-use super::Word;
-use crate::DocumentError;
+use super::{SystemOcr, Word};
+use crate::{DocumentError, windows_runtime::WindowsRuntime};
 use image::RgbImage;
 use windows::{
     ApplicationModel::Package,
@@ -9,30 +9,46 @@ use windows::{
     Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap},
     Media::Ocr::OcrEngine,
     Security::Cryptography::CryptographicBuffer,
-    Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize},
+    Win32::{
+        Foundation::APPMODEL_ERROR_NO_PACKAGE, Storage::Packaging::Appx::GetCurrentPackageFullName,
+    },
     core::HSTRING,
 };
 
-struct Runtime;
-
-impl Drop for Runtime {
-    fn drop(&mut self) {
-        // Only a successful RoInitialize creates this owner on the calling thread.
-        unsafe { RoUninitialize() };
+fn has_identity() -> Result<bool, DocumentError> {
+    let mut length = 0;
+    // A null output with a zero capacity queries the name length without allocating a buffer.
+    if unsafe { GetCurrentPackageFullName(&mut length, None) } == APPMODEL_ERROR_NO_PACKAGE {
+        return Ok(false);
     }
+    Package::Current()?;
+    Ok(true)
+}
+
+pub(super) fn languages() -> Result<SystemOcr, DocumentError> {
+    let _runtime = WindowsRuntime::initialize()?;
+    if !has_identity()? {
+        return Ok(SystemOcr::PackageRequired);
+    }
+    let installed = OcrEngine::AvailableRecognizerLanguages()?;
+    let mut tags = Vec::new();
+    for index in 0..installed.Size()? {
+        tags.push(installed.GetAt(index)?.LanguageTag()?.to_string_lossy());
+    }
+    Ok(SystemOcr::available(tags))
 }
 
 pub(super) fn read(image: &RgbImage, language: &str) -> Result<Vec<Vec<Word>>, DocumentError> {
-    // Recognition runs on the document worker and releases WinRT after its objects.
-    unsafe { RoInitialize(RO_INIT_MULTITHREADED) }?;
-    let _runtime = Runtime;
-    Package::Current().map_err(|_| DocumentError::RecognitionUnavailable)?;
+    let _runtime = WindowsRuntime::initialize()?;
+    if !has_identity()? {
+        return Err(DocumentError::OcrPackageRequired);
+    }
     let engine = if language.trim().is_empty() {
         OcrEngine::TryCreateFromUserProfileLanguages()?
     } else {
         let lang = Language::CreateLanguage(&HSTRING::from(language))?;
         if !OcrEngine::IsLanguageSupported(&lang)? {
-            return Err(DocumentError::RecognitionUnavailable);
+            return Err(DocumentError::OcrLanguage(language.into()));
         }
         OcrEngine::TryCreateFromLanguage(&lang)?
     };
