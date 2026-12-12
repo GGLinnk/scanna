@@ -952,15 +952,57 @@ Each crop has its own output page, even when the reader found no text.
 Use `Alt+Left` and `Alt+Right` to move between pages.
 Press `Alt+E` to edit the current page.
 Press `Ctrl+C` to copy a selection, `Alt+P` to copy one page of several or `Alt+C` to copy all pages.
-Corrections affect copies only.
-The searchable PDF and text exports still use the recognized words.
-Closing the window keeps edited text available until you replace it or quit Scanna.
+Keep a draft in the reading window to copy it without changing exports.
+Closing the window keeps the draft available until you replace it or quit Scanna.
 Even after removing all source pages, you can reopen edited text with `Ctrl+Shift+T` or **Page > Read text** and copy it.
 Reading again requires at least one source page.
 
 Press `Alt+U` to read the current selection again after a change to the pages or recognition settings.
 If you edited the text, choose **Keep edits** with `Alt+K` or **Replace edits** with `Alt+R` in the same window.
 A failed reading leaves the previous text available.
+
+### Apply corrections to a document
+
+1. Preserve the line breaks and the number of words on each line to keep the original word positions.
+   Clear a whole line to omit it from the text layer.
+2. Choose **Apply edits** with `Alt+A` to update all edited pages together.
+   If a correction fails, Scanna shows the first affected page and keeps every draft without changing the document.
+3. Choose **File > Export searchable PDF** with `Alt+F`, then `B`, or **File > Export text** with `Alt+F`, then `T`.
+   Both commands use the marked pages or the whole document when nothing is marked.
+   They leave the toolbar format unchanged.
+   If the destination window was already open, update it with `Alt+U` before saving.
+
+Applied words take precedence over automatic recognition, including in file names that use recognized text.
+Rotation preserves their positions.
+Changing the pixels of a crop clears its correction.
+Choose **Restore OCR** with `Alt+O` to recognize the selection without applied corrections.
+Scanna replaces the corrections only after a successful reading of the same selection.
+Use `Ctrl+Z` in the main window to undo applying or restoring a reading.
+
+The scanned image still shows the original characters.
+Clearing a line does not redact the image.
+An image-only export leaves the document marked as unsaved when it contains corrections.
+Export the entire document as a searchable PDF to save both the images and the corrected words.
+
+### Exchange corrections from the command line
+
+Run `scanna read book.tiff --book-spread --rotate 90 --review > edits.jsonl` to create a UTF-8 file.
+Each line contains one JSON record with a one-based `page`, a `fingerprint` and the editable `text`.
+Keep the records in order, including empty crops.
+Change only `text` and preserve the escaped line breaks and word counts as in the reading window.
+Scanna accepts CRLF and a UTF-8 byte order mark.
+Protect this file separately because it contains plain text even if you later encrypt the PDF.
+
+Repeat the same selection, framing, rotation and recognition settings when exporting.
+Scanna recomputes the words and positions and checks every record before replacing an output file.
+
+```sh
+scanna convert book.tiff --book-spread --rotate 90 --ocr-edits edits.jsonl --ocr -o checked.pdf
+scanna convert book.tiff --book-spread --rotate 90 --ocr-edits edits.jsonl -o checked.txt
+```
+
+Set `SCANNA_READ_REVIEW=true` or `SCANNA_OCR_EDITS=edits.jsonl` for the corresponding option.
+Use `read --json` separately to inspect the word coordinates.
 
 ### PDF and JPEG quality
 
@@ -1111,6 +1153,9 @@ Call `render` on each entry in `Page::output_views` for the individual images.
 Single-image cleanup, recognition and model analysis use `Page::active_view`.
 Use [`LocalOcr::read_views`](crates/scanna/src/document/ocr/engine.rs) to read every output crop in order, including empty text layers.
 Use `Page::cached_text` for a nonblocking lookup of a recognized crop.
+Call `LocalOcr::review` on the active view and [`TextReview::apply`](crates/scanna/src/document/page/review.rs) with the matching area index and edited text.
+Use `Page::corrected_text` to inspect the applied layer and `Page::clear_text_correction` to return to automatic recognition for one area.
+Use `TextReview::revision` to serialize an editable record and `TextRevision::matches` to check its page number and fingerprint before applying it.
 Use `ScanProfile::preview_path` to preview a relative output path without writing or starting recognition.
 Use `ProfileStore::save_if_unchanged` with the previously loaded store to detect intervening edits.
 Serialize concurrent writes in the calling application when the check and replacement must be indivisible.
