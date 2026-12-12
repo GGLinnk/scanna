@@ -64,6 +64,7 @@ struct Scenario {
     started: Instant,
     step: usize,
     protection_parent: Option<egui::Pos2>,
+    original: Option<PathBuf>,
     compact: bool,
     child_key: ChildKey,
     idle: usize,
@@ -881,6 +882,68 @@ impl Scenario {
                     "Grouping was not a single undo step"
                 );
                 println!("Verified a changed group selection, explicit update and undo");
+                let path = self.fixture.path().join("Grayscale ramp.png");
+                let ramp = image::ImageBuffer::from_fn(256, 256, |x, y| {
+                    image::Luma([(x + y * 256) as u16])
+                });
+                ramp.save(&path)?;
+                input.dropped_files.push(Arc::new(FixtureDrop(path)));
+                None
+            }
+            118 => {
+                let page = self
+                    .workspace
+                    .document()
+                    .page()
+                    .context("Missing imported scan")?;
+                ensure!(
+                    pages.len() == 4 && page.bits_per_channel() == 16,
+                    "Import lost the high-depth page"
+                );
+                self.original = Some(page.snapshot_path().to_owned());
+                Some((command | Modifiers::SHIFT, Key::E))
+            }
+            119 => None,
+            120 => Some((Modifiers::NONE, Key::Enter)),
+            121 => None,
+            122 => {
+                self.capture(ctx, "tone-curve", root);
+                None
+            }
+            123 => Some((command | Modifiers::SHIFT, Key::Enter)),
+            124 => {
+                let page = self
+                    .workspace
+                    .document()
+                    .page()
+                    .context("Missing adjusted page")?;
+                ensure!(
+                    self.original.as_deref() != Some(page.snapshot_path()),
+                    "The tone curve was not applied"
+                );
+                let image = page.render()?;
+                let gray = image
+                    .as_luma16()
+                    .context("Correction lost the channel depth")?;
+                ensure!(
+                    gray.dimensions() == (256, 256)
+                        && gray.as_raw().iter().copied().eq(0..=u16::MAX),
+                    "The neutral curve changed the grayscale ramp"
+                );
+                Some((command, Key::E))
+            }
+            125 => Some((command, Key::Z)),
+            126 => {
+                let page = self
+                    .workspace
+                    .document()
+                    .page()
+                    .context("Missing original scan")?;
+                ensure!(
+                    self.original.as_deref() == Some(page.snapshot_path()),
+                    "Undo did not restore the original 16-bit page"
+                );
+                println!("Verified all 65,536 gray values after keyboard curve editing and undo");
                 for (name, capture) in self.captures.drain(..) {
                     capture
                         .recv_timeout(Duration::from_secs(3))
@@ -995,6 +1058,7 @@ fn main() -> Result<()> {
                 started: Instant::now(),
                 step: 0,
                 protection_parent: None,
+                original: None,
                 compact: args.compact,
                 idle: 0,
                 released: None,
