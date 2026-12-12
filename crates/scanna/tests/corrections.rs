@@ -1,0 +1,172 @@
+use scanna::{AreaIndex, ExportFormat, LocalOcr, Page, Recognition, TextEditError};
+
+fn letter() -> Page {
+    let source = image::load_from_memory(include_bytes!("../assets/sample.png")).unwrap();
+    Page::from_image(source, "Letter".into()).unwrap()
+}
+
+#[test]
+fn the_corrected_number_follows_the_rotated_crop_in_text_and_pdf() {
+    let mut page = letter();
+    page.set_areas(&Page::BOOK_SPREAD, AreaIndex(0)).unwrap();
+    let before = page.clone();
+    let reader = LocalOcr::new().unwrap();
+    let mut review = reader.review(&page).unwrap();
+    let original = review.layer().clone();
+    assert!(original.text().contains("42871"));
+    let revised = original.text().replace("42871", "90210");
+    let fingerprint = review.fingerprint().unwrap();
+    assert!(review.apply(&mut page, AreaIndex(0), &revised).unwrap());
+    assert!(!review.apply(&mut page, AreaIndex(0), &revised).unwrap());
+    assert!(!before.same_view(&page));
+    assert_ne!(review.fingerprint().unwrap(), fingerprint);
+    assert_eq!(
+        reader.review(&before).unwrap().fingerprint().unwrap(),
+        fingerprint
+    );
+    assert_eq!(reader.read(&before).unwrap(), original);
+    assert_eq!(
+        page.cached_text(&Recognition::default()).unwrap().text(),
+        revised
+    );
+    assert_eq!(
+        before.active_view().render().unwrap(),
+        page.active_view().render().unwrap()
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("letter.pdf");
+    for turns in [0, 3, 2, 1] {
+        let layer = reader.read(&page).unwrap();
+        assert_eq!(layer.turns, turns);
+        assert_eq!(layer.text(), revised);
+        for (old, new) in original
+            .lines
+            .iter()
+            .flatten()
+            .zip(layer.lines.iter().flatten())
+        {
+            assert_eq!(old.bounds, new.bounds);
+        }
+        ExportFormat::SearchablePdf
+            .write(std::slice::from_ref(&page), &path)
+            .unwrap();
+        let pdf = lopdf::Document::load(&path).unwrap();
+        assert_eq!(pdf.get_pages().len(), 2);
+        let text = pdf.extract_text(&[1]).unwrap();
+        assert!(text.contains("90210") && !text.contains("42871"), "{text}");
+        assert!(!pdf.extract_text(&[2]).unwrap().contains("90210"));
+        page.rotate(true);
+    }
+    let text_path = dir.path().join("letter.txt");
+    ExportFormat::Text
+        .write(std::slice::from_ref(&page), &text_path)
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(text_path).unwrap(),
+        format!("{revised}\n\x0c\n\n")
+    );
+    assert!(page.clear_text_correction(AreaIndex(0)));
+    assert!(page.same_view(&before));
+    assert_eq!(reader.read(&page).unwrap(), original);
+}
+
+#[test]
+fn incompatible_edits_and_stale_reviews_leave_every_word_unchanged() {
+    let mut page = letter();
+    let reader = LocalOcr::new().unwrap();
+    let mut review = reader.review(&page).unwrap();
+    let first = review.clone();
+    let text = first.layer().text();
+    let revised = text.replace("42871", "90210");
+    let mut other = letter();
+    assert_eq!(
+        review.apply(&mut other, AreaIndex(0), &revised),
+        Err(TextEditError::Changed)
+    );
+    for edit in [
+        text.replace("Scanna", "Scanna extra"),
+        text.replace("42871", "0\x0c1"),
+        text.replace("light", "light\n"),
+        text.replace("quick brown", "red"),
+    ] {
+        assert!(review.apply(&mut page, AreaIndex(0), &edit).is_err());
+        assert_eq!(review.layer(), first.layer());
+        assert!(page.same_view(first.source()));
+    }
+    assert!(review.apply(&mut page, AreaIndex(0), &revised).unwrap());
+    assert_eq!(
+        first.clone().apply(&mut page, AreaIndex(0), &text),
+        Err(TextEditError::Changed)
+    );
+    assert!(
+        review
+            .apply(
+                &mut page,
+                AreaIndex(0),
+                &revised.replace("Paper and light", "")
+            )
+            .unwrap()
+    );
+    assert_eq!(review.layer().lines[3], first.layer().lines[3]);
+    assert!(review.layer().lines[2].is_empty());
+    assert!(
+        page.cropped_pixels([0, 0, 1320, 200])
+            .unwrap()
+            .corrected_text()
+            .is_none()
+    );
+    assert!(page.set_crop([0., 0., 1., 0.3]));
+    assert!(page.corrected_text().is_none());
+    assert!(!reader.read(&page).unwrap().text().contains("90210"));
+}
+
+#[test]
+fn changing_another_area_or_its_position_keeps_the_correction_local() {
+    let mut page = letter();
+    let [left, right] = Page::BOOK_SPREAD;
+    page.set_areas(&[left, right], AreaIndex(0)).unwrap();
+    let reader = LocalOcr::new().unwrap();
+    let mut review = reader.review(&page).unwrap();
+    let revised = review.layer().text().replace("42871", "12345");
+    assert!(review.apply(&mut page, AreaIndex(0), &revised).unwrap());
+    let empty = [0.8, 0., 1., 1.];
+    page.set_areas(&[left, empty], AreaIndex(0)).unwrap();
+    assert_eq!(page.corrected_text().unwrap().text(), revised);
+    page.set_areas(&[empty, left], AreaIndex(1)).unwrap();
+    assert_eq!(page.corrected_text().unwrap().text(), revised);
+    assert!(page.output_views()[0].corrected_text().is_none());
+    page.set_areas(&[empty, [0., 0., 0.5, 0.3]], AreaIndex(1))
+        .unwrap();
+    assert!(page.corrected_text().is_none());
+    assert!(!reader.read(&page).unwrap().text().contains("12345"));
+}
+
+#[test]
+fn revision_checks_include_visible_pixels_and_exclude_the_rest_of_the_sheet() {
+    use scanna::{OcrProvider, PageNumber, TextRevision};
+    let reader = Recognition {
+        provider: OcrProvider::Block,
+        ..Default::default()
+    }
+    .engine()
+    .unwrap();
+    let review = |x| {
+        let mut pixels = image::GrayImage::from_pixel(120, 40, image::Luma([255]));
+        pixels.put_pixel(x, 15, image::Luma([0]));
+        let mut page = Page::from_image(pixels.into(), "Test".into()).unwrap();
+        page.set_crop([0., 0., 0.5, 1.]);
+        reader.review(&page).unwrap()
+    };
+    let number = PageNumber::new(1).unwrap();
+    let original = review(80);
+    let bytes = serde_json::to_vec(&original.revision(number).unwrap()).unwrap();
+    let draft: TextRevision = serde_json::from_slice(&bytes).unwrap();
+    assert!(draft.matches(number, &review(100)).unwrap());
+    assert!(!draft.matches(number, &review(20)).unwrap());
+    assert!(
+        !draft
+            .matches(PageNumber::new(2).unwrap(), &original)
+            .unwrap()
+    );
+    assert!(serde_json::from_str::<PageNumber>("0").is_err());
+}
