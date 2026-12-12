@@ -139,15 +139,28 @@ fn flatbed_series_waits_after_each_page_and_preserves_its_framing() {
 #[test]
 fn canceling_a_series_keeps_finished_pages_and_releases_the_settings() {
     let ctx = egui::Context::default();
-    let mut workspace = flatbed();
+    let mut workspace = Workspace::empty();
+    let device = Scanner::sample();
+    let sources = scanna::scanner::sources(&device).unwrap();
+    workspace.scanner.devices.push(device);
+    workspace.found_sources(Ok(sources));
     assert!(workspace.scanner.begin_series());
     workspace.finished_scan(false, Ok(scan_result(32, 24)), &ctx);
-    workspace.scanner.cancel = Some(std::sync::Arc::default());
+    workspace.run_scan(false, &ctx);
+    let transfer = workspace.scanner.transfer.as_ref().unwrap().clone();
+    assert!(
+        transfer
+            .wait_timeout(std::time::Duration::from_secs(8))
+            .unwrap()
+    );
+    assert_eq!(transfer.received(), 1);
+    // A late stop between delivery and the next frame still ends the series.
     workspace.cancel_scan();
-    workspace.finished_scan(false, Ok(scan_result(32, 24)), &ctx);
+    assert!(transfer.cancellation_requested());
+    workspace.finish_pending_for_test(&ctx);
     assert_eq!(workspace.scanner.series_pages(), None);
     assert_eq!(workspace.document.pages().len(), 2);
-    assert!(workspace.scanner.cancel.is_none());
+    assert!(workspace.scanner.transfer.is_none());
     assert!(workspace.scanner.can_start_series());
 
     workspace.scanner.sources[0].feeder = true;

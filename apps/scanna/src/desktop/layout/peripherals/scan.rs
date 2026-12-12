@@ -2,7 +2,6 @@ mod defaults;
 mod series;
 use crate::desktop::theme::Icon;
 use defaults::*;
-use std::sync::atomic::Ordering;
 
 use eframe::egui::{self, RichText};
 
@@ -450,8 +449,8 @@ fn series_controls(ui: &mut egui::Ui, active: bool) -> (egui::Response, egui::Re
 
 fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     theme::separate_sections(ui);
-    if let Some(cancel) = &workspace.scanner.cancel {
-        let canceling = cancel.load(Ordering::Relaxed);
+    if let Some(transfer) = &workspace.scanner.transfer {
+        let canceling = transfer.cancellation_requested();
         let label = if canceling {
             "Canceling…"
         } else {

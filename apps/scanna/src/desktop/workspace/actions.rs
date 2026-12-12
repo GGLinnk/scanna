@@ -216,7 +216,7 @@ impl Workspace {
             Outcome::Interrupted => {
                 self.reading_failed();
                 self.edits.after_scan = false;
-                self.scanner.cancel = None;
+                self.scanner.transfer = None;
                 self.scanner.live_preview = None;
                 let _ = self.scanner.end_series();
                 self.status = Status::message("The operation was interrupted. Try again.");

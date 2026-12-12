@@ -24,47 +24,69 @@ pub(super) struct Worker {
 }
 
 impl Worker {
-    pub(super) fn start(operation: Operation, ctx: &egui::Context) -> std::io::Result<Self> {
-        let label = operation.label();
+    fn channel(label: &'static str) -> (Self, mpsc::Sender<Outcome>, mpsc::Sender<scanna::Page>) {
         let (sender, result) = mpsc::channel();
-        let scan_preview = Arc::<Mutex<Option<ScanFrame>>>::default();
-        let mailbox = scan_preview.clone();
         let (pages, incoming) = mpsc::channel();
-        let refresh = ctx.clone();
-        let redraw = ctx.clone();
-        let preview = ScanPreview::new(move |image| {
-            *mailbox
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(image);
-            redraw.request_repaint();
-        });
-        // A bed preview must never enter the document, even on a lost result channel.
-        let preview = if matches!(&operation, Operation::Scan { profile, .. }
-            if profile.request.as_ref().is_some_and(|request| !request.preview))
-        {
-            preview.on_page(move |page| {
-                if pages.send(page.clone()).is_ok() {
-                    refresh.request_repaint_of(egui::ViewportId::ROOT);
-                }
-            })
-        } else {
-            preview
+        let worker = Self {
+            label,
+            result: Some(result),
+            scan_preview: Arc::default(),
+            incoming,
+            recent: Default::default(),
+            completed: Vec::new(),
         };
+        (worker, sender, pages)
+    }
+
+    pub(super) fn start(operation: Operation, ctx: &egui::Context) -> std::io::Result<Self> {
+        let (worker, sender, _) = Self::channel(operation.label());
         let ctx = ctx.clone();
         std::thread::Builder::new()
             .name("scanna-document".into())
             .spawn(move || {
-                let _ = sender.send(operation.run(preview));
+                let _ = sender.send(operation.run());
                 ctx.request_repaint();
             })?;
-        Ok(Self {
-            label,
-            result: Some(result),
-            scan_preview,
-            incoming,
-            recent: Default::default(),
-            completed: Vec::new(),
-        })
+        Ok(worker)
+    }
+
+    pub(super) fn scan(
+        profile: scanna::ScanProfile,
+        ctx: &egui::Context,
+    ) -> Result<(Self, scanna::ScanHandle), scanna::ScannerError> {
+        let preview = profile
+            .request
+            .as_ref()
+            .is_some_and(|request| request.preview);
+        let label = if preview {
+            "Scanning preview"
+        } else {
+            "Scanning"
+        };
+        let (worker, sender, pages) = Self::channel(label);
+        let mailbox = Arc::clone(&worker.scan_preview);
+        let redraw = ctx.clone();
+        let mut events = ScanPreview::new(move |image| {
+            *mailbox
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(image);
+            redraw.request_repaint_of(egui::ViewportId::ROOT);
+        });
+        // Only confirmed captures can be recovered if the desktop loses its result channel.
+        if !preview {
+            let refresh = ctx.clone();
+            events = events.on_page(move |page| {
+                if pages.send(page.clone()).is_ok() {
+                    refresh.request_repaint_of(egui::ViewportId::ROOT);
+                }
+            });
+        }
+        let ctx = ctx.clone();
+        let transfer = scanna::ScanHandle::start_profile(profile, events, move |result| {
+            let _ = sender.send(Outcome::Scanned { preview, result });
+            ctx.request_repaint_of(egui::ViewportId::ROOT);
+        })?;
+        Ok((worker, transfer))
     }
 
     pub(super) fn received(&self) -> usize {

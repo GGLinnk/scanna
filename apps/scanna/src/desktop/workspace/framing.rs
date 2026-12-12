@@ -62,7 +62,7 @@ impl Workspace {
             return false;
         }
         if self.show_scan_preview || self.document.page().is_none() {
-            self.scanner.cancel.is_none()
+            self.scanner.transfer.is_none()
                 && self.scanner.series_pages().is_none()
                 && self.scanner.preview_texture().is_some()
         } else {

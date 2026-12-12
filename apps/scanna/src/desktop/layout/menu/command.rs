@@ -124,7 +124,7 @@ impl Command {
         let series = scanner.series_pages().is_some();
         let has = w.document.page().is_some();
         if self == Cancel {
-            return scanner.cancel.is_some() || scanner.feeder_batches().is_some();
+            return scanner.transfer.is_some() || scanner.feeder_batches().is_some();
         }
         if matches!(self, Appearance(_)) {
             return true;

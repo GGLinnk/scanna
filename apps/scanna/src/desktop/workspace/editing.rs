@@ -369,7 +369,7 @@ impl Workspace {
         let Some(series) = &self.scanner.series else {
             return;
         };
-        if self.worker.is_some() || self.scanner.cancel.is_some() {
+        if self.worker.is_some() || self.scanner.transfer.is_some() {
             return;
         }
         if series.batches().is_some() {

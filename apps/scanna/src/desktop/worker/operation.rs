@@ -1,12 +1,9 @@
-use std::{
-    path::PathBuf,
-    sync::{Arc, atomic::AtomicBool},
-};
+use std::path::PathBuf;
 
 use crate::{
     document::{ExportFormat, ImportBatch, Page},
     printer::{self, PrintRequest},
-    scanner::{self, ScanPreview, Scanner},
+    scanner::{self, Scanner},
 };
 
 use super::Outcome;
@@ -37,10 +34,6 @@ pub(in crate::desktop) enum Operation {
     },
     DiscoverScanners,
     ReadScanSources(Scanner),
-    Scan {
-        profile: Box<scanna::ScanProfile>,
-        cancel: Arc<AtomicBool>,
-    },
     DiscoverPrinters,
     Print(PrintRequest),
     Export {
@@ -85,17 +78,13 @@ impl Operation {
             Self::Import(_) => "Importing images",
             Self::DiscoverScanners => "Finding scanners",
             Self::ReadScanSources(_) => "Reading scanner settings",
-            Self::Scan { profile, .. } if profile.request.as_ref().is_some_and(|r| r.preview) => {
-                "Scanning preview"
-            }
-            Self::Scan { .. } => "Scanning",
             Self::DiscoverPrinters => "Finding printers",
             Self::Print(_) => "Submitting to printer",
             Self::Export { .. } => "Writing export",
         }
     }
 
-    pub(super) fn run(self, scan_preview: ScanPreview) -> Outcome {
+    pub(super) fn run(self) -> Outcome {
         match self {
             Self::Maintenance(device, action) => {
                 let result = if let Some(action) = action {
@@ -163,13 +152,6 @@ impl Operation {
             Self::Import(paths) => Outcome::Imported(ImportBatch::from_paths(paths)),
             Self::DiscoverScanners => Outcome::Scanners(scanner::discover()),
             Self::ReadScanSources(device) => Outcome::Sources(scanner::sources(&device)),
-            Self::Scan { profile, cancel } => {
-                let preview = profile.request.as_ref().is_some_and(|r| r.preview);
-                Outcome::Scanned {
-                    preview,
-                    result: profile.acquire(cancel, scan_preview),
-                }
-            }
             Self::DiscoverPrinters => Outcome::Printers(printer::queues()),
             Self::Print(request) => Outcome::Printed(printer::submit(request)),
             Self::Export {

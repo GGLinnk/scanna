@@ -1,7 +1,4 @@
-use std::{
-    sync::{Arc, atomic::AtomicBool},
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 use eframe::egui;
 
@@ -36,7 +33,7 @@ pub(in crate::desktop) struct ScanPanel {
     pub(in crate::desktop) manual_crop: bool,
     pub(in crate::desktop) refresh_at: Option<Instant>,
     pub(in crate::desktop) status: Status,
-    pub(in crate::desktop) cancel: Option<Arc<AtomicBool>>,
+    pub(in crate::desktop) transfer: Option<scanna::ScanHandle>,
 }
 
 impl Default for ScanPanel {
@@ -64,7 +61,7 @@ impl Default for ScanPanel {
             manual_crop: false,
             refresh_at: None,
             status: Status::default(),
-            cancel: None,
+            transfer: None,
         }
     }
 }

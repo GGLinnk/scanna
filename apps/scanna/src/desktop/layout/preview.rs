@@ -44,7 +44,7 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     let scan = workspace.show_scan_preview || workspace.document.page().is_none();
     let editable = active
         && (!scan
-            || workspace.scanner.cancel.is_none() && workspace.scanner.series_pages().is_none());
+            || workspace.scanner.transfer.is_none() && workspace.scanner.series_pages().is_none());
     let texture = if scan {
         workspace.scanner.preview_texture()
     } else {
@@ -175,7 +175,7 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         .max(Vec2::splat(1.0));
         footer(workspace, ui, scale, dimensions, pixels, editable, scan);
     } else {
-        let scanning = workspace.scanner.cancel.is_some();
+        let scanning = workspace.scanner.transfer.is_some();
         let available = active && !scanning;
         let over = available && response.hovered();
         empty(&painter, canvas, dropping, scanning, over);

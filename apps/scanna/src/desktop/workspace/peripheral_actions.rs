@@ -1,10 +1,4 @@
-use std::{
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 use eframe::egui;
 
@@ -45,7 +39,7 @@ impl Workspace {
     pub(in crate::desktop) fn refresh_scanners(&mut self, ctx: &egui::Context) {
         if !scanner::AVAILABLE
             || self.scanner_worker.is_some()
-            || self.scanner.cancel.is_some()
+            || self.scanner.transfer.is_some()
             || self.scanner.series_pages().is_some()
         {
             return;
@@ -103,7 +97,7 @@ impl Workspace {
     }
 
     pub(in crate::desktop) fn finish_series(&mut self) {
-        if self.scanner.cancel.is_none()
+        if self.scanner.transfer.is_none()
             && let Some(series) = self.scanner.series.take()
         {
             let summary = Status::series_progress(&series, None);
@@ -134,21 +128,22 @@ impl Workspace {
             profile.request = self.scanner.request(true);
         }
         if profile.request.is_some() {
-            let cancel = Arc::new(AtomicBool::new(false));
             self.show_scanner_preview(true);
             self.scanner.live_preview = None;
             if let Some(session) = &mut self.scanner.series {
                 session.start_transfer();
             }
             self.scanner.refresh_at = None;
-            self.start(
-                Operation::Scan {
-                    profile: Box::new(profile),
-                    cancel: cancel.clone(),
-                },
-                ctx,
-            );
-            self.scanner.cancel = self.worker.is_some().then_some(cancel);
+            self.status = Status::default();
+            match Worker::scan(profile, ctx) {
+                Ok((worker, transfer)) => {
+                    self.worker = Some(worker);
+                    self.scanner.transfer = Some(transfer);
+                }
+                Err(error) => {
+                    self.status = Status::failure("Could not start the scan.", &error);
+                }
+            }
         }
         if self.worker.is_none() {
             self.edits.placement = None;
@@ -156,12 +151,12 @@ impl Workspace {
     }
 
     pub(in crate::desktop) fn cancel_scan(&mut self) {
-        if self.scanner.feeder_batches().is_some() && self.scanner.cancel.is_none() {
+        if self.scanner.feeder_batches().is_some() && self.scanner.transfer.is_none() {
             self.finish_series();
             return;
         }
-        if let Some(cancel) = &self.scanner.cancel {
-            cancel.store(true, Ordering::Relaxed);
+        if let Some(transfer) = &self.scanner.transfer {
+            transfer.cancel();
         }
     }
 
@@ -230,9 +225,9 @@ impl Workspace {
         let placement = self.edits.placement.take();
         let cancel_requested = self
             .scanner
-            .cancel
+            .transfer
             .take()
-            .is_some_and(|cancel| cancel.load(Ordering::Relaxed));
+            .is_some_and(|scan| scan.cancellation_requested());
         self.scanner.live_preview = None;
         if let Some(session) = &mut self.scanner.series {
             session.start_transfer();
