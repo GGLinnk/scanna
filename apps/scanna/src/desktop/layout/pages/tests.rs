@@ -334,3 +334,95 @@ fn the_source_and_area_count_fit_on_two_lines_at_fractional_scale() {
         }
     }
 }
+
+#[test]
+fn recorded_sides_and_crops_stay_aligned_below_group_and_scan_names() {
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            let ctx = Context::default();
+            ctx.set_theme(appearance);
+            theme::configure(&ctx);
+            let mut workspace = document(&ctx);
+            let group = "Invoices for the northern district, October and November";
+            workspace.document.assign_group(&[0], group);
+            workspace
+                .document
+                .record_sides(&"1-4".parse().unwrap())
+                .unwrap();
+            workspace.document.select(0);
+            workspace
+                .document
+                .page_mut()
+                .unwrap()
+                .set_areas(&Page::BOOK_SPREAD, scanna::AreaIndex(1))
+                .unwrap();
+            workspace.document.select(1);
+            workspace.document.rotate(true);
+            let mut input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1080., 132.))),
+                ..Default::default()
+            };
+            input
+                .viewports
+                .get_mut(&egui::ViewportId::ROOT)
+                .unwrap()
+                .native_pixels_per_point = Some(scale);
+            let output = ctx.run_ui(input, |ui| draw(&mut workspace, ui, true));
+            let bounds = |prefix: &str, detail: &str| {
+                output
+                    .shapes
+                    .iter()
+                    .find_map(|clipped| {
+                        let egui::Shape::Text(text) = &clipped.shape else {
+                            return None;
+                        };
+                        if !text.galley.text().starts_with(prefix) {
+                            return None;
+                        }
+                        assert_eq!(text.galley.rows.len(), 2);
+                        assert_eq!(text.galley.rows[1].text(), detail);
+                        let bounds = text.visual_bounding_rect();
+                        assert!(clipped.clip_rect.contains_rect(bounds));
+                        assert!(bounds.height() < TILE_HEIGHT);
+                        Some(text.galley.rect.translate(text.pos.to_vec2()))
+                    })
+                    .unwrap_or_else(|| panic!("Missing {prefix} at {scale}"))
+            };
+            let first = bounds("1   Invoices", "Front · 2 areas");
+            let second = bounds("2   South", "Back");
+            let third = bounds("3   Receipts", "Front · East");
+            let stride = TILE_WIDTH + theme::SECTION_SPACE;
+            let thumbnail = |index| {
+                let texture = workspace.thumbnails[&index].id();
+                output
+                    .shapes
+                    .iter()
+                    .find(|clipped| clipped.shape.texture_id() == texture)
+                    .unwrap_or_else(|| panic!("Missing thumbnail {index} at {scale}"))
+                    .shape
+                    .visual_bounding_rect()
+            };
+            let portrait = thumbnail(1);
+            let landscape = thumbnail(2);
+            for (image, size, caption) in [
+                (portrait, vec2(24., 32.), second),
+                (landscape, vec2(32., 24.), third),
+            ] {
+                assert!(
+                    (image.size() - size).abs().max_elem() <= 1.,
+                    "{scale} {image:?}"
+                );
+                assert!((image.center().y - caption.center().y).abs() <= 1.);
+            }
+            assert!((landscape.center().x - portrait.center().x - stride).abs() <= 1.);
+            for (a, b) in [(first, second), (second, third)] {
+                assert!(
+                    (b.left() - a.left() - stride).abs() <= 1.,
+                    "{scale} {a:?} {b:?}"
+                );
+                assert!((a.center().y - b.center().y).abs() <= 1.);
+            }
+            output.drop_without_applying_deltas();
+        }
+    }
+}
