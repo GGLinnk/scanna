@@ -495,3 +495,47 @@ fn the_curve_shortcut_reveals_its_target_before_the_first_edit() {
         }
     }
 }
+
+#[test]
+fn the_first_frame_after_capture_fits_the_series_controls_and_first_thumbnail() {
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            let context = egui::Context::default();
+            context.set_theme(appearance);
+            theme::configure(&context);
+            let mut workspace = Workspace::empty();
+            let device = scanna::Scanner::sample();
+            workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
+            workspace.scanner.devices.push(device);
+            workspace.scanner.reset_for_source(0);
+            workspace.start_series(&context);
+            let scan = workspace.active_scan().unwrap();
+            assert!(
+                scan.wait_timeout(std::time::Duration::from_secs(8))
+                    .unwrap()
+            );
+            let incoming = render_at(&mut workspace, &context, vec![], scale);
+            assert!(incoming.contains_key("Incoming"), "{incoming:?}");
+            assert!(workspace.scanner.live_preview.is_some());
+            assert_eq!(workspace.scanner.live_dimensions, [1320, 820]);
+            assert!(workspace.document.pages().is_empty());
+            workspace.finish_pending_for_test(&context);
+            let first = render_at(&mut workspace, &context, vec![], scale);
+            let next = render_at(&mut workspace, &context, vec![], scale);
+            for label in [
+                "Press Enter for the next scan.",
+                "Scan now",
+                "Finish series",
+                "1   Sample page",
+                "Page actions",
+            ] {
+                assert!(
+                    first.contains_key(label),
+                    "Missing {label} at {scale}. Visible {first:?}"
+                );
+                assert_eq!(first[label], next[label], "{label} moved at {scale}");
+            }
+            assert!(first["Finish series"].bottom() < first["Added 1 page."].top());
+        }
+    }
+}

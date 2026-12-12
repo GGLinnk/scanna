@@ -74,6 +74,7 @@ struct Scenario {
     book_step: usize,
     reading_step: usize,
     correction_step: usize,
+    delivery_frames: usize,
     correction: String,
     protection_parent: Option<egui::Pos2>,
     original: Option<PathBuf>,
@@ -677,8 +678,10 @@ impl Scenario {
             3 => Some((command | Modifiers::SHIFT, Key::N)),
             4 => {
                 ensure!(
-                    self.workspace.series_pages() == Some(1),
-                    "First capture failed"
+                    self.workspace.series_pages() == Some(1)
+                        && self.workspace.active_scan().is_none()
+                        && self.delivery_frames == SETTLE_FRAMES,
+                    "First capture or transfer progress missing"
                 );
                 Some((Modifiers::NONE, Key::Enter))
             }
@@ -1726,7 +1729,22 @@ impl eframe::App for Scenario {
 
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         if !self.finished {
-            self.workspace.logic(ctx, frame);
+            // Hold the first report until the renderer has captured the transfer and its handoff.
+            if self.step == 4
+                && self.delivery_frames < SETTLE_FRAMES
+                && let Some(scan) = self.workspace.active_scan()
+            {
+                if scan.is_done() {
+                    self.delivery_frames += 1;
+                    if self.delivery_frames == 1 {
+                        self.capture(ctx, "scan-received", ViewportId::ROOT);
+                    } else if self.delivery_frames == SETTLE_FRAMES {
+                        self.capture(ctx, "scan-handoff", ViewportId::ROOT);
+                    }
+                }
+            } else {
+                self.workspace.logic(ctx, frame);
+            }
         }
         ctx.request_repaint_after(Duration::from_millis(25));
     }
@@ -1801,6 +1819,7 @@ fn main() -> Result<()> {
                 book_step: 0,
                 reading_step: 0,
                 correction_step: 0,
+                delivery_frames: 0,
                 correction: String::new(),
                 protection_parent: None,
                 original: None,
