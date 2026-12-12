@@ -200,6 +200,7 @@ fn a_stalled_driver_preserves_the_original_and_recovers_completed_pages() {
                 "150",
                 "--pages",
                 "0",
+                "--progress",
                 "--sane-idle-seconds",
                 "2",
                 "-o",
@@ -244,7 +245,19 @@ fn a_stalled_driver_preserves_the_original_and_recovers_completed_pages() {
         }
         let output = job.wait_with_output().unwrap();
         assert_eq!(output.status.code(), Some(if interrupt { 130 } else { 1 }));
-        assert!(String::from_utf8_lossy(&output.stderr).contains("Recovered"));
+        let diagnostics = String::from_utf8_lossy(&output.stderr);
+        assert!(diagnostics.contains("Recovered"));
+        let reports: Vec<_> = diagnostics
+            .lines()
+            .filter(|message| message.starts_with("Received side "))
+            .collect();
+        assert_eq!(reports.len(), published, "{diagnostics}");
+        for (index, report) in reports.iter().enumerate() {
+            assert!(
+                report.starts_with(&format!("Received side {} (", index + 1)),
+                "{report}"
+            );
+        }
         assert_eq!(fs::read(&original).unwrap(), b"preserve");
         let recovered = lopdf::Document::load(root.join("book.recovered-1.pdf")).unwrap();
         assert_eq!(recovered.get_pages().len(), published);
