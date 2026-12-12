@@ -113,6 +113,26 @@ fn a_blank_front_and_a_last_unmatched_front_do_not_change_pairing() {
 }
 
 #[test]
+fn the_last_missing_page_rejects_the_entire_selection_before_any_back_is_turned() {
+    let source = Page::from_image(image::DynamicImage::new_luma8(3, 5), "Sheet".into()).unwrap();
+    let mut document = scanna::Document::default();
+    document.append(vec![source.clone(); 5]);
+    document.select(3);
+    assert!(document.rotate_backs(&"1-4,6".parse().unwrap()).is_err());
+    assert!(document.pages().iter().all(|p| p.same_view(&source)));
+    assert_eq!(
+        document
+            .rotate_backs(&"5,3-4,2,2".parse().unwrap())
+            .unwrap(),
+        2
+    );
+    for (index, page) in document.pages().iter().enumerate() {
+        assert_eq!(page.same_view(&source), !matches!(index, 2 | 4));
+    }
+    assert_eq!(document.selection(), Some(3));
+}
+
+#[test]
 fn a_duplex_correction_never_starts_a_flatbed_or_simplex_scan() {
     for input in ["platen", "adf"] {
         let preview = ScanPreview::new(|_| panic!("unexpected preview"))
