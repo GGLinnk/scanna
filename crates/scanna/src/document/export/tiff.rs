@@ -33,7 +33,11 @@ fn needs_big_tiff(pages: &[Page]) -> bool {
             color => u64::from(color.bytes_per_pixel()),
         };
         let raw = (u64::from(width) * u64::from(height)).saturating_mul(stride);
+        // Each UTF-8 byte in a group name can expand to a percent escape.
+        const ESCAPE_BYTES: u64 = 3;
+        let group = page.tiff_group().map_or(0, |name| name.len() as u64);
         size = size
+            .saturating_add(group.saturating_mul(ESCAPE_BYTES))
             .saturating_add(raw)
             .saturating_add(raw.div_ceil(100))
             .saturating_add(DIRECTORY_ALLOWANCE);
@@ -105,6 +109,11 @@ where
         let alpha = [ExtraSamples::UnassociatedAlpha.to_u16()];
         image.encoder().write_tag(Tag::ExtraSamples, &alpha[..])?;
     }
+    if let Some(description) = page.tiff_description()? {
+        image
+            .encoder()
+            .write_tag(Tag::ImageDescription, description.as_str())?;
+    }
     if let Some(name) = page.tiff_side_name() {
         image
             .encoder()
@@ -146,6 +155,8 @@ mod tests {
         let mut second = first.clone();
         first.set_sheet_side(SheetSide::Front);
         second.set_sheet_side(SheetSide::Back);
+        second.set_group("Archives");
+        second.include_group_in_tiff(true);
         second.rotate(true);
         super::encode::<_, super::TiffKindBig>(
             &[first, second],
@@ -159,6 +170,9 @@ mod tests {
         assert_eq!(batch.pages.len(), 2);
         assert_eq!(batch.pages[0].sheet_side(), Some(SheetSide::Front));
         assert_eq!(batch.pages[1].sheet_side(), Some(SheetSide::Back));
+        assert_eq!(batch.pages[0].group(), None);
+        assert_eq!(batch.pages[1].group(), Some("Archives"));
+        assert_eq!(batch.pages[1].tiff_group(), None);
         assert_eq!(batch.pages[0].dimensions(), [12, 9]);
         assert_eq!(batch.pages[0].dpi(), Some([300., 200.]));
         assert_eq!(batch.pages[1].dimensions(), [9, 12]);

@@ -10,6 +10,7 @@ pub use review::{TextReview, TextRevision};
 mod sheet_side;
 pub use sheet_side::SheetSide;
 mod text;
+mod tiff_group;
 mod tiff_side;
 pub(super) use defaults::PAGE_NAME;
 
@@ -36,6 +37,7 @@ pub struct Page {
     correction: Option<Correction>,
     name: String,
     group: Option<String>,
+    share_group: bool,
     pub(crate) series: Option<Arc<()>>,
     dimensions: [u32; 2],
     pub(super) color: image::ColorType,
@@ -84,6 +86,7 @@ impl Page {
             correction: None,
             name,
             group: None,
+            share_group: false,
             series: None,
             dimensions,
             color: image.color(),
@@ -132,9 +135,14 @@ impl Page {
     /// Assigns a trimmed group name, clearing membership for a blank name.
     pub fn set_group(&mut self, name: &str) {
         let group = super::GroupName::new(name).map(super::GroupName::as_str);
+        if self.group() == group {
+            return;
+        }
         self.group = group.map(str::to_owned);
+        self.share_group = false;
         for view in self.area_views_mut() {
             view.group = group.map(str::to_owned);
+            view.share_group = false;
         }
     }
 
@@ -213,7 +221,7 @@ impl Page {
             .ok_or(DocumentError::InvalidPreviewRegion)
     }
 
-    /// Checks if two views refer to the same snapshot with identical output settings.
+    /// Checks for the same snapshot, edits and page metadata, ignoring TIFF sharing choices.
     pub fn same_view(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.source, &other.source)
             && self.quarter_turns == other.quarter_turns
