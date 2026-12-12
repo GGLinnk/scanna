@@ -1,13 +1,17 @@
+mod print_queue;
 mod print_request;
 mod queue;
+mod queue_state;
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod cups;
 #[cfg(windows)]
 mod spooler;
 
+pub use print_queue::PrintQueue;
 pub use print_request::{Orientation, PrintRequest};
 pub use queue::Printer;
+pub use queue_state::QueueState;
 
 /// Whether the target includes a native print backend.
 pub const AVAILABLE: bool = cfg!(any(windows, target_os = "linux", target_os = "macos"));
@@ -67,8 +71,26 @@ pub enum PrinterError {
     EmptyDocument,
 }
 
-/// Lists printer queues that can take a job without an output dialog.
+/// Lists direct printer names and default preferences without an output dialog.
+///
+/// Use [queues] to also inspect status and outstanding jobs.
+///
+/// # Errors
+///
+/// Returns an error when the system print service cannot enumerate queues.
 pub fn discover() -> Result<Vec<Printer>, PrinterError> {
+    Ok(queues()?.into_iter().map(|queue| queue.printer).collect())
+}
+
+/// Reads a snapshot of direct print queues from the system print service.
+///
+/// A reported condition can change between discovery and submission.
+/// Refresh this list before a new print request.
+///
+/// # Errors
+///
+/// Returns an error when printer discovery is unavailable or fails.
+pub fn queues() -> Result<Vec<PrintQueue>, PrinterError> {
     #[cfg(windows)]
     return spooler::discover();
     #[cfg(any(target_os = "linux", target_os = "macos"))]

@@ -36,7 +36,7 @@ pub use document::{
     Film, ImportBatch, Levels, LocalOcr, OcrPack, OcrProvider, Page, PaperFormat, Recognition,
     Reduction, Resize, TextLayer, Tone, Word,
 };
-pub use printer::{Orientation, PrintRequest, Printer, PrinterError};
+pub use printer::{Orientation, PrintQueue, PrintRequest, Printer, PrinterError, QueueState};
 pub use scanner::{
     Acquisition, Maintenance, ScanArea, ScanPreview, ScanRequest, ScanTask, Scanner, ScannerError,
     Source,
