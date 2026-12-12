@@ -254,3 +254,30 @@ fn local_language_selection_falls_back_and_invalid_parameters_do_not_overwrite()
         assert!(!dir.path().join("invalid.pdf").exists());
     }
 }
+
+#[test]
+fn maintenance_lists_then_runs_only_a_requested_sample_action() {
+    let dir = tempfile::tempdir().unwrap();
+    let result = run(dir.path(), &["maintenance", "--device", "sample"], b"");
+    assert!(result.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&result.stdout)
+            .lines()
+            .collect::<Vec<_>>(),
+        ["calibrate", "focus"]
+    );
+    success(
+        dir.path(),
+        &["maintenance", "--device", "sample", "focus"],
+        b"",
+    );
+    assert!(
+        !run(
+            dir.path(),
+            &["maintenance", "--device", "sample", "unsupported"],
+            b""
+        )
+        .status
+        .success()
+    );
+}

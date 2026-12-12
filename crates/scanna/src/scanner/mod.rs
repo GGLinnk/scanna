@@ -3,6 +3,8 @@ mod airscan;
 pub use airscan::{NetworkError, discover_airscan};
 mod controls;
 mod device;
+mod maintenance;
+pub use maintenance::Maintenance;
 mod sample;
 mod source;
 
@@ -60,6 +62,9 @@ pub enum ScannerError {
         #[source]
         source: windows::core::Error,
     },
+    /// The backend does not currently advertise the requested maintenance action.
+    #[error("The scanner does not currently offer {0}")]
+    MaintenanceUnavailable(&'static str),
     /// The selected source disappeared or cannot supply the requested mode.
     #[error("That scan source is no longer available. Refresh the scanner list")]
     SourceMissing,

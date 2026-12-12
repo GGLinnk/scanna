@@ -3,6 +3,15 @@ use scanna::{ProfileStore, ScanProfile, Scanner, ScannerError};
 
 use super::{Operation, Status, Workspace};
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(in crate::desktop) enum ProfileSection {
+    #[default]
+    Filing,
+    Recognition,
+    Automation,
+    Devices,
+}
+
 #[derive(Default)]
 pub(in crate::desktop) struct Preferences {
     pub store: ProfileStore,
@@ -12,6 +21,8 @@ pub(in crate::desktop) struct Preferences {
     pub pending: Option<ScanProfile>,
     pub read_only: bool,
     pub message: String,
+    pub section: ProfileSection,
+    pub maintenance: Option<(String, Vec<scanna::Maintenance>)>,
     pub models: Option<(scanna::ModelServer, Vec<scanna::ModelInfo>)>,
 }
 

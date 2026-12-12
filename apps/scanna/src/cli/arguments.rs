@@ -27,6 +27,14 @@ pub(crate) enum Command {
         #[arg(long)]
         network: bool,
     },
+    /// List supported scanner maintenance actions or run one explicitly.
+    Maintenance {
+        /// Select the device ID from devices or use sample to simulate maintenance.
+        #[arg(long)]
+        device: String,
+        #[arg(value_parser = ["calibrate","focus"])]
+        action: Option<String>,
+    },
     /// List saved desktop profiles or print one as JSON.
     Profiles {
         #[arg(long)]

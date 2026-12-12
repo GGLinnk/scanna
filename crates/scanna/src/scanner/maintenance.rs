@@ -1,0 +1,101 @@
+//! Only explicit, currently active driver operations are callable.
+
+use super::{Scanner, ScannerError, acquisition::Reservation, airscan, sample};
+
+/// Device action offered by the selected backend.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Maintenance {
+    /// Ask the driver to run its own calibration cycle.
+    Calibrate,
+    /// Ask the driver to set optical focus automatically.
+    Focus,
+}
+
+impl Maintenance {
+    /// Short action name for the desktop and command line.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Calibrate => "Calibrate",
+            Self::Focus => "Focus",
+        }
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    pub(super) fn names(self) -> &'static [&'static str] {
+        match self {
+            Self::Calibrate => &["calibrate", "calibrate-now", "calibration"],
+            Self::Focus => &["auto-focus", "autofocus", "focus"],
+        }
+    }
+}
+
+impl Scanner {
+    /// Lists available maintenance actions without activating one.
+    ///
+    /// The sample scanner simulates both actions.
+    /// Unsupported drivers return an empty list.
+    ///
+    /// # Errors
+    ///
+    /// The device must be available to read its current options.
+    pub fn maintenance(&self) -> Result<Vec<Maintenance>, ScannerError> {
+        self.service(None)
+    }
+
+    /// Requests one advertised maintenance action on the selected scanner.
+    ///
+    /// # Errors
+    ///
+    /// Busy devices, unavailable actions and failed driver operations are reported.
+    pub fn perform(&self, action: Maintenance) -> Result<(), ScannerError> {
+        self.service(Some(action)).map(|_| ())
+    }
+
+    fn service(&self, requested: Option<Maintenance>) -> Result<Vec<Maintenance>, ScannerError> {
+        if self.id == sample::ID {
+            return Ok(vec![Maintenance::Calibrate, Maintenance::Focus]);
+        }
+        let _reservation = Reservation::claim(&self.id)?;
+        if self.id.starts_with(airscan::PREFIX) {
+            return unsupported(requested);
+        }
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        {
+            #[cfg(target_os = "linux")]
+            return super::sane::maintenance(&self.id, requested);
+            #[cfg(target_os = "macos")]
+            if let Some(id) = self.id.strip_prefix(super::sane::PREFIX) {
+                return super::sane::maintenance(id, requested);
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        unsupported(requested)
+    }
+}
+
+fn unsupported(requested: Option<Maintenance>) -> Result<Vec<Maintenance>, ScannerError> {
+    match requested {
+        Some(action) => Err(ScannerError::MaintenanceUnavailable(action.label())),
+        None => Ok(Vec::new()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_a_simulated_device_accepts_actions_without_a_driver() {
+        let sample = Scanner::sample();
+        assert_eq!(
+            sample.maintenance().unwrap(),
+            [Maintenance::Calibrate, Maintenance::Focus]
+        );
+        sample.perform(Maintenance::Focus).unwrap();
+        let device = Scanner::airscan("http://127.0.0.1:1").unwrap();
+        assert!(device.maintenance().unwrap().is_empty());
+        assert!(matches!(
+            device.perform(Maintenance::Calibrate),
+            Err(ScannerError::MaintenanceUnavailable(_))
+        ));
+    }
+}

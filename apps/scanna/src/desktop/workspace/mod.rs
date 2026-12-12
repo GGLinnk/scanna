@@ -4,6 +4,7 @@ mod profiles;
 use editing::Edits;
 pub(in crate::desktop) use editing::Placement;
 use profiles::Preferences;
+pub(super) use profiles::ProfileSection;
 mod framing;
 mod peripheral_actions;
 mod peripherals;

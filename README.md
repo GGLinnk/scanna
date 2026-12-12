@@ -153,6 +153,8 @@ Run `scanna scan --help` or `scanna convert --help` for input ranges and accepte
 | `scanna scan --profile Feeder --repeat --folder archive` | Keep saving feeder batches until interrupted. |
 | `scanna scan --device https://scanner.local/eSCL --folder scans` | Acquire from an explicit endpoint. |
 | `scanna convert sheet.png --region 0,0,0.5,1 --region 0.5,0,1,1 -o spread.pdf` | Split one sheet into left and right pages. |
+| `scanna maintenance --device sample` | List simulated calibration and focus operations. |
+| `scanna maintenance --device sample focus` | Exercise one action on the sample scanner. |
 | `scanna convert a.png b.png --groups A,B --folder out --name "{group}/Scan {counter:02}" --also png` | Write PDFs and individual PNGs in two folders. |
 | `scanna read scan.png --json` | Print recognized word coordinates and rotation as one JSON record per page. |
 | `scanna read scan.png --engine auto --lang fr-FR` | Try a system language before falling back to bundled models. |
@@ -199,7 +201,7 @@ Check inferred names before relying on them for filing.
 
 ### After saving
 
-In **Profiles and devices**, open **After saving** and select **Choose program** or press `Alt+P`.
+In **Profiles and devices**, open **Automation > After saving** and select **Choose program** or press `Alt+P`.
 Choose a trusted executable in the independent file window.
 Save the profile to reuse this setting.
 The command line accepts `--after-save` followed by an absolute program path.
@@ -216,7 +218,7 @@ A program failure leaves the saved file in place and stops the remaining batch.
 ### Local naming models
 
 Built-in filing rules work without a server.
-To use a model, open **Profiles and devices > Local naming model** and enable suggestions.
+To use a model, open **Profiles and devices > Automation > Local naming model** and enable suggestions.
 Choose the service, select **List models** and pick a model with the input capabilities you need.
 Listing and loading models send no page contents.
 Choose **Text**, **Image** or **Both** and use a field such as `{suggested}` in the folder template.
@@ -246,13 +248,20 @@ Legacy sources carry a WIA 1 label.
 For an older feeder, the application asks for one sheet at a time and publishes each completed face.
 A failed transfer never triggers another scan on a different interface.
 
+### Scanner maintenance
+
+Open **Profiles and devices > Devices** and choose **Check available actions** for the selected scanner.
+Scanna lists calibration and focus only when SANE advertises active, writable controls for those operations.
+Follow the device instructions before activating an action.
+The sample scanner simulates both operations without touching a device.
+
 ## Data and recognition
 
 Scanna keeps page snapshots in temporary files during editing.
 Treat these snapshots as sensitive even when the final PDF is protected.
 Passwords apply only to the current export and are excluded from profiles.
 Profiles contain device addresses, folder names and settings.
-Choose **Text recognition and JPEG quality** under **Profiles and devices** to change the reading engine for text, filing, rotation and searchable output.
+Choose **Text recognition and JPEG quality** under **Profiles and devices > Recognition** to change the reading engine for text, filing, rotation and searchable output.
 The built-in recognition models work best on printed English.
 Automatic mode tries the system first and uses the bundled models if the system fails or finds no text.
 System only mode requires an available operating system reader.

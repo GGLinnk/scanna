@@ -58,6 +58,30 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             }
             Ok(())
         }
+        Some(Command::Maintenance { device, action }) => {
+            let scanner = if device == "sample" {
+                scanna::Scanner::sample()
+            } else {
+                scanna::Scanner {
+                    id: device.clone(),
+                    label: device,
+                }
+            };
+            if let Some(action) = action {
+                let operation = match action.as_str() {
+                    "calibrate" => scanna::Maintenance::Calibrate,
+                    "focus" => scanna::Maintenance::Focus,
+                    _ => bail!("Unknown maintenance action"),
+                };
+                scanner.perform(operation)?;
+                println!("Completed {} on {}", operation.label(), scanner.label);
+            } else {
+                for available in scanner.maintenance()? {
+                    println!("{}", available.label().to_lowercase());
+                }
+            }
+            Ok(())
+        }
         Some(Command::Models {
             service,
             port,

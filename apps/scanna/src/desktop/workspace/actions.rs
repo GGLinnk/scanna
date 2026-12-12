@@ -57,6 +57,25 @@ impl Workspace {
     pub(super) fn finish(&mut self, outcome: Outcome, ctx: &egui::Context) {
         match outcome {
             Outcome::Adjusted(result) => self.finish_adjustments(result, ctx),
+            Outcome::Maintenance(id, action, result) => {
+                self.preferences.maintenance = None;
+                self.preferences.message = match result {
+                    Ok(list) => {
+                        if let Some(operation) = action {
+                            format!("{} finished.", operation.label())
+                        } else {
+                            let message = if list.is_empty() {
+                                "No supported maintenance actions on this device."
+                            } else {
+                                "Only actions reported by this device are listed."
+                            };
+                            self.preferences.maintenance = Some((id, list));
+                            message.into()
+                        }
+                    }
+                    Err(error) => describe_error(&error),
+                };
+            }
             Outcome::Models(server, result) => match result {
                 Ok(list) => {
                     self.preferences.message = format!("{} models available.", list.len());

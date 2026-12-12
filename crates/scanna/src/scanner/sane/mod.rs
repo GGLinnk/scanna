@@ -1,5 +1,6 @@
 mod api;
 mod options;
+pub(super) use options::maintenance;
 mod raster;
 mod session;
 mod source;

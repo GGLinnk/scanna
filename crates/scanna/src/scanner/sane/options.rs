@@ -1,6 +1,6 @@
 use std::ffi::{CString, c_char};
 
-use crate::scanner::{Control, ScannerError, Values};
+use crate::scanner::{Control, Maintenance, ScannerError, Values};
 
 use super::{
     api::{Descriptor, check},
@@ -13,6 +13,7 @@ const BOOL: i32 = 0;
 const INT: i32 = 1;
 const FIXED: i32 = 2;
 const STRING: i32 = 3;
+const BUTTON: i32 = 4;
 const NO_CONSTRAINT: i32 = 0;
 const RANGE: i32 = 1;
 const WORD_LIST: i32 = 2;
@@ -29,6 +30,33 @@ pub(super) const MODE: &str = "mode";
 pub(super) const RESOLUTION: &str = "resolution";
 pub(super) const BRIGHTNESS: &str = "brightness";
 pub(super) const CONTRAST: &str = "contrast";
+
+pub(in crate::scanner) fn maintenance(
+    id: &str,
+    requested: Option<Maintenance>,
+) -> Result<Vec<Maintenance>, ScannerError> {
+    let api = super::api::Api::load()?;
+    let session = Session::open(&api, id)?;
+    let mut available = Vec::new();
+    for action in [Maintenance::Calibrate, Maintenance::Focus] {
+        let button = action.names().iter().find_map(|name| {
+            let (index, option) = session.option(name)?;
+            (option.kind == BUTTON && option.cap & SOFT_SELECT != 0).then_some(index)
+        });
+        if let Some(index) = button {
+            available.push(action);
+            if requested == Some(action) {
+                // A SANE button has no parameter value. Re-query options after any action.
+                session.control(index, SET, std::ptr::null_mut())?;
+                return Ok(available);
+            }
+        }
+    }
+    if let Some(action) = requested {
+        return Err(ScannerError::MaintenanceUnavailable(action.label()));
+    }
+    Ok(available)
+}
 
 impl Session<'_> {
     fn option(&self, name: &str) -> Option<(i32, &Descriptor)> {

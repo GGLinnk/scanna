@@ -1,0 +1,336 @@
+//! Keyboard-accessible profile settings share one native, non-blocking window.
+
+use crate::desktop::{
+    Workspace,
+    layout::{FileMode, auxiliary},
+    theme,
+    worker::Operation,
+    workspace::ProfileSection,
+};
+use eframe::egui::{self, RichText};
+
+pub(super) fn show(w: &mut Workspace, ui: &mut egui::Ui) {
+    if !w.preferences.visible {
+        return;
+    }
+    let close = auxiliary(ui, "Profiles and devices", [580., 464.], |ui| {
+        let editable = !w.scanner_busy() && w.scanner.series_pages().is_none();
+        if editable {
+            if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::O)) {
+                w.preferences.section = ProfileSection::Filing;
+                w.open_files(FileMode::Folder, ui.ctx());
+            }
+            if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::P)) {
+                w.preferences.section = ProfileSection::Automation;
+                w.open_files(FileMode::Program, ui.ctx());
+            }
+        }
+        ui.add_enabled_ui(editable, |ui| profile_name(w, ui));
+        ui.horizontal_wrapped(|ui| {
+            for (section, title) in [
+                (ProfileSection::Filing, "Output"),
+                (ProfileSection::Recognition, "Recognition"),
+                (ProfileSection::Automation, "Automation"),
+                (ProfileSection::Devices, "Devices"),
+            ] {
+                if theme::tab(ui, w.preferences.section == section, title).clicked() {
+                    w.preferences.section = section;
+                }
+            }
+        });
+        ui.separator();
+        let height = (ui.available_height() - 34.).max(60.);
+        ui.add_enabled_ui(editable, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt(w.preferences.section)
+                .max_height(height)
+                .auto_shrink([false, false])
+                .show(ui, |ui| match w.preferences.section {
+                    ProfileSection::Filing => output(w, ui),
+                    ProfileSection::Recognition => {
+                        ui.strong("Text recognition and JPEG quality");
+                        recognition(ui, &mut w.scanner.options.export);
+                    }
+                    ProfileSection::Automation => automation(w, ui),
+                    ProfileSection::Devices => devices(w, ui),
+                });
+        });
+        let status = if !editable {
+            "Finish the current operation before changing settings."
+        } else if w.preferences.message.is_empty() {
+            "Save the current source, crop areas, adjustments and output settings together."
+        } else {
+            &w.preferences.message
+        };
+        ui.add(egui::Label::new(theme::muted(status)).truncate())
+            .on_hover_text(status);
+    });
+    if close {
+        w.preferences.visible = false;
+    }
+}
+
+fn profile_name(w: &mut Workspace, ui: &mut egui::Ui) {
+    let names = w
+        .preferences
+        .store
+        .profiles
+        .keys()
+        .cloned()
+        .collect::<Vec<_>>();
+
+    ui.horizontal(|ui| {
+        ui.add(
+            egui::TextEdit::singleline(&mut w.preferences.name)
+                .hint_text("Profile name")
+                .desired_width((ui.available_width() - 305.).clamp(110., 260.)),
+        );
+        if !names.is_empty() {
+            egui::ComboBox::from_id_salt("saved-profile")
+                .width(110.)
+                .selected_text("Load profile")
+                .show_ui(ui, |ui| {
+                    for name in names {
+                        let active = w.preferences.store.active.as_ref() == Some(&name);
+                        if ui.selectable_label(active, &name).clicked() {
+                            w.apply_profile(&name, ui.ctx());
+                            ui.close();
+                        }
+                    }
+                });
+        }
+        let name = w.preferences.name.trim().to_owned();
+        let exists = w.preferences.store.profiles.contains_key(&name);
+        if ui
+            .add_enabled(
+                !w.preferences.read_only && !name.is_empty() && !w.scanner_busy(),
+                theme::button(if exists { "Update" } else { "Save profile" }),
+            )
+            .clicked()
+        {
+            w.save_profile();
+        }
+        if exists && ui.add(theme::quiet("Delete")).clicked() {
+            let mut store = w.preferences.store.clone();
+            store.profiles.remove(&name);
+            if store.active.as_ref() == Some(&name) {
+                store.active = None;
+            }
+            if w.persist(store) {
+                w.preferences.name.clear();
+            }
+        }
+    });
+}
+
+fn output(w: &mut Workspace, ui: &mut egui::Ui) {
+    ui.label(RichText::new("Automatic output").strong());
+    let mut browse = false;
+    let plan = &mut w.scanner.options.output;
+    ui.checkbox(
+        &mut plan.automatic,
+        "Save after a scan or at the end of a series",
+    );
+    ui.horizontal(|ui| {
+        let choose = ui
+            .add(theme::quiet("Choose folder"))
+            .on_hover_text("Choose an output folder (Alt+O)");
+        browse = choose.clicked();
+        let label = if plan.directory.as_os_str().is_empty() {
+            "No folder selected".into()
+        } else {
+            plan.directory.display().to_string()
+        };
+        ui.add(egui::Label::new(theme::muted(label)).truncate());
+    });
+    ui.add(
+        egui::TextEdit::singleline(&mut plan.template)
+            .desired_width(f32::INFINITY)
+            .hint_text("Filename"),
+    );
+    ui.small("{date}   {counter}   {group}   {pages}   {title}   {suggested}");
+    egui::CollapsingHeader::new("Folders and batch formats").show(ui, |ui| {
+        ui.label(theme::muted(
+            "Use / for a subfolder, as in {type}/{doc_date} {sender} {counter:03}",
+        ));
+        ui.label(theme::muted(
+            "Other fields include {time}, {year}, {month}, {day}, {page}, {profile} and {scanner}.",
+        ));
+        let batch = &mut w.scanner.options.batch;
+        ui.checkbox(&mut batch.per_group, "Separate document for each group");
+        ui.horizontal(|ui| {
+            ui.label("Pages per file");
+            ui.add(egui::DragValue::new(&mut batch.max_pages).range(0..=99999));
+            ui.label(theme::muted("0 for unlimited"));
+        });
+        ui.label(theme::muted("Also save"));
+        ui.horizontal_wrapped(|ui| {
+            for format in scanna::ExportFormat::ALL {
+                if format.extension() == w.export_format.extension() {
+                    continue;
+                }
+                let mut selected = batch.copies.contains(&format);
+                if ui.toggle_value(&mut selected, format.label()).changed() {
+                    batch.copies.retain(|f| f.extension() != format.extension());
+                    if selected {
+                        batch.copies.push(format);
+                    }
+                }
+            }
+        });
+    });
+
+    if !plan.valid() {
+        ui.colored_label(
+            theme::palette(ui.ctx()).error,
+            "Choose a folder and a valid filename.",
+        );
+    }
+    if browse {
+        w.open_files(FileMode::Folder, ui.ctx());
+    }
+}
+
+fn automation(w: &mut Workspace, ui: &mut egui::Ui) {
+    super::naming::settings(w, ui);
+    ui.separator();
+    ui.strong("After saving");
+    let program = &mut w.scanner.options.export.after_save;
+    ui.label(theme::muted(
+        "A trusted program receives each saved file as its only argument.",
+    ));
+    if let Some(path) = program.as_ref() {
+        ui.add(egui::Label::new(path.display().to_string()).truncate())
+            .on_hover_text(path.display().to_string());
+    }
+    let select = ui
+        .horizontal(|ui| {
+            let select = ui
+                .add(theme::quiet("Choose program…"))
+                .on_hover_text("Choose program (Alt+P)")
+                .clicked();
+            if program.is_some() && ui.add(theme::quiet("Disable")).clicked() {
+                *program = None;
+            }
+            select
+        })
+        .inner;
+    if select {
+        w.open_files(FileMode::Program, ui.ctx());
+    }
+}
+
+fn devices(w: &mut Workspace, ui: &mut egui::Ui) {
+    ui.label(RichText::new("AirScan").strong());
+    ui.horizontal(|ui| {
+        ui.add(
+            egui::TextEdit::singleline(&mut w.preferences.address)
+                .hint_text("https://scanner.local/eSCL")
+                .desired_width(262.),
+        );
+        if ui
+            .add_enabled(
+                !w.scanner_busy() && !w.preferences.address.trim().is_empty(),
+                theme::button("Connect"),
+            )
+            .clicked()
+        {
+            w.add_endpoint(ui.ctx());
+        }
+        if ui
+            .add_enabled(!w.scanner_busy(), theme::quiet("Discover"))
+            .clicked()
+        {
+            w.preferences.visible = false;
+            w.discover_network(ui.ctx());
+        }
+    });
+    for endpoint in w.preferences.store.network.clone() {
+        ui.horizontal(|ui| {
+            if ui.small_button("Forget").clicked() {
+                let mut store = w.preferences.store.clone();
+                store.network.retain(|url| url != &endpoint);
+                if w.persist(store) {
+                    w.refresh_scanners(ui.ctx());
+                }
+            }
+            ui.add(egui::Label::new(endpoint).truncate());
+        });
+    }
+
+    ui.separator();
+    ui.strong("Scanner maintenance");
+    let Some(scanner) = w.scanner.devices.get(w.scanner.device) else {
+        ui.label(theme::muted("Choose a scanner on the Capture tab."));
+        return;
+    };
+    ui.label(&scanner.label);
+    let mut request = None;
+    ui.horizontal_wrapped(|ui| {
+        if ui.add(theme::quiet("Check available actions")).clicked() {
+            request = Some(Operation::Maintenance(scanner.clone(), None));
+        }
+        if let Some((id, choices)) = &w.preferences.maintenance
+            && id == &scanner.id
+        {
+            for action in choices {
+                if ui.add(theme::quiet(action.label())).clicked() {
+                    request = Some(Operation::Maintenance(scanner.clone(), Some(*action)));
+                }
+            }
+        }
+    });
+    ui.label(theme::muted(
+        "Prepare the scanner as described by its manufacturer before starting a cycle.",
+    ));
+    if let Some(request) = request {
+        w.start(request, ui.ctx());
+    }
+}
+
+fn recognition(ui: &mut egui::Ui, settings: &mut scanna::ExportSettings) {
+    use scanna::OcrProvider;
+
+    let reader = &mut settings.recognition;
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Reader");
+        ui.selectable_value(&mut reader.provider, OcrProvider::Bundled, "Bundled");
+        ui.selectable_value(&mut reader.provider, OcrProvider::Automatic, "Automatic");
+        ui.add_enabled_ui(cfg!(any(windows, target_os = "macos")), |ui| {
+            ui.selectable_value(&mut reader.provider, OcrProvider::System, "System only");
+        });
+    });
+    let help = match reader.provider {
+        OcrProvider::Bundled => "Offline models work best with printed English.",
+        OcrProvider::Automatic => "Try the system reader first, then use the bundled models.",
+        OcrProvider::System => "Stop if the system reader or language is unavailable.",
+    };
+    ui.label(theme::muted(help));
+    if reader.provider != OcrProvider::Bundled {
+        ui.horizontal(|ui| {
+            ui.label("Language");
+            ui.add(
+                egui::TextEdit::singleline(&mut reader.language)
+                    .desired_width(140.)
+                    .hint_text("System default"),
+            );
+            if reader.valid() {
+                ui.label(theme::muted("e.g. fr-FR"));
+            } else {
+                ui.colored_label(theme::palette(ui.ctx()).error, "Use a tag like fr-FR.");
+            }
+        });
+    }
+    let mut compress = settings.jpeg_quality.is_some();
+    if ui
+        .checkbox(&mut compress, "Recompress JPEG and PDF images")
+        .changed()
+    {
+        settings.jpeg_quality = compress.then_some(94);
+    }
+    if let Some(value) = &mut settings.jpeg_quality {
+        ui.add(egui::Slider::new(value, 1..=100).text("Quality"));
+    } else {
+        ui.label(theme::muted("Keep original JPEG data when possible."));
+    }
+}

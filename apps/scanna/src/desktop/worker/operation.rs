@@ -14,6 +14,7 @@ use super::Outcome;
 pub(in crate::desktop) enum Operation {
     Import(Vec<PathBuf>),
     DiscoverNetwork,
+    Maintenance(Scanner, Option<scanna::Maintenance>),
     ListModels(scanna::ModelServer, Option<String>),
     Adjust {
         pages: Vec<(usize, Page)>,
@@ -51,6 +52,8 @@ impl Operation {
             Self::Adjust { .. } => "Processing pages",
             Self::Analyze(_) => "Running local image analysis",
             Self::Recognize(..) => "Reading text locally",
+            Self::Maintenance(_, None) => "Reading device actions",
+            Self::Maintenance(_, Some(_)) => "Running scanner maintenance",
             Self::ListModels(_, Some(_)) => "Loading local model",
             Self::ListModels(_, None) => "Reading model list",
             Self::DiscoverNetwork => "Finding AirScan devices",
@@ -68,6 +71,14 @@ impl Operation {
 
     pub(super) fn run(self, scan_preview: ScanPreview) -> Outcome {
         match self {
+            Self::Maintenance(device, action) => {
+                let result = if let Some(action) = action {
+                    device.perform(action).map(|()| Vec::new())
+                } else {
+                    device.maintenance()
+                };
+                Outcome::Maintenance(device.id, action, result)
+            }
             Self::ListModels(server, name) => {
                 let ready = name.map_or(Ok(()), |id| server.load(&id));
                 Outcome::Models(server, ready.and_then(|_| server.models()))
