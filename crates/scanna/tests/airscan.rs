@@ -241,16 +241,29 @@ mod waiting {
     fn serve(
         after_front: impl FnOnce(&TcpListener) + Send + 'static,
     ) -> (scanna::ScanRequest, std::thread::JoinHandle<()>) {
+        serve_document(include_bytes!("../assets/sample.png").to_vec(), after_front)
+    }
+
+    fn serve_document(
+        first: Vec<u8>,
+        after_first: impl FnOnce(&TcpListener) + Send + 'static,
+    ) -> (scanna::ScanRequest, std::thread::JoinHandle<()>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let device =
             Scanner::airscan(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
         let server = std::thread::spawn(move || {
+            let capabilities =
+                if matches!(image::guess_format(&first), Ok(image::ImageFormat::Tiff)) {
+                    CAPS.replace("image/png", "image/tiff")
+                } else {
+                    CAPS.to_owned()
+                };
             for _ in 0..2 {
                 send(
                     accept(&listener, "GET /eSCL/ScannerCapabilities "),
                     "200 OK",
-                    CAPS.as_bytes(),
+                    capabilities.as_bytes(),
                 );
             }
             send(
@@ -258,18 +271,17 @@ mod waiting {
                 "201 Created\r\nLocation: /eSCL/ScanJobs/8",
                 &[],
             );
-            send(
-                accept(&listener, NEXT),
-                "200 OK",
-                include_bytes!("../assets/sample.png"),
-            );
-            after_front(&listener);
+            send(accept(&listener, NEXT), "200 OK", &first);
+            after_first(&listener);
         });
         let source = scanner::sources(&device).unwrap().remove(0);
         let mut request = source.request(&device, source.defaults(), false).unwrap();
         request.page_limit = Some(2);
         (request, server)
     }
+
+    #[path = "documents.rs"]
+    mod documents;
 
     fn run(
         after_front: impl FnOnce(&TcpListener, &AtomicBool) + Send + 'static,
