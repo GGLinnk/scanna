@@ -30,6 +30,45 @@ fn success(dir: &Path, arguments: &[&str], input: &[u8]) {
 }
 
 #[test]
+fn declining_replacement_checks_the_destination_before_reading_any_input() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("scan.pdf");
+    fs::write(&path, b"preserve").unwrap();
+    for arguments in [
+        vec![
+            "scan",
+            "--device",
+            "file:missing.png",
+            "-o",
+            "scan.pdf",
+            "--no-clobber",
+        ],
+        vec!["convert", "missing.png", "-o", "scan.pdf", "--no-clobber"],
+    ] {
+        let output = run(root.path(), &arguments, b"");
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("Output already exists"));
+        assert_eq!(fs::read(&path).unwrap(), b"preserve");
+    }
+    let arguments = [
+        "scan",
+        "--device",
+        "sample",
+        "-o",
+        "new.pdf",
+        "--no-clobber",
+    ];
+    success(root.path(), &arguments, b"");
+    let bytes = fs::read(root.path().join("new.pdf")).unwrap();
+    assert!(!run(root.path(), &arguments, b"").status.success());
+    assert_eq!(fs::read(root.path().join("new.pdf")).unwrap(), bytes);
+    assert_eq!(
+        lopdf::Document::load_mem(&bytes).unwrap().get_pages().len(),
+        1
+    );
+}
+
+#[test]
 fn manual_series_stops_at_q_and_keeps_each_region_in_order() {
     let dir = tempfile::tempdir().unwrap();
     success(

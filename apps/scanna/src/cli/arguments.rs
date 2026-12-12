@@ -411,6 +411,14 @@ pub(crate) struct Options {
     /// Output file. The extension selects the encoder.
     #[arg(env = "SCANNA_OUTPUT", hide_env_values = true, short,long,conflicts_with_all=["folder","print_to"])]
     pub output: Option<PathBuf>,
+    /// Reject an existing output before acquisition and at final publication.
+    #[arg(
+        env = "SCANNA_NO_CLOBBER",
+        hide_env_values = true,
+        long,
+        requires = "output"
+    )]
+    pub no_clobber: bool,
     /// Save a document or numbered images without replacing existing files.
     #[arg(
         env = "SCANNA_FOLDER",

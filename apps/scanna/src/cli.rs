@@ -413,6 +413,13 @@ impl Options {
             profile.cleanup.contrast = value;
         }
         if let Some(path) = &self.output {
+            if self.no_clobber {
+                match path.symlink_metadata() {
+                    Ok(_) => bail!("Output already exists at {}", path.display()),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(error) => return Err(error).with_context(|| path.display().to_string()),
+                }
+            }
             let format = ExportFormat::from_path(path)?;
             if !(format == ExportFormat::Pdf && profile.format == ExportFormat::SearchablePdf) {
                 profile.format = format;
@@ -505,7 +512,7 @@ impl Options {
         } else if let Some(path) = &self.output {
             profile
                 .format
-                .write_with(&pages, path, &profile.export, true, password)
+                .write_with(&pages, path, &profile.export, !self.no_clobber, password)
                 .with_context(|| path.display().to_string())?;
         } else {
             if !self.groups.is_empty() {
