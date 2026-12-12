@@ -267,3 +267,47 @@ fn a_late_area_error_recovers_completed_crops_without_replacing_the_output() {
     assert_eq!(fs::read(&path).unwrap(), original);
     assert_eq!(root.read_dir().unwrap().count(), 3);
 }
+
+#[test]
+fn an_incomplete_transfer_never_launches_the_profile_program() {
+    for grouped in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        profile(root);
+        let mut args = vec![
+            "--profile",
+            "Program",
+            "--series",
+            "2",
+            "--region",
+            "0,0,0.5,1",
+            "--region",
+            "0.5,0,1,1",
+            "--password-stdin",
+        ];
+        if grouped {
+            args.extend([
+                "--groups",
+                "Front,Back,Front,Back",
+                "--folder",
+                "out",
+                "--name",
+                "{group}",
+            ]);
+        } else {
+            args.extend(["-o", "pair.pdf"]);
+        }
+        let log = check_failure(root, &args, b"fixture-password\n\xff\n");
+        assert!(
+            log.contains("Recovered 2 pages") && !log.contains("post-save"),
+            "{log}"
+        );
+        if grouped {
+            assert_eq!(encrypted_count(&root.join("out/Front.pdf")), 1);
+            assert_eq!(encrypted_count(&root.join("out/Back.pdf")), 1);
+            assert_eq!(root.join("out").read_dir().unwrap().count(), 2);
+        } else {
+            assert_eq!(encrypted_count(&root.join("pair.pdf")), 2);
+        }
+    }
+}
