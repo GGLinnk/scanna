@@ -35,6 +35,7 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/native-compact --compact` | Exercise the minimum size of 880 by 580 in light mode. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --tiff-groups target/tiff` | Limit the isolated desktop run to grouped TIFF export and reopening. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --airscan target/airscan` | Check duplex acquisition, page turns and undo on four simulated faces on a private display. |
+| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --ocr-languages target/recognition` | Check the reader menu, Escape and the language field on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --scan-area target/area` | Check the scan area window, a two-page series and a third scan to the bottom edge on a private display. |
 | `cargo run --release --locked -p scanna-app --example verify_local` | Check formatting, lints, documentation, offscreen interactions and console mode. |
 | `cargo run --release --locked -p scanna-app --example verify_local -- --isolated-desktop` | Include both native sizes on a private display. |
@@ -129,6 +130,81 @@ The script opens the two text export destinations with `Alt+F` followed by `B` o
 It verifies [correction, restoration and undo](#applying-and-restoring-corrections) before the final crop undo.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
+
+## Local verification for 0.2.39
+
+The release checks ran locally with Rust 1.100.1.
+Windows ran on a private desktop with no keyboard input from the operator.
+Ubuntu under WSL ran without an inherited display or Wayland socket.
+The native profile scenario used a private Xvfb display.
+Formatting, Clippy and the public and private documentation checks passed.
+The macOS ARM64 check covered cross-target Clippy only.
+
+| Configuration | Windows x64 | Ubuntu x64 under WSL |
+| --- | ---: | ---: |
+| Workspace with all features | 594 | 575 |
+| Console | 128 | 127 |
+| Driver checks | 1 | 10 |
+| Total | 723 | 712 |
+
+The initial pointer test looked for **Automatic** without the shortcut included in the accessible name.
+The revised test checks the full platform label.
+Each total counts the corrected case once and includes the remaining checks after resuming the run.
+The [console tests](../apps/scanna/tests/commands/ocr_languages.rs) cover language discovery, collision refusal and the Windows package requirement.
+The Windows check of the portable reader verified that an unsuccessful strict export left no PDF.
+
+### Windows recognition with package identity
+
+The [Windows packaging API](https://learn.microsoft.com/en-us/windows/win32/api/appxpackaging/nf-appxpackaging-iappxfactory-createpackagewriter) created an unsigned console package.
+The Windows SDK extracted it and validated a test copy with a unique package name and console alias.
+A single temporary development registration ran the console on a private desktop.
+The registration script removed that package in its cleanup block.
+The subsequent query returned zero registrations for the test identity and no remaining alias.
+No certificate or system setting changed.
+
+The [Windows language query](../crates/scanna/src/document/ocr/windows.rs) returned `en-US` and `fr-FR`.
+The strict system reader exported one searchable PDF for each synthetic page.
+MuPDF recovered the five English words and the six French words in order.
+Each word overlapped the corresponding rectangle in the JSON reading.
+An explicit request for the missing `ja-JP` reader reported the tag and the language query.
+The portable console reported `package_required`.
+This establishes packaged console recognition on this host.
+Signed installation and the registered desktop remain unverified.
+
+### Reader menu and language selection
+
+The [native scenario](../apps/scanna/examples/verify_desktop/recognition.rs) used a light 880 × 580 parent at 100% and a dark 1220 × 780 parent at 150%.
+The profile window opened within half a physical pixel of the parent center.
+The first run showed that Escape could close the entire window while a list was open.
+The [shortcut guard](../apps/scanna/src/desktop/layout/mod.rs) now checks the viewport's open list before the drawing pass reaches its controls.
+The next run closed the list first and kept the profile window available.
+The final captures show six complete choices and four shortcut labels above the footer.
+The lowest sampled shortcut contrast was 6.52 to 1 in the light theme and 5.74 to 1 in the dark theme.
+The vertical centers of the reader and language text differed from their respective labels by at most 0.34 logical points.
+
+The [interaction checks](../apps/scanna/src/desktop/layout/tools/profiles/tests.rs) selected French from a simulated system catalog and restored the default.
+They also checked a manual language entry and the fallback message for a portable Windows profile.
+The profile window remained independent throughout the scripted keyboard sequence.
+Spoken screen reader output remains unverified.
+
+### Windows and Linux distributions
+
+The SDK extracted the final unsigned MSIX with both executables.
+All 1,304 SHA-256 blocks matched the eleven entries in its block map.
+All seven portable files matched the corresponding files in the Windows ZIP.
+The two application entries keep the console alias separate from the desktop entry.
+The release archive itself was never registered.
+
+All three archives passed decompression and SHA-256 checks.
+The Windows and Linux ZIP archives contained matching executable digests, the manual, the MIT license and both notices.
+Both executables in each ZIP ran headless and reported the expected system reader status.
+Each produced an 874 × 820 image for each of two simulated duplex faces and a 1245 × 125 host PNG.
+MuPDF on Windows and Poppler on Ubuntu found the same four printed lines on each 419.52 × 393.60 point PDF page.
+The local workflow check passed without starting a hosted job.
+The dependency check found 48 current stable direct libraries.
+The selected `rustls-rustcrypto` version was the available `0.1.0-pre.0` prerelease.
+The direct Windows dependency uses `quick-xml` 0.42.0.
+The dependency of `wayland-scanner` remains on the compatible 0.41.0 release.
 
 ## Local verification for 0.2.38
 
@@ -1174,7 +1250,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [ScanPro orientation](https://github.com/mica-alex/ScanPro#scanpro) | Combine portrait and landscape pages and respect manual corrections during automatic orientation | [Mixed orientation checks](#manual-turns-on-mixed-pages) cover rotation, crop order, accessible captions and independent checks of searchable PDF output. |
 | [ScanPro output](https://github.com/mica-alex/ScanPro#scanpro) | Direct and automatic filing, filename preview, formatted dates, group limits and extra formats | [Workflow tests](../crates/scanna/tests/workflow.rs) check traversal, collisions, grouping, date extraction and preview accuracy. [Command tests](../apps/scanna/tests/commands.rs) verify refusal to overwrite before acquisition. |
 | [ScanPro PDF](https://github.com/mica-alex/ScanPro#scanpro) | Searchable PDF and original JPEG reuse for eligible unedited pages | [JPEG tests](../crates/scanna/tests/jpeg.rs) verify byte identity and cropped image replacement. |
-| [ScanPro integrations](https://github.com/mica-alex/ScanPro#scanpro) | Bundled recognition, Windows OCR, Apple Vision and deterministic document naming | Automatic fallback passed on unpackaged Windows. Native Apple Vision read the sample on macOS. Packaged Windows recognition still needs verification. The macOS SANE path needs hardware validation. |
+| [ScanPro integrations](https://github.com/mica-alex/ScanPro#scanpro) | Bundled recognition, Windows OCR, Apple Vision and deterministic document naming | Automatic fallback passed on unpackaged Windows. Native Apple Vision read the sample on macOS. [Windows recognition with package identity](#windows-recognition-with-package-identity) passed on two synthetic pages using the console. The macOS SANE path needs hardware validation. |
 | [ScanPro post-save action](https://github.com/mica-alex/ScanPro#scanpro) | Optional trusted program after each committed file | [Workflow tests](../crates/scanna/tests/workflow.rs) check successful execution, the single filename argument and recovery after a failed program. |
 | [ScanPro naming](https://github.com/mica-alex/ScanPro#scanpro) | Per-group text, rendered image or both through a loopback service | [Protocol tests](../crates/scanna/tests/models.rs) cover Ollama and LM Studio listing and loading, compatible chat, filtering, redirect rejection and filename isolation. A local Ollama model produced the same name for all three input modes. The compatible route passed against the local Ollama server. LM Studio still needs a live check. |
 | [Open Scanline sources](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | WIA on Windows, Image Capture on macOS and SANE on all three systems | [Backend tests](../crates/scanna/src/scanner/mod.rs) check distinct device IDs and discovery after one driver fails. Linux exercised [one-pass and three-pass color](#sane-color-transfers). Windows exercised SANE initialization and enumeration. |
