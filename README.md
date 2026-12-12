@@ -195,6 +195,28 @@ An export window keeps a snapshot of the pages that were selected when it opened
 A grouped thumbnail reserves its second line for the page name.
 Hover over a shortened title or thumbnail to read the full text.
 
+### Select fronts or backs
+
+Open **Edit > Select pages** and choose **Fronts** or **Backs**.
+Leave the numbers empty to check the whole document or type the range to check.
+Review the count and page numbers before confirming.
+A range with no matching sides leaves the previous marks intact.
+
+Scanna records each side as it arrives from a duplex feeder.
+Moving a page, making several crops, replacing a scan or deleting a blank back preserves the other sides.
+When a range contains recorded sides, the filter skips pages without a side.
+For example, the six pages left after filtering the mixed sample have backs on pages 3 and 6.
+
+For a stack without this information, list both sides of each sheet in front-first order.
+**Pair and select** records the sides in that range and marks the requested ones.
+Press `Ctrl+Z` to undo pairing.
+Use **All** with a list of numbers to mark pages without recording sides.
+
+Save as TIFF to retain side information for another session.
+Scanna uses the TIFF page name for this purpose.
+Older files and files rewritten by software that discards page names may have no side information.
+For a stack with missing pages and no recorded sides, mark individual page numbers after checking the originals.
+
 ### Turn upside-down backs
 
 Choose a duplex feeder and select **Turn backs** when every second side arrives upside down.
@@ -207,11 +229,11 @@ Scanna turns each completed back by 180 degrees before framing, blank removal an
 A blank front still counts when matching the pair.
 Live strips show the image as it arrives from the scanner.
 
-For an existing document, mark the pages of a front-first stack and choose **Page > Turn selected backs 180°**.
+For an existing document, mark pages and choose **Page > Turn selected backs 180°**.
 Use `Ctrl+A` for the whole stack or `Ctrl+J` for one group.
-Scanna pairs marked pages in document order and leaves the rest in place.
-For example, marking pages 2, 4 and 5 turns only page 4.
-The last front has no partner.
+Scanna turns the recorded backs, even when only one back is marked.
+If none of the marked pages have a recorded side, Scanna pairs them in document order.
+In that case, marking pages 2, 4 and 5 turns only page 4.
 Press `Ctrl+Z` once to undo the whole edit.
 
 ### Skip blank backs
@@ -235,11 +257,10 @@ Undo changes the open document and leaves saved files alone.
 
 ### Review blank backs
 
-Use **Tools > Select blank backs** on a front-first document before removing any pages.
+Use **Tools > Select blank backs** to review the recorded backs in the document.
 For a stack within the document, mark its pages or select its group first.
-Scanna checks every second marked page in document order.
-With no marks it checks pages 2, 4, 6 and so on.
-An unmatched last front stays in place.
+If the range has no recorded sides, Scanna checks every second page of the range.
+Use [Pair and select](#select-fronts-or-backs) before editing a complete unmarked stack to preserve its pairing.
 
 Check the highlighted pages before pressing Delete.
 If Scanna finds no matches, it leaves the previous selection unchanged.
@@ -377,7 +398,9 @@ The previous **Page** mnemonics for these tools still work.
 | `Ctrl+Enter` | Finish a series. |
 | `F5` | Refresh devices. |
 | `Ctrl+A` | Select all pages. |
-| `Ctrl+Shift+A` | Select pages by number, also available through `Alt+E` then `P`. |
+| `Ctrl+Shift+A` | Select pages by number or side, also available through `Alt+E` then `P`. |
+| `Alt+A`, `Alt+F`, `Alt+B` in Select pages | Choose all sides, fronts or backs. |
+| Arrow keys on a side choice | Change sides without moving the caret in the page field. |
 | `Shift+Left`, `Shift+Right` | Adjust the range endpoint, also available through `Alt+E` then `B` or `F`. |
 | `Ctrl+J` or `Alt+E`, then `S` | Find and select a group. |
 | `Alt+E`, then `N` | Ungroup the selection. |
@@ -389,7 +412,7 @@ The previous **Page** mnemonics for these tools still work.
 | `Ctrl+Z` | Undo. |
 | `Ctrl+Shift+Z` | Redo. |
 | `Ctrl+R` | Rotate right. |
-| `Ctrl+U` or `Alt+P`, then `K` | Turn every second marked page by 180 degrees. |
+| `Ctrl+U` or `Alt+P`, then `K` | Turn marked backs by 180 degrees. |
 | `Ctrl+Shift+R` | Rotate left. |
 | `Ctrl+Shift+B` or `Alt+P`, then `B` | Frame a book spread on the current page or scanner bed. |
 | `Alt+P`, then `N` | Select the next numbered area. |
@@ -526,6 +549,23 @@ If a later page is unreadable or cannot fit the requested physical scan area, Sc
 The console [recovers those pages](#failed-scan-exports) and returns an error.
 Saved profiles store the local file URL, including its path.
 
+### Select a side from the command line
+
+Use `--select-side front` or `--select-side back` with `convert` or `read`.
+Use `--select-pages LIST` to restrict the range first.
+Scanna uses the recorded sides in that range and ignores unrelated inserts.
+If the range has no recorded sides, it pairs the listed pages in document order, starting with a front.
+A request with no matching pages fails before writing the destination.
+
+| Command | Result |
+| --- | --- |
+| `scanna scan --device sample --source duplex-mixed --skip-blank-backs -o stack.tiff` | Keep all four fronts and two printed backs. |
+| `scanna convert stack.tiff --select-side front -o fronts.pdf` | Save pages 1, 2, 4 and 5, including both blank fronts. |
+| `scanna read stack.tiff --select-pages 2-5 --select-side back --json` | Recognize the back on page 3. |
+
+Set `SCANNA_SELECT_SIDE` for conversion or `SCANNA_READ_SELECT_SIDE` for recognition.
+Both accept `front` and `back`.
+
 ### Correct duplex orientation
 
 Use `--rotate-backs` with a duplex feeder in `scan` or `plugin`.
@@ -534,8 +574,9 @@ The scanner applies `--scan-area` first.
 Each new batch starts with a front.
 When inserting scans into a document, only the new backs turn.
 
-With `convert` and `read`, the same option turns input pages 2, 4, 6 and so on across all files.
-For a stack within a larger document, use `--rotate-selected-backs LIST` instead.
+With `convert` and `read`, the same option turns recorded backs.
+Without recorded sides it turns input pages 2, 4, 6 and so on across all files.
+To override the pairing for this turn only, use `--rotate-selected-backs LIST`.
 List both faces of each sheet, starting with a front.
 The numbers refer to the original input before selection, moves or software crops.
 Use `--select-pages` separately to restrict output.
@@ -563,16 +604,18 @@ To retain blank fronts, disable any saved all-page filter with `--skip-blank=fal
 For a host application, set `SCANNA_PLUGIN_SKIP_BLANK=false` to override the profile for one call.
 Scanna rejects conflicting filters before starting the scan.
 
-With `convert` or `read`, specify either the whole stack or selected pairs.
-Use `--skip-selected-blank-backs LIST` to include both faces of each pair in the list.
+With `convert` or `read`, check the whole stack or restrict the check with `--skip-selected-blank-backs LIST`.
+Scanna uses recorded sides when available.
+For an unmarked stack, include both faces in the list, starting with a front.
+Filtering records this pairing before removing pages, so the next pass on the resulting TIFF preserves the fronts.
 The numbers start at 1 across all input files, before selection, moves or software crops.
 If only skipped backs remain in the output selection, the command fails without changing the destination.
 
 | Command | Result |
 | --- | --- |
 | `scanna scan --device sample --source duplex-mixed --skip-blank-backs --progress -o kept.pdf` | Report eight sides and save sides 1, 3, 4, 5, 7 and 8. |
-| `scanna convert input.tiff --skip-selected-blank-backs 2-5 -o kept.tiff` | Check pages 3 and 5 while keeping the cover. |
-| `scanna read input.tiff --skip-blank-backs --select-pages 2-4 --json` | Check backs 2 and 4 and always read front 3. |
+| `scanna convert input.tiff --skip-selected-blank-backs 2-5 -o kept.tiff` | Check pages 3 and 5 of an unmarked stack while keeping the cover. |
+| `scanna read input.tiff --skip-blank-backs --select-pages 2-4 --json` | Check backs 2 and 4 of an unmarked stack and keep front 3. |
 
 | Command | Whole stack | Selected pairs |
 | --- | --- | --- |
@@ -1356,6 +1399,12 @@ The page callback and recovery report share the corrected orientation.
 For an uncorrected import, call `DuplexBack::Rotate180.apply(&mut pages)` once before processing.
 Use `PageSelection::rotate_backs` for a subset of a slice or `Document::rotate_backs` for an editing session.
 Both validate the entire list before turning any page.
+Use `PageSelection::rotate_paired_backs` for an explicitly front-first list that overrides the recorded sides for one edit.
+
+Read [`Page::sheet_side`](crates/scanna/src/document/page.rs) to distinguish `SheetSide::Front`, `SheetSide::Back` and unknown sides.
+Call `PageSelection::record_sides` or `Document::record_sides` before editing a known front-first import.
+Use `PageSelection::side_indices` for zero-based positions or `PageSelection::for_side` for a new selection.
+A valid range without a match returns `Ok(None)` from `for_side`.
 
 Call [`Acquisition::skip_blank_backs`](crates/scanna/src/scanner/acquisition/report.rs) once per duplex transfer before framing.
 It returns the number of skipped sides and leaves incomplete transfers intact.
