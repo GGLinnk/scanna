@@ -1,9 +1,14 @@
+mod defaults;
 mod icon;
+mod spacing;
+mod typography;
+use defaults::*;
+pub(super) use defaults::{CONTROL_HEIGHT, FIELD_HEIGHT, PADDING, SECTION_SPACE};
 pub(super) use icon::Icon;
+pub(super) use spacing::{action_row, separate_sections, separate_tools};
+pub(super) use typography::emphasis;
 
-use eframe::egui::{
-    self, Color32, CornerRadius, FontFamily, FontId, Margin, RichText, Stroke, TextStyle,
-};
+use eframe::egui::{self, Color32, CornerRadius, Margin, RichText, Stroke};
 
 pub(super) struct Palette {
     pub title: Color32,
@@ -11,6 +16,7 @@ pub(super) struct Palette {
     pub panel: Color32,
     pub surface: Color32,
     pub border: Color32,
+    pub divider: Color32,
     pub text: Color32,
     pub muted: Color32,
     pub accent: Color32,
@@ -19,34 +25,6 @@ pub(super) struct Palette {
     pub success: Color32,
 }
 
-const DARK: Palette = Palette {
-    title: Color32::from_rgb(18, 25, 37),
-    background: Color32::from_rgb(19, 27, 40),
-    panel: Color32::from_rgb(27, 37, 52),
-    surface: Color32::from_rgb(39, 53, 72),
-    border: Color32::from_rgb(56, 73, 94),
-    text: Color32::from_rgb(232, 239, 249),
-    muted: Color32::from_rgb(166, 185, 205),
-    accent: Color32::from_rgb(132, 201, 255),
-    accent_ink: Color32::from_rgb(9, 38, 67),
-    error: Color32::from_rgb(255, 171, 159),
-    success: Color32::from_rgb(142, 223, 185),
-};
-
-const LIGHT: Palette = Palette {
-    title: Color32::from_rgb(245, 248, 253),
-    background: Color32::from_rgb(229, 236, 245),
-    panel: Color32::from_rgb(255, 255, 255),
-    surface: Color32::from_rgb(233, 239, 247),
-    border: Color32::from_rgb(177, 193, 212),
-    text: Color32::from_rgb(21, 33, 50),
-    muted: Color32::from_rgb(67, 87, 111),
-    accent: Color32::from_rgb(14, 89, 161),
-    accent_ink: Color32::from_rgb(255, 255, 255),
-    error: Color32::from_rgb(172, 37, 32),
-    success: Color32::from_rgb(9, 107, 70),
-};
-
 pub(super) fn palette(ctx: &egui::Context) -> &'static Palette {
     match ctx.theme() {
         egui::Theme::Light => &LIGHT,
@@ -54,36 +32,36 @@ pub(super) fn palette(ctx: &egui::Context) -> &'static Palette {
     }
 }
 
-pub(super) const PADDING: i8 = 16;
-pub(super) const CONTROL_HEIGHT: f32 = 34.0;
-const RADIUS: u8 = 5;
-
 pub(super) fn configure(ctx: &egui::Context) {
+    typography::install(ctx);
     for (theme, colors) in [(egui::Theme::Light, &LIGHT), (egui::Theme::Dark, &DARK)] {
         ctx.style_mut_of(theme, |style| {
             let visuals = &mut style.visuals;
             visuals.weak_text_color = Some(colors.muted);
             visuals.panel_fill = colors.background;
+            visuals.widgets.noninteractive.bg_stroke = Stroke::new(LINE_WEIGHT, colors.divider);
+            visuals.widgets.inactive.fg_stroke.color = colors.text;
+            visuals.widgets.noninteractive.fg_stroke.color = colors.text;
             visuals.window_fill = colors.panel;
             visuals.extreme_bg_color = colors.background;
             visuals.faint_bg_color = colors.surface;
             visuals.override_text_color = Some(colors.text);
             visuals.selection.bg_fill = if visuals.dark_mode {
-                Color32::from_rgb(44, 73, 107)
+                SELECTED_DARK
             } else {
-                Color32::from_rgb(205, 228, 251)
+                SELECTED_LIGHT
             };
-            visuals.selection.stroke = Stroke::new(1.0, colors.accent);
+            visuals.selection.stroke = Stroke::new(LINE_WEIGHT, colors.accent);
             visuals.widgets.inactive.weak_bg_fill = colors.surface;
             visuals.widgets.inactive.bg_fill = colors.surface;
-            visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, colors.border);
+            visuals.widgets.inactive.bg_stroke = Stroke::new(LINE_WEIGHT, colors.border);
             visuals.widgets.hovered.weak_bg_fill = if visuals.dark_mode {
-                Color32::from_rgb(49, 68, 91)
+                HOVER_DARK
             } else {
-                Color32::from_rgb(216, 232, 248)
+                HOVER_LIGHT
             };
             visuals.widgets.hovered.bg_fill = visuals.widgets.hovered.weak_bg_fill;
-            visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, colors.accent);
+            visuals.widgets.hovered.bg_stroke = Stroke::new(LINE_WEIGHT, colors.accent);
             visuals.widgets.active.bg_fill = visuals.selection.bg_fill;
             visuals.widgets.active.weak_bg_fill = visuals.selection.bg_fill;
             for widget in [
@@ -93,19 +71,17 @@ pub(super) fn configure(ctx: &egui::Context) {
             ] {
                 widget.corner_radius = CornerRadius::same(RADIUS);
             }
-            style.spacing.interact_size.y = 28.0;
-            style.spacing.item_spacing = egui::vec2(8.0, 6.0);
-            style.spacing.button_padding = egui::vec2(8.0, 4.0);
-            for (role, size) in [
-                (TextStyle::Small, 12.0),
-                (TextStyle::Body, 14.0),
-                (TextStyle::Button, 14.0),
-                (TextStyle::Heading, 18.0),
-            ] {
-                style
-                    .text_styles
-                    .insert(role, FontId::new(size, FontFamily::Proportional));
-            }
+            style.spacing.interact_size.y = FIELD_HEIGHT;
+            style.spacing.item_spacing = egui::vec2(SECTION_SPACE, ITEM_SPACE);
+            style.spacing.button_padding = egui::vec2(SECTION_SPACE, ACTION_PADDING);
+            style.spacing.scroll = egui::style::ScrollStyle {
+                foreground_color: true,
+                floating_width: ACTION_PADDING,
+                dormant_background_opacity: 0.,
+                dormant_handle_opacity: SCROLL_REST_OPACITY,
+                ..egui::style::ScrollStyle::thin()
+            };
+            typography::configure(style);
         });
     }
 }
@@ -121,6 +97,23 @@ pub(super) fn bar(ctx: &egui::Context, vertical_margin: i8) -> egui::Frame {
     panel(ctx).inner_margin(Margin::symmetric(PADDING, vertical_margin))
 }
 
+pub(super) fn label_width(ui: &egui::Ui, label: &str) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    ui.painter()
+        .layout_no_wrap(label.to_owned(), font, Color32::WHITE)
+        .size()
+        .x
+        .ceil()
+}
+
+pub(super) fn button_width(ui: &egui::Ui, label: &str) -> f32 {
+    label_width(ui, label) + ui.spacing().button_padding.x * 2. + ui.spacing().item_spacing.x
+}
+
+pub(super) fn field(value: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
+    egui::TextEdit::singleline(value).align(egui::Align2::LEFT_CENTER)
+}
+
 pub(super) fn quiet(label: &str) -> egui::Button<'_> {
     egui::Button::new(label).frame_when_inactive(false)
 }
@@ -131,7 +124,7 @@ pub(super) fn button(label: &str) -> egui::Button<'_> {
 
 pub(super) fn primary(ui: &egui::Ui, label: &str) -> egui::Button<'static> {
     let colors = palette(ui.ctx());
-    let text = RichText::new(label).strong().color(colors.accent_ink);
+    let text = emphasis(label).color(colors.accent_ink);
     let button = match label {
         "Scan" => egui::Button::new((Icon::Scan.atom(), text)),
         "Export" => egui::Button::new((Icon::Save.atom(), text)),
@@ -139,7 +132,7 @@ pub(super) fn primary(ui: &egui::Ui, label: &str) -> egui::Button<'static> {
     };
     button
         .fill(colors.accent)
-        .stroke(Stroke::new(1.0, colors.accent))
+        .stroke(Stroke::new(LINE_WEIGHT, colors.accent))
         .corner_radius(RADIUS)
         .min_size(egui::vec2(0.0, CONTROL_HEIGHT))
 }
@@ -160,7 +153,7 @@ pub(super) fn tab(ui: &mut egui::Ui, active: bool, label: &str) -> egui::Respons
         ui.painter().hline(
             tab.rect.x_range(),
             tab.rect.bottom(),
-            Stroke::new(2., colors.accent),
+            Stroke::new(INDICATOR_WEIGHT, colors.accent),
         );
     }
     tab
@@ -183,4 +176,48 @@ pub(super) fn color_image(image: &image::RgbaImage) -> egui::ColorImage {
         [image.width() as usize, image.height() as usize],
         image.as_raw(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eframe::egui::Rgba;
+
+    fn contrast(foreground: Color32, background: Color32) -> f32 {
+        let luminance = |color| {
+            let linear = Rgba::from(color);
+            0.2126 * linear.r() + 0.7152 * linear.g() + 0.0722 * linear.b()
+        };
+        let text = luminance(foreground);
+        let surface = luminance(background);
+        (text.max(surface) + 0.05) / (text.min(surface) + 0.05)
+    }
+
+    #[test]
+    fn enabled_text_meets_normal_size_contrast_in_both_appearances() {
+        for palette in [DARK, LIGHT] {
+            for surface in [
+                palette.panel,
+                palette.title,
+                palette.background,
+                palette.surface,
+            ] {
+                assert!(contrast(palette.border, surface) >= 3.0);
+                for ink in [
+                    palette.text,
+                    palette.muted,
+                    palette.accent,
+                    palette.error,
+                    palette.success,
+                ] {
+                    let ratio = contrast(ink, surface);
+                    assert!(
+                        ratio >= 4.5,
+                        "{ink:?} on {surface:?} has {ratio:.2} contrast"
+                    );
+                }
+            }
+            assert!(contrast(palette.accent_ink, palette.accent) >= 4.5);
+        }
+    }
 }
