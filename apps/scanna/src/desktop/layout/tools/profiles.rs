@@ -51,7 +51,8 @@ pub(super) fn show(w: &mut Workspace, ui: &mut egui::Ui) {
             }
         });
         theme::separate_sections(ui);
-        let height = (ui.available_height() - 34.).max(60.);
+        let height = (ui.available_height() - theme::FIELD_HEIGHT - theme::SECTION_SPACE)
+            .max(theme::FIELD_HEIGHT);
         ui.add_enabled_ui(editable, |ui| {
             egui::ScrollArea::vertical()
                 .id_salt(w.preferences.section)
@@ -76,8 +77,28 @@ pub(super) fn show(w: &mut Workspace, ui: &mut egui::Ui) {
         } else {
             &w.preferences.message
         };
-        ui.add(egui::Label::new(theme::muted(status)).truncate())
-            .on_hover_text(status);
+        let (undo, reload) = ui
+            .horizontal(|ui| {
+                let mut undo = false;
+                let mut reload = false;
+                if editable && w.preferences.stale {
+                    reload = ui.link("Reload list").clicked();
+                } else if editable && let Some(name) = w.preferences.deleted_name() {
+                    undo = ui
+                        .link("Undo deletion")
+                        .on_hover_text(format!("Restore profile “{name}”"))
+                        .clicked();
+                }
+                ui.add(egui::Label::new(theme::muted(status)).truncate())
+                    .on_hover_text(status);
+                (undo, reload)
+            })
+            .inner;
+        if reload {
+            w.preferences.refresh_list();
+        } else if undo {
+            w.undo_profile_deletion();
+        }
     });
     if close {
         w.preferences.visible = false;
@@ -125,14 +146,7 @@ fn profile_name(w: &mut Workspace, ui: &mut egui::Ui) {
             w.save_profile();
         }
         if exists && !w.preferences.read_only && ui.add(theme::quiet("Delete")).clicked() {
-            let mut store = w.preferences.store.clone();
-            store.profiles.remove(&name);
-            if store.active.as_ref() == Some(&name) {
-                store.active = None;
-            }
-            if w.persist(store) {
-                w.preferences.name.clear();
-            }
+            w.delete_profile(&name);
         }
     });
 }

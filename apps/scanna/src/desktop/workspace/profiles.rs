@@ -1,3 +1,5 @@
+mod removal;
+
 use eframe::egui;
 use scanna::{ProfileStore, ScanProfile, Scanner, ScannerError};
 
@@ -21,6 +23,8 @@ pub(in crate::desktop) struct Preferences {
     pub visible: bool,
     pub pending: Option<ScanProfile>,
     pub read_only: bool,
+    pub stale: bool,
+    removed: Option<Box<removal::RemovedProfile>>,
     pub message: String,
     pub section: ProfileSection,
     pub maintenance: Option<(String, Vec<scanna::Maintenance>)>,
@@ -28,6 +32,27 @@ pub(in crate::desktop) struct Preferences {
 }
 
 impl Preferences {
+    fn accept(&mut self, store: ProfileStore) {
+        if self
+            .deleted_name()
+            .is_some_and(|name| store.profiles.contains_key(name))
+        {
+            self.removed = None;
+        }
+        self.store = store;
+        self.stale = false;
+    }
+
+    pub(in crate::desktop) fn refresh_list(&mut self) {
+        match self.path().and_then(|path| ProfileStore::load(&path)) {
+            Ok(store) => {
+                self.accept(store);
+                self.message = "Profile list reloaded. Current settings kept.".into();
+            }
+            Err(error) => self.message = super::status::describe_error(&error),
+        }
+    }
+
     fn path(&self) -> Result<std::path::PathBuf, scanna::ProfileError> {
         self.config.clone().map_or_else(ProfileStore::path, Ok)
     }
@@ -65,13 +90,18 @@ impl Workspace {
         if self.preferences.read_only {
             return false;
         }
-        match self.preferences.path().and_then(|path| store.save(&path)) {
+        match self
+            .preferences
+            .path()
+            .and_then(|path| store.save_if_unchanged(&path, &self.preferences.store))
+        {
             Ok(()) => {
-                self.preferences.store = store;
+                self.preferences.accept(store);
                 self.preferences.message = "Saved locally.".into();
                 true
             }
             Err(error) => {
+                self.preferences.stale |= matches!(error, scanna::ProfileError::Changed);
                 self.preferences.message = super::status::describe_error(&error);
                 false
             }
