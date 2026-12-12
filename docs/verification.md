@@ -75,9 +75,9 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.19 local runner passed 352 workspace tests on Windows and 339 on Ubuntu under WSL.
-The console configuration passed 68 checks on each host.
-The Windows console also passed all 58 command tests in an unoptimized build.
+The 0.2.20 local runner passed 360 workspace tests on Windows and 347 on Ubuntu under WSL.
+The console configuration passed 70 checks on each host.
+The Windows console also passed all 60 command tests in an unoptimized build.
 The debug build previously exhausted the Windows stack on startup.
 The parser now handles scanning, conversion, reading and model analysis in separate argument types.
 The Windows run also passed the SANE library check.
@@ -86,7 +86,7 @@ Windows and X11 each measured 52 identical window centers and reopened six five-
 Each host also reopened two pairs of encrypted group PDFs.
 With X11 at 150 percent scale, each axis of all 52 comparisons differed by at most half a physical pixel.
 The scaled workspace frames measured 1830 by 1170 and 1320 by 870 pixels.
-A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 98 application frames and reopened the same ten documents.
+A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 104 application frames and reopened the same ten documents.
 The Wayland backend provided no window positions for the 52 comparisons.
 The compositor controls placement on that backend.
 The local macOS ARM64 check was a cross-target Clippy pass.
@@ -417,7 +417,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 
 | Reference | Scanna behavior | Verification or gap |
 | --- | --- | --- |
-| [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) cover order and polling. [Interruption checks](#interrupted-scan-feedback) verify the last received regions. |
+| [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) cover order and polling. [Duplex groups](#duplex-groups) verify face order after blank removal. [Interruption checks](#interrupted-scan-feedback) verify the last received regions. |
 | [ScanPro editing](https://github.com/mica-alex/ScanPro#scanpro) | Insert, rescan, rotate, group, rearrange, remove, undo and redo | [Scan placement](#scan-insertion-and-replacement), [selection moves](#moving-pages) and the desktop scenario exercise edits and retained pages. |
 | [ScanPro output](https://github.com/mica-alex/ScanPro#scanpro) | Direct and automatic filing, filename preview, formatted dates, group limits and extra formats | [Workflow tests](../crates/scanna/tests/workflow.rs) check traversal, collisions, grouping, date extraction and preview accuracy. [Command tests](../apps/scanna/tests/commands.rs) verify refusal to overwrite before acquisition. |
 | [ScanPro PDF](https://github.com/mica-alex/ScanPro#scanpro) | Searchable PDF and original JPEG reuse for eligible unedited pages | [JPEG tests](../crates/scanna/tests/jpeg.rs) verify byte identity and cropped image replacement. |
@@ -605,16 +605,42 @@ The [host test](../apps/scanna/tests/commands.rs) verifies a recoverable error w
 This build has no virtual test backend.
 Image transfer on Windows still needs a compatible device.
 
+## Duplex groups
+
+The [group test](../apps/scanna/tests/commands/group_selection.rs) takes two regions from each face of two simulated sheets at 150 dpi.
+The right-hand region contains only white pixels.
+After blank removal, the test assigns `Front,Back,Front,Back` and reopens the two TIFFs.
+It checks each 660 by 820 pixel image against four possible positions of the blue sheet markers.
+
+The extracted Windows and Linux executables repeated the scan with password-protected PDF output.
+MuPDF and Poppler both rejected a wrong password and decoded the four images with the supplied password.
+The front file held faces 1 and 3.
+The back file held faces 2 and 4.
+Both readers reported the same dimensions and marker order as the TIFF test.
+This verifies document processing after the source supplies face order.
+Physical feeder order still requires the device tests.
+
 ## Print submission
 
 The [Linux print test](../apps/scanna/tests/cups.rs) starts a separate [CUPS scheduler](https://openprinting.github.io/cups/doc/man-cupsd.html) on a private Unix socket.
 The test requires the client to confirm that socket before it creates a stopped queue.
 The test temporarily refuses new jobs and checks that Scanna reports rejection before reading a missing scan source.
 The scheduler must still have no jobs.
+The private queue stays empty after a failed second crop, an interrupted series and a queue rejection between sheets.
+Scanna reported one, two and four recovered pages respectively.
+The first job requested three copies, but its recovery PDF held only one completed 300 by 500 pixel view.
+The canceled command returned status 130.
+Each recovery directory was private to its owner.
+The [library test](../crates/scanna/tests/scan_recovery.rs) verifies two distinct recovery paths, unchanged bytes in the first file and page order in both.
+The [CLI test](../apps/scanna/tests/commands/recovery.rs) verifies that an invalid series command skips the configured program and leaves the expected encrypted single or grouped files.
+
 It then accepts jobs on the stopped queue without running a printer backend.
 On Ubuntu the test reopened the two-page spool PDF and verified two copies, landscape orientation and fit scaling in the job attributes.
 An out-of-range page leaves the queue unchanged.
 Requesting page 2 twice from the same two-page TIFF produces one page in the second spool file.
+The third job selects `Travel, Lyon` and skips blank pages.
+The spool PDF contains only the first and fourth images, 120 and 108 pixels wide, in that order.
+The test excludes the third image from `travel, lyon`, checks that a missing or blank-only choice produces no job and compares the source TIFF byte for byte.
 The [CUPS destination options](https://openprinting.github.io/cups/doc/cupspm.html) and [IPP queue acceptance](https://www.rfc-editor.org/rfc/rfc8011.html#section-5.4.23) distinguish a stopped queue from a refusal.
 
 Windows uses the [printer information record](https://learn.microsoft.com/en-us/windows/win32/printdocs/printer-info-2) and the [work-offline attribute](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-printer).
@@ -622,6 +648,21 @@ A USB queue with normal status and offline mode set appeared as **Offline mode**
 Its name stayed unchanged in the plain printer list.
 The [selection tests](../apps/scanna/src/desktop/workspace/peripherals/print_panel.rs) preserve the requested destination when a queue disappears or the default changes.
 The [print window tests](../apps/scanna/src/desktop/layout/peripherals/print/tests.rs) check both window sizes, two themes and four scales.
+The [GNOME printing guide](https://help.gnome.org/gnome-help/printing-select.html) describes lists of page numbers and inclusive ranges.
+The range field keeps its [label and validation message](https://fluent2.microsoft.design/components/web/react/core/field/usage) visible beside the input.
+The [group list](https://fluent2.microsoft.design/components/web/react/core/dropdown/usage) shows a single choice with a separate label.
+The test checks the centers of the range controls, field text, orientation, copies and footer within one logical pixel.
+It also uses successive arrow presses after `Alt+G` to distinguish `Café` from `CAFÉ` while keeping the main selection intact.
+The native script checks `Alt+R` on a five-page document.
+Entering `1, 6` gives zero printable pages and keeps the error next to the field.
+Replacing it with `5, 1, 3-5` gives four distinct pages.
+Switching to the Book group gives two.
+The script closes the window with Escape before submitting anything.
+
+The two themes on Windows, X11, X11 at 150 percent and Wayland yielded eight range frames and eight group frames.
+The first capital in the field label and the first digit or capital in the field had matching vertical ink centers in all 16 frames.
+The strongest error text pixels measured 6.91 to 6.94 against the light background and 8.51 against the dark background.
+These ratios use the [relative luminance formula](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) and exclude the partially blended glyph edges.
 These checks cover Windows discovery and CUPS submission.
 They leave physical output and Windows job submission for separate verification.
 
