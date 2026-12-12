@@ -1,4 +1,4 @@
-use crate::desktop::{Workspace, theme};
+use crate::desktop::{Workspace, theme, workspace::Status};
 use eframe::egui;
 use scanna::{ScanSeries, scanner::color_label};
 
@@ -67,22 +67,9 @@ pub(super) fn progress(workspace: &mut Workspace, ui: &mut egui::Ui, active: boo
     let Some(series) = workspace.series() else {
         return;
     };
-    let feeder = series.batches().is_some();
-    let scans = series.captures();
-    let pages = series.completed();
-    let unit = match (feeder, scans == 1 && series.capture_limit().is_none()) {
-        (true, true) => "batch",
-        (true, false) => "batches",
-        (false, true) => "scan",
-        (false, false) => "scans",
-    };
-    let progress = match series.capture_limit() {
-        Some(limit) => format!("{scans} of {limit}"),
-        None => scans.to_string(),
-    };
-    let noun = if pages == 1 { "page" } else { "pages" };
-    ui.label(theme::emphasis(format!(
-        "{progress} {unit}  ·  {pages} {noun}"
+    ui.label(theme::emphasis(Status::series_progress(
+        series,
+        series.capture_limit(),
     )));
     if let Some(remaining) = workspace.scanner.countdown() {
         let paused = workspace.scanner.timer_paused();

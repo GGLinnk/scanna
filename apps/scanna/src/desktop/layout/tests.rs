@@ -371,7 +371,7 @@ fn a_compact_series_keeps_pause_resume_and_both_scan_actions_visible() {
         for (action, paused) in [("Pause", true), ("Resume", false)] {
             let controls = render(&mut workspace, &ctx, vec![]);
             for label in [
-                "1 of 5 scans  ·  1 page",
+                "1 of 5 scans  ·  1 page kept",
                 "Sample scanner",
                 "Flatbed",
                 "Series settings",
