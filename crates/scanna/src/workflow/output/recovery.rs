@@ -38,7 +38,7 @@ impl ScanProfile {
         if let Some(file) = file {
             let path = file.with_extension(format.extension());
             let mut numbers = 1..=usize::MAX;
-            return pages
+            return Page::for_output(pages)
                 .chunks(chunk_size(format, 0))
                 .map(|part| format.write_next(part, &path, &encoding, password, &mut numbers))
                 .collect();

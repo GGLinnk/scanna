@@ -60,7 +60,7 @@ impl OutputPlan {
     pub fn stem(&self, pages: &[Page], title: &str, counter: usize) -> String {
         let fields = Fields {
             group: pages.first().and_then(Page::group),
-            page_count: pages.len(),
+            page_count: pages.iter().map(|page| page.output_views().len()).sum(),
             suggestion: &Suggestion::from_text(title),
             now: now(),
             profile: "Default",
@@ -85,6 +85,8 @@ impl OutputPlan {
         format: ExportFormat,
         title: &str,
     ) -> Result<Vec<PathBuf>, DocumentError> {
+        let views = Page::for_output(pages);
+        let pages = views.as_ref();
         let fields = Fields {
             group: pages.first().and_then(Page::group),
             page_count: pages.len(),
@@ -242,7 +244,7 @@ impl ScanProfile {
         if !naming::valid(&self.output.template) {
             return Err(DocumentError::InvalidDestination);
         }
-        let mut pages = pages.into_iter();
+        let mut pages = pages.into_iter().flat_map(Page::output_views);
         let first = pages.next();
         let group = first.and_then(Page::group);
         let capacity = chunk_size(self.format, self.batch.max_pages);
@@ -358,7 +360,7 @@ impl ScanProfile {
         }
         let mut groups = Vec::<Vec<Page>>::new();
         let mut indexes = std::collections::HashMap::new();
-        for page in pages {
+        for page in pages.iter().flat_map(Page::output_views) {
             let key = if self.batch.per_group {
                 page.group()
             } else {
