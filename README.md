@@ -2,6 +2,7 @@
 
 Scanna turns paper and local images into ordered, searchable documents on Windows, Linux and macOS.
 Use the desktop, the command line or the Rust library.
+Scanna's source code is available under the [MIT License](LICENSE).
 
 - Scan a flatbed, a feeder or both sides of a sheet on supported devices.
 - Discover network scanners or connect directly to an AirScan service.
@@ -29,6 +30,7 @@ Run commands from the workspace root.
 | `cargo build --locked --release -p scanna-app` | Build the desktop and command line together. |
 | `cargo build --locked --release -p scanna-app --no-default-features` | Build a console executable without the desktop. |
 | `cargo doc --locked --no-deps -p scanna` | Generate the library reference. |
+| `cargo run --locked --release -p scanna-app --example verify_local` | Run local checks, including both native desktop scenarios. |
 
 Both application builds write to `target/release/scanna` or `target/release/scanna.exe`.
 Keep a copy under a different name if you need both.
@@ -205,7 +207,9 @@ Run `scanna scan --help` or `scanna convert --help` for input ranges and accepte
 | `scanna onnx scan.png --model classifier.onnx --width 224 --height 224 --limit 8` | Return tensor names, shapes, counts and numeric samples as JSON. |
 | `scanna convert scan.png --deskew --trim --ocr -o text.pdf` | Straighten, trim and recognize a page. |
 | `scanna convert scan.png --password-stdin -o locked.pdf` | Read a password from the first line of piped input. |
+| `scanna printers` | List direct print queues and mark the default. |
 | `scanna convert page.png --print-to Office` | Submit a job to the named queue. |
+| `scanna scan --profile Book --print-to Office --copies 2 --orientation landscape` | Print two copies of the scan in landscape orientation. |
 
 **Scan > Use image as scanner** sets a repeatable source for preview, scan and series operations.
 Each acquisition reads the current contents of the selected file.
@@ -213,6 +217,15 @@ A TIFF preview shows its first page and a full scan returns every page in order.
 Saved profiles store the local file URL, including its path.
 
 Use `q` followed by Enter to finish a manual series early.
+
+### Printing
+
+Use the exact queue name from `scanna printers`.
+Scanna checks for that queue before starting the scanner and again before submission.
+The default is one copy with the printer's preferred orientation.
+Use `--copies` from 1 through 999 and `--orientation portrait` or `--orientation landscape` to override these settings.
+A job number confirms acceptance by the queue.
+Check the printer separately for paper or driver errors.
 
 ### Feeder limits
 
@@ -462,6 +475,5 @@ Use [the verification guide](docs/verification.md) for native scenarios, hardwar
 
 ## Credits
 
-The source code is licensed under [MIT](LICENSE).
 The [OCR models by Robert Knight](https://huggingface.co/robertknight/ocrs) are distributed unchanged under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 The [model notice](crates/scanna/assets/ocr/NOTICE) records their origins and hashes.

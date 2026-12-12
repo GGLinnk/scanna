@@ -2,7 +2,10 @@
 
 The matrix distinguishes automated behavior, native execution and physical evidence.
 A sample source cannot establish driver behavior.
-Use the revision in each [native run](https://github.com/GGLinnk/scanna/actions/workflows/native.yml) to identify exactly what was exercised.
+Run the full local checks before publishing changes.
+The [local runner](../apps/scanna/examples/verify_local.rs) stops on a failed check.
+It uses Cargo on this machine and creates no remote jobs.
+The historical hosted runs below used revision `6fe05f1`.
 
 ## Reproduce
 
@@ -12,10 +15,19 @@ Use the revision in each [native run](https://github.com/GGLinnk/scanna/actions/
 | `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` | Check every target on the host. |
 | `cargo test --locked --workspace --release` | Exercise library, CLI, GUI state and documentation examples. |
 | `cargo test --locked --release -p scanna-app --no-default-features` | Run console tests without linking the desktop. |
+| `cargo test --locked --release -p scanna-app --no-default-features --test cups -- --ignored` | Exercise an isolated print queue as an unprivileged user on Linux with cups-daemon and cups-client. |
 | `cargo doc --locked --workspace --no-deps --document-private-items` | Build the workspace reference. |
 | `cargo run --locked --release -p scanna-app --example verify_desktop -- target/native-wide` | Exercise native windows at 1220 by 780 in dark mode. |
 | `cargo run --locked --release -p scanna-app --example verify_desktop -- target/native-compact --compact` | Exercise the minimum size of 880 by 580 in light mode. |
-| `gh workflow run native.yml --ref dev --repo GGLinnk/scanna` | Request native builds and a scripted desktop run on the three hosted systems. |
+| `cargo run --release --locked -p scanna-app --example verify_local` | Check formatting, lints, documentation, tests, console mode and both desktop sizes. |
+| `cargo run --release --locked -p scanna-app --example verify_local -- --target aarch64-apple-darwin` | Add a Clippy pass for an installed cross target. |
+| `cargo run --release --locked -p scanna-app --example verify_local -- --linux-drivers` | Also exercise the SANE test driver and the isolated CUPS scheduler on Linux. |
+| `cargo run --release --locked -p scanna-app --no-default-features --example verify_local -- --console-only` | Run library and console checks on a host without a desktop session. |
+
+With Xvfb on Linux, prefix the graphical command with `xvfb-run -a -s "-screen 0 1600x1000x24"`.
+The [workflow](../.github/workflows/native.yml) allows manual runs and pull requests targeting `main` or `dev`.
+A direct push has no trigger.
+New commits to an open pull request can generate a [pull request synchronization event](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request).
 
 The [desktop scenario](../apps/scanna/examples/verify_desktop.rs) sends input to its own event loop.
 It uses sample sheets, synthetic files and a disposable output directory.
@@ -31,11 +43,19 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
+The 0.2.2 local runner passed 125 release tests on Windows and 118 on Ubuntu under WSL.
+Each platform also passed 20 tests in the console configuration.
+The Linux run included separate successful SANE and CUPS checks.
+Both systems measured 36 identical window centers and reopened four five-page PDFs across the two window sizes.
+The local macOS ARM64 check was a cross-target Clippy pass.
+The Windows and Linux ZIP archives were extracted and checked against both executables and the MIT license.
+The extracted console builds produced two searchable pages from one sample duplex sheet.
+
 | Target | Evidence | Still needed |
 | --- | --- | --- |
-| Windows x64 | [Hosted run](https://github.com/GGLinnk/scanna/actions/runs/48922918443/job/150466249108) with 32 matching centers, 36 matching centers across two local runs, WIA callback and cancellation tests, PDF reopening and text extraction | Physical WIA flatbed and duplex order, printer output, mixed-scale monitors |
-| Linux x64 | [X11 run](https://github.com/GGLinnk/scanna/actions/runs/48922918443/job/150466249375) with 32 matching centers, two five-page exports, four Tesseract rotations and SANE test driver acquisition | Physical SANE devices, CUPS output and a Wayland session |
-| macOS ARM64 | [Native run](https://github.com/GGLinnk/scanna/actions/runs/48922918443/job/150466249384) with 32 matching centers, two five-page exports and Apple Vision text recognition | Physical Image Capture devices, driver capabilities and CUPS output |
+| Windows x64 | WIA callback and cancellation tests, PDF reopening and text extraction, [historical run](https://github.com/GGLinnk/scanna/actions/runs/48922918443/job/150466249108) with 32 matching centers | Physical WIA flatbed and duplex order, printer output, mixed-scale monitors |
+| Linux x64 | [Historical X11 run](https://github.com/GGLinnk/scanna/actions/runs/48922918443/job/150466249375) with 32 matching centers, two five-page exports, four Tesseract rotations and SANE test driver acquisition | Physical SANE devices, printed output and a Wayland session |
+| macOS ARM64 | [Historical native run](https://github.com/GGLinnk/scanna/actions/runs/48922918443/job/150466249384) with 32 matching centers, two five-page exports and Apple Vision text recognition | Physical Image Capture devices, driver capabilities and CUPS output |
 | AirScan | [Loopback test](../crates/scanna/tests/airscan.rs) for a duplex job and endpoint checks | Network discovery, TLS and cancellation on real devices |
 
 ## Functional comparison
@@ -75,6 +95,7 @@ Both Windows backends read back the negotiated limit before transferring a limit
 A native Linux run with the virtual flatbed produced two 944 by 1181 RGB images at the 300 dpi fallback resolution.
 Ten feeder pages were grouped into two PDFs with five pages each.
 An acquisition limited to three faces on the same virtual feeder returned a three-page PDF.
+Combining `--pages 3` with `--max-pages 2` produced a two-page file followed by a single-page file.
 The [AirScan tests](../crates/scanna/tests/airscan.rs) check that a two-face limit releases the job before the next request and that a missing back side leaves the front available.
 Image Capture requests a stop after receiving the selected count.
 The device may have advanced paper by then.
@@ -89,6 +110,15 @@ Its output exercises the system scanning interface without operating a physical 
 | [WIA](https://learn.microsoft.com/en-us/windows-hardware/drivers/image/wia-ips-xextent) | Origin and size in pixels at the two negotiated resolutions | Settings are read back before transfer. Hardware verification is pending. |
 | [Image Capture](https://developer.apple.com/documentation/imagecapturecore/icscannerfunctionalunit/scanarea) | Rectangle converted to the current measurement unit | Target checks pass. An actual device is needed to verify the accepted rectangle. |
 | [AirScan](https://mopria.org/mopria-escl-specification) | Offsets and size in units of one three-hundredth of an inch | The local server checks all four coordinates. |
+
+## Print submission
+
+The [Linux print test](../apps/scanna/tests/cups.rs) starts a separate [CUPS scheduler](https://openprinting.github.io/cups/doc/man-cupsd.html) on a private Unix socket.
+The test requires the client to confirm that socket before it creates a stopped queue.
+The queue accepts jobs without running a printer backend.
+On Ubuntu the test reopened the two-page spool PDF and verified two copies, landscape orientation and fit scaling in the job attributes.
+This covers submission through libcups.
+It leaves the physical page, printer driver and Windows spooler for separate verification.
 
 ## Searchable text
 
