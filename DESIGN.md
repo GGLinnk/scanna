@@ -85,8 +85,10 @@ Show **All blanks skipped** when the general cleanup filter applies.
 Keep the locked series summary on one line for the original paper size and the active back filter.
 Use **Tools > Select blank backs** to mark matches for review without deleting pages.
 
-Show **Turn backs** beside **Limit area** only for duplex sources.
-Keep both labels vertically centered with their checkboxes.
+Keep the current physical **Area** beside **Turn backs** on duplex sources.
+Center the area label, its linked value and the checkbox on the same row.
+Use **Scan area** when the full row is available.
+Keep the document's **Paper size** separate from the physical size requested from the scanner.
 Show the active 180 degree correction beside the resolution and color mode during a series.
 Keep the feeder setting in **Scan** and the reversible edit for marked pages in **Page**.
 
@@ -139,7 +141,8 @@ Keep routine toolbar actions quiet until hover or focus.
 | Movement | Use the arrow keys to visit menus and available commands. |
 | Dismissal | Return to the workspace with Escape. |
 | Command list | Reserve at least 368 points inside an 8 point frame inset. |
-| Row | Keep a 36 point target with 2 points between rows, or 1 point in windows below 720 points high. |
+| Row | Keep 36 point targets with 2 points between them, or 1 point below 720 points of window height. |
+| Tallest menu | Below 600 points high, keep all 14 **Scan** targets at full height with adjoining rows and 6 points on either side of the group boundary. |
 | Shortcut | Reserve 40 points between the label and the right-aligned accelerator. |
 
 Place **Rotate 180°** with the two quarter-turn commands and show its [accelerator](https://learn.microsoft.com/en-us/windows/apps/develop/input/keyboard-accelerators) in the shortcut column.
@@ -159,6 +162,17 @@ Align the unchecked option, `Alt+G` and a visible privacy notice on one control 
 Reserve the row height from the file list so the save and cancel actions stay in place.
 
 Clear consent after a change to the reviewed pages and cancel any pending replacement when consent changes.
+
+Open **Scan area** at 500 by 430 points.
+Use a 144 point list of sizes and leave 20 points before the dimensions.
+Make each choice at least 30 points high and keep the selected size visible while editing the right column.
+Use 12 points between field labels and values when the editor has 280 points of body height and 6 otherwise.
+Use [radio buttons](https://learn.microsoft.com/en-us/windows/apps/design/controls/radio-button) for portrait and landscape.
+Show the unit and keep field labels above the values.
+Pair width with height and left with top.
+Keep **Apply** and **Cancel** at the bottom, including at the minimum height of 370 points.
+Support [keyboard navigation](https://developer.gnome.org/hig/guidelines/keyboard.html) through the list and the fields.
+Keep edits local until applied and show an explanation if the source changes.
 
 Open **Group for next scans** at 464 by 224 points with a visible field label and a separate pause indicator.
 
