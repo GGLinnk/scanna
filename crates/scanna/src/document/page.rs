@@ -1,3 +1,4 @@
+mod defaults;
 mod text;
 
 use std::{
@@ -11,9 +12,7 @@ use tempfile::NamedTempFile;
 
 use super::{DocumentError, PaperFormat, crop::PixelRegion};
 
-const PREVIEW_EDGE: u32 = 960;
-const THUMBNAIL_EDGE: u32 = 72;
-const MAX_QUARTER_TURNS: u8 = 4;
+use defaults::{MAX_QUARTER_TURNS, PREVIEW_EDGE, THUMBNAIL_EDGE};
 
 /// A shared source snapshot with independent crop, orientation and group metadata.
 #[derive(Clone)]
@@ -106,19 +105,65 @@ impl Page {
             .iter()
             .enumerate()
             .map(|(index, &edges)| {
-                if !edges.iter().all(|edge| (0.0..=1.0).contains(edge)) {
-                    return Err(DocumentError::InvalidPreviewRegion);
-                }
                 let mut view = self.clone();
-                view.crop = self
-                    .source_region(edges)
-                    .ok_or(DocumentError::InvalidPreviewRegion)?;
+                view.crop = self.to_source(self.region_pixels(edges)?);
                 if bounds.len() > 1 {
                     view.name = format!("{} · {}", self.name, index + 1);
                 }
                 Ok(view)
             })
             .collect()
+    }
+
+    /// Moves numbered areas with a planned quarter-turn of this page.
+    ///
+    /// The bounds refer to the full oriented image, in the same order as [Self::regions].
+    /// The returned edges follow the same source pixels even on odd-sized images.
+    /// Apply [Self::rotate] to the page after the calculation succeeds.
+    ///
+    /// # Errors
+    ///
+    /// An empty list, a nonpositive area or an edge outside the unit square rejects the list.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let mut page = scanna::Page::from_image(image::DynamicImage::new_luma8(9, 6), "Book".into())?;
+    /// let halves = scanna::Page::BOOK_SPREAD;
+    /// let rotated = page.rotated_regions(&halves, false)?;
+    /// page.rotate(false);
+    /// let views = page.regions(&rotated)?;
+    /// assert_eq!(views[0].dimensions(), [6, 5]);
+    /// assert_eq!(views[1].dimensions(), [6, 4]);
+    /// # Ok::<(), scanna::DocumentError>(())
+    /// ```
+    pub fn rotated_regions(
+        &self,
+        bounds: &[[f32; 4]],
+        clockwise: bool,
+    ) -> Result<Vec<[f32; 4]>, DocumentError> {
+        let turns = if clockwise { 1 } else { MAX_QUARTER_TURNS - 1 };
+        let [width, height] = self.uncropped_dimensions();
+        if bounds.is_empty() {
+            return Err(DocumentError::InvalidPreviewRegion);
+        }
+        bounds
+            .iter()
+            .map(|&edges| {
+                let area = self.region_pixels(edges)?;
+                Ok(area
+                    .rotated([width, height], turns)
+                    .normalized([height, width]))
+            })
+            .collect()
+    }
+
+    fn region_pixels(&self, edges: [f32; 4]) -> Result<PixelRegion, DocumentError> {
+        if !edges.iter().all(|edge| (0.0..=1.0).contains(edge)) {
+            return Err(DocumentError::InvalidPreviewRegion);
+        }
+        PixelRegion::from_normalized(edges, self.uncropped_dimensions())
+            .ok_or(DocumentError::InvalidPreviewRegion)
     }
 
     /// Checks if two views refer to the same snapshot with identical output settings.
@@ -233,10 +278,7 @@ impl Page {
             width,
             height,
         };
-        page.crop = region.rotated(
-            self.uncropped_dimensions(),
-            (MAX_QUARTER_TURNS - self.quarter_turns) % MAX_QUARTER_TURNS,
-        );
+        page.crop = self.to_source(region);
         Ok(page)
     }
 
@@ -252,9 +294,13 @@ impl Page {
     }
 
     fn source_region(&self, bounds: [f32; 4]) -> Option<PixelRegion> {
-        let dimensions = self.uncropped_dimensions();
+        let pixels = PixelRegion::from_normalized(bounds, self.uncropped_dimensions())?;
+        Some(self.to_source(pixels))
+    }
+
+    fn to_source(&self, region: PixelRegion) -> PixelRegion {
         let inverse_turns = (MAX_QUARTER_TURNS - self.quarter_turns) % MAX_QUARTER_TURNS;
-        Some(PixelRegion::from_normalized(bounds, dimensions)?.rotated(dimensions, inverse_turns))
+        region.rotated(self.uncropped_dimensions(), inverse_turns)
     }
 
     /// Returns the paper size selected for this page.
