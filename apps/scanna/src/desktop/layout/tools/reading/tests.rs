@@ -39,26 +39,31 @@ fn actions_fit_the_smallest_and_default_windows_without_covering_text() {
                 layout::READING_SIZE,
             ] {
                 let mut reading = blank_pair();
-                for state in [
-                    ReadingState::Ready,
-                    ReadingState::Confirm,
-                    ReadingState::Pending,
-                    ReadingState::Failed,
+                for (state, source, edited) in [
+                    (ReadingState::Ready, Source::Changed, false),
+                    (ReadingState::Ready, Source::Current, true),
+                    (ReadingState::Ready, Source::Empty, true),
+                    (ReadingState::Confirm, Source::Changed, true),
+                    (ReadingState::Pending, Source::Changed, true),
+                    (ReadingState::Restoring, Source::Current, false),
+                    (ReadingState::Failed, Source::Changed, true),
                 ] {
                     reading.state = state;
-                    reading.edited = state != ReadingState::Ready;
-                    let message = feedback(&reading, Source::Changed);
+                    reading.edited = edited;
+                    let message = feedback(&reading, source).to_owned();
                     let mut draw = |ui: &mut egui::Ui| {
-                        assert!(!content(ui, &mut reading, Source::Changed, true))
+                        assert!(content(ui, &mut reading, source, true) == Action::None)
                     };
                     tool_labels(&context, scale, size, &mut draw);
                     let labels = tool_labels(&context, scale, size, &mut draw);
                     let actions: &[&str] = if state == ReadingState::Confirm {
                         &["Keep edits", "Replace edits"]
+                    } else if source == Source::Current && edited {
+                        &["Copy all", "Copy page", "Apply edits", "Read again"]
                     } else {
                         &["Copy all", "Copy page", "Read again"]
                     };
-                    for &key in ["Page 1 of 2", "Book", "Previous", "Next", message]
+                    for &key in ["Page 1 of 2", "Book", "Previous", "Next", &message]
                         .iter()
                         .chain(actions)
                     {
@@ -76,7 +81,7 @@ fn actions_fit_the_smallest_and_default_windows_without_covering_text() {
                             );
                         }
                     }
-                    assert!(labels[message].bottom() < labels[actions[0]].top());
+                    assert!(labels[message.as_str()].bottom() < labels[actions[0]].top());
                 }
             }
         }
@@ -92,7 +97,7 @@ fn an_empty_document_cancels_replacement_and_keeps_copying_available() {
     reading.state = ReadingState::Confirm;
     for key in [Key::R, Key::U, Key::P] {
         let frame = ctx.run_ui(alt_key(key), |ui| {
-            assert!(!content(ui, &mut reading, Source::Empty, true));
+            assert!(content(ui, &mut reading, Source::Empty, true) == Action::None);
         });
         assert!(reading.state == ReadingState::Ready);
         assert!(feedback(&reading, Source::Empty).contains("still copy"));
