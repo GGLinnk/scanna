@@ -24,6 +24,7 @@ const FINDER: &str = "Select group";
 const RECEIPTS: &str = "Receipts for October 2026";
 const SELECT: &str = "Select pages";
 const MOVE: &str = "Move pages";
+const PRINT: &str = "Print document";
 const CONFIRM: &str = "Close document";
 const SECRET: &str = "scanna-synthetic-test";
 const SECURE_BATCH: &str = "Save protected PDFs";
@@ -66,6 +67,7 @@ struct Scenario {
     fixture: tempfile::TempDir,
     started: Instant,
     step: usize,
+    print_step: usize,
     protection_parent: Option<egui::Pos2>,
     original: Option<PathBuf>,
     ordered_pages: Vec<PathBuf>,
@@ -165,6 +167,53 @@ impl Scenario {
                 let _ = sender.send(saved);
             })),
         );
+    }
+
+    fn check_print(
+        &mut self,
+        ctx: &egui::Context,
+        input: &egui::RawInput,
+        command: Modifiers,
+    ) -> Result<bool> {
+        let window = ViewportId::from_hash_of(PRINT);
+        let count = self.workspace.print_page_count();
+        match self.print_step {
+            0 => {
+                check_center(input, PRINT)?;
+                ensure!(count == Some(5), "Unexpected initial print count {count:?}");
+                self.capture(ctx, "print", window);
+            }
+            1 => self.send_to(PRINT, Modifiers::ALT, Key::R),
+            2 => self.enter_page_number(PRINT, "1, 6"),
+            3 => {
+                ensure!(count == Some(0), "An invalid range selected pages");
+                self.capture(ctx, "print-range-error", window);
+            }
+            4 => self.send_to(PRINT, command, Key::A),
+            5 => self.enter_page_number(PRINT, "5, 1, 3-5"),
+            6 => {
+                ensure!(count == Some(4), "Wrong print range count {count:?}");
+                self.capture(ctx, "print-range", window);
+            }
+            7 => self.send_to(PRINT, Modifiers::ALT, Key::G),
+            8 => {
+                ensure!(count == Some(2), "Wrong Book print count {count:?}");
+                self.capture(ctx, "print-group", window);
+            }
+            9 => {
+                ensure!(
+                    self.workspace.document().pages().len() == 5,
+                    "Print changed the document"
+                );
+                println!(
+                    "Verified print ranges, invalid input and a two-page group without submission"
+                );
+                return Ok(true);
+            }
+            _ => anyhow::bail!("Unexpected print step"),
+        }
+        self.print_step += 1;
+        Ok(false)
     }
 
     fn advance(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) -> Result<bool> {
@@ -646,15 +695,20 @@ impl Scenario {
             }
             73 => Some((command, Key::P)),
             74 => {
-                check_center(input, "Print document")?;
-                self.capture(ctx, "print", ViewportId::from_hash_of("Print document"));
+                if !self.check_print(ctx, input, command)? {
+                    return Ok(false);
+                }
                 None
             }
             75 => {
-                self.send_to("Print document", Modifiers::NONE, Key::Escape);
+                self.send_to(PRINT, Modifiers::NONE, Key::Escape);
                 Some((command, Key::R))
             }
             76 => {
+                ensure!(
+                    self.workspace.print_page_count().is_none(),
+                    "Print stayed open"
+                );
                 input.dropped_files.push(Arc::new(FixtureDrop(
                     self.fixture.path().join("not-present.png"),
                 )));
@@ -1338,6 +1392,7 @@ fn main() -> Result<()> {
                 output: args.output,
                 started: Instant::now(),
                 step: 0,
+                print_step: 0,
                 protection_parent: None,
                 original: None,
                 ordered_pages: Vec::new(),
