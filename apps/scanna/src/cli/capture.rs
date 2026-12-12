@@ -25,6 +25,7 @@ pub(super) struct Capture {
     pub area: Option<scanna::ScanArea>,
     pub page_limit: Option<u32>,
     pub progress: Option<Progress>,
+    pub group_controls: bool,
     pub color: Option<String>,
     pub series: u32,
     pub batches: Option<u32>,
@@ -67,6 +68,7 @@ impl Capture {
             profile,
             &cancel,
             self.progress.as_ref(),
+            Controls::new(self.group_controls),
             &mut pages,
             save,
         )
@@ -156,11 +158,11 @@ fn collect(
     profile: &ScanProfile,
     cancel: &Arc<AtomicBool>,
     progress: Option<&Progress>,
+    mut controls: Controls,
     pages: &mut Vec<Page>,
     mut save: impl FnMut(Vec<Page>, &ScanProfile) -> Result<()>,
 ) -> Result<Completion> {
     let repeated = series.as_ref().and_then(ScanSeries::batches).is_some();
-    let mut controls = Controls::default();
     loop {
         if cancel.load(Ordering::Relaxed) {
             return Err(Interrupted.into());
@@ -173,7 +175,8 @@ fn collect(
         if let Some(progress) = progress {
             events = progress.observe(events);
         }
-        match profile.acquire(Arc::clone(cancel), events) {
+        let current = series.as_ref().map_or(profile, ScanSeries::profile);
+        match current.acquire(Arc::clone(cancel), events) {
             Err(scanna::ScannerError::FeederEmpty) if repeated => {}
             Err(_) if cancel.load(Ordering::Relaxed) => return Err(Interrupted.into()),
             Err(error) => return Err(error.into()),
@@ -181,7 +184,7 @@ fn collect(
                 empty = report.batch.pages.is_empty();
                 if !empty {
                     let before = pages.len();
-                    profile.process_into(report.batch.pages, pages)?;
+                    current.process_into(report.batch.pages, pages)?;
                     if let Some(session) = &mut series {
                         session.record(pages.len() - before);
                     }
@@ -203,7 +206,10 @@ fn collect(
             }
         }
         if repeated && !pages.is_empty() {
-            save(std::mem::take(pages), profile)?;
+            save(
+                std::mem::take(pages),
+                series.as_ref().map_or(profile, ScanSeries::profile),
+            )?;
         }
         let Some(session) = &mut series else {
             return Ok(Completion::Complete);

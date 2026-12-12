@@ -386,6 +386,10 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 area: scan_area,
                 page_limit: pages,
                 progress: progress.then(capture::Progress::start).transpose()?,
+                group_controls: profile.batch.per_group
+                    && options.groups.is_empty()
+                    && options.output.is_none()
+                    && options.print_to.is_none(),
                 device,
                 source,
                 dpi,
@@ -546,7 +550,7 @@ impl Options {
             profile.output.template.clone_from(template);
         }
         self.model.configure(&mut profile, self.name.is_some());
-        if !self.groups.is_empty() {
+        if self.split_by_group || !self.groups.is_empty() {
             profile.batch.per_group = true;
         }
         if let Some(max) = self.max_pages {

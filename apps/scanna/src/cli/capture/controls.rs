@@ -3,7 +3,7 @@ use super::{
     defaults::{CANCEL_POLL, MAX_CONTROL_BYTES},
 };
 use anyhow::Result;
-use scanna::ScanSeries;
+use scanna::{GroupName, ScanSeries};
 use std::{
     io::{self, BufRead, Read},
     sync::{
@@ -17,9 +17,44 @@ use std::{
 pub(super) struct Controls {
     input: Option<Receiver<io::Result<String>>>,
     closed: bool,
+    group_controls: bool,
 }
 
 impl Controls {
+    pub(super) fn new(group_controls: bool) -> Self {
+        Self {
+            group_controls,
+            ..Default::default()
+        }
+    }
+
+    fn change_group(&self, session: &mut ScanSeries, command: &str) -> bool {
+        if !self.group_controls {
+            return false;
+        }
+        let group = if command.eq_ignore_ascii_case("ungroup") {
+            None
+        } else if let Some((action, name)) = command.split_once(char::is_whitespace)
+            && action.eq_ignore_ascii_case("group")
+            && let Some(group) = GroupName::new(name)
+        {
+            Some(group)
+        } else {
+            return false;
+        };
+        session.pause(Instant::now());
+        session.set_group(group);
+        crate::cli::diagnostic(if group.is_some() {
+            "Group set for future scans."
+        } else {
+            "Future scans will be ungrouped."
+        });
+        if session.paused() {
+            crate::cli::diagnostic("Paused. Enter scans once. Type r to resume or q to finish.");
+        }
+        true
+    }
+
     // One bounded reader keeps cancellation responsive even when the terminal is idle.
     fn open(&mut self) -> io::Result<()> {
         let (sender, receiver) = mpsc::sync_channel(0);
@@ -66,6 +101,13 @@ impl Controls {
         }
         let timed = session.remaining(Instant::now()).is_some();
         if !self.closed {
+            if self.group_controls {
+                crate::cli::diagnostic(if timed {
+                    "Pause with p before typing group NAME or ungroup for future scans."
+                } else {
+                    "Type group NAME or ungroup for future scans."
+                });
+            }
             if timed {
                 crate::cli::diagnostic(
                     "Enter scans once. Type p to pause, r to resume or q to finish.",
@@ -113,6 +155,9 @@ impl Controls {
             }
             if command.eq_ignore_ascii_case("q") {
                 return Ok(false);
+            }
+            if self.change_group(session, command) {
+                continue;
             }
             if timed && command.eq_ignore_ascii_case("p") {
                 session.pause(Instant::now());

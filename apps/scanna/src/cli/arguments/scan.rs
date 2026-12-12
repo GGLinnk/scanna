@@ -26,6 +26,7 @@ pub(crate) struct ScanArgs {
     pub color: Option<String>,
     /// Number of flatbed scans. Zero continues until q or end of input.
     /// Press Enter to advance once. Use p and r to pause and resume the timer.
+    /// With --split-by-group, use "group NAME" or "ungroup" for future scans.
     #[arg(
         env = "SCANNA_SERIES",
         hide_env_values = true,

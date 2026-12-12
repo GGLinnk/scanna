@@ -126,6 +126,7 @@ impl Request {
             area: None,
             page_limit: self.pages,
             progress: None,
+            group_controls: false,
             device,
             source: self.source.clone(),
             dpi: None,

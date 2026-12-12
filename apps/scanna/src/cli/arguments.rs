@@ -339,6 +339,14 @@ pub(crate) struct Options {
     /// Filename template for folder output.
     #[arg(env = "SCANNA_NAME", hide_env_values = true, long, requires = "folder")]
     pub name: Option<String>,
+    /// Save a separate document for each group in the output folder.
+    #[arg(
+        env = "SCANNA_SPLIT_BY_GROUP",
+        hide_env_values = true,
+        long,
+        conflicts_with_all = ["output", "print_to", "groups"]
+    )]
+    pub split_by_group: bool,
     /// Give each output page a group in page order and export by group.
     #[arg(
         env = "SCANNA_GROUPS",
