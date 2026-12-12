@@ -184,6 +184,44 @@ impl PageSelection {
         Ok(())
     }
 
+    fn back_indices<'a>(
+        &'a self,
+        pages: &[Page],
+    ) -> Result<impl Iterator<Item = usize> + use<'a>, PageSelectionError> {
+        Ok(self.indices(pages)?.skip(1).step_by(super::DUPLEX_SIDES))
+    }
+
+    /// Lists zero-based positions of blank backs in a front-first selection.
+    ///
+    /// Pairing follows document order before any page is removed.
+    /// Each selected page must represent one face, including blank fronts.
+    /// The test uses [Page::source_is_blank] even when the visible crop is blank.
+    ///
+    /// # Errors
+    ///
+    /// An empty input or a missing selected page rejects the whole selection.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use scanna::{Page, PageSelection};
+    ///
+    /// let white = image::GrayImage::from_pixel(12, 8, image::Luma([255]));
+    /// let page = Page::from_image(white.into(), "Sheet".into())?;
+    /// let pages = vec![page; 5];
+    /// let selection: PageSelection = "2,4,5".parse()?;
+    /// assert!(selection.blank_backs(&pages)?.eq([3]));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn blank_backs<'a>(
+        &'a self,
+        pages: &'a [Page],
+    ) -> Result<impl Iterator<Item = usize> + 'a, PageSelectionError> {
+        Ok(self
+            .back_indices(pages)?
+            .filter(|&index| pages[index].source_is_blank()))
+    }
+
     /// Turns every second selected page through 180 degrees in document order.
     ///
     /// The first selected page is a front. Unselected pages stay unchanged.
@@ -194,7 +232,7 @@ impl PageSelection {
     /// An empty input or a missing selected page rejects the whole edit.
     pub fn rotate_backs(&self, pages: &mut [Page]) -> Result<usize, PageSelectionError> {
         let mut count = 0;
-        for index in self.indices(pages)?.skip(1).step_by(2) {
+        for index in self.back_indices(pages)? {
             pages[index].rotate_half_turn();
             count += 1;
         }

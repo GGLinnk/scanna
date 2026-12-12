@@ -1,3 +1,5 @@
+pub(crate) const DUPLEX_SIDES: usize = 2;
+
 mod batch;
 mod contact;
 pub use contact::ContactSheet;
