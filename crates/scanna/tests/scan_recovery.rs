@@ -139,3 +139,43 @@ fn invalid_protection_and_unwritable_destinations_never_create_a_plain_fallback(
     assert_eq!(std::fs::read(blocked).unwrap(), b"untouched");
     assert_eq!(dir.path().read_dir().unwrap().count(), 1);
 }
+
+#[test]
+fn print_recovery_uses_new_files_and_preserves_every_finished_view_once() {
+    use scanna::printer::recover;
+    use std::fs;
+
+    assert!(matches!(recover(&[]), Err(DocumentError::EmptyExport)));
+    let pages = [page(4), page(16), page(8)];
+    let first = recover(&pages).unwrap();
+    let before = fs::read(&first).unwrap();
+    let second = recover(&pages).unwrap();
+    assert_ne!(first.parent(), second.parent());
+    assert_eq!(fs::read(&first).unwrap(), before);
+    for path in [first, second] {
+        assert_eq!(path.file_name().unwrap(), "Recovered.pdf");
+        let parent = path.parent().unwrap();
+        assert_eq!(parent.parent().unwrap(), std::env::temp_dir());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                fs::metadata(parent).unwrap().permissions().mode() & 0o777,
+                0o700
+            );
+            assert_eq!(
+                fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
+        let pdf = lopdf::Document::load(&path).unwrap();
+        let widths: Vec<_> = pdf
+            .get_pages()
+            .into_values()
+            .map(|id| pdf.get_page_images(id).unwrap()[0].width)
+            .collect();
+        assert_eq!(widths, [4, 16, 8]);
+        fs::remove_file(&path).unwrap();
+        fs::remove_dir(parent).unwrap();
+    }
+}
