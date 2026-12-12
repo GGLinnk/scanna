@@ -874,12 +874,12 @@ fn invalid_or_mixed_password_requests_cannot_create_output() {
         assert!(!root.join("failed.pdf").exists());
     }
     fs::write(root.join("private"), b"valid").unwrap();
-    for arguments in [
-        &["--also", "tiff"][..],
-        &["--contact-sheet"][..],
-        &["--format", "txt"][..],
-        &["--password-stdin"][..],
-        &["--print-to", "office"][..],
+    for (arguments, expected) in [
+        (&["--also", "tiff"][..], "disable extra copies"),
+        (&["--contact-sheet"][..], "disable extra copies"),
+        (&["--format", "txt"][..], "requires PDF output"),
+        (&["--password-stdin"][..], "cannot be used with"),
+        (&["--print-to", "office"][..], "cannot be used with"),
     ] {
         let args = [
             &[
@@ -894,7 +894,11 @@ fn invalid_or_mixed_password_requests_cannot_create_output() {
             arguments,
         ]
         .concat();
-        assert!(!run(root, &args, b"valid\n").status.success(), "{args:?}");
+        // All of these combinations fail before reading standard input.
+        let result = run(root, &args, b"");
+        let reason = String::from_utf8_lossy(&result.stderr);
+        assert!(!result.status.success(), "{args:?}");
+        assert!(reason.contains(expected), "{args:?} failed with {reason}");
         assert!(!root.join("output").exists());
     }
     fs::write(root.join("key.pdf"), b"keep-this-password").unwrap();
