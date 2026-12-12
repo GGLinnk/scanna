@@ -15,6 +15,29 @@ pub struct Acquisition {
 }
 
 impl Acquisition {
+    /// Removes blank backs from a complete, front-first duplex batch.
+    ///
+    /// Call once after a duplex acquisition, before framing or filtering pages.
+    /// Returns the number of skipped sides without changing callback counts.
+    /// Canceled, failed and incomplete transfers keep every received side.
+    pub fn skip_blank_backs(&mut self) -> usize {
+        let pages = &mut self.batch.pages;
+        if self.canceled
+            || self.issue.is_some()
+            || !self.batch.failures.is_empty()
+            || !pages.len().is_multiple_of(crate::document::DUPLEX_SIDES)
+        {
+            return 0;
+        }
+        let count = pages.len();
+        let mut front = false;
+        pages.retain(|page| {
+            front = !front;
+            front || !page.source_is_blank()
+        });
+        count - pages.len()
+    }
+
     /// Retains completed physical pages when a transfer worker exits without a result.
     ///
     /// Pass only snapshots reported by [`ScanPreview::on_page`] for this transfer.
