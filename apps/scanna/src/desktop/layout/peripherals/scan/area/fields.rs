@@ -8,6 +8,7 @@ fn pair<T: egui::emath::Numeric>(
     fields: [(&str, &mut T); 2],
     minimum: f64,
     pixels: bool,
+    mut edges: Option<&mut [bool; 2]>,
 ) -> bool {
     let (unit, step, maximum) = if pixels {
         (" px", 1., f64::from(i32::MAX))
@@ -16,8 +17,48 @@ fn pair<T: egui::emath::Numeric>(
     };
     let mut changed = false;
     ui.columns(fields.len(), |columns| {
-        for (ui, (name, value)) in columns.iter_mut().zip(fields) {
-            let label = ui.label(theme::emphasis(name));
+        for (index, (ui, (name, value))) in columns.iter_mut().zip(fields).enumerate() {
+            let label = if let Some(enabled) = edges.as_deref_mut() {
+                let (key, action, help, end) = if index == 0 {
+                    (
+                        Key::W,
+                        "Maximum width",
+                        "Extend to the right edge (Alt+W)",
+                        "To right edge",
+                    )
+                } else {
+                    (
+                        Key::H,
+                        "Maximum height",
+                        "Extend to the bottom edge (Alt+H)",
+                        "To bottom edge",
+                    )
+                };
+                if ui.input_mut(|input| input.consume_key(Modifiers::ALT, key)) {
+                    enabled[index] = !enabled[index];
+                }
+                let title = ui
+                    .horizontal(|ui| {
+                        let title = ui.label(theme::emphasis(name));
+                        ui.add_space((super::SIZE_LABEL_WIDTH - title.rect.width()).max(0.));
+                        ui.spacing_mut().icon_spacing = theme::ITEM_SPACE;
+                        ui.checkbox(&mut enabled[index], "Max")
+                            .accessible_name(action)
+                            .on_hover_text(help);
+                        title
+                    })
+                    .inner;
+                if enabled[index] {
+                    ui.add_sized(
+                        [ui.available_width(), theme::FIELD_HEIGHT],
+                        egui::Label::new(theme::muted(end)),
+                    );
+                    continue;
+                }
+                title
+            } else {
+                ui.label(theme::emphasis(name))
+            };
             changed |= ui
                 .add_sized(
                     [ui.available_width(), theme::FIELD_HEIGHT],
@@ -73,6 +114,17 @@ fn preserve_dimensions(
 
 impl AreaDraft {
     fn dimensions(&mut self, ui: &mut egui::Ui, mut area: ScanArea) {
+        let initial = [
+            area.width == ScanArea::TO_EDGE,
+            area.height == ScanArea::TO_EDGE,
+        ];
+        let mut edges = initial;
+        if initial[0] {
+            area.width = self.fixed[0];
+        }
+        if initial[1] {
+            area.height = self.fixed[1];
+        }
         let dpi = self.request.resolution.map(|d| [d as f32; 2]);
         let bounds = self
             .invalid_pixels
@@ -95,6 +147,7 @@ impl AreaDraft {
                 }
             });
         });
+        ui.spacing_mut().item_spacing.x = super::AREA_GUTTER;
         if roomy {
             ui.spacing_mut().item_spacing.y = theme::SECTION_SPACE + theme::ACTION_PADDING;
         }
@@ -106,12 +159,14 @@ impl AreaDraft {
                 [("Width", &mut width), ("Height", &mut height)],
                 1.,
                 true,
+                Some(&mut edges),
             );
             let moved = pair(
                 ui,
                 [("Left offset", &mut left), ("Top offset", &mut top)],
                 0.,
                 true,
+                None,
             );
             if resize || moved {
                 let values = [left, top, width, height];
@@ -129,6 +184,7 @@ impl AreaDraft {
                 [("Width", &mut area.width), ("Height", &mut area.height)],
                 MILLIMETER_STEP,
                 false,
+                Some(&mut edges),
             );
             pair(
                 ui,
@@ -138,11 +194,36 @@ impl AreaDraft {
                 ],
                 0.,
                 false,
+                None,
             );
         }
         ui.spacing_mut().item_spacing.y = theme::SECTION_SPACE;
         if roomy {
             theme::separate_sections(ui);
+        }
+        if initial != edges {
+            self.custom = edges.contains(&true)
+                || matches!(area.paper_format(), super::PaperFormat::Custom { .. });
+            self.invalid_pixels = None;
+            if let Some((id, _)) = self.list_focus
+                && ui.memory(|memory| memory.focused() == Some(id))
+            {
+                ui.memory_mut(|memory| memory.surrender_focus(id));
+                self.list_focus = None;
+            }
+            ui.ctx().request_repaint();
+        }
+        self.fixed = [area.width, area.height];
+        if edges[0] {
+            area.width = ScanArea::TO_EDGE;
+        }
+        if edges[1] {
+            area.height = ScanArea::TO_EDGE;
+        }
+        if area.uses_edge() {
+            ui.label(theme::muted("Max starts at the selected offset."));
+            self.request.area = Some(area);
+            return;
         }
         let wide = area.width > area.height;
         let mut landscape = wide;
@@ -167,6 +248,7 @@ impl AreaDraft {
         );
         if wide != landscape {
             area = area.transposed();
+            self.fixed = [area.width, area.height];
         }
         self.request.area = Some(area);
     }
@@ -202,7 +284,12 @@ impl AreaDraft {
                     ui.label(theme::muted(format!("{width} × {height} px at {dpi} DPI")));
                     None
                 }
-                Ok(None) => None,
+                Ok(None) => {
+                    if self.request.area.is_some_and(ScanArea::uses_edge) {
+                        ui.label(theme::muted("The source sets the final size."));
+                    }
+                    None
+                }
             }
         };
         if let Some(message) = warning {

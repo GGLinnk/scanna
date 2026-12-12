@@ -23,6 +23,7 @@ pub(in crate::desktop) struct ScanPanel {
     pub(in crate::desktop) sources: Vec<Source>,
     pub(in crate::desktop) source: usize,
     pub(in crate::desktop) area: Option<scanna::ScanArea>,
+    pub(in crate::desktop) fixed_dimensions: Option<[f32; 2]>,
     pub(in crate::desktop) page_limit: u32,
     pub(in crate::desktop) settings: [Option<i32>; 4],
     pub(in crate::desktop) preview: Option<egui::TextureHandle>,
@@ -54,6 +55,7 @@ impl Default for ScanPanel {
             sources: Vec::new(),
             source: 0,
             area: None,
+            fixed_dimensions: None,
             page_limit: 0,
             settings: [None; 4],
             preview: None,
@@ -252,6 +254,7 @@ impl ScanPanel {
     pub(in crate::desktop) fn reset_for_source(&mut self, index: usize) {
         self.source = index;
         self.area = None;
+        self.fixed_dimensions = None;
         self.page_limit = 0;
         self.back_side = scanna::DuplexBack::default();
         self.skip_blank_backs = false;

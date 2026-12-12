@@ -13,6 +13,7 @@ pub(in crate::desktop) struct AreaDraft {
     request: ScanRequest,
     original: Option<ScanArea>,
     manual: ScanArea,
+    fixed: [f32; 2],
     custom: bool,
     pixels: bool,
     invalid_pixels: Option<[u32; 4]>,
@@ -33,8 +34,25 @@ impl Workspace {
                 return;
             }
         }
-        self.area_draft = Some(AreaDraft::new(request));
+        self.area_draft = Some(AreaDraft::new(request, self.scanner.fixed_dimensions));
         ctx.request_repaint();
+    }
+}
+
+pub(super) fn dimensions(area: ScanArea) -> String {
+    let length = |mm| {
+        if mm == ScanArea::TO_EDGE {
+            String::from("Max")
+        } else {
+            format!("{mm:.1}")
+        }
+    };
+    let width = length(area.width);
+    let height = length(area.height);
+    if area.width == ScanArea::TO_EDGE && area.height == ScanArea::TO_EDGE {
+        "To both edges".into()
+    } else {
+        format!("{width} × {height} mm")
     }
 }
 
@@ -44,10 +62,21 @@ pub(super) fn control(workspace: &mut Workspace, ui: &mut egui::Ui) {
         let paper = area.paper_format();
         let name = paper.label().strip_prefix("US ").unwrap_or(paper.label());
         let hint = format!(
-            "{} × {} mm, {} mm from left, {} mm from top",
-            area.width, area.height, area.left, area.top
+            "{}, {} mm from left, {} mm from top",
+            dimensions(area),
+            area.left,
+            area.top
         );
-        let value = if !duplex
+        let value = if area.uses_edge() {
+            match (
+                area.width == ScanArea::TO_EDGE,
+                area.height == ScanArea::TO_EDGE,
+            ) {
+                (true, true) => "To edges…".into(),
+                (true, false) => "Max width…".into(),
+                _ => "Max height…".into(),
+            }
+        } else if !duplex
             && area.width > area.height
             && !matches!(paper, PaperFormat::Custom { .. })
         {
@@ -103,14 +132,16 @@ pub(in crate::desktop::layout::peripherals) fn show(workspace: &mut Workspace, p
 }
 
 impl AreaDraft {
-    fn new(request: ScanRequest) -> Self {
+    fn new(request: ScanRequest, fixed: Option<[f32; 2]>) -> Self {
         let original = request.area;
-        let custom =
-            original.is_some_and(|area| matches!(area.paper_format(), PaperFormat::Custom { .. }));
+        let custom = original.is_some_and(|area| {
+            area.uses_edge() || matches!(area.paper_format(), PaperFormat::Custom { .. })
+        });
         Self {
             request,
             original,
             manual: original.unwrap_or(DEFAULT_SCAN_AREA),
+            fixed: fixed.unwrap_or([DEFAULT_SCAN_AREA.width, DEFAULT_SCAN_AREA.height]),
             custom,
             pixels: false,
             invalid_pixels: None,
@@ -155,7 +186,7 @@ impl AreaDraft {
                 if let Some(area) = self.request.area {
                     next.left = area.left;
                     next.top = area.top;
-                    if area.width > area.height {
+                    if !area.uses_edge() && area.width > area.height {
                         next = next.transposed();
                     }
                 }
@@ -265,6 +296,7 @@ impl AreaDraft {
             });
         });
         if apply && ready && !cancel {
+            workspace.scanner.fixed_dimensions = self.request.area.map(|_| self.fixed);
             if workspace.scanner.area != self.request.area {
                 workspace.scanner.area = self.request.area;
                 workspace.scan_settings_changed();

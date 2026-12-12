@@ -18,6 +18,7 @@ pub(super) const AREA_SIZE: [f32; 2] = [500., 430.];
 pub(super) const AREA_ROOMY_HEIGHT: f32 = 280.;
 pub(super) const AREA_LIST_WIDTH: f32 = 144.;
 pub(super) const AREA_GUTTER: f32 = 20.;
+pub(super) const SIZE_LABEL_WIDTH: f32 = 64.;
 pub(super) const MILLIMETER_STEP: f64 = 0.1;
 pub(super) const MAXIMUM_MM: f64 = 10_000.;
 pub(super) const DEFAULT_SCAN_AREA: scanna::ScanArea = scanna::ScanArea {

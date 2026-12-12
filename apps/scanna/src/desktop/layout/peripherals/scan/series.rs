@@ -78,10 +78,7 @@ pub(super) fn summary(workspace: &Workspace, ui: &mut egui::Ui, session: &ScanSe
     };
     ui.label(frame);
     if let Some(area) = request.area {
-        ui.label(format!(
-            "{:.1} × {:.1} mm scan area",
-            area.width, area.height
-        ));
+        ui.label(format!("{} scan area", super::area::dimensions(area)));
     }
     if let Some(pages) = request.page_limit {
         let sides = if request.feeder_duplex == Some(true) {
