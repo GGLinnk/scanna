@@ -96,7 +96,7 @@ It records the byte length and SHA-256 digest of each executable in `Scanna/buil
 It reopens the ZIP and compares both values before publishing it.
 Use a fresh destination for each archive.
 
-The ZIP contains a `Scanna` folder with the executable, manual, build information, code license and model notice.
+The `Scanna` folder contains the executable, manual, build information, MIT license, font license and model notice.
 The desktop executable uses the name `scanna` and the console executable uses `scanna-cli`.
 Extract the entire folder before running the application.
 Scanner drivers and platform services still come from the target system.
@@ -128,7 +128,7 @@ Apply them to the selection or the whole document to change existing pages.
 | Action | Behavior |
 | --- | --- |
 | Scan series | Keep the flatbed settings and crop areas fixed until the series ends. |
-| Series delay | Use zero for manual advance or enter a delay in seconds. |
+| Series delay | Leave **Manual** at zero to advance with Enter or type a delay in seconds. |
 | Pause | Stop the countdown and retain the series. |
 | Repeat | Wait for paper between feeder batches. |
 | Sheets per batch | Choose a sheet count or set zero to scan the entire stack. |
@@ -136,13 +136,25 @@ Apply them to the selection or the whole document to change existing pages.
 | Cancel scan | Stop acquisition and keep completed pages. |
 | Group selection | Assign a name to marked pages or the current page. |
 | Export by group | Save each group separately, retaining the relative order of its pages. |
-| Password-protected PDF | Enter a password twice and optionally include searchable text. |
+| Protect PDF | Enter a password twice and optionally include searchable text. |
+| Save to profile folder | Apply the current output settings without opening another window. |
 
 Use Ctrl-click to toggle a page and Shift-click to extend a selection.
 Drag thumbnails to reorder pages.
-Printing and export use the selected pages in document order.
+The initial print range and export use the selected pages in document order.
 Without a selection, a single-image export uses the current page and a multipage export uses the whole document.
 An export window keeps a snapshot of the pages that were selected when it opened.
+Hover over a shortened page title to see its full name.
+
+### Saved profiles
+
+Open **Profiles and devices** with `Ctrl+,`.
+Enter a name and choose **Save profile** to keep your capture and output settings.
+Use **Load profile** to apply saved settings or **Update** to replace the named profile with the current settings.
+After **Delete**, use **Undo deletion** to recover the last deleted profile during this session.
+Deleting a second profile or reusing the deleted name ends that recovery option.
+If the settings file changes elsewhere, **Reload list** refreshes the saved profiles while preserving your working settings.
+Load the updated profile before making changes to it.
 
 ## Keyboard
 
@@ -156,6 +168,7 @@ Use the underlined letters, arrows, Enter and Escape to navigate.
 | `Ctrl+O` | Import local images. |
 | `Ctrl+Shift+O` | Choose an image to use as the scanner. |
 | `Ctrl+S` | Export. |
+| `Ctrl+Shift+F` or `Alt+F`, then `S` | Save directly to the configured folder. |
 | `Ctrl+Shift+S` | Protect a PDF. |
 | `Ctrl+Shift+G` | Export by group. |
 | `Ctrl+P` | Print. |
@@ -238,6 +251,7 @@ Keep deployment variables scoped to the process that needs them, especially outp
 | `scanna scan --device sample --scan-area 5,7,50,25 -o label.png` | Read a 50 by 25 mm area starting 5 mm from the left and 7 mm from the top. |
 | `scanna scan --profile Book --full-bed -o sheet.pdf` | Ignore the profile's acquisition rectangle for one job. |
 | `scanna scan --device sample --series 2 --interval 1 -o test.pdf` | Capture two test sheets automatically. |
+| `scanna scan --device sample -o scan.pdf --no-clobber` | Refuse an existing file before capture and check again when publishing. |
 | `scanna scan --device sample --source duplex --pages 2 -o pair.pdf` | Acquire both sides of one sheet. |
 | `scanna scan --device sample --source duplex --batches 2 --folder scans` | Save two four-page sample documents. |
 | `scanna scan --profile Feeder --repeat --folder archive` | Keep saving feeder batches until interrupted. |
@@ -288,6 +302,16 @@ Each group, page range and repeated feeder batch gets its own encrypted file.
 The password remains scoped to the current invocation.
 
 ### Printing
+
+| Desktop range | Pages sent to the printer |
+| --- | --- |
+| All | Every page in document order. |
+| Selection | Only marked pages, even if the marks change with the print window open. |
+| Current page | The page visible when you choose **Print**. |
+
+Clearing the marks disables a pending selection print.
+
+Check the page and copy counts at the bottom of the window before printing.
 
 Use the exact queue name from `scanna printers`.
 Scanna checks for that queue before starting the scanner and again before submission.
@@ -370,10 +394,23 @@ For older readers, split a batch into smaller files with `--max-pages`.
 
 ## Folder naming
 
-Set a template in **Profiles and devices** or pass `--name` with `--folder`.
-Use a slash between folders, as in `{type}/{doc_date} {sender} {counter:03}`.
-Use `--max-pages` to split long documents and repeat `--also` for additional formats.
-OCR-based fields read the first page of each group.
+Choose **Profiles > Output** or press `Ctrl+,` to set the folder and filename.
+
+The example shows the first file using previously recognized text.
+New recognition, a naming model or an existing file can change the final name.
+
+| Action | Result |
+| --- | --- |
+| **File > Save to profile folder** | Save marked pages or the whole document using the current format and grouping. |
+| **Save after a scan or at the end of a series** | Save completed acquisitions automatically. |
+| `--folder` with `--name` | Use a relative template such as `{type}/{doc_date:%d.%m.%Y} {sender} {counter:03}`. |
+| `--max-pages` | Split long documents into smaller files. |
+| `--also` | Add another format for every group. |
+| `--no-clobber` with `-o` | Disable replacement for a single file in `scan` or `convert`. |
+
+Folder exports always skip existing names.
+
+OCR fields use the first page of each group.
 Check inferred names before relying on them for filing.
 
 | Field | Value |
@@ -383,6 +420,11 @@ Check inferred names before relying on them for filing.
 | `{month}` | Two-digit month. |
 | `{day}` | Two-digit day. |
 | `{time}` | Local hour, minute and second. |
+| `{datetime}` | Local export date and time with hyphens between time components. |
+| `{datetime:%Y%m%d-%H%M}` | Compact timestamp using [strftime directives](https://docs.rs/time/latest/time/format_description/fn.parse_strftime_borrowed.html). |
+| `{date:%Y}/{date:%m}` | A month folder inside a year folder. |
+| `{time:%H-%M}` | Local hour and minute. |
+| `{doc_date:%d.%m.%Y}` | Recognized date in day, month and year order. |
 | `{counter}` | Four-digit counter. |
 | `{counter:03}` | Counter padded to a chosen width from one to twelve. |
 | `{group}` | Group name. |
@@ -595,6 +637,9 @@ Attach a `ScanPreview::on_page` callback to receive completed physical pages bef
 Use `ScanProfile::acquire` on a worker thread for overlapping feeder acquisition and recognition.
 Inspect the partial result before calling `ScanProfile::process` to prepare logical pages.
 Use `Page::cached_text` for a nonblocking lookup of a recognized crop.
+Use `ScanProfile::preview_path` to preview a relative output path without writing or starting recognition.
+Use `ProfileStore::save_if_unchanged` with the previously loaded store to detect intervening edits.
+Serialize concurrent writes in the calling application when the check and replacement must be indivisible.
 Call `ModelWorker::enable` once with an absolute path to the matching Scanna executable to run file-based OCR and `ImageModel::analyze_file` in a separate process.
 Use `ImageModel::open` to reuse a model in the calling application.
 Use `ScanProfile::save_batch_protected` for grouped PDFs with a password supplied at export time.
@@ -616,6 +661,8 @@ fn convert() -> Result<(), scanna::DocumentError> {
 Use [the verification guide](docs/verification.md) for native scenarios, hardware checks and current test coverage.
 
 ## Credits
+
+The desktop includes [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1) under the [SIL Open Font License](apps/scanna/assets/inter/LICENSE.txt).
 
 The [OCR models by Robert Knight](https://huggingface.co/robertknight/ocrs) are distributed unchanged under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 The [model notice](crates/scanna/assets/ocr/NOTICE) records their origins and hashes.
