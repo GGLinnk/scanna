@@ -77,6 +77,29 @@ fn flatbed_and_feeder_use_real_sane_calls_without_a_physical_scanner() {
     }
 }
 
+#[test]
+#[ignore = "Requires libsane and the SANE test backend"]
+fn one_bit_color_matches_separate_planes_across_scanline_padding() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("dll.conf"), b"test\n").unwrap();
+    let config = "mode Color\ndepth 1\nresolution 50\ntest-picture \"Color pattern\"\n";
+    let scan = |name: &str, extra: &str| {
+        fs::write(root.join("test.conf"), format!("{config}{extra}")).unwrap();
+        capture(root, &["--source", "Flatbed", "-o", name]);
+        image::open(root.join(name)).unwrap().into_rgb8()
+    };
+    let packed = scan("packed.png", "three-pass false\n");
+    let separate = scan("planes.png", "three-pass true\nthree-pass-order GBR\n");
+    assert!(!packed.width().is_multiple_of(u8::BITS));
+    assert_eq!(packed.dimensions(), separate.dimensions());
+    let colors: std::collections::BTreeSet<_> = separate.pixels().map(|pixel| pixel.0).collect();
+    assert_eq!(colors.len(), 8);
+    for (x, y, pixel) in packed.enumerate_pixels() {
+        assert_eq!(pixel, separate.get_pixel(x, y), "Pixel at {x},{y}");
+    }
+}
+
 fn signal_transfer_child(app: &std::process::Child, signal: &str) {
     let parent = app.id();
     let children = format!("/proc/{parent}/task/{parent}/children");
