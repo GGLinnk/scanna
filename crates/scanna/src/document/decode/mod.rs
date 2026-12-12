@@ -16,6 +16,23 @@ use super::{DocumentError, Page};
 // Larger files keep the streaming decode path instead of allocating a second full input.
 const JPEG_CACHE_LIMIT: u64 = 64 * 1024 * 1024;
 
+fn is_jxl(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0xff, 0x0a])
+        || bytes.starts_with(&[0, 0, 0, 12, 74, 88, 76, 32, 13, 10, 135, 10])
+}
+
+fn jxl(reader: impl Read, name: String) -> Result<Page, DocumentError> {
+    let mut decoder =
+        jxl_oxide::integration::JxlDecoder::new(reader).map_err(DocumentError::Decode)?;
+    decoder
+        .set_limits(image::Limits::default())
+        .map_err(DocumentError::Decode)?;
+    Page::from_image(
+        DynamicImage::from_decoder(decoder).map_err(DocumentError::Decode)?,
+        name,
+    )
+}
+
 impl Page {
     /// Decodes a single image, preserving safe JPEGs for unedited PDF and JPEG exports.
     ///
@@ -23,6 +40,9 @@ impl Page {
     ///
     /// Invalid image data and temporary storage failures return a document error.
     pub fn from_encoded(bytes: &[u8], name: String) -> Result<Self, DocumentError> {
+        if is_jxl(bytes) {
+            return jxl(bytes, name);
+        }
         let reader = ImageReader::new(Cursor::new(bytes))
             .with_guessed_format()
             .map_err(DocumentError::Read)?;
@@ -45,7 +65,12 @@ pub(super) fn append(path: &Path, pages: &mut Vec<Page>) -> Result<(), DocumentE
         .unwrap_or_else(|| "Image".into());
 
     let Some(format) = reader.format() else {
-        pages.push(decode_one(reader, name, None, None)?);
+        let mut input = reader.into_inner();
+        if is_jxl(input.fill_buf().map_err(DocumentError::Read)?) {
+            pages.push(jxl(input, name)?);
+        } else {
+            pages.push(decode_one(ImageReader::new(input), name, None, None)?);
+        }
         return Ok(());
     };
     let mut input = reader.into_inner();

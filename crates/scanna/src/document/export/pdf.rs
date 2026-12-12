@@ -32,7 +32,7 @@ pub(super) fn render(pages: &[Page], ocr: Option<&LocalOcr>) -> Result<Vec<u8>, 
         } else {
             let rendered = page.render()?;
             let mut encoded = Vec::new();
-            encode_jpeg(&rendered, &mut encoded)?;
+            encode_jpeg(&rendered, page.dpi(), &mut encoded)?;
             image = Some(rendered);
             encoded
         };

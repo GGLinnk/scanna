@@ -144,7 +144,9 @@ fn every_single_image_encoder_reopens() {
         let path = dir.path().join(format!("image.{}", format.extension()));
         format.write(&[sheet()], &path).unwrap();
         assert_eq!(ExportFormat::from_path(&path).unwrap(), format);
-        assert_eq!(image::image_dimensions(&path).unwrap(), (160, 80));
+        let batch = ImportBatch::from_paths(vec![path]);
+        assert!(batch.failures.is_empty(), "{:?}", batch.failures);
+        assert_eq!(batch.pages[0].dimensions(), [160, 80]);
     }
 }
 
@@ -238,4 +240,32 @@ fn a_linked_subfolder_does_not_redirect_exports() {
     };
     assert!(plan.save(&[sheet()], ExportFormat::Png, "scan").is_err());
     assert_eq!(std::fs::read_dir(outside.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn raster_output_preserves_density_and_sixteen_bit_grayscale() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut page = Page::from_image(
+        DynamicImage::ImageLuma16(image::ImageBuffer::from_fn(160, 80, |x, y| {
+            image::Luma([(x * 300 + y) as u16])
+        })),
+        "Gray".into(),
+    )
+    .unwrap();
+    page.set_dpi(Some([300., 600.]));
+    for format in [ExportFormat::Png, ExportFormat::Jpeg, ExportFormat::JpegXl] {
+        let path = dir.path().join(format!("sample.{}", format.extension()));
+        format.write(std::slice::from_ref(&page), &path).unwrap();
+        let decoded =
+            Page::from_encoded(&std::fs::read(path).unwrap(), "Round trip".into()).unwrap();
+        if format != ExportFormat::JpegXl {
+            assert_eq!(decoded.dpi().unwrap().map(f32::round), [300., 600.]);
+        }
+        if format != ExportFormat::Jpeg {
+            assert_eq!(
+                decoded.render().unwrap().to_luma16().get_pixel(125, 14)[0],
+                37514
+            );
+        }
+    }
 }

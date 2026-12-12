@@ -5,7 +5,7 @@ use std::{
 
 use image::{DynamicImage, ImageFormat, codecs::jpeg::JpegEncoder};
 
-use super::{pdf, protected, tiff};
+use super::{pdf, protected, raster, tiff};
 use crate::document::{DocumentError, LocalOcr, Page, processing::flatten};
 
 const JPEG_QUALITY: u8 = 94;
@@ -30,13 +30,15 @@ pub enum ExportFormat {
     WebP,
     /// A single bitmap image.
     Bmp,
+    /// A single lossless JPEG XL image with eight or sixteen bits per channel.
+    JpegXl,
     /// A single palette-based GIF image.
     Gif,
 }
 
 impl ExportFormat {
     /// Formats available to the desktop and command line.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Pdf,
         Self::SearchablePdf,
         Self::Tiff,
@@ -46,6 +48,7 @@ impl ExportFormat {
         Self::WebP,
         Self::Bmp,
         Self::Gif,
+        Self::JpegXl,
     ];
 
     /// Maps the destination suffix to an encoder.
@@ -64,6 +67,7 @@ impl ExportFormat {
             "png" => Ok(Self::Png),
             "webp" => Ok(Self::WebP),
             "bmp" => Ok(Self::Bmp),
+            "jxl" => Ok(Self::JpegXl),
             "gif" => Ok(Self::Gif),
             _ => Err(DocumentError::UnsupportedExtension),
         }
@@ -88,6 +92,7 @@ impl ExportFormat {
             Self::Text => "Text",
             Self::WebP => "WebP",
             Self::Bmp => "BMP",
+            Self::JpegXl => "JPEG XL",
             Self::Gif => "GIF",
         }
     }
@@ -103,6 +108,7 @@ impl ExportFormat {
             Self::Text => "txt",
             Self::WebP => "webp",
             Self::Bmp => "bmp",
+            Self::JpegXl => "jxl",
             Self::Gif => "gif",
         }
     }
@@ -204,7 +210,9 @@ impl ExportFormat {
                     }
                 }
                 Self::Tiff => tiff::write(pages, &mut writer)?,
-                Self::Png | Self::WebP | Self::Bmp | Self::Gif => page
+                Self::Png => raster::png(page.render()?, page.dpi(), &mut writer)?,
+                Self::JpegXl => raster::jxl(page.render()?, &mut writer)?,
+                Self::WebP | Self::Bmp | Self::Gif => page
                     .render()?
                     .write_to(
                         &mut writer,
@@ -213,8 +221,17 @@ impl ExportFormat {
                     )
                     .map_err(DocumentError::Encode)?,
                 Self::Jpeg => match page.original_jpeg()? {
-                    Some(bytes) => writer.write_all(&bytes).map_err(DocumentError::Write)?,
-                    None => encode_jpeg(&page.render()?, &mut writer)?,
+                    Some(mut bytes) => {
+                        if let Some([x, y]) = page.dpi()
+                            && bytes.get(6..11) == Some(b"JFIF\0")
+                        {
+                            bytes[13] = 1;
+                            bytes[14..16].copy_from_slice(&(x.round() as u16).to_be_bytes());
+                            bytes[16..18].copy_from_slice(&(y.round() as u16).to_be_bytes());
+                        }
+                        writer.write_all(&bytes).map_err(DocumentError::Write)?;
+                    }
+                    None => encode_jpeg(&page.render()?, page.dpi(), &mut writer)?,
                 },
             }
             writer.flush().map_err(DocumentError::Write)?;
@@ -233,12 +250,24 @@ impl ExportFormat {
     }
 }
 
-pub(super) fn encode_jpeg(image: &DynamicImage, writer: impl Write) -> Result<(), DocumentError> {
+pub(super) fn encode_jpeg(
+    image: &DynamicImage,
+    dpi: Option<[f32; 2]>,
+    writer: impl Write,
+) -> Result<(), DocumentError> {
     let flattened = image
         .as_rgb8()
         .map(std::borrow::Cow::Borrowed)
         .unwrap_or_else(|| std::borrow::Cow::Owned(flatten(image.clone())));
-    JpegEncoder::new_with_quality(writer, JPEG_QUALITY)
+    let mut encoder = JpegEncoder::new_with_quality(writer, JPEG_QUALITY);
+    if let Some([x, y]) = dpi {
+        use image::codecs::jpeg::{PixelDensity, PixelDensityUnit};
+        encoder.set_pixel_density(PixelDensity {
+            density: (x.round() as u16, y.round() as u16),
+            unit: PixelDensityUnit::Inches,
+        });
+    }
+    encoder
         .encode_image(flattened.as_ref())
         .map_err(DocumentError::Encode)
 }

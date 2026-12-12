@@ -57,6 +57,12 @@ pub enum DocumentError {
     /// Creating a private snapshot or staging file failed.
     #[error("Could not create a temporary file")]
     TemporaryFile(#[source] io::Error),
+    /// PNG encoding or metadata output failed.
+    #[error("Could not encode the PNG")]
+    EncodePng(#[from] png::EncodingError),
+    /// JPEG XL encoding failed.
+    #[error("Could not encode the JPEG XL image")]
+    EncodeJxl(#[from] zune_jpegxl::JxlEncodeErrors),
     /// Writing or committing the destination failed.
     #[error("Could not write the export")]
     Write(#[source] io::Error),
