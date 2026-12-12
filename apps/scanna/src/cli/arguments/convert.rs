@@ -7,6 +7,23 @@ use std::path::PathBuf;
 pub(crate) struct ConvertArgs {
     #[arg(env = "SCANNA_CONVERT_IMAGES", hide_env_values = true, required = true)]
     pub images: Vec<PathBuf>,
+    /// Assign one group to each imported page before selection. Repeat in input order.
+    #[arg(
+        long,
+        env = "SCANNA_INPUT_GROUP",
+        hide_env_values = true,
+        value_name = "NAME"
+    )]
+    pub input_group: Vec<String>,
+    /// Keep a named input group after any page number filter.
+    #[arg(
+        long,
+        env = "SCANNA_SELECT_GROUP",
+        hide_env_values = true,
+        requires = "input_group",
+        value_name = "NAME"
+    )]
+    pub select_group: Option<String>,
     /// Choose input pages before processing, for example 1,3-5.
     #[arg(
         long,
@@ -15,7 +32,7 @@ pub(crate) struct ConvertArgs {
         value_name = "LIST"
     )]
     pub select_pages: Option<scanna::PageSelection>,
-    /// Move pages by their position after --select-pages, for example 1,3-5.
+    /// Move pages by their position after page and group selection, for example 1,3-5.
     #[arg(
         long,
         env = "SCANNA_MOVE_PAGES",

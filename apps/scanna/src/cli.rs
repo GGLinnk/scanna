@@ -254,20 +254,36 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
         }
         Some(Command::Convert(arguments::ConvertArgs {
             images,
+            input_group,
+            select_group,
             select_pages,
             move_pages,
             move_to,
             options,
         })) => {
-            let profile = options.profile(false, config)?;
-            let password = options.password(&profile)?;
+            let mut profile = options.profile(false, config)?;
             let mut pages = import(images)?;
+            if !input_group.is_empty() {
+                if input_group.len() != pages.len() {
+                    bail!("Supply one --input-group per imported page");
+                }
+                for (page, group) in pages.iter_mut().zip(input_group) {
+                    page.set_group(&group);
+                }
+                profile.batch.per_group = true;
+            }
             if let Some(selection) = select_pages {
                 selection.retain(&mut pages)?;
+            }
+            if let Some(name) = select_group {
+                scanna::PageSelection::for_group(&pages, &name)
+                    .context("No input page in the selection belongs to this group")?
+                    .retain(&mut pages)?;
             }
             if let (Some(selection), Some(movement)) = (move_pages, move_to) {
                 selection.reorder(&mut pages, movement)?;
             }
+            let password = options.password(&profile)?;
             let pages = profile.process(pages)?;
             options.save(
                 pages,
