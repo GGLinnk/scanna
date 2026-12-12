@@ -35,7 +35,8 @@ pub use document::{
     AreaIndex, Cleanup, ColorProfile, ContactSheet, Document, DocumentError, ExportFormat,
     ExportSettings, Film, GroupTarget, GroupTargetChanged, ImportBatch, Levels, LocalOcr, OcrPack,
     OcrProvider, Page, PageMove, PageNumber, PageSelection, PageSelectionError, PaperFormat,
-    Recognition, Reduction, Resize, ScanTarget, ScanTargetError, TextLayer, Tone, Word,
+    Recognition, Reduction, Resize, ScanTarget, ScanTargetError, TextEditError, TextLayer,
+    TextReview, TextRevision, Tone, Word,
 };
 pub use printer::{Orientation, PrintQueue, PrintRequest, Printer, PrinterError, QueueState};
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]

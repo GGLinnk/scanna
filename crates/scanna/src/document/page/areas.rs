@@ -62,10 +62,12 @@ impl Page {
         } else if self.areas().0 == bounds {
             self.select_area(selected);
         } else {
+            let mut views = self.regions(bounds)?;
+            self.keep_corrections(&mut views);
             self.areas = Some(Arc::new(Areas {
                 bounds: bounds.to_vec(),
                 selected,
-                views: self.regions(bounds)?,
+                views,
             }));
         }
         Ok(())
@@ -136,10 +138,11 @@ impl Page {
             (None, None) => true,
             (Some(a), Some(b)) => {
                 Arc::ptr_eq(a, b)
-                    || a.views
-                        .iter()
-                        .map(|view| view.crop)
-                        .eq(b.views.iter().map(|view| view.crop))
+                    || a.views.len() == b.views.len()
+                        && a.views
+                            .iter()
+                            .zip(&b.views)
+                            .all(|(left, right)| left.same_view(right))
             }
             _ => false,
         }

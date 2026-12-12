@@ -1,6 +1,8 @@
 mod areas;
 pub use areas::AreaIndex;
 mod defaults;
+mod review;
+pub use review::{TextEditError, TextReview, TextRevision};
 mod text;
 
 use std::{
@@ -21,6 +23,7 @@ use defaults::{MAX_QUARTER_TURNS, PREVIEW_EDGE, THUMBNAIL_EDGE};
 pub struct Page {
     source: Arc<NamedTempFile>,
     history: Arc<text::History>,
+    correction: Option<Arc<super::TextLayer>>,
     name: String,
     group: Option<String>,
     pub(crate) series: Option<Arc<()>>,
@@ -66,6 +69,7 @@ impl Page {
         Ok(Self {
             source: Arc::new(source),
             history: Arc::default(),
+            correction: None,
             name,
             group: None,
             series: None,
@@ -114,7 +118,7 @@ impl Page {
             .map(|(index, &edges)| {
                 let mut view = self.clone();
                 view.areas = None;
-                view.crop = self.to_source(self.region_pixels(edges)?);
+                view.change_crop(self.to_source(self.region_pixels(edges)?));
                 if bounds.len() > 1 {
                     view.name = format!("{} · {}", self.name, index + 1);
                 }
@@ -179,6 +183,7 @@ impl Page {
         Arc::ptr_eq(&self.source, &other.source)
             && self.quarter_turns == other.quarter_turns
             && self.crop == other.crop
+            && self.same_correction(other)
             && self.paper_format == other.paper_format
             && self.dpi == other.dpi
             && self.group == other.group
@@ -288,7 +293,7 @@ impl Page {
             height,
         };
         page.areas = None;
-        page.crop = self.to_source(region);
+        page.change_crop(self.to_source(region));
         Ok(page)
     }
 
@@ -296,13 +301,17 @@ impl Page {
     ///
     /// Numbered areas take precedence until cleared with [Self::set_areas].
     pub fn set_crop(&mut self, bounds: [f32; 4]) -> bool {
-        if let Some(region) = self.source_region(bounds)
-            && self.crop != region
-        {
-            self.crop = region;
-            return true;
+        self.source_region(bounds)
+            .is_some_and(|region| self.change_crop(region))
+    }
+
+    fn change_crop(&mut self, region: PixelRegion) -> bool {
+        if self.crop == region {
+            return false;
         }
-        false
+        self.crop = region;
+        self.correction = None;
+        true
     }
 
     fn source_region(&self, bounds: [f32; 4]) -> Option<PixelRegion> {
@@ -348,6 +357,10 @@ impl Page {
         self.rotation_locked = true;
         let step = if clockwise { 1 } else { MAX_QUARTER_TURNS - 1 };
         self.quarter_turns = (self.quarter_turns + step) % MAX_QUARTER_TURNS;
+        if let Some(layer) = &mut self.correction {
+            let layer = Arc::make_mut(layer);
+            layer.turns = (layer.turns + MAX_QUARTER_TURNS - step) % MAX_QUARTER_TURNS;
+        }
         self.paper_format = self.paper_format.rotated();
         if let Some(axes) = &mut self.dpi {
             axes.swap(0, 1);
