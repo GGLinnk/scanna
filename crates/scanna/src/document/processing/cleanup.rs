@@ -2,7 +2,7 @@ use image::{DynamicImage, Rgb, RgbImage};
 use serde::{Deserialize, Serialize};
 
 use super::{Film, Levels, Reduction, Tone, geometry};
-use crate::document::{DocumentError, Page, Recognition, over_white};
+use crate::document::{DocumentError, Page, Recognition, over_white, pixels::over_white16};
 
 const INK_THRESHOLD: u8 = 225;
 const MIN_INK_PER_MILLION: u64 = 100;
@@ -139,15 +139,32 @@ impl Cleanup {
         })
     }
 
+    fn unchanged(&self) -> Self {
+        Self {
+            auto_orient: self.auto_orient,
+            pixel_crop: self.pixel_crop,
+            sharpness: self.sharpness,
+            skip_blank: self.skip_blank,
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn preserves_pixels(&self) -> bool {
-        *self
-            == Self {
-                auto_orient: self.auto_orient,
-                pixel_crop: self.pixel_crop,
-                sharpness: self.sharpness,
-                skip_blank: self.skip_blank,
-                ..Self::default()
-            }
+        *self == self.unchanged()
+    }
+
+    // Only keep the original depth for operations defined on the full sample range.
+    fn supports_high_depth(&self) -> bool {
+        matches!(self.tone, Tone::Color | Tone::Gray | Tone::Negative)
+            && *self
+                == Self {
+                    mirror: self.mirror,
+                    flip: self.flip,
+                    tone: self.tone,
+                    trim: self.trim,
+                    resize: self.resize,
+                    ..self.unchanged()
+                }
     }
 
     pub(crate) fn apply_pixels(&self, page: &Page) -> Result<Option<Page>, DocumentError> {
@@ -160,30 +177,33 @@ impl Cleanup {
         if no_enhancement && !self.skip_blank {
             return Ok(Some(page.clone()));
         }
-        let mut image = flatten(page.render()?);
-        if self.skip_blank && Self::is_blank(&image) {
-            return Ok(None);
-        }
+        let rendered = page.render()?;
+        let mut image = if matches!(
+            rendered,
+            DynamicImage::ImageLuma16(_)
+                | DynamicImage::ImageLumaA16(_)
+                | DynamicImage::ImageRgb16(_)
+                | DynamicImage::ImageRgba16(_)
+        ) && self.supports_high_depth()
+        {
+            let visible = flatten16(rendered);
+            if self.skip_blank && Self::is_blank(&visible.to_rgb8()) {
+                return Ok(None);
+            }
+            visible
+        } else {
+            let mut image = flatten(rendered);
+            if self.skip_blank && Self::is_blank(&image) {
+                return Ok(None);
+            }
+            if !no_enhancement {
+                image = self.correct_color(image, page.dpi());
+            }
+            DynamicImage::ImageRgb8(image)
+        };
         if no_enhancement {
             return Ok(Some(page.clone()));
         }
-        if let Some(screen) = self.descreen_dpi {
-            let dpi = page.dpi().map_or(300., |axes| axes[0]);
-            let sigma = (dpi / f32::from(screen) * 0.35).clamp(0.5, 3.);
-            image = image::imageops::blur(&image, sigma);
-        }
-        Reduction::filter(&mut image, self.grain, self.dust);
-        self.film.apply(&mut image);
-        if self.white_balance {
-            balance(&mut image);
-        }
-        self.levels.apply(&mut image);
-        if let Some(profile) = &self.color_profile {
-            for pixel in image.pixels_mut() {
-                pixel.0 = profile.correct(pixel.0);
-            }
-        }
-        let mut image = DynamicImage::ImageRgb8(image);
         if self.mirror {
             image = image.fliph();
         }
@@ -224,6 +244,26 @@ impl Cleanup {
         Ok(Some(result))
     }
 
+    fn correct_color(&self, mut image: RgbImage, dpi: Option<[f32; 2]>) -> RgbImage {
+        if let Some(screen) = self.descreen_dpi {
+            let dpi = dpi.map_or(300., |axes| axes[0]);
+            let sigma = (dpi / f32::from(screen) * 0.35).clamp(0.5, 3.);
+            image = image::imageops::blur(&image, sigma);
+        }
+        Reduction::filter(&mut image, self.grain, self.dust);
+        self.film.apply(&mut image);
+        if self.white_balance {
+            balance(&mut image);
+        }
+        self.levels.apply(&mut image);
+        if let Some(profile) = &self.color_profile {
+            for pixel in image.pixels_mut() {
+                pixel.0 = profile.correct(pixel.0);
+            }
+        }
+        image
+    }
+
     /// Treats a page with less than 0.01 percent dark pixels as blank.
     pub fn is_blank(image: &RgbImage) -> bool {
         const MILLION: u64 = 1_000_000;
@@ -236,6 +276,26 @@ impl Cleanup {
             .take(threshold as usize)
             .count()
             < threshold as usize
+    }
+}
+
+fn flatten16(image: DynamicImage) -> DynamicImage {
+    use image::{ImageBuffer, Luma};
+
+    match image {
+        DynamicImage::ImageLumaA16(gray) => {
+            DynamicImage::ImageLuma16(ImageBuffer::from_fn(gray.width(), gray.height(), |x, y| {
+                let [v, a] = gray[(x, y)].0;
+                Luma([over_white16(v, a)])
+            }))
+        }
+        DynamicImage::ImageRgba16(rgba) => {
+            DynamicImage::ImageRgb16(ImageBuffer::from_fn(rgba.width(), rgba.height(), |x, y| {
+                let [r, g, b, a] = rgba[(x, y)].0;
+                Rgb([r, g, b].map(|v| over_white16(v, a)))
+            }))
+        }
+        opaque => opaque,
     }
 }
 
