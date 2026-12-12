@@ -3,7 +3,7 @@ pub(super) mod window;
 
 use crate::desktop::{Workspace, theme};
 use command::Command::{self, *};
-use eframe::egui::{self, Key, Modifiers, RichText};
+use eframe::egui::{self, Key, Modifiers};
 
 type Entry = (&'static str, Key, Command);
 const MENUS: [(&str, Key, &[Entry]); 5] = [
@@ -11,11 +11,12 @@ const MENUS: [(&str, Key, &[Entry]); 5] = [
         "File",
         Key::F,
         &[
-            ("Open images", Key::O, Open),
-            ("Export", Key::E, Export),
-            ("Export by group", Key::G, ExportGroups),
-            ("Password-protected PDF", Key::D, Protect),
-            ("Print", Key::P, Print),
+            ("Open images…", Key::O, Open),
+            ("Export…", Key::E, Export),
+            ("Save to profile folder", Key::S, SaveToProfile),
+            ("Export by group…", Key::G, ExportGroups),
+            ("Protect PDF…", Key::D, Protect),
+            ("Print…", Key::P, Print),
             ("Profiles and devices", Key::R, Profiles),
             ("Quit", Key::Q, Quit),
         ],
@@ -28,7 +29,7 @@ const MENUS: [(&str, Key, &[Entry]); 5] = [
             ("Redo", Key::R, Redo),
             ("Select all", Key::A, SelectAll),
             ("Clear selection", Key::C, Clear),
-            ("Group selection", Key::G, Group),
+            ("Group selection…", Key::G, Group),
             ("Remove selection", Key::M, Remove),
         ],
     ),
@@ -43,7 +44,7 @@ const MENUS: [(&str, Key, &[Entry]); 5] = [
             ("Cancel scan", Key::C, Cancel),
             ("Refresh scanners", Key::R, Refresh),
             ("Find AirScan devices", Key::A, Network),
-            ("Use image as scanner", Key::I, ImageSource),
+            ("Use image as scanner…", Key::I, ImageSource),
             ("Use sample scanner", Key::U, Sample),
         ],
     ),
@@ -301,7 +302,7 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
         ui.add_space(10.);
         super::preview::scanner_mark(ui, 24.);
         ui.add_space(4.);
-        ui.label(RichText::new("Scanna").size(17.).strong());
+        ui.label(theme::emphasis("Scanna").heading());
         ui.add_space(14.);
         for (index, &(label, key, items)) in MENUS.iter().enumerate() {
             let selected = w.menu.focus == Some(index);
@@ -340,8 +341,23 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                         ui.set_width(286.);
                         ui.spacing_mut().item_spacing.y = 2.;
                         for (row, &(title, access, command)) in items.iter().enumerate() {
-                            if matches!(command, Appearance(egui::ThemePreference::System)) {
-                                ui.separator();
+                            if matches!(
+                                command,
+                                Export
+                                    | Print
+                                    | Profiles
+                                    | SelectAll
+                                    | Group
+                                    | Refresh
+                                    | Network
+                                    | Earlier
+                                    | Insert
+                                    | Process
+                                    | Read
+                                    | Details
+                                    | Appearance(egui::ThemePreference::System)
+                            ) {
+                                ui.add_space(theme::SECTION_SPACE);
                             }
                             let enabled = command.enabled(w);
                             let response = ui
@@ -350,7 +366,10 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                     let mut button = egui::Button::new(title)
                                         .frame_when_inactive(w.menu.row == row && enabled)
                                         .selected(w.menu.row == row && enabled)
-                                        .min_size(egui::vec2(ui.available_width(), 28.));
+                                        .min_size(egui::vec2(
+                                            ui.available_width(),
+                                            theme::FIELD_HEIGHT,
+                                        ));
                                     if let Appearance(preference) = command
                                         && ui
                                             .ctx()
@@ -359,10 +378,18 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                         button = button.shortcut_text("✓");
                                     }
                                     if let Some(shortcut) = command.shortcut() {
-                                        button = button
-                                            .shortcut_text(ui.ctx().format_shortcut(&shortcut));
+                                        button = button.shortcut_text(
+                                            ui.ctx()
+                                                .format_shortcut(&shortcut)
+                                                .replace("Comma", ","),
+                                        );
                                     }
-                                    ui.add(button)
+                                    let response = ui.add(button);
+                                    if command == SaveToProfile && !w.scanner.options.output.can_save() {
+                                        response.on_disabled_hover_text("In Profiles and devices, choose an output folder and a valid filename.")
+                                    } else {
+                                        response
+                                    }
                                 })
                                 .inner;
                             if response.hovered()

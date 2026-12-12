@@ -82,15 +82,25 @@ impl Workspace {
         }
     }
 
-    pub(in crate::desktop) fn output_pages(&self) -> Vec<Page> {
-        if self.edits.marked.is_empty() {
-            return self.document.pages().to_vec();
-        }
-        self.edits
+    pub(in crate::desktop) fn output_selection(&self) -> impl Iterator<Item = &Page> {
+        let pages = self.document.pages();
+        let all = self
+            .edits
+            .marked
+            .is_empty()
+            .then_some(pages)
+            .into_iter()
+            .flatten();
+        let marked = self
+            .edits
             .marked
             .iter()
-            .filter_map(|&i| self.document.pages().get(i).cloned())
-            .collect()
+            .filter_map(|&index| pages.get(index));
+        all.chain(marked)
+    }
+
+    pub(in crate::desktop) fn output_pages(&self) -> Vec<Page> {
+        self.output_selection().cloned().collect()
     }
 
     pub(in crate::desktop) fn mark(

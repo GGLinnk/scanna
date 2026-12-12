@@ -113,3 +113,65 @@ fn keyboard_navigation_skips_unavailable_commands() {
     send(&mut w, &ctx, Modifiers::NONE, Some(Key::ArrowUp));
     assert!(MENUS[0].2[w.menu.row].2 == Quit);
 }
+
+#[test]
+fn save_to_profile_uses_the_marked_pages_and_never_opens_a_picker() {
+    use crate::desktop::worker::Outcome;
+    use std::time::{Duration, Instant};
+
+    let folder = tempfile::tempdir().unwrap();
+    let context = egui::Context::default();
+    let mut workspace = Workspace::empty();
+    let mut pages = Vec::new();
+    for width in [24, 28, 32] {
+        let image = image::DynamicImage::new_rgb8(width, 12);
+        pages.push(scanna::Page::from_image(image, "Demo".into()).unwrap());
+    }
+    workspace.document.append(pages);
+    workspace.edits.marked = [0, 2].into();
+    workspace.export_format = scanna::ExportFormat::Tiff;
+    let shortcut = Modifiers::CTRL | Modifiers::COMMAND | Modifiers::SHIFT;
+    send(&mut workspace, &context, shortcut, Some(Key::F));
+    assert!(workspace.worker.is_none() && workspace.files.is_empty());
+    workspace.scanner.options.output.directory = folder.path().to_owned();
+    workspace.scanner.options.output.template = "../invalid".into();
+    assert!(!SaveToProfile.enabled(&workspace));
+    workspace.scanner.options.output.template = "{profile}/Scan {counter:02}".into();
+    assert!(SaveToProfile.enabled(&workspace));
+    for name in ["Scan 01.tiff", "Scan 02.tiff"] {
+        if name == "Scan 01.tiff" {
+            send(&mut workspace, &context, Modifiers::ALT, Some(Key::F));
+            send(&mut workspace, &context, Modifiers::NONE, Some(Key::S));
+        } else {
+            send(&mut workspace, &context, shortcut, Some(Key::F));
+        }
+        let worker = workspace
+            .worker
+            .take()
+            .expect("Both shortcuts start an export");
+        let deadline = Instant::now() + Duration::from_secs(8);
+        let paths = loop {
+            if let Some(outcome) = worker.poll() {
+                let Outcome::BatchExport(paths) = outcome else {
+                    panic!("Expected a folder export")
+                };
+                let (paths, saved) = paths.unwrap();
+                assert_eq!(saved.unwrap().len(), 2);
+                break paths;
+            }
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert_eq!(paths, [folder.path().join("Default").join(name)]);
+        let imported = scanna::ImportBatch::from_paths(paths);
+        let sizes: Vec<_> = imported
+            .pages
+            .iter()
+            .map(scanna::Page::dimensions)
+            .collect();
+        assert_eq!(sizes, [[24, 12], [32, 12]]);
+        assert!(workspace.files.is_empty());
+    }
+    assert!(folder.path().join("Default/Scan 01.tiff").is_file());
+    assert!(!workspace.scanner.options.output.automatic);
+}

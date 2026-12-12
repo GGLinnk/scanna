@@ -6,6 +6,7 @@ pub(super) enum Command {
     Open,
     Export,
     ExportGroups,
+    SaveToProfile,
     Protect,
     Print,
     Profiles,
@@ -54,6 +55,7 @@ impl Command {
             ImageSource => (shift, Key::O),
             Export => (command, Key::S),
             ExportGroups => (shift, Key::G),
+            SaveToProfile => (shift, Key::F),
             Protect => (shift, Key::S),
             Print => (command, Key::P),
             Profiles => (command, Key::Comma),
@@ -105,6 +107,7 @@ impl Command {
         match self {
             Export | ExportGroups | Protect | Print | Remove | Left | Right | Read | Analyze
             | Page | Group | SelectAll => has,
+            SaveToProfile => has && scanner.options.output.can_save(),
             Earlier | Previous => w.document.selection().is_some_and(|i| i > 0),
             Later | Next => w
                 .document
@@ -142,6 +145,7 @@ impl Command {
             Open => w.open_files(super::super::FileMode::Import, ctx),
             Export => w.open_export(ctx),
             ExportGroups => w.export_groups(ctx),
+            SaveToProfile => w.save_to_profile(ctx),
             Protect => w.open_protection(ctx),
             Print => w.open_printer(ctx),
             Profiles => {

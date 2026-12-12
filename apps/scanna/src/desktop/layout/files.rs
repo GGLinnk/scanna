@@ -83,9 +83,26 @@ impl Workspace {
         self.open_files(mode, ctx);
     }
 
-    fn batch_mode(&self, pages: Vec<Page>, group: bool) -> FileMode {
+    pub(super) fn output_profile(&self) -> ScanProfile {
         let mut profile = self.scanner.profile();
         profile.format = self.export_format;
+        profile
+    }
+
+    pub(super) fn save_to_profile(&mut self, ctx: &egui::Context) {
+        self.start(
+            Operation::BatchExport {
+                pages: self.output_pages(),
+                profile: Box::new(self.output_profile()),
+                name: self.output_profile_name(),
+                password: None,
+            },
+            ctx,
+        );
+    }
+
+    fn batch_mode(&self, pages: Vec<Page>, group: bool) -> FileMode {
+        let mut profile = self.output_profile();
         profile.batch.per_group |= group;
         FileMode::Batch(pages, Box::new(profile), self.output_profile_name(), None)
     }
