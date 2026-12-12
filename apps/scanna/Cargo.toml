@@ -25,6 +25,8 @@ eframe = { workspace = true, optional = true }
 image.workspace = true
 directories = { workspace = true, optional = true }
 scanna.workspace = true
+sha2.workspace = true
+hex.workspace = true
 serde_json.workspace = true
 zeroize.workspace = true
 zip.workspace = true
