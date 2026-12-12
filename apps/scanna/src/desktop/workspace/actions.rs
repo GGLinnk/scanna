@@ -2,91 +2,12 @@ use std::path::PathBuf;
 
 use eframe::egui::{self, Key};
 
-use crate::document::{ExportFormat, ImportBatch};
+use crate::document::ImportBatch;
 
 use super::{Operation, Status, Worker, Workspace, status::describe_error};
 use crate::desktop::worker::Outcome;
 
-const IMAGE_EXTENSIONS: &[&str] = &[
-    "png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff", "gif", "pbm", "pgm", "ppm", "pam",
-];
-
 impl Workspace {
-    pub(in crate::desktop) fn choose_images(&mut self, frame: &eframe::Frame, ctx: &egui::Context) {
-        if let Some(paths) = rfd::FileDialog::new()
-            .set_parent(frame)
-            .set_title("Import images")
-            .add_filter("Images", IMAGE_EXTENSIONS)
-            .pick_files()
-        {
-            self.start(Operation::Import(paths), ctx);
-        }
-    }
-
-    pub(in crate::desktop) fn export(&mut self, frame: &eframe::Frame, ctx: &egui::Context) {
-        let pages = if self.export_format.is_multipage() || !self.edits.marked.is_empty() {
-            self.output_pages()
-        } else {
-            self.document.page().cloned().into_iter().collect()
-        };
-        if pages.is_empty() {
-            return;
-        }
-        let format = self.export_format;
-        if !format.is_multipage() && pages.len() > 1 {
-            if let Some(folder) = rfd::FileDialog::new()
-                .set_parent(frame)
-                .set_title("Export numbered images")
-                .pick_folder()
-            {
-                let mut plan = self.scanner.options.output.clone();
-                plan.directory = folder;
-                self.start(
-                    Operation::BatchExport {
-                        plan,
-                        format,
-                        pages,
-                    },
-                    ctx,
-                );
-            }
-            return;
-        }
-        let extension = format.extension();
-        let dialog = rfd::FileDialog::new()
-            .set_parent(frame)
-            .set_title("Export document")
-            .set_file_name(format!("Scanna.{extension}"));
-        let dialog = if format == ExportFormat::Jpeg {
-            dialog.add_filter(format.label(), &["jpg", "jpeg"])
-        } else if format == ExportFormat::Tiff {
-            dialog.add_filter(format.label(), &["tif", "tiff"])
-        } else {
-            dialog.add_filter(format.label(), &[extension])
-        };
-        if let Some(mut destination) = dialog.save_file() {
-            if destination.extension().is_none() {
-                destination.set_extension(extension);
-            }
-            if ExportFormat::from_path(&destination)
-                .ok()
-                .is_none_or(|value| value.extension() != extension)
-            {
-                self.status =
-                    Status::message(format!("Choose a .{extension} filename for this export."));
-                return;
-            }
-            self.start(
-                Operation::Export {
-                    format,
-                    pages,
-                    destination,
-                },
-                ctx,
-            );
-        }
-    }
-
     pub(in crate::desktop) fn take_series_enter(ctx: &egui::Context) -> bool {
         if ctx.egui_wants_keyboard_input() || ctx.any_popup_open() {
             return false;
@@ -164,14 +85,16 @@ impl Workspace {
             Outcome::Scanned { preview, result } => self.finished_scan(preview, result, ctx),
             Outcome::Printers(result) => self.found_printers(result),
             Outcome::Printed(result) => self.finished_print(result),
-            Outcome::Exported(Ok(path)) => {
-                if (self.export_format.is_multipage()
-                    && self.export_format != ExportFormat::Text
-                    && self.edits.marked.is_empty())
-                    || (self.document.pages().len() == 1
-                        && self.export_format != ExportFormat::Text)
+            Outcome::Exported(Ok((path, saved))) => {
+                if let Some(pages) = saved
+                    && pages.len() == self.document.pages().len()
+                    && pages
+                        .iter()
+                        .zip(self.document.pages())
+                        .all(|(a, b)| a.same_view(b))
                 {
                     self.dirty = false;
+                    self.close_dialog = false;
                 }
                 self.status = Status::success(format!("Saved {}", path.display()));
             }
@@ -234,7 +157,7 @@ impl Workspace {
     pub(in crate::desktop) fn close(&mut self, ctx: &egui::Context) {
         self.close_dialog = false;
         self.allow_close = true;
-        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close);
     }
 
     pub(super) fn refresh_preview(&mut self, ctx: &egui::Context) {

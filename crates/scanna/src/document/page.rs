@@ -96,6 +96,16 @@ impl Page {
             .collect()
     }
 
+    /// Checks if two views refer to the same snapshot with identical output settings.
+    pub fn same_view(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.source, &other.source)
+            && self.quarter_turns == other.quarter_turns
+            && self.crop == other.crop
+            && self.paper_format == other.paper_format
+            && self.dpi == other.dpi
+            && self.group == other.group
+    }
+
     /// Returns the original file name.
     pub fn name(&self) -> &str {
         &self.name

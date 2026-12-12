@@ -13,7 +13,7 @@ const QUICK_FORMATS: [ExportFormat; 4] = [
     ExportFormat::Jpeg,
 ];
 
-pub(super) fn toolbar(w: &mut Workspace, ui: &mut egui::Ui, frame: &eframe::Frame, active: bool) {
+pub(super) fn toolbar(w: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     ui.horizontal(|ui| {
         let has_pages = w.document.page().is_some();
         let wide = ui.available_width() > 1000.;
@@ -23,7 +23,7 @@ pub(super) fn toolbar(w: &mut Workspace, ui: &mut egui::Ui, frame: &eframe::Fram
                 .clicked()
         };
         if action(ui, active, "Import images", &shortcut(egui::Key::O)) {
-            w.choose_images(frame, ui.ctx());
+            w.open_files(super::FileMode::Import, ui.ctx());
         }
         if action(
             ui,
@@ -71,7 +71,7 @@ pub(super) fn toolbar(w: &mut Workspace, ui: &mut egui::Ui, frame: &eframe::Fram
                 .on_disabled_hover_text("Scan or import a page to export it.")
                 .clicked()
             {
-                w.export(frame, ui.ctx());
+                w.open_export(ui.ctx());
             }
             ui.add_enabled_ui(active, |ui| {
                 ui.spacing_mut().item_spacing.x = 1.;
@@ -139,39 +139,40 @@ pub(super) fn status(workspace: &mut Workspace, ui: &mut egui::Ui) {
 }
 
 pub(super) fn dialogs(workspace: &mut Workspace, ui: &mut egui::Ui) {
-    if workspace.show_details {
-        let modal = egui::Modal::new(egui::Id::unique("operation-details")).show(ui, |ui| {
-            ui.set_width(440.0);
+    if workspace.show_details
+        && super::auxiliary(ui, "Operation details", [540., 360.], |ui| {
             ui.heading(&workspace.status.text);
-            egui::ScrollArea::vertical()
-                .max_height(240.0)
-                .show(ui, |ui| {
-                    for detail in &workspace.status.details {
-                        ui.add(egui::Label::new(detail).selectable(true).wrap());
-                        ui.separator();
-                    }
-                });
-            ui.add(theme::button("Close")).clicked()
-        });
-        if modal.inner || modal.should_close() {
-            workspace.show_details = false;
-        }
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                for detail in &workspace.status.details {
+                    ui.add(egui::Label::new(detail).selectable(true).wrap());
+                    ui.separator();
+                }
+            });
+        })
+    {
+        workspace.show_details = false;
     }
-    if workspace.close_dialog {
-        let modal = egui::Modal::new(egui::Id::unique("close-document")).show(ui, |ui| {
+    if workspace.close_dialog
+        && super::auxiliary(ui, "Close document", [470., 188.], |ui| {
             ui.heading("Close without exporting?");
             ui.label("The current pages and edits will be discarded.");
-            ui.horizontal(|ui| {
-                if ui.add(theme::button("Keep editing")).clicked() {
+            ui.add_space(12.);
+            ui.horizontal_wrapped(|ui| {
+                if ui.add(theme::primary("Keep editing")).clicked() {
                     workspace.close_dialog = false;
                 }
-                if ui.add(theme::button("Discard and close")).clicked() {
+                if ui
+                    .add_enabled(
+                        workspace.worker.is_none(),
+                        theme::quiet("Discard and close"),
+                    )
+                    .clicked()
+                {
                     workspace.close(ui.ctx());
                 }
             });
-        });
-        if modal.should_close() {
-            workspace.close_dialog = false;
-        }
+        })
+    {
+        workspace.close_dialog = false;
     }
 }

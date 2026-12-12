@@ -9,6 +9,8 @@ use crate::{
 pub(in crate::desktop) type AdjustmentResult =
     Result<Vec<(usize, Option<crate::document::Page>)>, DocumentError>;
 
+type Exported = (PathBuf, Option<Vec<crate::document::Page>>);
+
 pub(in crate::desktop) enum Outcome {
     Adjusted(AdjustmentResult),
     Recognized(Result<String, DocumentError>),
@@ -23,6 +25,6 @@ pub(in crate::desktop) enum Outcome {
     },
     Printers(Result<Vec<Printer>, PrinterError>),
     Printed(Result<i32, PrinterError>),
-    Exported(Result<PathBuf, DocumentError>),
+    Exported(Result<Exported, DocumentError>),
     Interrupted,
 }

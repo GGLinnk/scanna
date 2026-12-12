@@ -20,12 +20,7 @@ const ZOOM_STEP: f32 = 1.25;
 const GRID_PITCH: usize = 24;
 const CUSTOM_STEP_MM: f32 = 0.1;
 
-pub(super) fn draw(
-    workspace: &mut Workspace,
-    ui: &mut egui::Ui,
-    _frame: &eframe::Frame,
-    active: bool,
-) {
+pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     ui.horizontal(|ui| {
         ui.heading("Preview");
         if let Some(index) = workspace.document.selection() {

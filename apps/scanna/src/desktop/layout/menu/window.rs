@@ -1,4 +1,4 @@
-use crate::desktop::{Workspace, theme};
+use crate::desktop::theme;
 use eframe::egui::{
     self, CursorIcon, Rect, ResizeDirection, Sense, Stroke, StrokeKind, Vec2, ViewportCommand, vec2,
 };
@@ -8,7 +8,8 @@ const ICON_SIZE: f32 = 11.;
 const RESIZE_EDGE: f32 = 5.;
 const CORNER: f32 = 10.;
 
-pub(super) fn controls(w: &mut Workspace, ui: &mut egui::Ui) {
+pub(in crate::desktop::layout) fn controls(ui: &mut egui::Ui, caption: Option<String>) -> bool {
+    let mut close = false;
     let maximized = ui.input(|i| i.viewport().maximized.unwrap_or(false));
     let buttons = [
         "Minimize",
@@ -22,8 +23,7 @@ pub(super) fn controls(w: &mut Workspace, ui: &mut egui::Ui) {
         vec2(drag_width, ui.available_height()),
         Sense::click_and_drag(),
     );
-    if let Some(page) = w.document.page() {
-        let title = format!("{}{}", if w.dirty { "•  " } else { "" }, page.name());
+    if let Some(title) = caption {
         let galley =
             ui.painter()
                 .layout_no_wrap(title, egui::FontId::proportional(13.), theme::MUTED);
@@ -91,15 +91,16 @@ pub(super) fn controls(w: &mut Workspace, ui: &mut egui::Ui) {
         };
         if response.on_hover_text(*label).clicked() {
             if index == 2 {
-                w.request_close(ui.ctx());
+                close = true;
             } else {
                 ui.ctx().send_viewport_cmd(command);
             }
         }
     }
+    close
 }
 
-pub(super) fn resize(ui: &egui::Ui) {
+pub(in crate::desktop::layout) fn resize(ui: &egui::Ui) {
     let ctx = ui.ctx();
     if ctx.input(|i| {
         i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false)

@@ -44,6 +44,8 @@ pub struct Workspace {
     pub(super) status: Status,
     pub(super) canvas: layout::CanvasView,
     pub(super) show_scan_preview: bool,
+    pub(super) files: Option<layout::FilePicker>,
+    pub(super) last_folder: Option<PathBuf>,
     pub(super) show_details: bool,
     pub(super) close_dialog: bool,
     pub(super) scanner: ScanPanel,
@@ -67,7 +69,7 @@ impl Workspace {
         workspace
     }
 
-    fn can_close(&mut self) -> bool {
+    fn can_close(&mut self, ctx: &egui::Context) -> bool {
         if self.worker.is_some() {
             self.status = Status::message("Wait for the current operation before closing.");
             return false;
@@ -76,28 +78,17 @@ impl Workspace {
             return true;
         }
         self.menu = layout::MenuState::default();
-        self.printer.visible = false;
-        self.preferences.visible = false;
-        self.show_details = false;
-        self.edits.text = None;
-        self.edits.group_dialog = false;
+        if self.close_dialog {
+            layout::focus(ctx, "Close document");
+        }
         self.close_dialog = true;
         false
     }
 
     pub(in crate::desktop) fn request_close(&mut self, ctx: &egui::Context) {
-        if self.can_close() {
+        if self.can_close(ctx) {
             self.close(ctx);
         }
-    }
-
-    pub(in crate::desktop) fn dialog_open(&self) -> bool {
-        self.close_dialog
-            || self.show_details
-            || self.printer.visible
-            || self.preferences.visible
-            || self.edits.text.is_some()
-            || self.edits.group_dialog
     }
 
     pub(in crate::desktop) fn empty() -> Self {
@@ -114,6 +105,8 @@ impl Workspace {
             status: Status::default(),
             canvas: layout::CanvasView::default(),
             show_scan_preview: true,
+            files: None,
+            last_folder: None,
             show_details: false,
             close_dialog: false,
             scanner: ScanPanel::default(),
@@ -125,7 +118,7 @@ impl Workspace {
 }
 
 impl eframe::App for Workspace {
-    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if let Some(worker) = &self.scanner_worker {
             if let Some(outcome) = worker.poll() {
                 self.scanner_worker = None;
@@ -154,7 +147,7 @@ impl eframe::App for Workspace {
             }
         }
         if !self.scanner_busy()
-            && !self.dialog_open()
+            && !self.close_dialog
             && !self.menu.active()
             && let Some(due) = self.scanner.next_at
         {
@@ -167,7 +160,7 @@ impl eframe::App for Workspace {
             }
         }
         if self.worker.is_none()
-            && !self.dialog_open()
+            && !self.close_dialog
             && !self.menu.active()
             && let Some(refresh_at) = self.scanner.refresh_at
         {
@@ -182,21 +175,23 @@ impl eframe::App for Workspace {
 
         if ctx.input(|input| input.viewport().close_requested())
             && !self.allow_close
-            && !self.can_close()
+            && !self.can_close(ctx)
         {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
         }
-        if !self.dialog_open() {
-            if layout::handle_menu(self, ctx, frame) {
+        if ctx.input(|i| i.focused) {
+            if layout::handle_menu(self, ctx) {
                 return;
             }
             if self.worker.is_none() && !self.menu.active() {
                 self.handle_inputs(ctx);
             }
+        } else {
+            self.menu = layout::MenuState::default();
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        layout::draw(self, ui, frame);
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        layout::draw(self, ui);
     }
 }

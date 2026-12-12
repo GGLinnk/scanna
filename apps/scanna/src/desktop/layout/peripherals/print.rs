@@ -5,13 +5,11 @@ use crate::{
     printer::Orientation,
 };
 
-const PRINT_FORM_WIDTH: f32 = 440.0;
 const MAX_COPIES: u16 = 999;
 
 pub(super) fn draw(workspace: &mut Workspace, parent: &mut egui::Ui) {
     let active = workspace.worker.is_none();
-    let modal = egui::Modal::new(egui::Id::unique("print-settings")).show(parent.ctx(), |ui| {
-        ui.set_width(PRINT_FORM_WIDTH);
+    let close = super::super::auxiliary(parent, "Print document", [502., 410.], |ui| {
         ui.heading("Print document");
         ui.add_space(8.0);
         ui.add_enabled_ui(active, |ui| settings(workspace, ui));
@@ -20,7 +18,9 @@ pub(super) fn draw(workspace: &mut Workspace, parent: &mut egui::Ui) {
         ui.horizontal(|ui| {
             if ui
                 .add_enabled(
-                    active && !workspace.printer.devices.is_empty(),
+                    active
+                        && !workspace.printer.devices.is_empty()
+                        && workspace.document.page().is_some(),
                     theme::primary("Print"),
                 )
                 .clicked()
@@ -32,7 +32,7 @@ pub(super) fn draw(workspace: &mut Workspace, parent: &mut egui::Ui) {
             }
         });
     });
-    if active && modal.should_close() {
+    if close {
         workspace.printer.visible = false;
     }
 }
@@ -62,9 +62,13 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
         ui.selectable_value(
             &mut workspace.printer.selected_only,
             false,
-            format!("All ({})", workspace.document.pages().len()),
+            if workspace.edits.marked.is_empty() {
+                format!("All ({})", workspace.document.pages().len())
+            } else {
+                format!("Selection ({})", workspace.edits.marked.len())
+            },
         );
-        ui.selectable_value(&mut workspace.printer.selected_only, true, "Selected page");
+        ui.selectable_value(&mut workspace.printer.selected_only, true, "Current page");
     });
     ui.horizontal(|ui| {
         ui.label("Orientation");

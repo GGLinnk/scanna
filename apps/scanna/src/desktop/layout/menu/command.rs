@@ -113,24 +113,33 @@ impl Command {
         }
     }
 
-    pub(super) fn run(self, w: &mut Workspace, ctx: &egui::Context, frame: &eframe::Frame) {
+    pub(super) fn run(self, w: &mut Workspace, ctx: &egui::Context) {
         use Command::*;
         if !self.enabled(w) {
             return;
         }
         match self {
-            Open => w.choose_images(frame, ctx),
-            Export => w.export(frame, ctx),
+            Open => w.open_files(super::super::FileMode::Import, ctx),
+            Export => w.open_export(ctx),
             Print => w.open_printer(ctx),
-            Profiles => w.preferences.visible = true,
+            Profiles => {
+                if w.preferences.visible {
+                    super::super::focus(ctx, "Profiles and devices");
+                }
+                w.preferences.visible = true;
+            }
             Quit => w.request_close(ctx),
             Undo => w.undo(ctx),
             Redo => w.redo(ctx),
             SelectAll => w.edits.marked = (0..w.document.pages().len()).collect(),
             Clear => w.edits.marked.clear(),
             Group => {
-                w.edits.group_dialog = true;
-                w.edits.group.clear();
+                if w.edits.group_dialog {
+                    super::super::focus(ctx, "Group pages");
+                } else {
+                    w.edits.group_dialog = true;
+                    w.edits.group.clear();
+                }
             }
             Remove => w.remove(ctx),
             Scan => w.run_scan(false, ctx),

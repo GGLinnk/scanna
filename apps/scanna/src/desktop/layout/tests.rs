@@ -18,9 +18,7 @@ fn render(
         events,
         ..Default::default()
     };
-    let output = ctx.run_ui(input, |ui| {
-        super::draw(workspace, ui, &eframe::Frame::_new_kittest())
-    });
+    let output = ctx.run_ui(input, |ui| super::draw(workspace, ui));
     let labels = output
         .shapes
         .iter()

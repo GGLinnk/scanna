@@ -104,7 +104,11 @@ impl Operation {
                 format,
                 pages,
                 destination,
-            } => Outcome::Exported(format.write(&pages, &destination).map(|()| destination)),
+            } => Outcome::Exported(
+                format
+                    .write(&pages, &destination)
+                    .map(|()| (destination, (format != ExportFormat::Text).then_some(pages))),
+            ),
         }
     }
 }

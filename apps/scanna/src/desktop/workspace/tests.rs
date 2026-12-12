@@ -142,3 +142,96 @@ fn canceling_a_series_keeps_finished_pages_and_releases_the_settings() {
     workspace.scanner.sources[0].feeder = true;
     assert!(!workspace.scanner.begin_series());
 }
+
+#[test]
+fn closing_from_the_title_or_shortcut_keeps_all_tools_live() {
+    let ctx = egui::Context::default();
+    let mut workspace = flatbed();
+    workspace.finished_scan(false, Ok(scan_result(80, 60)), &ctx);
+    workspace.preferences.visible = true;
+    workspace.edits.group_dialog = true;
+    workspace.request_close(&ctx);
+    assert!(workspace.close_dialog && !workspace.allow_close);
+    assert!(workspace.preferences.visible && workspace.edits.group_dialog);
+    workspace.rotate(true, &ctx);
+    assert_eq!(workspace.document.page().unwrap().dimensions(), [60, 80]);
+}
+
+#[test]
+fn an_export_snapshot_cannot_clear_newer_unsaved_edits() {
+    use crate::desktop::worker::Outcome;
+    let ctx = egui::Context::default();
+    let mut w = flatbed();
+    w.finished_scan(false, Ok(scan_result(64, 64)), &ctx);
+    let initial = w.output_pages();
+    w.rotate(true, &ctx);
+    w.finish(
+        Outcome::Exported(Ok(("before.pdf".into(), Some(initial)))),
+        &ctx,
+    );
+    assert!(w.dirty);
+    w.finish(Outcome::Exported(Ok(("text.txt".into(), None))), &ctx);
+    assert!(w.dirty);
+    w.finish(
+        Outcome::Exported(Ok(("after.pdf".into(), Some(w.output_pages())))),
+        &ctx,
+    );
+    assert!(!w.dirty);
+}
+
+#[test]
+fn interrupted_rescan_does_not_replace_the_next_page() {
+    let ctx = egui::Context::default();
+    let mut w = flatbed();
+    w.finished_scan(false, Ok(scan_result(60, 40)), &ctx);
+    w.edits.placement = super::Placement::Replace;
+    w.finished_scan(
+        false,
+        Err(crate::scanner::ScannerError::SourceMissing),
+        &ctx,
+    );
+    w.finished_scan(false, Ok(scan_result(72, 40)), &ctx);
+    assert_eq!(w.document.pages().len(), 2);
+    assert_eq!(w.document.pages()[0].dimensions(), [60, 40]);
+}
+
+#[test]
+fn a_timed_series_exports_the_final_order_without_removed_or_unrelated_pages() {
+    let ctx = egui::Context::default();
+    let mut w = flatbed();
+    let dir = tempfile::tempdir().unwrap();
+    w.finished_scan(false, Ok(scan_result(20, 40)), &ctx);
+    w.scanner.options.interval_seconds = 3;
+    w.scanner.options.output = scanna::OutputPlan {
+        directory: dir.path().to_owned(),
+        template: "Book".into(),
+        automatic: true,
+    };
+    w.scanner.options.format = ExportFormat::Tiff;
+    assert!(w.scanner.begin_series());
+    for width in [24, 28, 32] {
+        w.finished_scan(false, Ok(scan_result(width, 40)), &ctx);
+        assert!(w.scanner.next_at.is_some());
+    }
+    w.select(2, &ctx);
+    w.remove(&ctx);
+    w.select(2, &ctx);
+    w.rotate(true, &ctx);
+    w.move_page(-1);
+    w.end_series(&ctx);
+    assert!(w.scanner.next_at.is_none());
+    let worker = w.worker.take().unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
+    loop {
+        if let Some(result) = worker.poll() {
+            w.finish(result, &ctx);
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(w.status.success, "{:?}", w.status.details);
+    let output = ImportBatch::from_paths(vec![dir.path().join("Book.tiff")]);
+    let sizes: Vec<_> = output.pages.iter().map(Page::dimensions).collect();
+    assert_eq!(sizes, [[40, 32], [24, 40]]);
+}

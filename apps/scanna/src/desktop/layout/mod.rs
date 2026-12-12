@@ -1,3 +1,8 @@
+mod auxiliary;
+mod files;
+use auxiliary::auxiliary;
+pub(in crate::desktop) use auxiliary::focus;
+pub(in crate::desktop) use files::{FileMode, FilePicker};
 mod chrome;
 mod menu;
 mod pages;
@@ -24,18 +29,18 @@ const HEADER_MARGIN: i8 = 7;
 const STRIP_MARGIN: i8 = 8;
 const STATUS_MARGIN: i8 = 4;
 
-pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, frame: &eframe::Frame) {
+pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
     let active = workspace.worker.is_none();
     egui::Panel::top("title-bar")
         .exact_size(TITLE_HEIGHT)
         .frame(egui::Frame::new().fill(theme::TITLE))
         .show(ui, |ui| {
             ui.set_height(TITLE_HEIGHT);
-            menu::draw(workspace, ui, frame);
+            menu::draw(workspace, ui);
         });
     egui::Panel::top("toolbar")
         .frame(theme::bar(HEADER_MARGIN))
-        .show(ui, |ui| chrome::toolbar(workspace, ui, frame, active));
+        .show(ui, |ui| chrome::toolbar(workspace, ui, active));
     egui::Panel::bottom("status")
         .frame(theme::bar(STATUS_MARGIN))
         .show(ui, |ui| chrome::status(workspace, ui));
@@ -60,8 +65,9 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, frame: &eframe:
                 .fill(theme::BACKGROUND)
                 .inner_margin(theme::PADDING),
         )
-        .show(ui, |ui| preview::draw(workspace, ui, frame, active));
+        .show(ui, |ui| preview::draw(workspace, ui, active));
     chrome::dialogs(workspace, ui);
     tools::dialogs(workspace, ui);
     peripherals::draw(workspace, ui);
+    workspace.poll_files(ui.ctx());
 }

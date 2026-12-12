@@ -1,5 +1,5 @@
 mod command;
-mod window;
+pub(super) mod window;
 
 use crate::desktop::{Workspace, theme};
 use command::Command::{self, *};
@@ -95,11 +95,7 @@ impl MenuState {
     }
 }
 
-pub(in crate::desktop) fn handle_menu(
-    w: &mut Workspace,
-    ctx: &egui::Context,
-    frame: &eframe::Frame,
-) -> bool {
+pub(in crate::desktop) fn handle_menu(w: &mut Workspace, ctx: &egui::Context) -> bool {
     if !ctx.input(|i| i.focused) {
         w.menu = MenuState::default();
         return false;
@@ -207,7 +203,7 @@ pub(in crate::desktop) fn handle_menu(
         }
         w.menu.close();
         consume(ctx, key);
-        action.run(w, ctx, frame);
+        action.run(w, ctx);
         return true;
     }
     was_active || menu.active()
@@ -247,7 +243,7 @@ fn mnemonic(ui: &egui::Ui, label: &str, key: Key, visible: bool) -> egui::text::
     text
 }
 
-pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui, frame: &eframe::Frame) {
+pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
     let mut action = None;
     let mut inside = false;
     ui.horizontal_centered(|ui| {
@@ -317,13 +313,22 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui, frame: &eframe::Frame) 
                 inside |= popup.response.contains_pointer();
             }
         }
-        window::controls(w, ui);
+        let caption = w
+            .document
+            .page()
+            .map(|page| format!("{}{}", if w.dirty { "•  " } else { "" }, page.name()));
+        if window::controls(ui, caption) {
+            w.request_close(ui.ctx());
+        }
     });
     if action.is_some() || (!inside && ui.input(|i| i.pointer.any_pressed())) {
         w.menu.close();
     }
     if let Some(action) = action {
-        action.run(w, ui.ctx(), frame);
+        action.run(w, ui.ctx());
     }
     window::resize(ui);
 }
+
+#[cfg(test)]
+mod tests;
