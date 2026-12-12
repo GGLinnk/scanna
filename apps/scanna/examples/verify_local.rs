@@ -2,6 +2,9 @@
 
 #![forbid(unsafe_code)]
 
+#[path = "../tests/support/process.rs"]
+mod process;
+
 use anyhow::{Context, Result, ensure};
 use clap::Parser;
 use std::{path::PathBuf, process::Command};
@@ -14,7 +17,7 @@ struct Check {
     /// Run console and library checks on a host without a desktop session.
     #[arg(long)]
     console_only: bool,
-    /// Also run native scenarios on an isolated desktop. Use a private display outside Windows.
+    /// Also run native scenarios on an isolated desktop.
     #[arg(long, conflicts_with = "console_only")]
     isolated_desktop: bool,
     /// Exercise the SANE test driver and a stopped private print queue on Linux.
@@ -28,7 +31,7 @@ struct Check {
 }
 
 fn cargo(subcommand: &str) -> Command {
-    let mut command = Command::new(env!("CARGO"));
+    let mut command = process::background(env!("CARGO"));
     command.args([subcommand, "--manifest-path", "Cargo.toml"]);
     command
 }
