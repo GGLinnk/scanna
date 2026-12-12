@@ -47,7 +47,7 @@ impl FileMode {
             Self::Model(_) => "Open ONNX model",
             Self::Source => "Choose scanner image",
             Self::Import => "Import images",
-            Self::Folder => "Automatic output folder",
+            Self::Folder => "Profile output folder",
             Self::Batch(_, _, _, Some(_)) => super::protection::FOLDER,
             Self::Batch(..) => "Export to folder",
             Self::Export(_, _, Some(_), _) => super::protection::DESTINATION,

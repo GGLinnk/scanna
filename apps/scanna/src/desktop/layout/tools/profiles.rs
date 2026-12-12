@@ -169,13 +169,17 @@ fn output(w: &mut Workspace, ui: &mut egui::Ui) {
         } else {
             plan.directory.display().to_string()
         };
-        ui.add(egui::Label::new(theme::muted(label)).truncate());
+        ui.add(egui::Label::new(theme::muted(&label)).truncate())
+            .on_hover_text(label);
     });
+    theme::separate_sections(ui);
+    let template = ui.label(theme::emphasis("Filename template"));
     ui.add(
         theme::field(&mut plan.template)
             .desired_width(f32::INFINITY)
-            .hint_text("Filename"),
-    );
+            .hint_text("Enter a template"),
+    )
+    .labelled_by(template.id);
     if plan.automatic && plan.directory.as_os_str().is_empty() {
         ui.colored_label(
             theme::palette(ui.ctx()).error,

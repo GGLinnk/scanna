@@ -32,7 +32,7 @@ const CALIBRATION: &str = "Open scanner color profile";
 const FILE_SOURCE: &str = "Choose scanner image";
 const READER: &str = "Choose OCR program";
 const PROGRAM: &str = "Choose post-save program";
-const OUTPUT: &str = "Automatic output folder";
+const OUTPUT: &str = "Profile output folder";
 type ChildKey = Arc<Mutex<Option<(ViewportId, Event)>>>;
 
 #[derive(Parser)]

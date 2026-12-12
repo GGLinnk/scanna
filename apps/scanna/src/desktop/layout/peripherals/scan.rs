@@ -203,9 +203,10 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
     let mut selected = workspace.scanner.source;
     let source = workspace.scanner.sources.get(selected);
     ui.add_enabled_ui(source.is_some(), |ui| {
+        let name = source.map_or("No source selected", |source| source.label.as_str());
         egui::ComboBox::from_id_salt("scanner-source")
             .width(ui.available_width())
-            .selected_text(source.map_or("No source selected", |source| source.label.as_str()))
+            .selected_text(name)
             .truncate()
             .show_ui(ui, |ui| {
                 for (index, source) in workspace.scanner.sources.iter().enumerate() {
@@ -213,7 +214,8 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
                 }
             })
             .response
-            .labelled_by(label.id);
+            .labelled_by(label.id)
+            .on_hover_text(name);
     });
     if selected != workspace.scanner.source {
         workspace.select_source(selected);
