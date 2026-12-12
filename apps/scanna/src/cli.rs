@@ -8,6 +8,7 @@ mod output;
 mod package;
 mod password;
 mod placement;
+mod print;
 
 use anyhow::{Context, Result, bail};
 use arguments::Options;
@@ -363,6 +364,11 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             {
                 return Err(error);
             }
+            if matches!(completion, capture::Completion::Failed(_)) {
+                // Incomplete documents must stay local until the operator reviews them.
+                profile.export.after_save = None;
+                profile.naming_model = None;
+            }
             let count = pages.len();
             let saved = options.save(
                 pages,
@@ -562,25 +568,14 @@ impl Options {
         {
             pages = edit.assemble(&pages).map_err(|error| {
                 if self.print_to.is_some() {
-                    error
+                    print::retain(error, &pages)
                 } else {
                     self.recover_scan(error, &pages, profile, password)
                 }
             })?;
         }
         if let Some(printer) = &self.print_to {
-            let job = scanna::printer::submit(scanna::PrintRequest {
-                printer: printer.clone(),
-                pages,
-                copies: self.copies.unwrap_or(1),
-                orientation: match self.orientation.as_deref() {
-                    Some("portrait") => scanna::Orientation::Portrait,
-                    Some("landscape") => scanna::Orientation::Landscape,
-                    _ => scanna::Orientation::PrinterDefault,
-                },
-            })?;
-            println!("Print job {job}");
-            return Ok(());
+            return self.print(printer, pages, capture);
         }
         let result = self.save_files(&mut pages, profile, password, capture);
         if capture.is_some() {
