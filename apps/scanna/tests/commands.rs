@@ -30,6 +30,53 @@ fn success(dir: &Path, arguments: &[&str], input: &[u8]) {
 }
 
 #[test]
+fn automatic_pdf_quality_overrides_a_profile_without_changing_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let config = br#"{"profiles":{"Book":{"export":{"jpeg_quality":74}}}}"#;
+    fs::write(root.join("settings.json"), config).unwrap();
+    let image = image::GrayImage::from_fn(19, 7, |x, y| image::Luma([(x + y) as u8]));
+    image.save(root.join("page.png")).unwrap();
+    let base = [
+        "--config",
+        "settings.json",
+        "convert",
+        "page.png",
+        "--profile",
+        "Book",
+    ];
+    for (name, flags, depth, filter) in [
+        ("saved.pdf", &[][..], 8, "DCTDecode"),
+        ("auto.pdf", &["--quality", "auto"], 8, "FlateDecode"),
+        (
+            "ink.pdf",
+            &["--quality", "auto", "--tone", "document"],
+            1,
+            "FlateDecode",
+        ),
+        (
+            "manual.pdf",
+            &["--tone", "document", "--quality", "100"],
+            8,
+            "DCTDecode",
+        ),
+    ] {
+        let args = [&base[..], flags, &["-o", name]].concat();
+        success(root, &args, b"");
+        let pdf = lopdf::Document::load(root.join(name)).unwrap();
+        let photos = pdf.get_page_images(pdf.get_pages()[&1]).unwrap();
+        assert_eq!(photos[0].bits_per_component, Some(depth));
+        assert_eq!(photos[0].filters.as_ref().unwrap(), &[filter]);
+    }
+    for bad in ["0", "101", "automatic", ""] {
+        let args = [&base[..], &["--quality", bad, "-o", "invalid.pdf"]].concat();
+        assert!(!run(root, &args, b"").status.success());
+        assert!(!root.join("invalid.pdf").exists());
+    }
+    assert_eq!(fs::read(root.join("settings.json")).unwrap(), config);
+}
+
+#[test]
 fn convert_selects_input_pages_across_files_in_document_order() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
