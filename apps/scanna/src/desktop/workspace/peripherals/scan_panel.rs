@@ -75,12 +75,40 @@ impl ScanPanel {
                 .is_some_and(|source| !source.feeder)
     }
 
+    pub(in crate::desktop) fn can_repeat_feeder(&self) -> bool {
+        self.series.is_none()
+            && self.devices.get(self.device).is_some()
+            && self.sources.get(self.source).is_some_and(|s| s.feeder)
+    }
+
+    pub(in crate::desktop) fn feeder_batches(&self) -> Option<u32> {
+        self.series.as_ref().and_then(ScanSeries::batches)
+    }
+
+    pub(in crate::desktop::workspace) fn wait_for_feeder(&mut self, ctx: &egui::Context) {
+        if let Some(session) = &self.series
+            && session.batches().is_some()
+        {
+            let delay = session.feeder_delay();
+            self.next_at = Instant::now().checked_add(delay);
+            ctx.request_repaint_after(delay);
+        }
+    }
+
     pub(in crate::desktop) fn begin_series(&mut self) -> bool {
         if !self.can_start_series() {
             return false;
         }
-        let profile = self.profile();
-        self.series = ScanSeries::begin(&self.sources[self.source], profile);
+        self.series = ScanSeries::begin(&self.sources[self.source], self.profile());
+        self.refresh_at = None;
+        self.series.is_some()
+    }
+
+    pub(in crate::desktop) fn begin_feeder(&mut self) -> bool {
+        if !self.can_repeat_feeder() {
+            return false;
+        }
+        self.series = ScanSeries::begin_feeder(&self.sources[self.source], self.profile());
         self.refresh_at = None;
         self.series.is_some()
     }

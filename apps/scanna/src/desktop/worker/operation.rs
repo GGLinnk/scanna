@@ -21,8 +21,8 @@ pub(in crate::desktop) enum Operation {
     Recognize(Vec<Page>),
     BatchExport {
         pages: Vec<Page>,
-        format: ExportFormat,
-        plan: scanna::OutputPlan,
+        profile: Box<scanna::ScanProfile>,
+        name: String,
     },
     DiscoverScanners,
     ReadScanSources(Scanner),
@@ -82,16 +82,9 @@ impl Operation {
             })()),
             Self::BatchExport {
                 pages,
-                format,
-                plan,
-            } => Outcome::BatchExport((|| {
-                let title = if plan.template.contains("{title}") && !pages.is_empty() {
-                    scanna::LocalOcr::new()?.read(&pages[0])?.text()
-                } else {
-                    String::new()
-                };
-                plan.save(&pages, format, &title)
-            })()),
+                profile,
+                name,
+            } => Outcome::BatchExport(profile.save_batch(&pages, &name)),
             Self::Import(paths) => Outcome::Imported(ImportBatch::from_paths(paths)),
             Self::DiscoverScanners => Outcome::Scanners(scanner::discover()),
             Self::ReadScanSources(device) => Outcome::Sources(scanner::sources(&device)),

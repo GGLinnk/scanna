@@ -235,3 +235,31 @@ fn a_timed_series_exports_the_final_order_without_removed_or_unrelated_pages() {
     let sizes: Vec<_> = output.pages.iter().map(Page::dimensions).collect();
     assert_eq!(sizes, [[40, 32], [24, 40]]);
 }
+
+#[test]
+fn empty_feeder_retries_without_advancing_or_reexporting_completed_batches() {
+    let ctx = egui::Context::default();
+    let mut w = flatbed();
+    w.scanner.sources[0].feeder = true;
+    w.scanner.options.batch.feeder_limit = 2;
+    assert!(w.scanner.begin_feeder());
+    w.finished_scan(false, Err(scanna::ScannerError::FeederEmpty), &ctx);
+    assert_eq!(w.scanner.feeder_batches(), Some(0));
+    assert!(w.scanner.next_at.is_some());
+    w.finished_scan(false, Ok(scan_result(12, 10)), &ctx);
+    assert_eq!(w.scanner.feeder_batches(), Some(1));
+    let mut empty = scan_result(12, 10);
+    empty.batch.pages.clear();
+    empty.issue = Some(scanna::ScannerError::FeederEmpty);
+    w.finished_scan(false, Ok(empty), &ctx);
+    assert_eq!(w.scanner.feeder_batches(), Some(1));
+    w.finished_scan(false, Ok(scan_result(20, 30)), &ctx);
+    assert!(w.scanner.feeder_batches().is_none());
+    assert!(w.scanner.next_at.is_none());
+    assert_eq!(w.document.pages().len(), 2);
+    assert!(w.scanner.begin_feeder());
+    w.finished_scan(false, Err(scanna::ScannerError::FeederEmpty), &ctx);
+    w.cancel_scan();
+    assert!(w.scanner.next_at.is_none());
+    assert_eq!(w.document.pages().len(), 2);
+}

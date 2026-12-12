@@ -77,7 +77,12 @@ impl Workspace {
                             .display()
                     ))
                 }
-                Err(error) => self.status = Status::failure("Batch export failed.", &error),
+                Err(error) => {
+                    if self.scanner.feeder_batches().is_some() {
+                        self.scanner.end_series();
+                    }
+                    self.status = Status::failure("Batch export failed.", &error);
+                }
             },
             Outcome::Imported(batch) => self.add_batch(batch, ctx),
             Outcome::Scanners(result) => self.found_scanners(result, ctx),

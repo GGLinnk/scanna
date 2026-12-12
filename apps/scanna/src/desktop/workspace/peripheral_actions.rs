@@ -94,7 +94,7 @@ impl Workspace {
             return;
         }
         self.edits.placement = super::Placement::Append;
-        if !self.scanner_busy() && self.scanner.begin_series() {
+        if !self.scanner_busy() && (self.scanner.begin_series() || self.scanner.begin_feeder()) {
             self.run_scan(false, ctx);
             if self.worker.is_none() {
                 let _ = self.scanner.end_series();
@@ -146,6 +146,10 @@ impl Workspace {
     }
 
     pub(in crate::desktop) fn cancel_scan(&mut self) {
+        if self.scanner.feeder_batches().is_some() && self.scanner.cancel.is_none() {
+            self.finish_series();
+            return;
+        }
         if let Some(cancel) = &self.scanner.cancel {
             cancel.store(true, Ordering::Relaxed);
         }
@@ -222,8 +226,15 @@ impl Workspace {
         self.scanner.next_at = None;
         let mut report = match result {
             Ok(report) => report,
+            Err(ScannerError::FeederEmpty)
+                if !cancel_requested && self.scanner.feeder_batches().is_some() =>
+            {
+                self.scanner.wait_for_feeder(ctx);
+                self.status = Status::message("Waiting for paper in the feeder.");
+                return;
+            }
             Err(error) => {
-                if cancel_requested {
+                if cancel_requested || self.scanner.feeder_batches().is_some() {
                     let _ = self.scanner.end_series();
                 }
                 self.edits.placement = super::Placement::Append;
@@ -233,6 +244,19 @@ impl Workspace {
         };
         report.canceled |= cancel_requested;
         let count = report.batch.pages.len();
+        if self.scanner.feeder_batches().is_some() && !report.canceled {
+            if count == 0
+                && report.batch.failures.is_empty()
+                && matches!(report.issue, Some(ScannerError::FeederEmpty))
+            {
+                self.scanner.wait_for_feeder(ctx);
+                self.status = Status::message("Waiting for paper in the feeder.");
+                return;
+            }
+            if report.issue.is_some() || !report.batch.failures.is_empty() {
+                self.scanner.end_series();
+            }
+        }
         let dpi = self
             .scanner
             .request(preview)

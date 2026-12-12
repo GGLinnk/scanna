@@ -88,7 +88,21 @@ fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
             .hint_text("New scans · group name")
             .desired_width(f32::INFINITY),
     );
-    if workspace.scanner.can_start_series() {
+    if workspace.scanner.can_repeat_feeder() {
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Batches");
+            ui.add(
+                egui::DragValue::new(&mut workspace.scanner.options.batch.feeder_limit)
+                    .range(0..=99999),
+            )
+            .on_hover_text("Zero repeats until stopped");
+            ui.label("Delay");
+            ui.add(
+                egui::DragValue::new(&mut workspace.scanner.options.interval_seconds).suffix(" s"),
+            )
+            .on_hover_text("The feeder waits at least one second between requests");
+        });
+    } else if workspace.scanner.can_start_series() {
         ui.horizontal(|ui| {
             ui.label("Series delay");
             ui.add(
@@ -323,6 +337,19 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
                 }
             });
         }
+        if let Some(batches) = workspace.scanner.feeder_batches() {
+            ui.strong(format!("Batches {batches}   ·   Pages {count}"));
+            ui.label("Load the next batch or stop the feeder.");
+            ui.horizontal_wrapped(|ui| {
+                if ui.add_enabled(active, theme::primary("Scan now")).clicked() {
+                    workspace.run_scan(false, ui.ctx());
+                }
+                if ui.add(theme::quiet("Stop")).clicked() {
+                    workspace.cancel_scan();
+                }
+            });
+            return;
+        }
         let (next, finish) = series_controls(ui, active, count);
         if next.clicked() {
             workspace.run_scan(false, ui.ctx());
@@ -346,6 +373,7 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     {
         workspace.run_scan(true, ui.ctx());
     }
+    let feeder = workspace.scanner.can_repeat_feeder();
     ui.columns(2, |columns| {
         let width = columns[0].available_width();
         let size = egui::vec2(width, theme::CONTROL_HEIGHT);
@@ -364,11 +392,15 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         if scan_button(
             &mut columns[1],
             "start-series",
-            active && workspace.scanner.can_start_series(),
-            theme::button("Scan series").min_size(size),
+            active && (feeder || workspace.scanner.can_start_series()),
+            theme::button(if feeder { "Repeat" } else { "Scan series" }).min_size(size),
         )
-        .on_hover_text("Scan flatbed pages one at a time with the same settings")
-        .on_disabled_hover_text("A series uses a flatbed. A feeder scans its batch automatically.")
+        .on_hover_text(if feeder {
+            "Repeat feeder batches, waiting for paper when empty"
+        } else {
+            "Scan flatbed pages one at a time with the same settings"
+        })
+        .on_disabled_hover_text("Select a scanner and a source first.")
         .clicked()
         {
             workspace.start_series(columns[1].ctx());

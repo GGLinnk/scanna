@@ -156,7 +156,29 @@ pub(super) fn profiles(w: &mut Workspace, ui: &mut egui::Ui) {
                             .desired_width(f32::INFINITY)
                             .hint_text("Filename"),
                     );
-                    ui.small("{date}   {time}   {counter}   {group}   {pages}   {title} (OCR)");
+                    ui.small("{date}   {counter}   {group}   {pages}   {title}   {suggested}");
+                    egui::CollapsingHeader::new("Folders and batch formats").show(ui,|ui|{
+                        ui.label(theme::muted("Use / for a subfolder, as in {type}/{doc_date} {sender} {counter:03}"));
+                        ui.label(theme::muted("Other fields include {time}, {year}, {month}, {day}, {page}, {profile} and {scanner}."));
+                        let batch=&mut w.scanner.options.batch;
+                        ui.checkbox(&mut batch.per_group,"Separate document for each group");
+                        ui.horizontal(|ui|{
+                            ui.label("Pages per file");
+                            ui.add(egui::DragValue::new(&mut batch.max_pages).range(0..=99999));
+                            ui.label(theme::muted("0 for unlimited"));
+                        });
+                        ui.label(theme::muted("Also save"));
+                        ui.horizontal_wrapped(|ui|{
+                            for format in scanna::ExportFormat::ALL {
+                                if format.extension() == w.export_format.extension(){continue;}
+                                let mut selected=batch.copies.contains(&format);
+                                if ui.toggle_value(&mut selected,format.label()).changed() {
+                                    batch.copies.retain(|f| f.extension()!=format.extension());
+                                    if selected {batch.copies.push(format);}
+                                }
+                            }
+                        });
+                    });
                     if !plan.valid() {
                         ui.colored_label(theme::ERROR, "Choose a folder and a valid filename.");
                     }

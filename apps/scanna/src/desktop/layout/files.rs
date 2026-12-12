@@ -7,7 +7,7 @@ use super::{auxiliary::owned, focus};
 use crate::desktop::{Workspace, worker::Operation, workspace::Status};
 use browser::Browser;
 use eframe::egui;
-use scanna::{ExportFormat, OutputPlan, Page};
+use scanna::{ExportFormat, Page, ScanProfile};
 use std::path::PathBuf;
 
 const IMAGE_EXTENSIONS: &[&str] = &[
@@ -18,7 +18,7 @@ pub(in crate::desktop) enum FileMode {
     Import,
     Folder,
     Export(ExportFormat, Vec<Page>, Option<zeroize::Zeroizing<String>>),
-    Batch(ExportFormat, Vec<Page>, OutputPlan),
+    Batch(Vec<Page>, Box<ScanProfile>, String),
 }
 
 impl FileMode {
@@ -26,7 +26,7 @@ impl FileMode {
         match self {
             Self::Import => "Import images",
             Self::Folder => "Automatic output folder",
-            Self::Batch(..) => "Export numbered images",
+            Self::Batch(..) => "Export to folder",
             Self::Export(..) => "Export document",
         }
     }
@@ -41,7 +41,9 @@ pub(in crate::desktop) struct FilePicker {
 impl Workspace {
     pub(in crate::desktop) fn open_export(&mut self, ctx: &egui::Context) {
         let format = self.export_format;
-        let pages = if format.is_multipage() || !self.edits.marked.is_empty() {
+        let settings = &self.scanner.options.batch;
+        let batch = settings.per_group || settings.max_pages > 0 || !settings.copies.is_empty();
+        let pages = if batch || format.is_multipage() || !self.edits.marked.is_empty() {
             self.output_pages()
         } else {
             self.document.page().cloned().into_iter().collect()
@@ -49,12 +51,32 @@ impl Workspace {
         if pages.is_empty() {
             return;
         }
-        let mode = if !format.is_multipage() && pages.len() > 1 {
-            FileMode::Batch(format, pages, self.scanner.options.output.clone())
+        let mode = if batch || (!format.is_multipage() && pages.len() > 1) {
+            self.batch_mode(pages, false)
         } else {
             FileMode::Export(format, pages, None)
         };
         self.open_files(mode, ctx);
+    }
+
+    fn batch_mode(&self, pages: Vec<Page>, group: bool) -> FileMode {
+        let mut profile = self.scanner.profile();
+        profile.format = self.export_format;
+        profile.batch.per_group |= group;
+        let name = self
+            .preferences
+            .store
+            .active
+            .clone()
+            .unwrap_or_else(|| "Default".into());
+        FileMode::Batch(pages, Box::new(profile), name)
+    }
+
+    pub(super) fn export_groups(&mut self, ctx: &egui::Context) {
+        let pages = self.output_pages();
+        if !pages.is_empty() {
+            self.open_files(self.batch_mode(pages, true), ctx);
+        }
     }
 
     pub(in crate::desktop) fn open_files(&mut self, mode: FileMode, ctx: &egui::Context) {
@@ -141,15 +163,14 @@ impl Workspace {
                 self.preferences.visible = true;
                 return;
             }
-            FileMode::Batch(format, pages, mut plan) => {
-                plan.directory = path;
+            FileMode::Batch(pages, mut profile, name) => {
+                profile.output.directory = path;
                 Operation::BatchExport {
-                    plan,
-                    format,
+                    profile,
+                    name,
                     pages,
                 }
             }
-
             FileMode::Export(format, pages, password) => Operation::Export {
                 format,
                 pages,

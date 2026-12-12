@@ -220,6 +220,9 @@ impl Workspace {
         let after_scan = std::mem::take(&mut self.edits.after_scan);
         match result {
             Err(error) => {
+                if after_scan && self.scanner.feeder_batches().is_some() {
+                    self.scanner.end_series();
+                }
                 self.status = Status::failure("Processing failed. Originals kept.", &error)
             }
             Ok(changes) => {
@@ -303,18 +306,36 @@ impl Workspace {
     fn completed_pages(&mut self, pages: Vec<Page>, ctx: &egui::Context) {
         let profile = self.scanner.profile();
         self.scanner.record_series_pages(pages.len());
-        if self.scanner.series_pages().is_some() {
+        if self.scanner.feeder_batches().is_some() {
+            if self
+                .scanner
+                .series
+                .as_mut()
+                .is_some_and(scanna::ScanSeries::finish_batch)
+            {
+                self.scanner.wait_for_feeder(ctx);
+            } else {
+                self.finish_series();
+            }
+        } else if self.scanner.series_pages().is_some() {
             if profile.interval_seconds > 0 {
                 self.scanner.next_at = Instant::now()
                     .checked_add(Duration::from_secs(profile.interval_seconds.into()));
                 ctx.request_repaint();
             }
-        } else if profile.output.automatic && !pages.is_empty() {
+            return;
+        }
+        if profile.output.automatic && !pages.is_empty() {
             self.start(
                 Operation::BatchExport {
                     pages,
-                    format: profile.format,
-                    plan: profile.output,
+                    profile: Box::new(profile),
+                    name: self
+                        .preferences
+                        .store
+                        .active
+                        .clone()
+                        .unwrap_or_else(|| "Default".into()),
                 },
                 ctx,
             );
@@ -326,6 +347,10 @@ impl Workspace {
             return;
         };
         if self.worker.is_some() || self.scanner.cancel.is_some() {
+            return;
+        }
+        if series.batches().is_some() {
+            self.finish_series();
             return;
         }
         let profile = series.profile().clone();
@@ -341,8 +366,13 @@ impl Workspace {
             self.start(
                 Operation::BatchExport {
                     pages,
-                    format: profile.format,
-                    plan: profile.output,
+                    profile: Box::new(profile),
+                    name: self
+                        .preferences
+                        .store
+                        .active
+                        .clone()
+                        .unwrap_or_else(|| "Default".into()),
                 },
                 ctx,
             );

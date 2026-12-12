@@ -5,6 +5,7 @@ use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
 pub(super) enum Command {
     Open,
     Export,
+    ExportGroups,
     Protect,
     Print,
     Profiles,
@@ -47,6 +48,7 @@ impl Command {
         let (mods, key) = match self {
             Open => (command, Key::O),
             Export => (command, Key::S),
+            ExportGroups => (shift, Key::G),
             Protect => (shift, Key::S),
             Print => (command, Key::P),
             Profiles => (command, Key::Comma),
@@ -85,15 +87,14 @@ impl Command {
         let series = scanner.series_pages().is_some();
         let has = w.document.page().is_some();
         if self == Cancel {
-            return scanner.cancel.is_some();
+            return scanner.cancel.is_some() || scanner.feeder_batches().is_some();
         }
         if w.worker.is_some() {
             return false;
         }
         match self {
-            Export | Protect | Print | Remove | Left | Right | Read | Page | Group | SelectAll => {
-                has
-            }
+            Export | ExportGroups | Protect | Print | Remove | Left | Right | Read | Page
+            | Group | SelectAll => has,
             Earlier | Previous => w.document.selection().is_some_and(|i| i > 0),
             Later | Next => w
                 .document
@@ -104,7 +105,9 @@ impl Command {
             Clear => !w.edits.marked.is_empty(),
             Scan => !w.scanner_busy() && scanner.request(false).is_some(),
             Preview => !w.scanner_busy() && scanner.request(true).is_some(),
-            Series => !w.scanner_busy() && scanner.can_start_series(),
+            Series => {
+                !w.scanner_busy() && (scanner.can_start_series() || scanner.can_repeat_feeder())
+            }
             Finish => series,
             Cancel => false,
             Refresh | Network | Sample | Profiles => !series && !w.scanner_busy(),
@@ -126,6 +129,7 @@ impl Command {
         match self {
             Open => w.open_files(super::super::FileMode::Import, ctx),
             Export => w.open_export(ctx),
+            ExportGroups => w.export_groups(ctx),
             Protect => w.open_protection(ctx),
             Print => w.open_printer(ctx),
             Profiles => {

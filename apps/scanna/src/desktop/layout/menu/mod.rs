@@ -13,6 +13,7 @@ const MENUS: [(&str, Key, &[Entry]); 5] = [
         &[
             ("Open images", Key::O, Open),
             ("Export", Key::E, Export),
+            ("Export by group", Key::G, ExportGroups),
             ("Password-protected PDF", Key::D, Protect),
             ("Print", Key::P, Print),
             ("Profiles and devices", Key::R, Profiles),
