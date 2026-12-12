@@ -63,6 +63,8 @@ Window controls and file actions draw on [GNOME header bars](https://developer.g
 File windows use native viewports and asynchronous directory reads to keep other windows usable.
 
 The [Microsoft transfer reference](https://learn.microsoft.com/en-us/windows-hardware/drivers/image/data-transfer-between-windows-vista-application-and-legacy-driver) describes the memory bitmap format and per-sheet feeder calls.
+A native Linux run with the virtual flatbed produced two 944 by 1181 RGB images at the 300 dpi fallback resolution.
+Ten feeder pages were grouped into two PDFs with five pages each.
 The [SANE test backend](https://www.sane-project.org/man/sane-test.5.html) is a software driver.
 Its output exercises the system scanning interface without operating a physical device.
 

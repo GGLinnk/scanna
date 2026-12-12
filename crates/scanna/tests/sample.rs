@@ -74,3 +74,30 @@ fn asynchronous_duplex_scan_yields_each_snapshot_once_before_completion() {
     assert!(task.finished());
     assert!(task.poll().is_none());
 }
+
+#[test]
+fn unset_driver_dpi_uses_the_nearest_document_resolution_without_changing_valid_preferences() {
+    let scanner = Scanner::sample();
+    let mut source = scanner::sources(&scanner).unwrap().remove(0);
+    let valid = source.defaults();
+    assert_eq!(valid[0], Some(150));
+    let resolution = source.resolution.as_mut().unwrap();
+    resolution.current = 0;
+    resolution.values = scanna::scanner::Values::Range {
+        min: 1,
+        max: 1200,
+        step: 1,
+    };
+    assert_eq!(source.defaults()[0], Some(300));
+    let resolution = source.resolution.as_mut().unwrap();
+    resolution.current = -1;
+    resolution.values = scanna::scanner::Values::List(vec![75, 150, 240, 600]);
+    assert_eq!(source.defaults()[0], Some(240));
+    assert_eq!(
+        source
+            .request(&scanner, source.defaults(), true)
+            .unwrap()
+            .resolution,
+        Some(75)
+    );
+}

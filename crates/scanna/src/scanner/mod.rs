@@ -2,6 +2,7 @@ mod acquisition;
 mod airscan;
 pub use airscan::{NetworkError, discover_airscan};
 mod controls;
+mod defaults;
 mod device;
 mod maintenance;
 pub use maintenance::Maintenance;

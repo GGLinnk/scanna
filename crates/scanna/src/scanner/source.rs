@@ -1,4 +1,4 @@
-use super::Control;
+use super::{Control, defaults};
 
 /// An acquisition mode with its own supported controls.
 #[derive(Clone, Debug)]
@@ -27,7 +27,6 @@ impl Source {
         settings: [Option<i32>; 4],
         preview: bool,
     ) -> Option<super::ScanRequest> {
-        const OVERVIEW_DPI: i32 = 96;
         if preview && self.feeder {
             return None;
         }
@@ -39,7 +38,7 @@ impl Source {
         ];
         let [resolution, color, brightness, contrast] = std::array::from_fn(|index| {
             let value = if index == 0 && preview {
-                Some(OVERVIEW_DPI)
+                Some(defaults::OVERVIEW_DPI)
             } else {
                 settings[index]
             };
@@ -48,6 +47,9 @@ impl Source {
                 .zip(value)
                 .map(|(control, desired)| control.values.nearest(desired))
         });
+        if resolution.is_some_and(|dpi| dpi <= 0) {
+            return None;
+        }
         Some(super::ScanRequest {
             scanner_id: device.id.clone(),
             source_id: self.id.clone(),
@@ -60,13 +62,21 @@ impl Source {
     }
 
     /// Returns the values the scanner will start with.
+    /// A zero or out-of-range resolution uses the supported value nearest to 300 dpi.
     pub fn defaults(&self) -> [Option<i32>; 4] {
-        [
+        let mut settings = [
             &self.resolution,
             &self.color,
             &self.brightness,
             &self.contrast,
         ]
-        .map(|control| control.as_ref().map(|control| control.current))
+        .map(|control| control.as_ref().map(|control| control.current));
+        if let Some(resolution) = &self.resolution
+            && (resolution.current <= 0
+                || resolution.values.nearest(resolution.current) != resolution.current)
+        {
+            settings[0] = Some(resolution.values.nearest(defaults::DOCUMENT_DPI));
+        }
+        settings
     }
 }

@@ -51,7 +51,10 @@ jobs:
           mkdir -p "$SANE_CONFIG_DIR"
           printf 'test\n' > "$SANE_CONFIG_DIR/dll.conf"
           target/release/scanna devices
-          target/release/scanna scan --device test:0 --series 2 --interval 1 --folder target/sane-pages --format png
+          target/release/scanna scan --device test:0 --color rgb --series 2 --interval 1 --folder target/sane-pages --format png
+          target/release/scanna scan --device test:0 --dpi 150 --source "Automatic Document Feeder" --folder target/sane-adf --format png
+          test "$(find target/sane-adf -name '*.png' -size +0c | wc -l)" -eq 10
+          file target/sane-pages/*.png | grep -q 'RGB'
           test "$(find target/sane-pages -name '*.png' -size +0c | wc -l)" -eq 2
       - name: Read the sample with Apple Vision
         if: runner.os == 'macOS'
