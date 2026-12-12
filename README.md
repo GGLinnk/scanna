@@ -147,7 +147,6 @@ Apply them to the selection or the whole document to change existing pages.
 | Save to profile folder | Apply the current output settings without opening another window. |
 
 Use Ctrl-click to toggle a page and Shift-click to extend a selection.
-Drag thumbnails to reorder pages.
 Choose **Edit > Select pages** to enter numbers or ranges in a separate window.
 For example, `5, 1, 3-5` marks pages 1, 3, 4 and 5 once each.
 The count updates as you type.
@@ -157,6 +156,28 @@ The initial print range and export use the selected pages in document order.
 Without a selection, a single-image export uses the current page and a multipage export uses the whole document.
 An export window keeps a snapshot of the pages that were selected when it opened.
 Hover over a shortened page title to see its full name.
+
+### Move pages
+
+Choose **Page > Move pages** or press `Ctrl+Shift+M`.
+Choose **Before** or **After** and enter the current number of an unselected page.
+Check **New positions** and press Enter to move the selection in one step.
+For example, placing pages 1 and 3 after page 2 produces the order 2, 1, 3.
+If the document or selection changes, choose **Use current** and enter the destination again.
+Escape closes the window without moving anything.
+
+Drag a marked thumbnail to move all marked pages in document order.
+Drag an unmarked thumbnail to move it alone.
+Hold near either edge of the strip to scroll.
+Drop on the left half of a destination to insert before it or on the right half to insert after it.
+Dropping on the selection or outside the thumbnails leaves the order unchanged.
+Press Escape to cancel a drag.
+
+**Move earlier** and **Move later** shift each consecutive run of marked pages by one position.
+A run at the edge stays in place while other runs can still move.
+With no marks, the command moves the current page.
+The focused page and group names follow the move.
+Undo restores the order, focus and selection together.
 
 ### Group pages
 
@@ -214,7 +235,10 @@ Use the underlined letters, arrows, Enter and Escape to navigate.
 | `Ctrl+Shift+Z` | Redo. |
 | `Ctrl+R` | Rotate right. |
 | `Ctrl+Shift+R` | Rotate left. |
-| `Ctrl+Left`, `Ctrl+Right` | Move the current page earlier or later. |
+| `Ctrl+Left`, `Ctrl+Right` | Move each selected run or the current page one position. |
+| `Ctrl+Shift+M` or `Alt+P`, then `P` | Move the selection beside a numbered page. |
+| `Alt+B`, `Alt+A` in Move pages | Place the selection before or after the destination. |
+| `Alt+U` in Move pages | Review the current document and clear a stale destination. |
 | `Page Up`, `Page Down` | Navigate the document. |
 | `Ctrl+E` | Switch between capture and adjustments. |
 | `Ctrl+Shift+E` or `Alt+P`, then `C` | Open the tone curve and focus **Add point** when a free input remains. |
@@ -292,6 +316,7 @@ Keep deployment variables scoped to the process that needs them, especially outp
 | `scanna convert page.png --crop 10,20,800,400 --width 400 -o detail.png` | Crop the visible area in pixels and fit it to 400 by 200 pixels. |
 | `scanna convert sheet.png --profile Book --skip-blank=false --sharpen=3 -o page.png` | Override selected adjustments for one job. |
 | `scanna convert book.tiff --select-pages "1, 3-5" -o sample.pdf` | Save four pages in document order. |
+| `scanna convert book.tiff --move-pages "1, 3-4" --move-to after:5 -o sorted.pdf` | Place pages 1, 3 and 4 after the original fifth page. |
 | `scanna convert cover.png book.tiff --select-pages 1,3 --print-to Office` | Print the cover and the second page of the TIFF. |
 | `scanna convert a.png b.png --groups A,B --folder out --name "{group}/Scan {counter:02}" --also png` | Write PDFs and individual PNGs in two folders. |
 | `scanna scan --device sample --source duplex --folder scans --contact-sheet=2x2` | Save the PDF and a numbered overview of four faces. |
@@ -348,6 +373,14 @@ The list applies before cropping, splitting regions or discarding blank pages.
 Overlaps and repeated numbers keep each page once in document order.
 An empty list, a descending range or a missing page stops the command before writing or printing.
 For `scan`, `--pages` still limits acquisition.
+
+Use `--move-pages LIST` and `--move-to DESTINATION` together with `convert`.
+Number both the list and the destination from 1 after `--select-pages` has filtered the input.
+The move precedes image processing, grouping, export and printing.
+Use `earlier` or `later` to shift each selected run by one position.
+Use `before:N` or `after:N` to gather all selected pages beside page N.
+A selected destination keeps the current order.
+An invalid list or a missing destination stops the command before output.
 
 Use `--group Receipts` to name every output page, including multiple regions from each scan.
 For different groups, supply one `--groups` name per output page, in order.
@@ -846,6 +879,10 @@ Parse a page list with `"1,3-5".parse::<scanna::PageSelection>()`.
 Use `PageSelection::indices` for zero-based positions or `PageSelection::retain` to filter a page vector in place.
 Both check the entire list before returning any positions or changing the vector.
 Build a compact page list from zero-based positions with `PageSelection::from_indices`.
+Use `PageMove::Before` or `PageMove::After` with a one-based `PageNumber`.
+Call `PageSelection::preview_move` to check the future positions without changing the order.
+Use `PageSelection::reorder` for a slice or `Document::move_pages` to keep focus on the same page.
+Both return the resulting selection on a change and `None` if the order stays the same.
 Call `GroupTarget::capture` before editing a group and pass the live list to `GroupTarget::apply`.
 A changed page or selection rejects the entire edit.
 Use `ScanProfile::recover_ungrouped` to preserve an unassigned batch in capture order.
