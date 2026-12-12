@@ -14,6 +14,7 @@ pub(super) enum Command {
     Undo,
     Redo,
     SelectAll,
+    SelectPages,
     Clear,
     Group,
     Remove,
@@ -64,6 +65,7 @@ impl Command {
             Undo => (command, Key::Z),
             Redo => (shift, Key::Z),
             SelectAll => (command, Key::A),
+            SelectPages => (shift, Key::A),
             Clear => (command, Key::D),
             Group => (command, Key::G),
             Remove => (plain, Key::Delete),
@@ -108,7 +110,7 @@ impl Command {
         }
         match self {
             Export | ExportGroups | Protect | Print | Remove | Left | Right | Read | Analyze
-            | Page | Group | SelectAll => has,
+            | Page | Group | SelectAll | SelectPages => has,
             SaveToProfile => has && scanner.options.output.can_save(),
             Earlier | Previous => w.document.selection().is_some_and(|i| i > 0),
             Later | Next => w
@@ -161,6 +163,7 @@ impl Command {
             Undo => w.undo(ctx),
             Redo => w.redo(ctx),
             SelectAll => w.edits.marked = (0..w.document.pages().len()).collect(),
+            SelectPages => w.open_page_selection(ctx),
             Clear => w.edits.marked.clear(),
             Group => w.open_group(ctx),
             Remove => w.remove(ctx),

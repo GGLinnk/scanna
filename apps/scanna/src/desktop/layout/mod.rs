@@ -69,6 +69,7 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
         .show(ui, |ui| preview::draw(workspace, ui, active));
     chrome::dialogs(workspace, ui);
     tools::dialogs(workspace, ui);
+    pages::selection(workspace, ui);
     protection::draw(workspace, ui);
     analysis::draw(workspace, ui);
     peripherals::draw(workspace, ui);

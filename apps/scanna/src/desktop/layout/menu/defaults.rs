@@ -22,6 +22,7 @@ pub(super) const MENUS: [(&str, Key, &[Entry]); 5] = [
             ("Undo", Key::U, Undo),
             ("Redo", Key::R, Redo),
             ("Select all", Key::A, SelectAll),
+            ("Select pages…", Key::P, SelectPages),
             ("Clear selection", Key::C, Clear),
             ("Group selection…", Key::G, Group),
             ("Remove selection", Key::M, Remove),

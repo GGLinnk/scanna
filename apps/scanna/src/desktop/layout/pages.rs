@@ -3,7 +3,9 @@ use eframe::egui;
 use crate::desktop::{Workspace, theme};
 
 mod defaults;
+mod selection;
 use defaults::*;
+pub(super) use selection::show as selection;
 
 pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     let count = workspace.document.pages().len();
@@ -171,6 +173,10 @@ fn groups(workspace: &mut Workspace, ui: &mut egui::Ui, count: usize) {
             workspace.edits.marked = (0..count).collect();
             ui.close();
         }
+        if ui.button("Select pages…").clicked() {
+            workspace.open_page_selection(ui.ctx());
+            ui.close();
+        }
         if ui.button("Clear selection").clicked() {
             workspace.edits.marked.clear();
             ui.close();
@@ -182,7 +188,8 @@ fn groups(workspace: &mut Workspace, ui: &mut egui::Ui, count: usize) {
             .map(str::to_owned)
             .collect();
         if !names.is_empty() {
-            ui.separator();
+            theme::separate_sections(ui);
+            ui.label(theme::muted("Document groups"));
         }
         for name in names {
             if ui.button(&name).clicked() {
