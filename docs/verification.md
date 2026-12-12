@@ -33,6 +33,7 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo doc --locked --workspace --no-deps --document-private-items` | Build the workspace reference. |
 | `cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/native-wide` | Exercise native windows at 1220 by 780 in dark mode. |
 | `cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/native-compact --compact` | Exercise the minimum size of 880 by 580 in light mode. |
+| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --tiff-groups target/tiff` | Limit the isolated desktop run to grouped TIFF export and reopening. |
 | `cargo run --release --locked -p scanna-app --example verify_local` | Check formatting, lints, documentation, offscreen interactions and console mode. |
 | `cargo run --release --locked -p scanna-app --example verify_local -- --isolated-desktop` | Include both native sizes on a private display. |
 | `cargo run --release --locked -p scanna-app --example verify_local -- --target aarch64-apple-darwin` | Add a Clippy pass for an installed cross target. |
@@ -126,6 +127,55 @@ The script opens the two text export destinations with `Alt+F` followed by `B` o
 It verifies [correction, restoration and undo](#applying-and-restoring-corrections) before the final crop undo.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
+
+## Local verification for 0.2.34
+
+The Windows runner worked on a private desktop with disconnected input.
+The Ubuntu runner used no display.
+An offscreen accessibility check found an unnamed file field.
+The file and new folder fields now reference their visible labels.
+Only the affected Windows file window checks and the remaining tests ran after the correction.
+Each result appears once per configuration.
+The macOS ARM64 check was limited to cross-target Clippy.
+
+| Configuration | Windows x64 | Ubuntu x64 under WSL |
+| --- | ---: | ---: |
+| Workspace with all features | 536 | 521 |
+| Console | 111 | 111 |
+| Driver checks | 1 | 8 |
+| Total | 648 | 640 |
+
+### TIFF groups
+
+The [library checks](../crates/scanna/tests/tiff_groups.rs) cover Unicode labels, numbered areas, unrelated descriptions and the metadata limit.
+The [BigTIFF check](../crates/scanna/src/document/export/tiff.rs) preserves the group and the physical side independently.
+The [console cases](../apps/scanna/tests/commands/tiff_groups.rs) include sequential flatbed capture, selection, reading, print preview, recovery and folder copies.
+An incorrect label count left the previous TIFF intact and preserved the new scan without assigning a partial set of names.
+
+The [file window checks](../apps/scanna/src/desktop/layout/files/browser/group_tests.rs) exercised the checkbox, `Alt+U`, `Alt+G` and Save.
+They checked the notice, the file summary and the actions at 500 by 370 and 760 by 494 points.
+Both themes passed at 100%, 125%, 150% and 200%.
+The notice and shortcut stayed within one point of the checkbox label's vertical center.
+
+Only the [grouped TIFF scenario](../apps/scanna/examples/verify_desktop/tiff_groups.rs) ran with native windows.
+A private Xvfb display hosted the compact light layout at 100% and the wide dark layout at 150%.
+The three children in each layout opened within half a physical pixel of the parent center.
+The first export included the names and the second started unchecked.
+Importing both copies restored four pages, two with the original name and two without a group.
+All six pages in the workspace had sharing disabled.
+
+The file name, consent and action rows each aligned their capital letters to the same pixel center.
+Descenders in the page count added up to three pixels to the difference between the centers of the full ink bounds.
+The light and dark consent rows reached minimum measured text contrasts of 8.51:1 and 9.59:1 respectively.
+The action labels reached 7.09:1 and 8.60:1.
+
+All four packaged programs ran in headless mode.
+A separate directory reader inspected TIFF tags 270 and 285 on six images retained from eight physical test sides.
+A copy omitted the group names and kept all six sheet labels, including both blank fronts.
+MuPDF on Windows and Poppler on Ubuntu extracted the four 660 by 820 images from the PDF of the selected backs.
+Their pixel markers confirmed sides 4 and 8 in order, upright after rotation and splitting.
+Both ZIP archives passed integrity and SHA-256 checks.
+The executable sizes, digests, licenses, recognition notices and manual matched the extracted contents.
 
 ## Local verification for 0.2.33
 
@@ -882,7 +932,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [Open Scanline processing](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Regions, curves, balance, film, dust, grain, sharpening, descreening, orientation and cleanup | RGB dust filtering needs a physical film comparison. |
 | [Open Scanline tone controls](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Apply tone and restoration settings to high-depth scans and edit curve points by keyboard | [Channel tests](#high-depth-adjustments) compare 16-bit pixel data and verify the keyboard path through Undo. Physical scanner depth still depends on the driver. |
 | [Open Scanline scanner profiles](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#pdf-and-scanner-profile-export) | Fit or load an affine RGB transform shared across the desktop, library and CLI | [Calibration tests](../crates/scanna/src/document/processing/calibration/) cover channel mixing, offsets and singular inputs. An executable test verifies pixels and preservation of the destination. A physical reference chart is pending. |
-| [Open Scanline batch output](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Numbered contact sheets, TIFF compression and automatic BigTIFF | [Batch tests](../crates/scanna/tests/workflow.rs) cover group order and collisions. [Sheet tests](../crates/scanna/src/document/contact.rs) exclude hidden crop pixels. [TIFF tests](../crates/scanna/src/document/export/tiff.rs) verify offset selection, page order and resolution. |
+| [Open Scanline batch output](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Numbered contact sheets, TIFF compression and automatic BigTIFF | [Batch tests](../crates/scanna/tests/workflow.rs) cover group order and collisions. [TIFF groups](#tiff-groups) cover selected metadata on export and import. [Sheet tests](../crates/scanna/src/document/contact.rs) exclude hidden crop pixels. [TIFF tests](../crates/scanna/src/document/export/tiff.rs) verify offset selection, page order and resolution. |
 | [Open Scanline batch recovery](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#batch-output) | Keep completed pages when a later crop, reader or export fails | [Scan recovery](#failed-scan-exports) checks ordered files and protected fallback after acquisition. A full or inaccessible destination can still prevent recovery. |
 | [Open Scanline PDF compression](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#batch-output) | Automatic lossless grayscale, packed monochrome and 16-bit image streams | [Sample comparisons](#pdf-image-precision) cover automatic selection and an explicit JPEG override. |
 | [Open Scanline export](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Multipage PDF and TIFF, raster formats, batch conversion, piped and file-based PDF passwords | [Protection tests](../crates/scanna/tests/protected.rs) verify decryption, Unicode handling, group limits and rejection of unprotected companion files. |
