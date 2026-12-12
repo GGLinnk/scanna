@@ -281,6 +281,23 @@ The **Groups** menu also lists names directly for documents with up to four grou
 Choose **Edit > Ungroup** to remove the group assignment from the selected pages.
 Undo restores the names.
 
+### Reopen a TIFF with its groups
+
+1. Select **TIFF** and press `Ctrl+S`.
+2. Check **Include group names in TIFF** or press `Alt+G`.
+3. Save the document.
+4. Import the TIFF and use `Ctrl+J` to select a group.
+
+Anyone with the file can read the names.
+Leave the box unchecked for a copy without group metadata.
+Check the destination name separately if your filing template uses `{group}`.
+
+The option appears for named pages when the export includes a TIFF, even as a second format.
+Each new export starts unchecked.
+Updating the pages with `Alt+U` clears the choice.
+Automatic saves and direct saves to the profile folder omit group metadata.
+Scanna keeps the group on each exported crop and records sheet sides independently.
+
 ### Insert a scan or replace a page
 
 1. Select the page to replace or the page that should precede the new scans.
@@ -382,6 +399,7 @@ The previous **Page** mnemonics for these tools still work.
 | `Ctrl+O` | Import local images. |
 | `Ctrl+Shift+O` | Choose an image to use as the scanner. |
 | `Ctrl+S` | Export. |
+| `Alt+G` in the TIFF export window | Include or omit group names for this export. |
 | `Ctrl+Shift+F` or `Alt+F`, then `S` | Save directly to the configured folder. |
 | `Ctrl+Shift+S` | Protect a PDF. |
 | `Ctrl+Shift+G` | Export by group. |
@@ -554,6 +572,29 @@ If a later page is unreadable or cannot fit the requested physical scan area, Sc
 The console [recovers those pages](#failed-scan-exports) and returns an error.
 Saved profiles store the local file URL, including its path.
 
+### Keep and select TIFF groups
+
+| Command | Result |
+| --- | --- |
+| `scanna scan --device sample --series 2 --group Orders --keep-tiff-groups -o book.tiff` | Type `group Receipts`, press Enter and press Enter again to scan the second page. |
+| `scanna groups book.tiff` | Print `["Orders","Receipts"]` in page order. |
+| `scanna read book.tiff --select-group Orders --json` | Recognize the first group. |
+| `scanna convert book.tiff --select-group Receipts --print-preview -o proof.pdf` | Preview the second group without sending a print job. |
+| `scanna convert book.tiff --groups A,B --keep-tiff-groups -o filed.tiff` | Save both pages under new group names. |
+| `scanna convert book.tiff -o copy.tiff` | Omit group metadata from the copy. |
+
+The `groups` command accepts several inputs and prints `null` for each ungrouped page.
+An unreadable input stops the command before it prints the list.
+The `--keep-tiff-groups` choice requires TIFF output, either directly or through a folder with a TIFF copy.
+Use `--keep-tiff-groups=false` to override a setting inherited from the environment.
+
+| Command | Environment settings |
+| --- | --- |
+| `groups` | `SCANNA_GROUP_IMAGES` |
+| `scan` and `convert` | `SCANNA_KEEP_TIFF_GROUPS`, `SCANNA_GROUP`, `SCANNA_GROUPS` |
+| `convert` | `SCANNA_INPUT_GROUP`, `SCANNA_SELECT_GROUP` |
+| `read` | `SCANNA_READ_INPUT_GROUP`, `SCANNA_READ_SELECT_GROUP` |
+
 ### Select a side from the command line
 
 Use `--select-side front` or `--select-side back` with `convert` or `read`.
@@ -715,10 +756,13 @@ Word coordinates run from 0 to 1 in the upright image.
 The environment variables are `SCANNA_READ_SELECT_PAGES`, `SCANNA_READ_REGION`, `SCANNA_READ_BOOK_SPREAD`, `SCANNA_READ_PAGE_REGION` and `SCANNA_READ_ROTATE`.
 For a single image, `onnx` accepts one rectangle and the same rotation angles through `--region` and `--rotate` or `SCANNA_ONNX_REGION` and `SCANNA_ONNX_ROTATE`.
 
-Repeat `--input-group NAME` once per imported page to label the original pages before filtering.
+Both `convert` and `read` use the names stored in the input TIFFs.
+Repeat `--input-group NAME` once per imported page to replace those names before filtering.
 Quote a name that contains spaces or a comma.
-Names follow their pages during moves and folder output splits by group.
-Use `--select-group NAME` to keep one exact, case-sensitive group within the pages retained by `--select-pages`.
+Names follow their pages during moves.
+Explicit input names split folder output by group.
+For stored names, use `--split-by-group` to request separate files.
+Use `--select-group NAME` to keep one exact, case-sensitive group within the pages retained by `--select-pages` and `--select-side`.
 A missing group, an empty intersection or a different number of labels and pages stops the command before output.
 A profile group or explicit output groups can relabel the result.
 
@@ -731,20 +775,23 @@ A selected destination keeps the current order.
 An invalid list or a missing destination stops the command before output.
 
 Use `--group Receipts` to set the initial group, including multiple regions from each scan.
-For interactive changes, use `--folder` with `--split-by-group`, `SCANNA_SPLIT_BY_GROUP=true` or a profile that separates groups.
+To change groups between scans, choose `--keep-tiff-groups` for a TIFF or split the output folder by group.
+Use `--split-by-group`, `SCANNA_SPLIT_BY_GROUP=true` or a profile that separates groups to split a folder.
 On a timer, send `p` and Enter before you start typing a name.
 Scanna reads each command only after Enter.
 The command `group July, Paris` assigns one name including the comma and space.
 The name can contain Unicode characters.
 Changing or clearing the name leaves the next scan waiting for Enter or an explicit resume.
 
-Group changes during capture are unavailable with `-o`, `--print-to` or a fixed `--groups` list.
+Printing and fixed `--groups` lists disable group changes during capture.
+A single output file requires `--keep-tiff-groups` to accept group changes.
 For a fixed list, supply one `--groups` name per output page, in order.
 An early finish uses only the names for completed pages.
 A completed job still requires an exact match.
 
 If the names do not match the scanned pages, the command reports failure and stops further feeds.
-Look for `Recovered 0001.pdf` or the next available number directly in the output folder.
+For a single TIFF, check the requested destination or the next available sibling such as `book.recovered-1.tiff`.
+For folder output, look for `Recovered 0001.pdf` or the next available number directly in the output folder.
 Scanna keeps the primary format, page order, page limit per file and any requested PDF password.
 Recovery skips subfolders, extra copies, contact sheets, automatic naming and the post-save program.
 A conversion with a group count error leaves the output folder untouched.
@@ -1358,6 +1405,13 @@ Process each new batch with the current `ScanSeries::profile`.
 The setter leaves the timer unchanged, so pause it before requesting input.
 Desktop hosts can use `Workspace::configure_feeder_series` with an advertised feeder ID, delay and optional batch count.
 Use `Document::group_counts` for group names and sizes in order of first appearance.
+Call [`Page::include_group_in_tiff(true)`](crates/scanna/src/document/page/tiff_group.rs) on the final export copies after processing.
+The choice covers all numbered areas and lasts until the group changes or you revoke it.
+Use `Page::tiff_group` to inspect the name that a TIFF writer will include.
+The writer stores one UTF-8 form field named `ScannaGroup` in each selected image's ASCII [ImageDescription](https://www.loc.gov/preservation/digital/formats/content/tiff_tags.shtml) tag.
+The encoded field and its terminating zero must fit the decoder's metadata limit.
+An import restores `Page::group` and leaves sharing disabled.
+Unrelated and malformed descriptions leave pages ungrouped.
 Call `PageSelection::for_group` to select the positions of one named group.
 A missing name returns `None`.
 Use `PageMove::Before` or `PageMove::After` with a one-based `PageNumber`.
