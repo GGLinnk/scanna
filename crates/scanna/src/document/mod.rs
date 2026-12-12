@@ -4,7 +4,7 @@ mod decode;
 mod error;
 mod export;
 mod ocr;
-pub use ocr::{LocalOcr, TextLayer, Word};
+pub use ocr::{LocalOcr, OcrProvider, Recognition, TextLayer, Word};
 mod page;
 mod paper;
 mod pixels;
@@ -16,7 +16,7 @@ mod tests;
 
 pub use batch::ImportBatch;
 pub use error::DocumentError;
-pub use export::ExportFormat;
+pub use export::{Encoding, ExportFormat};
 pub use page::Page;
 pub use paper::PaperFormat;
 pub(crate) use pixels::over_white;

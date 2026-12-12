@@ -12,6 +12,19 @@ pub enum DocumentError {
     /// The PDF security handler could not protect the document.
     #[error("Could not protect this PDF")]
     Protection(#[from] lopdf::Error),
+    /// System recognition or the requested language is unavailable.
+    #[error(
+        "System recognition is unavailable. Check package identity and language support or use the bundled engine"
+    )]
+    RecognitionUnavailable,
+    /// Windows failed to run its text recognizer.
+    #[cfg(windows)]
+    #[error("Windows text recognition failed")]
+    WindowsOcr(#[from] windows::core::Error),
+    /// Vision failed to recognize a page.
+    #[cfg(target_os = "macos")]
+    #[error("Apple Vision text recognition failed: {0}")]
+    Vision(String),
     /// An embedded OCR model could not be loaded.
     #[error("Could not load a local text recognition model")]
     Model(#[from] rten::LoadError),

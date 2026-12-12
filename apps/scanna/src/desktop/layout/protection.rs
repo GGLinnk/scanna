@@ -72,7 +72,12 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
             ExportFormat::Pdf
         };
         w.open_owned(
-            FileMode::Export(format, w.output_pages(), Some(form.password)),
+            FileMode::Export(
+                format,
+                w.output_pages(),
+                Some(form.password),
+                w.scanner.options.encoding.clone(),
+            ),
             ui.ctx(),
             owner,
         );

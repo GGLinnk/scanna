@@ -18,7 +18,12 @@ pub(in crate::desktop) enum FileMode {
     Import,
     Model(super::analysis::ModelFile),
     Folder,
-    Export(ExportFormat, Vec<Page>, Option<zeroize::Zeroizing<String>>),
+    Export(
+        ExportFormat,
+        Vec<Page>,
+        Option<zeroize::Zeroizing<String>>,
+        scanna::Encoding,
+    ),
     Batch(Vec<Page>, Box<ScanProfile>, String),
 }
 
@@ -56,7 +61,7 @@ impl Workspace {
         let mode = if batch || (!format.is_multipage() && pages.len() > 1) {
             self.batch_mode(pages, false)
         } else {
-            FileMode::Export(format, pages, None)
+            FileMode::Export(format, pages, None, self.scanner.options.encoding.clone())
         };
         self.open_files(mode, ctx);
     }
@@ -177,7 +182,8 @@ impl Workspace {
                     pages,
                 }
             }
-            FileMode::Export(format, pages, password) => Operation::Export {
+            FileMode::Export(format, pages, password, encoding) => Operation::Export {
+                encoding,
                 format,
                 pages,
                 destination: path,

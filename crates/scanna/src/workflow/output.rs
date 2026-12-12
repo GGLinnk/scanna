@@ -1,7 +1,7 @@
 mod naming;
 
 use super::ScanProfile;
-use crate::LocalOcr;
+use crate::Encoding;
 use crate::{DocumentError, ExportFormat, Page};
 use naming::Fields;
 pub use naming::Suggestion;
@@ -91,7 +91,7 @@ impl OutputPlan {
             scanner: "Scanna",
             first_page: 1,
         };
-        self.write_parts(fields, format, 0)
+        self.write_parts(fields, format, 0, &Encoding::default())
     }
 
     fn write_parts(
@@ -99,6 +99,7 @@ impl OutputPlan {
         fields: Fields<'_>,
         format: ExportFormat,
         limit: usize,
+        encoding: &Encoding,
     ) -> Result<Vec<PathBuf>, DocumentError> {
         if fields.pages.is_empty() {
             return Err(DocumentError::EmptyExport);
@@ -128,7 +129,7 @@ impl OutputPlan {
                 if Path::try_exists(&path).map_err(DocumentError::Read)? {
                     continue;
                 }
-                match format.write_new(chunk, &path) {
+                match format.write_with(chunk, &path, encoding, false, None) {
                     Err(DocumentError::Write(e))
                         if e.kind() == std::io::ErrorKind::AlreadyExists =>
                     {
@@ -219,7 +220,7 @@ impl ScanProfile {
             groups[index].push(page.clone());
         }
         let ocr = naming::needs_text(&self.output.template)
-            .then(LocalOcr::new)
+            .then(|| self.encoding.recognition.engine())
             .transpose()?;
         let mut formats = vec![self.format];
         for &format in &self.batch.copies {
@@ -247,10 +248,12 @@ impl ScanProfile {
                         .map_or("Scanna", |r| r.scanner_id.as_str()),
                     first_page: 1,
                 };
-                paths.extend(
-                    self.output
-                        .write_parts(fields, format, self.batch.max_pages)?,
-                );
+                paths.extend(self.output.write_parts(
+                    fields,
+                    format,
+                    self.batch.max_pages,
+                    &self.encoding,
+                )?);
             }
         }
         Ok(paths)

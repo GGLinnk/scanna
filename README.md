@@ -155,6 +155,8 @@ Run `scanna scan --help` or `scanna convert --help` for input ranges and accepte
 | `scanna convert sheet.png --region 0,0,0.5,1 --region 0.5,0,1,1 -o spread.pdf` | Split one sheet into left and right pages. |
 | `scanna convert a.png b.png --groups A,B --folder out --name "{group}/Scan {counter:02}" --also png` | Write PDFs and individual PNGs in two folders. |
 | `scanna read scan.png --json` | Print recognized word coordinates and rotation as one JSON record per page. |
+| `scanna read scan.png --engine auto --lang fr-FR` | Try a system language before falling back to bundled models. |
+| `scanna convert scan.png --ocr --ocr-engine auto --ocr-lang fr-FR --quality 90 -o book.pdf` | Recompress a searchable document at the selected JPEG quality. |
 | `scanna read scan.png --detection detect.onnx --recognition read.onnx` | Use a compatible local pair of OCR models. |
 | `scanna onnx scan.png --model classifier.onnx --width 224 --height 224 --limit 8` | Return tensor names, shapes, counts and numeric samples as JSON. |
 | `scanna convert scan.png --deskew --trim --ocr -o text.pdf` | Straighten, trim and recognize a page. |
@@ -201,7 +203,17 @@ Scanna keeps page snapshots in temporary files during editing.
 Treat these snapshots as sensitive even when the final PDF is protected.
 Passwords apply only to the current export and are excluded from profiles.
 Profiles contain device addresses, folder names and settings.
+Choose **Text recognition and JPEG quality** under **Profiles and devices** to change the reading engine for text, filing, rotation and searchable output.
 The built-in recognition models work best on printed English.
+Automatic mode tries the system first and uses the bundled models if the system fails or finds no text.
+System only mode requires an available operating system reader.
+[Windows OCR](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr) requires package identity and an installed language.
+The standalone Windows executable can use bundled and automatic modes.
+[Apple Vision](https://developer.apple.com/documentation/vision/vnrecognizetextrequest) takes a language tag such as `fr-FR`.
+Scanna uses line proportions if Vision cannot locate an individual word.
+Linux uses bundled recognition in automatic mode.
+Keep recompression disabled to preserve eligible JPEGs.
+An explicit quality from 1 through 100 replaces the original JPEG data in PDF and JPEG exports.
 Review names, numbers, accented characters and reading order before filing.
 Dust reduction works on visible pixels and does not require an infrared channel.
 

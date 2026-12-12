@@ -71,6 +71,12 @@ pub(crate) enum Command {
         /// Use this trusted ONNX recognition model.
         #[arg(long, requires = "detection")]
         recognition: Option<PathBuf>,
+        /// Select the local reading engine.
+        #[arg(long, value_enum, conflicts_with = "detection")]
+        engine: Option<Reader>,
+        /// Prefer this BCP 47 system language with automatic fallback.
+        #[arg(long, conflicts_with = "detection")]
+        lang: Option<String>,
         /// Emit the rotation and word boxes as JSON.
         #[arg(long)]
         json: bool,
@@ -116,8 +122,50 @@ pub(crate) enum Mode {
     Blue,
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+pub(crate) enum Reader {
+    Bundled,
+    Auto,
+    System,
+}
+
+pub(super) fn configure_ocr(
+    target: &mut scanna::Recognition,
+    engine: Option<Reader>,
+    language: Option<&str>,
+) -> anyhow::Result<()> {
+    use scanna::OcrProvider;
+    if let Some(engine) = engine {
+        target.provider = match engine {
+            Reader::Bundled => OcrProvider::Bundled,
+            Reader::System => OcrProvider::System,
+            Reader::Auto => OcrProvider::Automatic,
+        };
+    } else if language.is_some() && target.provider == OcrProvider::Bundled {
+        target.provider = OcrProvider::Automatic;
+    }
+    if let Some(language) = language {
+        anyhow::ensure!(
+            target.provider != OcrProvider::Bundled,
+            "Language selection requires auto or system recognition"
+        );
+        target.language = language.to_owned();
+    }
+    anyhow::ensure!(target.valid(), "Use a language tag such as fr-FR");
+    Ok(())
+}
+
 #[derive(Args)]
 pub(crate) struct Options {
+    /// Select the local engine for text, searchable PDF and automatic orientation.
+    #[arg(long, value_enum)]
+    pub ocr_engine: Option<Reader>,
+    /// Prefer this system language, such as fr-FR.
+    #[arg(long)]
+    pub ocr_lang: Option<String>,
+    /// Recompress JPEG or PDF images at this quality.
+    #[arg(long, value_parser = clap::value_parser!(u8).range(1..=100))]
+    pub quality: Option<u8>,
     #[command(flatten)]
     pub(super) corrections: super::color::Color,
     /// Physical output paper or a custom width and height in millimeters.

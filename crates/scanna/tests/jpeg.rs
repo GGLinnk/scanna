@@ -51,3 +51,29 @@ fn hidden_comments_and_trailing_content_are_not_republished() {
         assert_eq!(page.snapshot_path().extension().unwrap(), "png");
     }
 }
+
+#[test]
+fn explicit_quality_changes_both_outputs_and_rejects_bad_values_before_writing() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = jpeg();
+    let pages = [Page::from_encoded(&source, "test".into()).unwrap()];
+    for format in [ExportFormat::Pdf, ExportFormat::Jpeg] {
+        let path = dir.path().join(format.extension());
+        let mut settings = scanna::Encoding {
+            jpeg_quality: Some(12),
+            ..Default::default()
+        };
+        format
+            .write_with(&pages, &path, &settings, false, None)
+            .unwrap();
+        let data = fs::read(&path).unwrap();
+        assert!(!data.windows(source.len()).any(|part| part == source));
+        settings.jpeg_quality = Some(0);
+        assert!(
+            format
+                .write_with(&pages, &path, &settings, true, None)
+                .is_err()
+        );
+        assert_eq!(fs::read(path).unwrap(), data);
+    }
+}

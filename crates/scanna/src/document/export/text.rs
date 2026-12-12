@@ -1,5 +1,5 @@
 use crate::document::TextLayer;
-use pdf_writer::{Content, Name, Str, types::TextRenderingMode};
+use pdf_writer::{Content, Name, Str, TextStr, types::TextRenderingMode};
 
 pub(super) const FONT: Name<'static> = Name(b"OCR");
 const COURIER_ADVANCE: f32 = 0.6;
@@ -28,7 +28,7 @@ pub(super) fn write(content: &mut Content, layer: &TextLayer, [x, y, width, heig
         let [ox, oy] = point(left, bottom);
         let [rx, ry] = point(right, bottom);
         let [tx, ty] = point(left, top);
-        let advance = COURIER_ADVANCE * word.text.len() as f32;
+        let advance = COURIER_ADVANCE * word.text.chars().count() as f32;
         let (dx, dy) = (tx - ox, ty - oy);
         content.set_text_matrix([
             (rx - ox) / advance,
@@ -38,7 +38,21 @@ pub(super) fn write(content: &mut Content, layer: &TextLayer, [x, y, width, heig
             ox + dx * DESCENT,
             oy + dy * DESCENT,
         ]);
-        content.show(Str(word.text.as_bytes()));
+        if word.text.is_ascii() {
+            content.show(Str(word.text.as_bytes()));
+        } else {
+            // The invisible Courier glyphs supply advances, ActualText keeps Unicode intact.
+            let glyphs: Vec<_> = word
+                .text
+                .chars()
+                .map(|c| u8::try_from(c).unwrap_or(b'?'))
+                .collect();
+            content
+                .begin_marked_content_with_properties(Name(b"Span"))
+                .properties()
+                .actual_text(TextStr(&word.text));
+            content.show(Str(&glyphs)).end_marked_content();
+        }
     }
     content.end_text();
 }

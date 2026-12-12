@@ -201,7 +201,7 @@ impl Browser {
             });
         } else {
             match mode {
-                FileMode::Export(format, pages, _) => {
+                FileMode::Export(format, pages, ..) => {
                     ui.horizontal(|ui| {
                         ui.label(format.label());
                         ui.label(theme::muted(format!("{} selected", pages.len())));

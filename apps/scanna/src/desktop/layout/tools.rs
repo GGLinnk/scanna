@@ -179,6 +179,8 @@ pub(super) fn profiles(w: &mut Workspace, ui: &mut egui::Ui) {
                             }
                         });
                     });
+                    egui::CollapsingHeader::new("Text recognition and JPEG quality")
+                        .show(ui, |ui| encoding(ui, &mut w.scanner.options.encoding));
                     if !plan.valid() {
                         ui.colored_label(theme::palette(ui.ctx()).error, "Choose a folder and a valid filename.");
                     }
@@ -297,5 +299,52 @@ pub(super) fn dialogs(w: &mut Workspace, ui: &mut egui::Ui) {
         if close {
             w.edits.text = None;
         }
+    }
+}
+
+fn encoding(ui: &mut egui::Ui, settings: &mut scanna::Encoding) {
+    use scanna::OcrProvider;
+
+    let reader = &mut settings.recognition;
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Reader");
+        ui.selectable_value(&mut reader.provider, OcrProvider::Bundled, "Bundled");
+        ui.selectable_value(&mut reader.provider, OcrProvider::Automatic, "Automatic");
+        ui.add_enabled_ui(cfg!(any(windows, target_os = "macos")), |ui| {
+            ui.selectable_value(&mut reader.provider, OcrProvider::System, "System only");
+        });
+    });
+    let help = match reader.provider {
+        OcrProvider::Bundled => "Offline models work best with printed English.",
+        OcrProvider::Automatic => "Try the system reader first, then use the bundled models.",
+        OcrProvider::System => "Stop if the system reader or language is unavailable.",
+    };
+    ui.label(theme::muted(help));
+    if reader.provider != OcrProvider::Bundled {
+        ui.horizontal(|ui| {
+            ui.label("Language");
+            ui.add(
+                egui::TextEdit::singleline(&mut reader.language)
+                    .desired_width(140.)
+                    .hint_text("System default"),
+            );
+            if reader.valid() {
+                ui.label(theme::muted("e.g. fr-FR"));
+            } else {
+                ui.colored_label(theme::palette(ui.ctx()).error, "Use a tag like fr-FR.");
+            }
+        });
+    }
+    let mut compress = settings.jpeg_quality.is_some();
+    if ui
+        .checkbox(&mut compress, "Recompress JPEG and PDF images")
+        .changed()
+    {
+        settings.jpeg_quality = compress.then_some(94);
+    }
+    if let Some(value) = &mut settings.jpeg_quality {
+        ui.add(egui::Slider::new(value, 1..=100).text("Quality"));
+    } else {
+        ui.label(theme::muted("Keep original JPEG data when possible."));
     }
 }

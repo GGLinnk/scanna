@@ -2,7 +2,7 @@ use image::{DynamicImage, Rgb, RgbImage};
 use serde::{Deserialize, Serialize};
 
 use super::{Film, Levels, Reduction, Tone, geometry};
-use crate::document::{DocumentError, LocalOcr, Page, over_white};
+use crate::document::{DocumentError, Page, Recognition, over_white};
 
 const INK_THRESHOLD: u8 = 225;
 const MIN_INK_PER_MILLION: u64 = 100;
@@ -84,10 +84,23 @@ impl Cleanup {
     pub fn prepare(
         &self,
     ) -> Result<impl Fn(&Page) -> Result<Option<Page>, DocumentError> + '_, DocumentError> {
+        self.prepare_with(&Recognition::default())
+    }
+
+    /// Uses the selected text engine for automatic orientation.
+    ///
+    /// # Errors
+    ///
+    /// Rejects invalid processing settings or an unusable recognizer.
+    pub fn prepare_with(
+        &self,
+        recognition: &Recognition,
+    ) -> Result<impl Fn(&Page) -> Result<Option<Page>, DocumentError> + use<'_>, DocumentError>
+    {
         if !self.valid() {
             return Err(DocumentError::InvalidProcessing);
         }
-        let engine = self.auto_orient.then(LocalOcr::new).transpose()?;
+        let engine = self.auto_orient.then(|| recognition.engine()).transpose()?;
         Ok(move |page: &Page| {
             let Some(mut output) = self.apply_pixels(page)? else {
                 return Ok(None);

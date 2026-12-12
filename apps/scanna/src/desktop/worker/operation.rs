@@ -17,8 +17,9 @@ pub(in crate::desktop) enum Operation {
     Adjust {
         pages: Vec<(usize, Page)>,
         cleanup: scanna::Cleanup,
+        recognition: scanna::Recognition,
     },
-    Recognize(Vec<Page>),
+    Recognize(Vec<Page>, scanna::Recognition),
     Analyze(Box<(crate::desktop::layout::Models, Page)>),
     BatchExport {
         pages: Vec<Page>,
@@ -38,6 +39,7 @@ pub(in crate::desktop) enum Operation {
         pages: Vec<Page>,
         destination: PathBuf,
         replace: bool,
+        encoding: scanna::Encoding,
         password: Option<zeroize::Zeroizing<String>>,
     },
 }
@@ -47,7 +49,7 @@ impl Operation {
         match self {
             Self::Adjust { .. } => "Processing pages",
             Self::Analyze(_) => "Running local image analysis",
-            Self::Recognize(_) => "Reading text locally",
+            Self::Recognize(..) => "Reading text locally",
             Self::DiscoverNetwork => "Finding AirScan devices",
             Self::BatchExport { .. } => "Saving files",
             Self::Import(_) => "Importing images",
@@ -66,20 +68,22 @@ impl Operation {
             Self::DiscoverNetwork => {
                 Outcome::Network(scanner::discover_airscan(std::time::Duration::from_secs(3)))
             }
-            Self::Adjust { pages, cleanup } => {
-                Outcome::Adjusted(cleanup.prepare().and_then(|apply| {
-                    pages
-                        .into_iter()
-                        .map(|(index, page)| apply(&page).map(|p| (index, p)))
-                        .collect()
-                }))
-            }
+            Self::Adjust {
+                pages,
+                cleanup,
+                recognition,
+            } => Outcome::Adjusted(cleanup.prepare_with(&recognition).and_then(|apply| {
+                pages
+                    .into_iter()
+                    .map(|(index, page)| apply(&page).map(|p| (index, p)))
+                    .collect()
+            })),
             Self::Analyze(request) => {
                 let (models, page) = *request;
                 Outcome::Analyzed(models.run(page))
             }
-            Self::Recognize(pages) => Outcome::Recognized((|| {
-                let engine = scanna::LocalOcr::new()?;
+            Self::Recognize(pages, recognition) => Outcome::Recognized((|| {
+                let engine = recognition.engine()?;
                 let mut text = Vec::new();
                 for page in pages {
                     text.push(engine.read(&page)?.text());
@@ -109,18 +113,17 @@ impl Operation {
                 destination,
                 replace,
                 password,
+                encoding,
             } => Outcome::Exported(
-                match (password, replace) {
-                    (Some(password), true) => {
-                        format.write_protected(&pages, &destination, &password)
-                    }
-                    (Some(password), false) => {
-                        format.write_protected_new(&pages, &destination, &password)
-                    }
-                    (None, true) => format.write(&pages, &destination),
-                    (None, false) => format.write_new(&pages, &destination),
-                }
-                .map(|()| (destination, (format != ExportFormat::Text).then_some(pages))),
+                format
+                    .write_with(
+                        &pages,
+                        &destination,
+                        &encoding,
+                        replace,
+                        password.as_ref().map(|p| p.as_str()),
+                    )
+                    .map(|()| (destination, (format != ExportFormat::Text).then_some(pages))),
             ),
         }
     }

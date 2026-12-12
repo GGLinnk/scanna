@@ -36,11 +36,7 @@ impl TextLayer {
             .iter()
             .flatten()
             .map(|word| {
-                let letters = word
-                    .text
-                    .chars()
-                    .filter(char::is_ascii_alphanumeric)
-                    .count();
+                let letters = word.text.chars().filter(|c| c.is_alphanumeric()).count();
                 letters.saturating_sub(1)
                     + usize::from(letters > 1 && word.text.contains(char::is_lowercase))
             })

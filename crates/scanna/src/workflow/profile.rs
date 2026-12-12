@@ -20,6 +20,8 @@ pub struct ScanProfile {
     pub cleanup: Cleanup,
     /// Default encoder for this profile.
     pub format: ExportFormat,
+    /// Text recognition and image compression preferences.
+    pub encoding: crate::Encoding,
     /// Destination and file naming preferences.
     pub output: OutputPlan,
     /// Group boundaries, additional encoders and page limits for folder output.
@@ -42,6 +44,7 @@ impl ScanProfile {
                 .request
                 .as_ref()
                 .is_none_or(|r| !r.preview && r.resolution.is_none_or(|dpi| dpi > 0))
+            && self.encoding.valid()
             && self.output.valid()
     }
 
@@ -85,7 +88,7 @@ impl ScanProfile {
         if !self.valid() {
             return Err(DocumentError::InvalidProcessing);
         }
-        let apply = self.cleanup.prepare()?;
+        let apply = self.cleanup.prepare_with(&self.encoding.recognition)?;
         let mut result = Vec::new();
         for page in pages {
             for view in self.frame(page)? {

@@ -6,9 +6,30 @@ use std::{
 use image::{DynamicImage, ImageFormat, codecs::jpeg::JpegEncoder};
 
 use super::{pdf, protected, raster, tiff};
-use crate::document::{DocumentError, LocalOcr, Page, processing::flatten};
+use crate::document::{DocumentError, Page, Recognition, processing::flatten};
 
 const JPEG_QUALITY: u8 = 94;
+
+/// Persistent encoding preferences for individual documents and folder exports.
+///
+/// The default preserves eligible original JPEGs and runs the bundled offline recognizer.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Encoding {
+    /// Engine and optional system language for text, naming and orientation.
+    pub recognition: Recognition,
+    /// Recompress JPEG and PDF images at this quality, from 1 through 100.
+    pub jpeg_quality: Option<u8>,
+}
+
+impl Encoding {
+    /// Checks the quality range and the optional system language tag.
+    pub fn valid(&self) -> bool {
+        self.jpeg_quality
+            .is_none_or(|value| (1..=100).contains(&value))
+            && self.recognition.valid()
+    }
+}
 
 /// Destination encoder and text recognition policy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
@@ -115,12 +136,12 @@ impl ExportFormat {
 
     /// Writes a complete export before replacing the destination.
     pub fn write(self, pages: &[Page], destination: &Path) -> Result<(), DocumentError> {
-        self.persist(pages, destination, true, None)
+        self.write_with(pages, destination, &Encoding::default(), true, None)
     }
 
     /// Refuses to replace an existing file even when another process wins a save race.
     pub fn write_new(self, pages: &[Page], destination: &Path) -> Result<(), DocumentError> {
-        self.persist(pages, destination, false, None)
+        self.write_with(pages, destination, &Encoding::default(), false, None)
     }
 
     /// Returns whether a PDF password fits the supported encoding and length.
@@ -143,7 +164,13 @@ impl ExportFormat {
         destination: &Path,
         password: &str,
     ) -> Result<(), DocumentError> {
-        self.persist(pages, destination, true, Some(password))
+        self.write_with(
+            pages,
+            destination,
+            &Encoding::default(),
+            true,
+            Some(password),
+        )
     }
 
     /// Writes a password-protected PDF only if the destination does not exist.
@@ -157,16 +184,33 @@ impl ExportFormat {
         destination: &Path,
         password: &str,
     ) -> Result<(), DocumentError> {
-        self.persist(pages, destination, false, Some(password))
+        self.write_with(
+            pages,
+            destination,
+            &Encoding::default(),
+            false,
+            Some(password),
+        )
     }
 
-    fn persist(
+    /// Commits the encoded document in the destination directory.
+    ///
+    /// Pass a password only for PDF output and enable replacement only after confirmation.
+    ///
+    /// # Errors
+    ///
+    /// Invalid settings, unsupported protection and encoder failures preserve existing files.
+    pub fn write_with(
         self,
         pages: &[Page],
         destination: &Path,
+        encoding: &Encoding,
         replace: bool,
         password: Option<&str>,
     ) -> Result<(), DocumentError> {
+        if !encoding.valid() {
+            return Err(DocumentError::InvalidProcessing);
+        }
         if password.is_some_and(|p| {
             !matches!(self, Self::Pdf | Self::SearchablePdf) || !Self::valid_password(p)
         }) {
@@ -189,7 +233,7 @@ impl ExportFormat {
             let mut writer = BufWriter::new(temporary.as_file());
             match self {
                 Self::Text => {
-                    let engine = LocalOcr::new()?;
+                    let engine = encoding.recognition.engine()?;
                     for (index, page) in pages.iter().enumerate() {
                         if index != 0 {
                             writer.write_all(b"\x0c\n").map_err(DocumentError::Write)?;
@@ -200,9 +244,9 @@ impl ExportFormat {
                 }
                 Self::Pdf | Self::SearchablePdf => {
                     let engine = (self == Self::SearchablePdf)
-                        .then(LocalOcr::new)
+                        .then(|| encoding.recognition.engine())
                         .transpose()?;
-                    let bytes = pdf::render(pages, engine.as_ref())?;
+                    let bytes = pdf::render(pages, engine.as_ref(), encoding.jpeg_quality)?;
                     if let Some(password) = password {
                         protected::write(&bytes, password, &mut writer)?;
                     } else {
@@ -220,7 +264,7 @@ impl ExportFormat {
                             .ok_or(DocumentError::UnsupportedExtension)?,
                     )
                     .map_err(DocumentError::Encode)?,
-                Self::Jpeg => match page.original_jpeg()? {
+                Self::Jpeg => match page.original_jpeg(encoding.jpeg_quality)? {
                     Some(mut bytes) => {
                         if let Some([x, y]) = page.dpi()
                             && bytes.get(6..11) == Some(b"JFIF\0")
@@ -231,7 +275,12 @@ impl ExportFormat {
                         }
                         writer.write_all(&bytes).map_err(DocumentError::Write)?;
                     }
-                    None => encode_jpeg(&page.render()?, page.dpi(), &mut writer)?,
+                    None => encode_jpeg(
+                        &page.render()?,
+                        page.dpi(),
+                        encoding.jpeg_quality,
+                        &mut writer,
+                    )?,
                 },
             }
             writer.flush().map_err(DocumentError::Write)?;
@@ -253,13 +302,14 @@ impl ExportFormat {
 pub(super) fn encode_jpeg(
     image: &DynamicImage,
     dpi: Option<[f32; 2]>,
+    quality: Option<u8>,
     writer: impl Write,
 ) -> Result<(), DocumentError> {
     let flattened = image
         .as_rgb8()
         .map(std::borrow::Cow::Borrowed)
         .unwrap_or_else(|| std::borrow::Cow::Owned(flatten(image.clone())));
-    let mut encoder = JpegEncoder::new_with_quality(writer, JPEG_QUALITY);
+    let mut encoder = JpegEncoder::new_with_quality(writer, quality.unwrap_or(JPEG_QUALITY));
     if let Some([x, y]) = dpi {
         use image::codecs::jpeg::{PixelDensity, PixelDensityUnit};
         encoder.set_pixel_density(PixelDensity {

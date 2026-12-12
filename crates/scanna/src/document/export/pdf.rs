@@ -7,7 +7,11 @@ const HALF: f32 = 0.5;
 const CHANNEL_BITS: i32 = u8::BITS as i32;
 const IMAGE_NAME: Name<'static> = Name(b"Scan");
 
-pub(super) fn render(pages: &[Page], ocr: Option<&LocalOcr>) -> Result<Vec<u8>, DocumentError> {
+pub(super) fn render(
+    pages: &[Page],
+    ocr: Option<&LocalOcr>,
+    quality: Option<u8>,
+) -> Result<Vec<u8>, DocumentError> {
     let mut next = Ref::new(1);
     let catalog = next.bump();
     let page_tree = next.bump();
@@ -27,12 +31,12 @@ pub(super) fn render(pages: &[Page], ocr: Option<&LocalOcr>) -> Result<Vec<u8>, 
 
     for (page, page_ref) in pages.iter().zip(page_refs) {
         let mut image = None;
-        let bytes = if let Some(original) = page.original_jpeg()? {
+        let bytes = if let Some(original) = page.original_jpeg(quality)? {
             original
         } else {
             let rendered = page.render()?;
             let mut encoded = Vec::new();
-            encode_jpeg(&rendered, page.dpi(), &mut encoded)?;
+            encode_jpeg(&rendered, page.dpi(), quality, &mut encoded)?;
             image = Some(rendered);
             encoded
         };

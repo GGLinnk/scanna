@@ -135,7 +135,13 @@ impl Page {
         self.source.path()
     }
 
-    pub(super) fn original_jpeg(&self) -> Result<Option<Vec<u8>>, DocumentError> {
+    pub(super) fn original_jpeg(
+        &self,
+        quality: Option<u8>,
+    ) -> Result<Option<Vec<u8>>, DocumentError> {
+        if quality.is_some() {
+            return Ok(None);
+        }
         if self.quarter_turns == 0
             && self.crop == PixelRegion::entire(self.dimensions)
             && self

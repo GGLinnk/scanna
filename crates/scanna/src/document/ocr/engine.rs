@@ -9,8 +9,62 @@ const RECOGNIZER: &[u8] = include_bytes!("../../../assets/ocr/text-recognition.o
 const FULL_TURN: u8 = 4;
 const RECOGNITION_EDGE: u32 = 2600;
 
-/// Offline recognition for printed Latin text using OCRS and RTen.
-pub struct LocalOcr(OcrEngine);
+/// Choice of local text recognition engine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum OcrProvider {
+    /// Use the bundled offline models on every platform.
+    #[default]
+    Bundled,
+    /// Try platform recognition and fall back to the bundled models.
+    Automatic,
+    /// Require platform recognition in the specified language.
+    System,
+}
+
+/// Preferred engine and optional language tag shared by recognition and export.
+#[derive(Clone, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Recognition {
+    /// Recognition provider.
+    pub provider: OcrProvider,
+    /// BCP 47 system language tag or an empty string for platform defaults.
+    pub language: String,
+}
+
+impl Recognition {
+    /// Accepts an empty preference or an ASCII language tag with nonempty subtags.
+    pub fn valid(&self) -> bool {
+        self.language.is_empty()
+            || (self.language.len() <= 255
+                && self.language.split('-').all(|tag| {
+                    (1..=8).contains(&tag.len()) && tag.bytes().all(|c| c.is_ascii_alphanumeric())
+                }))
+    }
+
+    /// Prepares the chosen local text recognition engine.
+    ///
+    /// # Errors
+    ///
+    /// Bundled models must load successfully when selected.
+    /// System availability is checked when reading a page.
+    pub fn engine(&self) -> Result<LocalOcr, DocumentError> {
+        if !self.valid() {
+            return Err(DocumentError::InvalidProcessing);
+        }
+        match self.provider {
+            OcrProvider::Bundled => LocalOcr::new(),
+            _ => Ok(LocalOcr(Engine::System(self.clone()))),
+        }
+    }
+}
+
+enum Engine {
+    Models(Box<OcrEngine>),
+    System(Recognition),
+}
+
+/// Offline text recognition from local models or the operating system.
+pub struct LocalOcr(Engine);
 
 impl LocalOcr {
     /// Loads the bundled models once for a complete document.
@@ -39,11 +93,13 @@ impl LocalOcr {
 
     /// Uses an alternative pair of compatible detection and recognition models.
     pub fn from_models(detector: Model, recognizer: Model) -> Result<Self, DocumentError> {
-        Ok(Self(OcrEngine::new(OcrEngineParams {
-            detection_model: Some(detector),
-            recognition_model: Some(recognizer),
-            ..Default::default()
-        })?))
+        Ok(Self(Engine::Models(Box::new(OcrEngine::new(
+            OcrEngineParams {
+                detection_model: Some(detector),
+                recognition_model: Some(recognizer),
+                ..Default::default()
+            },
+        )?))))
     }
 
     /// Recognizes the visible crop, including its current rotation.
@@ -58,7 +114,20 @@ impl LocalOcr {
         } else {
             image
         };
-        let mut pixels = flatten(image);
+        let pixels = flatten(image);
+        if matches!(&self.0, Engine::System(settings) if settings.provider == OcrProvider::Automatic)
+        {
+            if let Ok(layer) = self.compare(pixels.clone())
+                && !layer.lines.is_empty()
+            {
+                return Ok(layer);
+            }
+            return Self::new()?.compare(pixels);
+        }
+        self.compare(pixels)
+    }
+
+    fn compare(&self, mut pixels: RgbImage) -> Result<TextLayer, DocumentError> {
         let mut best = TextLayer::default();
         for turns in 0..FULL_TURN {
             if turns != 0 {
@@ -68,46 +137,65 @@ impl LocalOcr {
             if width == 0 || height == 0 {
                 return Err(DocumentError::InvalidPreviewRegion);
             }
-            let source = ImageSource::from_bytes(pixels.as_raw(), (width, height))?;
-            let input = self.0.prepare_input(source)?;
-            let detected = self.0.detect_words(&input)?;
-            let lines = self.0.find_text_lines(&input, &detected);
-            let recognized = self.0.recognize_text(&input, &lines)?;
-            let lines: Vec<Vec<_>> = recognized
-                .iter()
-                .flatten()
-                .map(|line| {
-                    line.words()
-                        .filter_map(|word| {
-                            let rect = word.bounding_rect();
-                            let x = |p: i32| (p as f32 / width as f32).clamp(0., 1.);
-                            let y = |p: i32| (p as f32 / height as f32).clamp(0., 1.);
-                            if !has_signal(
-                                &pixels,
-                                [rect.left(), rect.top(), rect.right(), rect.bottom()],
-                            ) {
-                                return None;
-                            }
-                            Some(Word {
-                                text: word.to_string(),
-                                bounds: [
-                                    x(rect.left()),
-                                    y(rect.top()),
-                                    x(rect.right()),
-                                    y(rect.bottom()),
-                                ],
-                            })
-                        })
-                        .collect::<Vec<_>>()
-                })
-                .filter(|line| !line.is_empty())
-                .collect();
+            let lines = match &self.0 {
+                Engine::Models(engine) => model_lines(engine, &pixels)?,
+                Engine::System(settings) => system_lines(&pixels, &settings.language)?,
+            };
             let candidate = TextLayer { turns, lines };
             if turns == 0 || candidate.score() > best.score() {
                 best = candidate;
             }
         }
         Ok(best)
+    }
+}
+
+fn model_lines(engine: &OcrEngine, pixels: &RgbImage) -> Result<Vec<Vec<Word>>, DocumentError> {
+    let (width, height) = pixels.dimensions();
+    let source = ImageSource::from_bytes(pixels.as_raw(), (width, height))?;
+    let input = engine.prepare_input(source)?;
+    let detected = engine.detect_words(&input)?;
+    let lines = engine.find_text_lines(&input, &detected);
+    let recognized = engine.recognize_text(&input, &lines)?;
+    let lines: Vec<Vec<_>> = recognized
+        .iter()
+        .flatten()
+        .map(|line| {
+            line.words()
+                .filter_map(|word| {
+                    let rect = word.bounding_rect();
+                    let x = |p: i32| (p as f32 / width as f32).clamp(0., 1.);
+                    let y = |p: i32| (p as f32 / height as f32).clamp(0., 1.);
+                    if !has_signal(
+                        pixels,
+                        [rect.left(), rect.top(), rect.right(), rect.bottom()],
+                    ) {
+                        return None;
+                    }
+                    Some(Word {
+                        text: word.to_string(),
+                        bounds: [
+                            x(rect.left()),
+                            y(rect.top()),
+                            x(rect.right()),
+                            y(rect.bottom()),
+                        ],
+                    })
+                })
+                .collect::<Vec<_>>()
+        })
+        .filter(|line| !line.is_empty())
+        .collect();
+    Ok(lines)
+}
+
+fn system_lines(pixels: &RgbImage, language: &str) -> Result<Vec<Vec<Word>>, DocumentError> {
+    #[cfg(any(windows, target_os = "macos"))]
+    return super::native::read(pixels, language);
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        let _ = (pixels, language);
+        Err(DocumentError::RecognitionUnavailable)
     }
 }
 

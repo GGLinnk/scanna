@@ -5,4 +5,4 @@ mod raster;
 mod text;
 mod tiff;
 
-pub use format::ExportFormat;
+pub use format::{Encoding, ExportFormat};

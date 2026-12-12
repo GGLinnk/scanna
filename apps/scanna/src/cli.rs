@@ -65,11 +65,17 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             images,
             detection,
             recognition,
+            engine,
+            lang,
             json,
         }) => {
             let engine = match (detection, recognition) {
                 (Some(d), Some(r)) => scanna::LocalOcr::from_files(&d, &r)?,
-                _ => scanna::LocalOcr::new()?,
+                _ => {
+                    let mut settings = scanna::Recognition::default();
+                    arguments::configure_ocr(&mut settings, engine, lang.as_deref())?;
+                    settings.engine()?
+                }
             };
             for page in import(images)? {
                 let layer = engine.read(&page)?;
@@ -206,6 +212,14 @@ impl Options {
         } else {
             ScanProfile::default()
         };
+        arguments::configure_ocr(
+            &mut profile.encoding.recognition,
+            self.ocr_engine,
+            self.ocr_lang.as_deref(),
+        )?;
+        if let Some(value) = self.quality {
+            profile.encoding.jpeg_quality = Some(value);
+        }
         self.corrections.configure(&mut profile.cleanup)?;
         if let Some(paper) = self.paper {
             profile.paper = paper;
@@ -338,11 +352,10 @@ impl Options {
             })?;
             println!("Print job {job}");
         } else if let Some(path) = &self.output {
-            match password {
-                Some(password) => profile.format.write_protected(&pages, path, password),
-                None => profile.format.write(&pages, path),
-            }
-            .with_context(|| path.display().to_string())?;
+            profile
+                .format
+                .write_with(&pages, path, &profile.encoding, true, password)
+                .with_context(|| path.display().to_string())?;
         } else {
             if !self.groups.is_empty() {
                 if self.groups.len() != pages.len() {

@@ -213,3 +213,44 @@ fn local_inference_and_word_coordinates_use_explicit_models() {
     assert_eq!(data["lines"][0][0]["text"], "Scanna");
     assert_eq!(data["lines"][0][0]["bounds"].as_array().unwrap().len(), 4);
 }
+
+#[test]
+fn local_language_selection_falls_back_and_invalid_parameters_do_not_overwrite() {
+    let dir = tempfile::tempdir().unwrap();
+    success(
+        dir.path(),
+        &["scan", "--device", "sample", "-o", "page.png"],
+        b"",
+    );
+    let result = run(
+        dir.path(),
+        &["read", "page.png", "--engine", "auto", "--lang", "en-US"],
+        b"",
+    );
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&result.stdout)
+            .to_lowercase()
+            .contains("scanna")
+    );
+    for flags in [["--quality", "101"], ["--ocr-lang", "en_US"]] {
+        let result = run(
+            dir.path(),
+            &[
+                "convert",
+                "page.png",
+                "-o",
+                "invalid.pdf",
+                flags[0],
+                flags[1],
+            ],
+            b"",
+        );
+        assert!(!result.status.success());
+        assert!(!dir.path().join("invalid.pdf").exists());
+    }
+}

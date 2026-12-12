@@ -211,6 +211,7 @@ impl Workspace {
             Operation::Adjust {
                 pages,
                 cleanup: self.scanner.profile().cleanup,
+                recognition: self.scanner.options.encoding.recognition.clone(),
             },
             ctx,
         );
@@ -383,7 +384,13 @@ impl Workspace {
 
     pub(in crate::desktop) fn recognize(&mut self, ctx: &egui::Context) {
         if self.document.page().is_some() {
-            self.start(Operation::Recognize(self.output_pages()), ctx);
+            self.start(
+                Operation::Recognize(
+                    self.output_pages(),
+                    self.scanner.options.encoding.recognition.clone(),
+                ),
+                ctx,
+            );
         }
     }
 }
