@@ -124,10 +124,8 @@ fn collect(
     for path in paths {
         let mut scanned = decoded.next().unwrap_or_else(|| {
             let mut result = ImportBatch::from_paths(vec![path]);
-            let first = batch.pages.len() + batch.failures.len();
-            for (offset, page) in result.pages.iter_mut().enumerate() {
-                preview.completed(first + offset, page);
-            }
+            let first = preview.received(&batch) + batch.failures.len();
+            preview.accept_file(first, &mut result, false);
             result
         });
         batch.pages.append(&mut scanned.pages);

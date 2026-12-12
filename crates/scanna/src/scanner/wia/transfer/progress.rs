@@ -42,8 +42,8 @@ impl Streams {
         (self.complete == self.decoded.len() + 1).then_some(self.published)
     }
 
-    pub(super) fn published(&mut self, batch: ImportBatch) {
-        self.published += batch.pages.len();
+    pub(super) fn published(&mut self, batch: ImportBatch, count: usize) {
+        self.published += count;
         self.decoded.push(batch);
     }
 

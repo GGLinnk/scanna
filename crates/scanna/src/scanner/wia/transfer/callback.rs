@@ -45,16 +45,12 @@ impl IWiaTransferCallback_Impl for Callback_Impl {
                 if let Some(first) = first.filter(|_| self.preview.observes_pages()) {
                     let mut batch = crate::document::ImportBatch::from_paths(vec![path]);
                     if batch.failures.is_empty() && !batch.pages.is_empty() {
-                        for (offset, page) in batch.pages.iter_mut().enumerate() {
-                            self.preview.completed(first + offset, page);
-                        }
-                        self.preview.finish_page(|| {
-                            batch.pages.last().map(|p| (p.preview(), p.dimensions()))
-                        });
+                        let count = batch.pages.len();
+                        self.preview.accept_file(first, &mut batch, true);
                         self.streams
                             .lock()
                             .unwrap_or_else(std::sync::PoisonError::into_inner)
-                            .published(batch);
+                            .published(batch, count);
                     } else {
                         // A driver may retain an exclusive file lock until Download returns.
                         self.preview.finish_page(|| None);
@@ -110,6 +106,15 @@ mod tests {
 
     #[test]
     fn a_locked_front_stream_defers_the_back_until_both_can_be_published_in_order() {
+        verify_locked_pair(false);
+    }
+
+    #[test]
+    fn streaming_a_locked_pair_releases_each_decoded_side_without_a_duplicate() {
+        verify_locked_pair(true);
+    }
+
+    fn verify_locked_pair(streaming: bool) {
         use std::os::windows::fs::OpenOptionsExt;
         let _apartment = Apartment::initialize().unwrap();
         let directory = tempfile::tempdir().unwrap();
@@ -119,6 +124,10 @@ mod tests {
             send.send(page.dimensions()).unwrap();
         });
         preview.duplex_back = Some(crate::DuplexBack::Rotate180);
+        let (pass, owned) = std::sync::mpsc::channel();
+        if streaming {
+            preview = preview.into_pages(Arc::default(), move |page| pass.send(page).unwrap());
+        }
         let callback: IWiaTransferCallback = Callback {
             streams: streams.clone(),
             cancel: Arc::new(AtomicBool::new(false)),
@@ -163,7 +172,13 @@ mod tests {
         let batch = super::super::collect(paths, decoded, &preview);
         assert!(batch.failures.is_empty());
         assert_eq!(receive.try_iter().collect::<Vec<_>>(), [[7, 2], [9, 2]]);
-        for (index, page) in batch.pages.iter().enumerate() {
+        let pages = if streaming {
+            assert!(batch.pages.is_empty());
+            owned.try_iter().collect()
+        } else {
+            batch.pages
+        };
+        for (index, page) in pages.iter().enumerate() {
             let image = page.render().unwrap().to_rgb8();
             let marker = if index % 2 == 0 {
                 image.get_pixel(0, 0)
@@ -172,12 +187,12 @@ mod tests {
             };
             assert_eq!(marker.0[0], image.width() as u8);
         }
-        assert!(batch.pages.iter().map(crate::Page::dimensions).eq([
-            [3, 2],
-            [5, 2],
-            [7, 2],
-            [9, 2]
-        ]));
+        assert!(
+            pages
+                .iter()
+                .map(crate::Page::dimensions)
+                .eq([[3, 2], [5, 2], [7, 2], [9, 2]])
+        );
     }
 
     #[test]

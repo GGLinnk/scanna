@@ -143,12 +143,11 @@ pub(in crate::scanner::wia) fn acquire(
         };
         let received = faces.len();
         for bytes in faces {
-            match decode(&bytes, batch.pages.len() + 1) {
+            match decode(&bytes, preview.received(&batch) + 1) {
                 Ok(mut page) => {
                     page.set_dpi(request.resolution.map(|dpi| [dpi as f32; 2]));
                     preview.finish_page(|| Some((page.preview(), page.dimensions())));
-                    preview.completed(batch.pages.len(), &mut page);
-                    batch.pages.push(page);
+                    preview.accept(&mut batch, page);
                 }
                 Err(error) => {
                     issue = Some(error.into());
@@ -162,7 +161,7 @@ pub(in crate::scanner::wia) fn acquire(
         }
         if let Err(error) = result {
             issue = if error.code() == WIA_ERROR_PAPER_EMPTY {
-                batch.pages.is_empty().then_some(ScannerError::FeederEmpty)
+                (preview.received(&batch) == 0).then_some(ScannerError::FeederEmpty)
             } else {
                 Some(driver_error("finish a legacy transfer")(error))
             };
@@ -176,7 +175,7 @@ pub(in crate::scanner::wia) fn acquire(
             issue = Some(ScannerError::IncompleteDuplex);
             break;
         }
-        if mode == Mode::Platen || request.at_limit(batch.pages.len()) {
+        if mode == Mode::Platen || request.at_limit(preview.received(&batch)) {
             break;
         }
     }
