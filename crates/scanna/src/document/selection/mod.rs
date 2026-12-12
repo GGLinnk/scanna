@@ -135,6 +135,30 @@ fn number(value: &str) -> Result<usize, PageSelectionError> {
 }
 
 impl PageSelection {
+    /// Selects every page in a nonempty document as one interval.
+    ///
+    /// The selection keeps its original bounds when more pages are appended.
+    ///
+    /// # Errors
+    ///
+    /// An empty document has no printable pages.
+    pub fn all(pages: &[Page]) -> Result<Self, PageSelectionError> {
+        if pages.is_empty() {
+            return Err(PageSelectionError::EmptyDocument);
+        }
+        Ok(Self(std::iter::once(0..pages.len()).collect()))
+    }
+
+    /// Counts distinct pages without expanding any range.
+    ///
+    /// # Errors
+    ///
+    /// An empty document or a missing page rejects the whole selection.
+    pub fn count(&self, pages: &[Page]) -> Result<usize, PageSelectionError> {
+        self.validate_count(pages.len())?;
+        Ok(self.0.iter().map(ExactSizeIterator::len).sum())
+    }
+
     /// Returns unique zero-based positions in document order.
     ///
     /// The full selection is checked before the first position becomes available.
