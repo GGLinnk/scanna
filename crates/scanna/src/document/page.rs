@@ -371,6 +371,15 @@ impl Page {
         }
     }
 
+    /// Turns this view and all its numbered areas through 180 degrees.
+    ///
+    /// The edit keeps crop order, group, paper size and corrected text.
+    /// Automatic orientation respects the manual turn.
+    pub fn rotate_half_turn(&mut self) {
+        self.rotate(true);
+        self.rotate(true);
+    }
+
     /// Returns a monitor-sized preview of the edited page.
     pub fn preview(&self) -> RgbaImage {
         self.cropped_preview(PREVIEW_EDGE)

@@ -184,6 +184,23 @@ impl PageSelection {
         Ok(())
     }
 
+    /// Turns every second selected page through 180 degrees in document order.
+    ///
+    /// The first selected page is a front. Unselected pages stay unchanged.
+    /// Returns the number of backs turned, ignoring an unmatched last front.
+    ///
+    /// # Errors
+    ///
+    /// An empty input or a missing selected page rejects the whole edit.
+    pub fn rotate_backs(&self, pages: &mut [Page]) -> Result<usize, PageSelectionError> {
+        let mut count = 0;
+        for index in self.indices(pages)?.skip(1).step_by(2) {
+            pages[index].rotate_half_turn();
+            count += 1;
+        }
+        Ok(count)
+    }
+
     /// Keeps the listed pages in place, preserving their order and metadata.
     ///
     /// # Errors

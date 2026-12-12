@@ -177,6 +177,33 @@ impl Document {
         }
     }
 
+    /// Turns every second selected page through 180 degrees and returns the count.
+    ///
+    /// The first selected page is a front, even if earlier pages are unselected.
+    /// Pairs follow document order regardless of the order of the input ranges.
+    /// An unmatched last front, unselected pages and the current focus stay unchanged.
+    ///
+    /// # Errors
+    ///
+    /// An empty document or a missing selected page rejects the whole edit.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use scanna::{Document, Page};
+    ///
+    /// let page = Page::from_image(image::DynamicImage::new_luma8(8, 6), "Sheet".into())?;
+    /// let mut document = Document::default();
+    /// document.append(vec![page.clone(); 5]);
+    /// assert_eq!(document.rotate_backs(&"2,4,5".parse()?)?, 1);
+    /// assert!(!document.pages()[3].same_view(&page));
+    /// assert!(document.pages()[4].same_view(&page));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn rotate_backs(&mut self, selection: &PageSelection) -> Result<usize, PageSelectionError> {
+        selection.rotate_backs(&mut self.pages)
+    }
+
     /// Moves the selected page one position while retaining the selection.
     pub fn move_page(&mut self, offset: isize) {
         if let Some(index) = self.selected

@@ -42,10 +42,7 @@ impl DuplexBack {
     pub(super) fn turn(self, back: &mut Page) {
         match self {
             Self::AsScanned => {}
-            Self::Rotate180 => {
-                back.rotate(true);
-                back.rotate(true);
-            }
+            Self::Rotate180 => back.rotate_half_turn(),
         }
     }
 }
