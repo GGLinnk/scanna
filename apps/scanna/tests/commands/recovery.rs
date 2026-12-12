@@ -311,3 +311,43 @@ fn an_incomplete_transfer_never_launches_the_profile_program() {
         }
     }
 }
+
+#[test]
+fn a_stopped_export_names_the_encrypted_files_and_recovers_both_groups() {
+    let sandbox = tempfile::tempdir().unwrap();
+    let root = sandbox.path();
+    let folder = root.join("out");
+    fs::create_dir_all(folder.join("North")).unwrap();
+    fs::write(folder.join("North/Scan 01.pdf"), b"original").unwrap();
+    fs::write(folder.join("South"), b"blocked").unwrap();
+    let log = check_failure(
+        root,
+        &[
+            "--series",
+            "2",
+            "--groups",
+            "North,South",
+            "--folder",
+            "out",
+            "--name",
+            "{group}/Scan {counter:02}",
+            "--password-stdin",
+        ],
+        b"fixture-password\n\n",
+    )
+    .replace('\\', "/");
+    for message in [
+        "Saved before failure at out/North/Scan 02.pdf",
+        "Could not save out/South/Scan 01.pdf",
+        "Recovered scan at out/Recovered 0001.pdf",
+    ] {
+        assert_eq!(log.matches(message).count(), 1, "{log}");
+    }
+    assert_eq!(encrypted_count(&folder.join("North/Scan 02.pdf")), 1);
+    assert_eq!(encrypted_count(&folder.join("Recovered 0001.pdf")), 2);
+    assert_eq!(
+        fs::read(folder.join("North/Scan 01.pdf")).unwrap(),
+        b"original"
+    );
+    assert_eq!(fs::read(folder.join("South")).unwrap(), b"blocked");
+}
