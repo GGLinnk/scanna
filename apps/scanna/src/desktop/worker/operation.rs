@@ -163,7 +163,7 @@ impl Operation {
                     result: profile.acquire(cancel, scan_preview),
                 }
             }
-            Self::DiscoverPrinters => Outcome::Printers(printer::discover()),
+            Self::DiscoverPrinters => Outcome::Printers(printer::queues()),
             Self::Print(request) => Outcome::Printed(printer::submit(request)),
             Self::Export {
                 format,

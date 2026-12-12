@@ -9,7 +9,7 @@ use std::{
 use eframe::egui;
 
 use crate::{
-    printer::{self, PrintRequest, Printer, PrinterError},
+    printer::{self, PrintQueue, PrintRequest, PrinterError},
     scanner::{self, Acquisition, Scanner, ScannerError, Source},
 };
 
@@ -347,20 +347,10 @@ impl Workspace {
         self.start(Operation::DiscoverPrinters, ctx);
     }
 
-    pub(super) fn found_printers(&mut self, result: Result<Vec<Printer>, PrinterError>) {
+    pub(super) fn found_printers(&mut self, result: Result<Vec<PrintQueue>, PrinterError>) {
         match result {
             Ok(devices) => {
-                let previous = self
-                    .printer
-                    .devices
-                    .get(self.printer.device)
-                    .map(|printer| &printer.name);
-                self.printer.device = devices
-                    .iter()
-                    .position(|printer| Some(&printer.name) == previous)
-                    .or_else(|| devices.iter().position(|printer| printer.is_default))
-                    .unwrap_or_default();
-                self.printer.devices = devices;
+                self.printer.refresh(devices);
                 if self.printer.devices.is_empty() {
                     self.status = Status::message(
                         "No direct printer found. Connect a printer or export a PDF.",
@@ -375,9 +365,14 @@ impl Workspace {
     }
 
     pub(in crate::desktop) fn run_print(&mut self, ctx: &egui::Context) {
-        let Some(printer) = self.printer.devices.get(self.printer.device) else {
+        let Some(queue) = self.printer.selected() else {
+            self.status = Status::message("Select a printer before printing.");
             return;
         };
+        if queue.state.rejects_jobs() {
+            self.status = Status::message("This printer is not accepting jobs.");
+            return;
+        }
         let pages = self.printer.scope.pages(self);
         if pages.is_empty() {
             self.status = Status::message("Select pages or change the print range.");
@@ -385,7 +380,7 @@ impl Workspace {
         }
         self.start(
             Operation::Print(PrintRequest {
-                printer: printer.name.clone(),
+                printer: queue.printer.name.clone(),
                 pages,
                 copies: self.printer.copies,
                 orientation: self.printer.orientation,

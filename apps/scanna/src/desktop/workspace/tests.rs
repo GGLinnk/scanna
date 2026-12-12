@@ -340,6 +340,30 @@ fn empty_feeder_retries_without_advancing_or_reexporting_completed_batches() {
 }
 
 #[test]
+fn print_submission_never_starts_with_a_missing_or_rejecting_queue() {
+    let context = egui::Context::default();
+    let mut workspace = Workspace::empty();
+    workspace.receive_test_scan(&context);
+    let queue = |name: &str, state| scanna::PrintQueue {
+        printer: scanna::Printer {
+            name: name.into(),
+            is_default: true,
+        },
+        state,
+        jobs: None,
+    };
+    workspace.found_printers(Ok(vec![queue("Private", scanna::QueueState::Rejecting)]));
+    workspace.run_print(&context);
+    assert!(workspace.worker.is_none());
+    assert!(workspace.status.text.contains("not accepting jobs"));
+    workspace.found_printers(Ok(vec![queue("Different", scanna::QueueState::Idle)]));
+    workspace.run_print(&context);
+    assert!(workspace.worker.is_none());
+    assert!(workspace.status.text.contains("Select a printer"));
+    assert_eq!(workspace.document.pages().len(), 1);
+}
+
+#[test]
 fn a_saved_duplex_limit_survives_repeated_batches_and_resets_on_the_flatbed() {
     let mut workspace = Workspace::empty();
     let sample = Scanner::sample();

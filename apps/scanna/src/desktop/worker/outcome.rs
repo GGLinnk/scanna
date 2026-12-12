@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use crate::{
     document::{DocumentError, ImportBatch},
-    printer::{Printer, PrinterError},
+    printer::{PrintQueue, PrinterError},
     scanner::{Acquisition, Scanner, ScannerError, Source},
 };
 
@@ -36,7 +36,7 @@ pub(in crate::desktop) enum Outcome {
         preview: bool,
         result: Result<Acquisition, ScannerError>,
     },
-    Printers(Result<Vec<Printer>, PrinterError>),
+    Printers(Result<Vec<PrintQueue>, PrinterError>),
     Printed(Result<i32, PrinterError>),
     Exported(Result<Exported, DocumentError>),
     Interrupted,
