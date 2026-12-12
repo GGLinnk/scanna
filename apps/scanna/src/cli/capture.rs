@@ -163,6 +163,73 @@ impl Capture {
         Ok(source)
     }
 
+    fn receive(
+        &self,
+        profile: &ScanProfile,
+        cancel: &Arc<AtomicBool>,
+        pages: &mut Vec<Page>,
+        repeated: bool,
+    ) -> Result<bool> {
+        let mut events = ScanPreview::new(|_| {});
+        if let Some(progress) = &self.progress {
+            events = progress.observe(events);
+        }
+        let append = profile.prepare_processing()?;
+        let mut failed = None;
+        let mut deferred = Vec::new();
+        let transfer =
+            profile.acquire_with_pages(self.back, Arc::clone(cancel), events, |_, page| {
+                // Incomplete duplex transfers must keep even apparently blank backs.
+                if self.skip_blank_backs {
+                    deferred.push(page);
+                } else if failed.is_none()
+                    && let Err(error) = append(page, pages)
+                {
+                    failed = Some(error);
+                    cancel.store(true, Ordering::Relaxed);
+                }
+            });
+        if let Some(error) = failed {
+            return Err(error.into());
+        }
+        let transfer = match transfer {
+            Err(scanna::ScannerError::FeederEmpty) if repeated => return Ok(false),
+            Err(_) if cancel.load(Ordering::Relaxed) => return Err(Interrupted.into()),
+            Err(error) => return Err(error.into()),
+            Ok(transfer) => transfer,
+        };
+        let captured = transfer.delivered != 0;
+        let mut report = scanna::Acquisition {
+            batch: scanna::ImportBatch {
+                pages: deferred,
+                failures: transfer.failures,
+            },
+            issue: transfer.issue,
+            canceled: transfer.canceled || cancel.load(Ordering::Relaxed),
+        };
+        if self.skip_blank_backs {
+            report.skip_blank_backs();
+            for page in report.batch.pages {
+                append(page, pages)?;
+            }
+        }
+        if report.canceled || cancel.load(Ordering::Relaxed) {
+            return Err(Interrupted.into());
+        }
+        if let Some((path, error)) = report.batch.failures.into_iter().next() {
+            return Err(error).with_context(|| path.display().to_string());
+        }
+        if let Some(error) = report.issue
+            && !(repeated && !captured && matches!(error, scanna::ScannerError::FeederEmpty))
+        {
+            return Err(error.into());
+        }
+        if !captured && !repeated {
+            bail!("The scanner returned no pages");
+        }
+        Ok(captured)
+    }
+
     fn collect(
         &self,
         mut series: Option<ScanSeries>,
@@ -180,45 +247,11 @@ impl Capture {
             if let Some(session) = &mut series {
                 session.start_transfer();
             }
-            let mut empty = true;
-            let mut events = ScanPreview::new(|_| {});
-            if let Some(progress) = &self.progress {
-                events = progress.observe(events);
-            }
             let current = series.as_ref().map_or(profile, ScanSeries::profile);
-            match current.acquire_with_back_side(self.back, Arc::clone(cancel), events) {
-                Err(scanna::ScannerError::FeederEmpty) if repeated => {}
-                Err(_) if cancel.load(Ordering::Relaxed) => return Err(Interrupted.into()),
-                Err(error) => return Err(error.into()),
-                Ok(mut report) => {
-                    empty = report.batch.pages.is_empty();
-                    if self.skip_blank_backs && !cancel.load(Ordering::Relaxed) {
-                        report.skip_blank_backs();
-                    }
-                    if !empty {
-                        let before = pages.len();
-                        current.process_into(report.batch.pages, pages)?;
-                        if let Some(session) = &mut series {
-                            session.record(pages.len() - before);
-                        }
-                    }
-                    if report.canceled || cancel.load(Ordering::Relaxed) {
-                        return Err(Interrupted.into());
-                    }
-                    if let Some((path, error)) = report.batch.failures.into_iter().next() {
-                        return Err(error).with_context(|| path.display().to_string());
-                    }
-                    if let Some(error) = report.issue
-                        && !(repeated
-                            && empty
-                            && matches!(error, scanna::ScannerError::FeederEmpty))
-                    {
-                        return Err(error.into());
-                    }
-                    if empty && !repeated {
-                        bail!("The scanner returned no pages");
-                    }
-                }
+            let before = pages.len();
+            let captured = self.receive(current, cancel, pages, repeated)?;
+            if captured && let Some(session) = &mut series {
+                session.record(pages.len() - before);
             }
             if repeated && !pages.is_empty() {
                 save(
@@ -229,7 +262,7 @@ impl Capture {
             let Some(session) = &mut series else {
                 return Ok(Completion::Complete);
             };
-            if !empty && !session.finish_capture() {
+            if captured && !session.finish_capture() {
                 return Ok(Completion::Complete);
             }
             if !controls.advance(session, cancel)? {
