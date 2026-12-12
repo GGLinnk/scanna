@@ -39,10 +39,12 @@ jobs:
       - name: Exercise Linux viewports
         if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1600x1000x24" cargo run --locked --release -p scanna-app --example verify_desktop -- target/native
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: desktop-${{ matrix.os }}
-          path: target/native/*.png
-          if-no-files-found: warn
-          retention-days: 7
+      - name: Record synthetic frame sizes and checksums
+        shell: pwsh
+        run: |
+          $frames = Get-ChildItem -LiteralPath 'target/native' -Filter '*.png' -File
+          if ($frames.Count -lt 4) { throw "Missing native frames" }
+          foreach ($frame in $frames) {
+            $checksum = Get-FileHash -LiteralPath $frame.FullName -Algorithm SHA256
+            Write-Output "$($frame.Name) $($frame.Length) bytes $($checksum.Hash)"
+          }
