@@ -34,6 +34,7 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/native-wide` | Exercise native windows at 1220 by 780 in dark mode. |
 | `cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/native-compact --compact` | Exercise the minimum size of 880 by 580 in light mode. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --tiff-groups target/tiff` | Limit the isolated desktop run to grouped TIFF export and reopening. |
+| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --airscan target/airscan` | Check the duplex controls and four simulated faces on a private display. |
 | `cargo run --release --locked -p scanna-app --example verify_local` | Check formatting, lints, documentation, offscreen interactions and console mode. |
 | `cargo run --release --locked -p scanna-app --example verify_local -- --isolated-desktop` | Include both native sizes on a private display. |
 | `cargo run --release --locked -p scanna-app --example verify_local -- --target aarch64-apple-darwin` | Add a Clippy pass for an installed cross target. |
@@ -127,6 +128,59 @@ The script opens the two text export destinations with `Alt+F` followed by `B` o
 It verifies [correction, restoration and undo](#applying-and-restoring-corrections) before the final crop undo.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
+
+## Local verification for 0.2.35
+
+The local runners used a private Windows desktop with disconnected input and Ubuntu under WSL with display access disabled.
+Neither runner started native window scenarios.
+Formatting, Clippy and the public and private documentation checks passed.
+The macOS ARM64 result covers cross-target Clippy only.
+
+| Configuration | Windows x64 | Ubuntu x64 under WSL |
+| --- | ---: | ---: |
+| Workspace with all features | 550 | 535 |
+| Console | 114 | 114 |
+| Driver checks | 1 | 8 |
+| Total | 665 | 657 |
+
+### AirScan modes and feeder images
+
+The [mode tests](../crates/scanna/src/scanner/airscan/capabilities/tests.rs) check separate [setting profiles](https://pkg.go.dev/github.com/OpenPrinting/go-mfp/proto/escl#SettingProfile) in either order.
+They cover [color-specific resolutions](https://pkg.go.dev/github.com/OpenPrinting/go-mfp/proto/escl#SupportedResolutions), format selection and physical size limits.
+The [resolution tests](../crates/scanna/src/scanner/airscan/capabilities/resolution.rs) compare 2,304 pairs of [horizontal and vertical ranges](https://pkg.go.dev/github.com/OpenPrinting/go-mfp/proto/escl#ResolutionRange) against enumeration at 40 resolutions.
+A separate case checks two large steps with only one common value.
+
+The [loopback checks](../crates/scanna/tests/waiting/documents.rs) covered four faces in two responses, cancellation after the first image and a damaged third image.
+A two-face limit avoided the damaged image.
+An unrestricted transfer reported the error and kept both completed faces.
+Acquisition ignored stale side and group metadata that an ordinary import preserved.
+
+The [CLI checks](../apps/scanna/tests/commands/airscan.rs) inspected one service and selected the grayscale feeder at 600 DPI.
+An unsupported RGB request at 600 DPI left the previous file intact.
+The [offscreen workspace checks](../apps/scanna/src/desktop/workspace/tests/airscan.rs) restored the source, rectangle and face limit from a saved profile.
+They exercised **Turn backs** and the warning for an unavailable mode.
+
+Only the [AirScan scenario](../apps/scanna/examples/verify_desktop/airscan.rs) used a private Xvfb display.
+It selected the grayscale feeder and sent `Ctrl+Shift+U` and `Ctrl+N` to Scanna's event loop.
+The simulated scanner returned four faces in one TIFF.
+Pixel markers confirmed the order and rotation of the two backs.
+The measurements cover **Source**, **Resolution** and **Color mode** before and after the transfer.
+
+| Layout | Scale | Largest initial glyph offset from its field center | Minimum text contrast |
+| --- | ---: | ---: | ---: |
+| Light at 880 by 580 points | 100% | 0.5 px | 14.96:1 |
+| Dark at 1220 by 780 points | 150% | 0 px | 10.74:1 |
+
+All four packaged programs ran in headless mode against a second loopback service.
+It sent three faces followed by one face and received one release at the four-face limit.
+A separate TIFF reader found front, back, front and back in tag 285.
+MuPDF on Windows and Poppler on Ubuntu extracted the four 1200 by 900 images in order.
+Each PDF page measured 144 by 108 points at 600 DPI.
+Only the back markers moved to the opposite corner.
+Both ZIP archives passed integrity and SHA-256 checks.
+The extracted binaries matched the manifest sizes and digests.
+Both archives included the manual, MIT license, font license and recognition notice.
+Physical feeding, discovery and the device's actual transfer order remain unverified.
 
 ## Local verification for 0.2.34
 
@@ -286,7 +340,7 @@ After accounting for the quarter turn, the word boxes that MuPDF read from the c
 | Windows x64 | WIA callback and cancellation tests, PDF reopening and text extraction, [historical run](https://github.com/GGLinnk/scanna/actions/runs/48922918443/job/150466249108) with 32 matching centers | Physical WIA flatbed and duplex order, printer output, mixed-scale monitors |
 | Linux x64 | Local X11 and headless Weston sessions, four Tesseract rotations, SANE test driver acquisition and isolated CUPS submission | Physical SANE devices, printed output and placement in desktop compositors |
 | macOS ARM64 | [Historical native run](https://github.com/GGLinnk/scanna/actions/runs/48922918443/job/150466249384) with 32 matching centers, two five-page exports and Apple Vision text recognition | Physical Image Capture devices, driver capabilities and CUPS output |
-| AirScan | [Loopback test](../crates/scanna/tests/airscan.rs) for a duplex job and endpoint checks | Network discovery, TLS and cancellation on real devices |
+| AirScan | [Loopback test](../crates/scanna/tests/airscan.rs) for endpoints and [mode and feeder checks](#airscan-modes-and-feeder-images) for multipage jobs | Network discovery, TLS and cancellation on real devices |
 
 ## Desktop readability
 
