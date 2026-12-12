@@ -553,6 +553,9 @@ The desktop and console start a private local process for each SANE transfer.
 Scanna shows live previews and keeps each complete page as it arrives.
 If the driver stops responding, use **Cancel scan** or press Ctrl+C in the console.
 Scanna gives the driver two seconds to close before it stops the transfer process.
+After the device closes, Scanna checks the driver's final result against the number of pages received.
+A driver that stalls while unloading its libraries adds at most two seconds to that wait.
+A missing or inconsistent result interrupts the transfer.
 A failed transfer never triggers another feed attempt.
 Review the completed pages and check the paper before starting another job.
 
