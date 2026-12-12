@@ -1,4 +1,4 @@
-use super::{Workspace, flatbed, scan_result};
+use super::{ExportFormat, ImportBatch, Page, Workspace, flatbed, scan_result};
 use crate::scanner::ScannerError;
 use eframe::egui;
 use scanna::DocumentError;
@@ -81,6 +81,78 @@ fn a_partial_transfer_keeps_framed_pages_and_stops_before_auto_save() {
         w.end_series(&ctx);
         assert!(w.worker.is_none());
         assert_eq!(dir.path().read_dir().unwrap().count(), 0);
+    }
+}
+
+#[test]
+fn an_empty_feeder_and_an_interruption_preserve_the_next_group_and_earlier_pages() {
+    let ctx = egui::Context::default();
+    let mut w = series();
+    w.scanner.sources[0].feeder = true;
+    let id = w.scanner.sources[0].id.clone();
+    w.scanner.page_limit = 5;
+    assert!(!w.configure_feeder_series("missing", 30, None));
+    assert_eq!(w.scanner.options.interval_seconds, 5);
+    assert!(w.configure_feeder_series(&id, 60, std::num::NonZeroU32::new(3)));
+    assert_eq!(w.scanner.page_limit, 5);
+    assert!(w.scanner.begin_feeder());
+    assert!(!w.configure_feeder_series(&id, 1, None));
+    w.finished_scan(false, Ok(scan_result(80, 60)), &ctx);
+    w.scanner.begin_group_edit();
+    w.scanner.apply_group_edit("Appendix");
+    w.scanner.group_draft = None;
+    w.finished_scan(false, Err(ScannerError::FeederEmpty), &ctx);
+    assert_eq!(w.scanner.feeder_batches(), Some(1));
+    assert!(w.scanner.timer_paused());
+    let mut partial = scan_result(90, 60);
+    partial.issue = Some(ScannerError::Interrupted);
+    w.finished_scan(false, Ok(partial), &ctx);
+    assert!(w.series().is_none());
+    assert_eq!(w.scanner.options.group, "Book");
+    assert!(w.document.pages().iter().map(Page::group).eq([
+        Some("Book"),
+        Some("Book"),
+        Some("Appendix"),
+        Some("Appendix")
+    ]));
+    assert!(!w.status.success);
+    assert!(w.worker.is_none());
+}
+
+#[test]
+fn a_group_change_files_every_spread_in_its_original_capture_order() {
+    let ctx = egui::Context::default();
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = series();
+    w.scanner.options.output = scanna::OutputPlan {
+        directory: dir.path().to_owned(),
+        template: "{group}".into(),
+        automatic: true,
+    };
+    w.scanner.options.batch.per_group = true;
+    w.scanner.options.format = ExportFormat::Tiff;
+    assert!(w.scanner.begin_series());
+    for (width, group) in [(80, "Book"), (90, "Appendix"), (100, "Book")] {
+        w.scanner.apply_group_edit(group);
+        w.finished_scan(false, Ok(scan_result(width, 60)), &ctx);
+    }
+    w.end_series(&ctx);
+    w.finish_pending_for_test(&ctx);
+    assert!(w.status.success, "{:?}", w.status.details);
+    assert_eq!(dir.path().read_dir().unwrap().count(), 2);
+    for (name, widths) in [
+        ("Book.tiff", &[40, 40, 50, 50][..]),
+        ("Appendix.tiff", &[45, 45][..]),
+    ] {
+        let pages = ImportBatch::from_paths(vec![dir.path().join(name)]);
+        assert!(pages.failures.is_empty());
+        assert!(
+            pages
+                .pages
+                .iter()
+                .map(Page::dimensions)
+                .eq(widths.iter().map(|&width| [width, 60]))
+        );
     }
 }
 
