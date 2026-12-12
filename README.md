@@ -222,8 +222,19 @@ If you remove a page while the window is open, Scanna checks the numbers against
 The initial print range and export use the selected pages in document order.
 Without a selection, a single-image export uses the current page and a multipage export uses the whole document.
 An export window keeps a snapshot of the pages that were selected when it opened.
-A grouped thumbnail reserves its second line for the page name.
+A thumbnail shows the group or page name above its recorded side and crop count.
 Hover over a shortened title or thumbnail to read the full text.
+
+### Rotate individual pages
+
+Click a page or mark several pages and choose **Rotate left**, **Rotate right** or **Rotate 180°** in **Page**.
+Use **Rotate 180°** for any upside-down page, including a front.
+Use **Turn selected backs 180°** to turn only the backs in a marked stack.
+One Undo restores the whole edit.
+
+A PDF can contain portrait and landscape pages together.
+A manual turn moves the numbered areas with the image and keeps the group and recorded side.
+Automatic text orientation respects that turn.
 
 ### Select fronts or backs
 
@@ -460,6 +471,7 @@ The previous **Page** mnemonics for these tools still work.
 | `Ctrl+Z` | Undo. |
 | `Ctrl+Shift+Z` | Redo. |
 | `Ctrl+R` | Rotate right. |
+| `Ctrl+2` or `Alt+P`, then `O` | Rotate the marked pages or the current page by 180 degrees. |
 | `Ctrl+U` or `Alt+P`, then `K` | Turn marked backs by 180 degrees. |
 | `Ctrl+Shift+R` | Rotate left. |
 | `Ctrl+Shift+B` or `Alt+P`, then `B` | Frame a book spread on the current page or scanner bed. |
@@ -641,6 +653,29 @@ A request with no matching pages fails before writing the destination.
 
 Set `SCANNA_SELECT_SIDE` for conversion or `SCANNA_READ_SELECT_SIDE` for recognition.
 Both accept `front` and `back`.
+
+### Turn specific input pages
+
+Use `--page-rotate LIST=DEGREES` in `convert` and `read` for a mixed stack.
+The numbers refer to the original input across all files.
+Use 90, 180 or 270 degrees clockwise.
+A repeated number in one list turns once.
+Use separate lists for different turns.
+A missing page or a page shared between options rejects the command before output.
+
+Scanna corrects duplex backs first, then turns the listed pages.
+Specify regions on the corrected image before selecting, moving or splitting pages.
+Automatic orientation leaves manually turned pages alone.
+The separate `--rotate` option still turns every resulting view at the end.
+
+| Command | Result |
+| --- | --- |
+| `scanna convert input.tiff --page-rotate 2,5=90 --page-rotate 3=180 -o mixed.pdf` | Turn pages 2 and 5 right and turn page 3 upside down. |
+| `scanna read input.tiff --page-rotate 2=270 --select-pages 2 --review` | Turn page 2 left and review its recognized text. |
+| `scanna convert input.tiff --page-rotate 2=270 --page-region 2=0,0.5,1,1 -o cropped.tiff` | Keep the lower half of page 2 after turning it left. |
+
+Use `SCANNA_PAGE_ROTATE` for conversion or `SCANNA_READ_PAGE_ROTATE` for recognition.
+Repeat the same turns and crops when applying a text review.
 
 ### Correct duplex orientation
 
@@ -1448,6 +1483,9 @@ An import restores `Page::group` and leaves sharing disabled.
 Unrelated and malformed descriptions leave pages ungrouped.
 Call `PageSelection::for_group` to select the positions of one named group.
 A missing name returns `None`.
+Use [`PageTurn`](crates/scanna/src/document/selection/page_turn.rs) with `PageSelection::rotate_pages` for a slice or `Document::rotate_pages` for a document.
+Each returns the number of source pages turned and rejects an invalid selection before the first change.
+Use `PageTurn::Left`, `PageTurn::Right` or `PageTurn::Half` to turn a selection relative to its displayed orientation.
 Use `PageMove::Before` or `PageMove::After` with a one-based `PageNumber`.
 Call `PageSelection::preview_move` to check the future positions without changing the order.
 Use `PageSelection::reorder` for a slice or `Document::move_pages` to keep focus on the same page.
