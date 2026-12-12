@@ -1,0 +1,118 @@
+mod defaults;
+mod job;
+mod outcome;
+mod packets;
+
+use super::{Acquisition, ImportBatch, ScanPreview, ScanRequest, ScannerError};
+use crate::document::program;
+use defaults::{OUTCOME, REQUEST_BYTES};
+use outcome::Outcome;
+use std::{
+    io::{self, BufRead, Read},
+    path::{Path, PathBuf},
+    sync::{
+        Arc, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
+
+static WORKER: OnceLock<SaneWorker> = OnceLock::new();
+
+pub(super) fn configured() -> Option<&'static SaneWorker> {
+    WORKER.get()
+}
+
+/// Runs each SANE transfer in its own local process.
+///
+/// Register the matching application at startup to isolate blocked driver calls.
+/// Discovery and maintenance stay in the caller.
+/// Without registration the library talks to SANE directly.
+pub struct SaneWorker {
+    executable: PathBuf,
+    idle: Duration,
+}
+
+impl SaneWorker {
+    /// Private command handled by the matching Scanna executable.
+    pub const COMMAND: &str = defaults::COMMAND;
+
+    /// Default time without a frame or completed page before requesting cancellation.
+    pub const DEFAULT_IDLE_SECONDS: u64 = defaults::DEFAULT_IDLE_SECONDS;
+
+    /// Registers the executable once for all SANE transfers in this process.
+    ///
+    /// Pass a zero duration to wait indefinitely until the caller requests cancellation.
+    ///
+    /// # Errors
+    ///
+    /// The executable must be an existing absolute file and registration must be unique.
+    pub fn enable(executable: &Path, idle: Duration) -> Result<(), ScannerError> {
+        if !program::valid(executable) || !executable.is_file() {
+            return Err(ScannerError::Start(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Choose an absolute Scanna executable",
+            )));
+        }
+        WORKER
+            .set(Self {
+                executable: executable.to_owned(),
+                idle,
+            })
+            .map_err(|_| ScannerError::Busy)
+    }
+
+    /// Serves one private transfer in the job directory and returns to the application entry point.
+    ///
+    /// The parent owns the input pipe, completed pages and cleanup of the job directory.
+    /// The child must exit after this call.
+    ///
+    /// # Errors
+    ///
+    /// Invalid requests and unavailable storage stop the child before a result is published.
+    pub fn serve() -> Result<(), ScannerError> {
+        let mut line = String::new();
+        io::stdin()
+            .lock()
+            .take(REQUEST_BYTES)
+            .read_line(&mut line)
+            .map_err(ScannerError::Start)?;
+        if !line.ends_with('\n') {
+            return Err(ScannerError::Interrupted);
+        }
+        let request: ScanRequest =
+            serde_json::from_str(&line).map_err(|_| ScannerError::Interrupted)?;
+        if !request.valid_limit() {
+            return Err(ScannerError::PageLimit);
+        }
+        if request.area.is_some_and(|area| !area.valid()) {
+            return Err(ScannerError::Area);
+        }
+
+        let cancel = Arc::<AtomicBool>::default();
+        let signal = Arc::clone(&cancel);
+        std::thread::Builder::new()
+            .name("scanna-sane-stop".into())
+            .spawn(move || {
+                // Closing the parent's end also covers an unexpected parent exit.
+                let _ = io::stdin().read(&mut [0]);
+                signal.store(true, Ordering::Relaxed);
+            })
+            .map_err(ScannerError::Start)?;
+        let preview = ScanPreview::new(|frame| {
+            // Losing a preview must not discard a completed scan.
+            let _ = packets::send_frame(frame);
+        });
+        let mut index = 0;
+        let result = super::transfer(&request, &cancel, &preview, |image, dpi| {
+            packets::send_page(Path::new(&packets::page_name(index)), image, dpi)?;
+            index += 1;
+            Ok(())
+        });
+        let outcome = Outcome::from_transfer(result);
+        packets::publish(Path::new(OUTCOME), |writer| {
+            serde_json::to_writer(writer, &outcome).map_err(io::Error::other)
+        })
+        .map_err(ScannerError::Start)
+    }
+}
