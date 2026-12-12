@@ -1,3 +1,5 @@
+mod blank_backs;
+pub(super) use blank_backs::frame_transfer;
 mod movement;
 mod placement;
 mod revision;

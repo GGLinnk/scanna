@@ -304,20 +304,34 @@ impl Workspace {
             let profile = placement
                 .as_ref()
                 .map_or_else(|| self.scanner.profile(), |pending| pending.profile.clone());
-            match profile.frame_batch(&report.batch.pages) {
-                Ok(pages) => report.batch.pages = pages,
+            let filter = feeder_duplex == Some(true) && self.skips_blank_backs();
+            let skipped = match super::editing::frame_transfer(&mut report, &profile, filter) {
+                Ok(skipped) => skipped,
                 Err(error) => {
                     framing_failed = true;
                     report.batch.failures.push(("Scan framing".into(), error));
+                    None
                 }
-            }
+            };
             retained = report.batch.pages.len();
             failed = !report.batch.failures.is_empty();
             let complete = !report.canceled && report.issue.is_none() && !failed;
             if complete && let Some(pending) = placement {
-                self.process_placement(pending, report.batch.pages, ctx);
+                self.process_placement(pending, report.batch.pages, skipped, ctx);
             } else {
+                let unfiltered = skipped.map(|mut batch| {
+                    let mut original = self.document.clone();
+                    if let Some(series) = &self.scanner.series {
+                        series.tag(&mut batch.views);
+                    }
+                    original.append(batch.views);
+                    (original, batch.count)
+                });
                 self.add_scans(report.batch, complete, ctx);
+                if let Some((original, count)) = unfiltered {
+                    self.remember(original);
+                    self.status.report_skipped_backs(count);
+                }
             }
         }
         // Keep the frozen regions and group until the last completed sheet is in the document.

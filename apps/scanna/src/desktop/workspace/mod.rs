@@ -207,10 +207,33 @@ impl Workspace {
     /// The choice stays fixed across repeated batches.
     /// Returns false for a non-duplex source or while a transfer or series is active.
     pub fn set_duplex_back(&mut self, back: scanna::DuplexBack) -> bool {
-        if self.scanner_busy() || !self.scanner.can_rotate_backs() {
+        if self.scanner_busy() || !self.scanner.can_edit_duplex() {
             return false;
         }
         self.scanner.back_side = back;
+        true
+    }
+
+    /// Returns whether complete duplex transfers omit blank backs and preserve blank fronts.
+    pub fn skips_blank_backs(&self) -> bool {
+        self.scanner.skip_blank_backs && !self.scanner.options.cleanup.skip_blank
+    }
+
+    pub(in crate::desktop) fn can_skip_blank_backs(&self) -> bool {
+        !self.scanner_busy()
+            && self.scanner.can_edit_duplex()
+            && !self.scanner.options.cleanup.skip_blank
+    }
+
+    /// Skips blank backs until the source or profile changes.
+    ///
+    /// Returns false during a transfer or series, on a non-duplex source or when
+    /// cleanup already removes every blank page.
+    pub fn set_skip_blank_backs(&mut self, skip: bool) -> bool {
+        if !self.can_skip_blank_backs() {
+            return false;
+        }
+        self.scanner.skip_blank_backs = skip;
         true
     }
 

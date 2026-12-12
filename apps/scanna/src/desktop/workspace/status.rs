@@ -19,7 +19,7 @@ impl Status {
         }
     }
 
-    pub(super) fn quantity(count: usize, noun: &str) -> String {
+    pub(in crate::desktop) fn quantity(count: usize, noun: &str) -> String {
         let suffix = if count == 1 { "" } else { "s" };
         format!("{count} {noun}{suffix}")
     }

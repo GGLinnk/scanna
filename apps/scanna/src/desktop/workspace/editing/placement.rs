@@ -9,6 +9,7 @@ pub(in crate::desktop::workspace) struct PendingScan {
     target: ScanTarget,
     pub(in crate::desktop::workspace) profile: ScanProfile,
     originals: Vec<Page>,
+    skipped: usize,
 }
 
 impl Workspace {
@@ -39,6 +40,7 @@ impl Workspace {
                     target,
                     profile,
                     originals: Vec::new(),
+                    skipped: 0,
                 });
                 true
             }
@@ -53,17 +55,24 @@ impl Workspace {
         &mut self,
         mut pending: PendingScan,
         pages: Vec<Page>,
+        skipped: Option<super::blank_backs::SkippedBacks>,
         ctx: &egui::Context,
     ) {
+        if let Some(batch) = skipped {
+            pending.skipped = batch.count;
+            pending.originals = batch.views;
+        }
         if pending.profile.cleanup == Cleanup::default() {
             self.commit_placement(pending, pages, ctx);
             return;
         }
         // Keep the source views until cleanup succeeds, even if the worker stops.
-        pending.originals = pages;
+        if pending.skipped == 0 {
+            pending.originals.clone_from(&pages);
+        }
         self.start(
             Operation::Adjust {
-                pages: pending.originals.iter().cloned().enumerate().collect(),
+                pages: pages.into_iter().enumerate().collect(),
                 cleanup: pending.profile.cleanup.clone(),
                 recognition: pending.profile.export.recognition.clone(),
             },
@@ -105,10 +114,16 @@ impl Workspace {
                     "The original page was kept."
                 };
                 let status = Status::failure(reason, &error);
-                self.recover_placement(pages, status, ctx);
+                let recovery = if pending.skipped == 0 {
+                    pages
+                } else {
+                    pending.originals
+                };
+                self.recover_placement(recovery, status, ctx);
                 return;
             }
         };
+        let unfiltered = (pending.skipped > 0).then(|| previous.clone());
         self.remember(previous);
         let marks = std::mem::take(&mut self.edits.marked);
         let anchor = self.edits.range_anchor;
@@ -123,6 +138,15 @@ impl Workspace {
                 Status::quantity(committed.len(), "page")
             ))
         };
+        if let Some(mut original) = unfiltered
+            && pending
+                .target
+                .apply(&mut original, &pending.originals)
+                .is_ok()
+        {
+            self.remember(original);
+            self.status.report_skipped_backs(pending.skipped);
+        }
         self.auto_export(committed, pending.profile, ctx);
     }
 

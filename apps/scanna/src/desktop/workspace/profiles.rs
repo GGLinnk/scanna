@@ -71,6 +71,7 @@ impl Workspace {
                     if let Some(profile) = store.profiles.get(name) {
                         self.export_format = profile.format;
                         self.scanner.options = profile.clone();
+                        self.scanner.skip_blank_backs = false;
                         self.scanner.paper_format = profile.paper;
                         self.preferences.pending = Some(profile.clone());
                     }
@@ -135,6 +136,7 @@ impl Workspace {
         self.preferences.pending = Some(profile.clone());
         self.export_format = profile.format;
         self.scanner.options = profile.clone();
+        self.scanner.skip_blank_backs = false;
         self.scanner.paper_format = profile.paper;
         if let Some(index) = index {
             self.choose_scanner(index, ctx);
