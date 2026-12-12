@@ -1,7 +1,12 @@
-use image::{DynamicImage, Rgb, RgbImage};
+use image::{DynamicImage, Pixel, Rgb, RgbImage};
 use serde::{Deserialize, Serialize};
 
-use super::{Film, Levels, Reduction, Tone, geometry, histogram};
+use super::{
+    Film, Levels, Reduction, Tone,
+    defaults::WORD_UNIT,
+    geometry, histogram,
+    sample::{Color, Sample},
+};
 use crate::document::{DocumentError, Page, Recognition, over_white, pixels::over_white16};
 
 const INK_THRESHOLD: u8 = 225;
@@ -10,6 +15,9 @@ const SHARPEN_SIGMA: f32 = 1.2;
 const SHARPEN_THRESHOLD: i32 = 8;
 
 /// Reproducible corrections applied to the visible crop in reading orientation.
+///
+/// Corrections retain the 8-bit or 16-bit channel depth of the input.
+/// Document mode produces black and white pixels after correction.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Cleanup {
@@ -152,18 +160,14 @@ impl Cleanup {
         *self == self.unchanged()
     }
 
-    // Only keep the original depth for operations defined on the full sample range.
-    fn supports_high_depth(&self) -> bool {
-        matches!(self.tone, Tone::Color | Tone::Gray | Tone::Negative)
-            && *self
-                == Self {
-                    mirror: self.mirror,
-                    flip: self.flip,
-                    tone: self.tone,
-                    trim: self.trim,
-                    resize: self.resize,
-                    ..self.unchanged()
-                }
+    fn needs_color_pass(&self) -> bool {
+        self.descreen_dpi.is_some()
+            || self.grain != Reduction::Off
+            || self.dust != Reduction::Off
+            || self.film != Film::Off
+            || self.white_balance
+            || self.levels != Levels::default()
+            || self.color_profile.is_some()
     }
 
     pub(crate) fn apply_pixels(&self, page: &Page) -> Result<Option<Page>, DocumentError> {
@@ -177,19 +181,30 @@ impl Cleanup {
             return Ok(Some(page.clone()));
         }
         let rendered = page.render()?;
-        let mut image = if matches!(
+        let high_depth = matches!(
             rendered,
             DynamicImage::ImageLuma16(_)
                 | DynamicImage::ImageLumaA16(_)
                 | DynamicImage::ImageRgb16(_)
                 | DynamicImage::ImageRgba16(_)
-        ) && self.supports_high_depth()
-        {
+        );
+        let unit = if high_depth { WORD_UNIT } else { 1 };
+        let mut image = if high_depth {
             let visible = flatten16(rendered);
             if self.skip_blank && Self::is_blank(&visible.to_rgb8()) {
                 return Ok(None);
             }
-            visible
+            if self.needs_color_pass() {
+                let single = visible.as_luma16().is_some();
+                let rgb = self.correct_color(visible.into_rgb16(), page.dpi());
+                if single && rgb.pixels().all(|p| p[0] == p[1] && p[1] == p[2]) {
+                    DynamicImage::ImageLuma16(image::imageops::grayscale(&rgb))
+                } else {
+                    DynamicImage::ImageRgb16(rgb)
+                }
+            } else {
+                visible
+            }
         } else {
             let mut image = flatten(rendered);
             if self.skip_blank && Self::is_blank(&image) {
@@ -216,7 +231,7 @@ impl Cleanup {
             image = geometry::rotate(image, f32::from(self.angle_tenths) / 10.);
         }
         if self.brightness != 0 {
-            image = image.brighten(self.brightness.into());
+            image = image.brighten(i32::from(self.brightness) * unit);
         }
         if self.contrast != 0 {
             image = image.adjust_contrast(self.contrast.into());
@@ -225,7 +240,7 @@ impl Cleanup {
             let strength = self.sharpness.unwrap_or(1);
             image = image.unsharpen(
                 SHARPEN_SIGMA * f32::from(strength),
-                SHARPEN_THRESHOLD / i32::from(strength),
+                SHARPEN_THRESHOLD * unit / i32::from(strength),
             );
         }
         image = self.tone.apply(image);
@@ -243,7 +258,10 @@ impl Cleanup {
         Ok(Some(result))
     }
 
-    fn correct_color(&self, mut image: RgbImage, dpi: Option<[f32; 2]>) -> RgbImage {
+    fn correct_color<T: Sample>(&self, mut image: Color<T>, dpi: Option<[f32; 2]>) -> Color<T>
+    where
+        Rgb<T>: Pixel<Subpixel = T>,
+    {
         if let Some(screen) = self.descreen_dpi {
             let dpi = dpi.map_or(300., |axes| axes[0]);
             let sigma = (dpi / f32::from(screen) * 0.35).clamp(0.5, 3.);
@@ -257,7 +275,7 @@ impl Cleanup {
         self.levels.apply(&mut image);
         if let Some(profile) = &self.color_profile {
             for pixel in image.pixels_mut() {
-                pixel.0 = profile.correct(pixel.0);
+                pixel.0 = profile.map_channels(pixel.0);
             }
         }
         image
