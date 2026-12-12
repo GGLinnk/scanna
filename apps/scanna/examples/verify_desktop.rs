@@ -3,6 +3,8 @@
 
 #[path = "verify_desktop/airscan.rs"]
 mod airscan;
+#[path = "verify_desktop/batch_report.rs"]
+mod batch_report;
 #[cfg(target_os = "linux")]
 #[path = "verify_desktop/linux.rs"]
 mod linux;
@@ -148,6 +150,9 @@ struct Arguments {
     /// Inspect the local reader menu and the system language diagnostic.
     #[arg(long, conflicts_with_all = ["tiff_groups", "airscan", "scan_area"])]
     ocr_languages: bool,
+    /// File a series by group, inspect a partial export and retry in a fresh directory.
+    #[arg(long, conflicts_with_all = ["tiff_groups", "airscan", "scan_area", "ocr_languages"])]
+    batch_report: bool,
     /// Use the smallest supported window.
     #[arg(long)]
     compact: bool,
@@ -190,6 +195,7 @@ struct Scenario {
     ordered_pages: Vec<PathBuf>,
     compact: bool,
     tiff_groups: bool,
+    batch_report: bool,
     airscan: bool,
     scan_area: bool,
     ocr_languages: bool,
@@ -904,6 +910,9 @@ impl Scenario {
             } else {
                 Modifiers::CTRL
             };
+        if self.batch_report && self.step >= 4 {
+            return self.check_batch_report(ctx, input, command);
+        }
         if self.ocr_languages && self.step >= 3 {
             return self.check_languages(ctx, input, command);
         }
@@ -2540,6 +2549,9 @@ fn main() -> Result<()> {
     println!("Verified a private Windows desktop before starting the event loop.");
     std::fs::create_dir_all(&args.output)?;
     std::fs::create_dir(fixture.path().join("Receipts"))?;
+    if args.batch_report {
+        batch_report::prepare(fixture.path())?;
+    }
     std::fs::write(
         fixture.path().join("Detector.onnx"),
         include_bytes!("../../../crates/scanna/assets/ocr/text-detection.onnx"),
@@ -2603,6 +2615,7 @@ fn main() -> Result<()> {
                 ordered_pages: Vec::new(),
                 compact: args.compact,
                 tiff_groups: args.tiff_groups,
+                batch_report: args.batch_report,
                 airscan: args.airscan,
                 scan_area: args.scan_area,
                 ocr_languages: args.ocr_languages,
