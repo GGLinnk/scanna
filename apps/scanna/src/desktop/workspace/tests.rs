@@ -333,6 +333,56 @@ fn the_flatbed_stops_after_two_spreads_and_files_all_four_pages() {
 }
 
 #[test]
+fn a_stopped_feeder_keeps_the_frozen_regions_and_reports_logical_pages() {
+    let ctx = egui::Context::default();
+    let mut w = flatbed();
+    w.scanner.sources[0].feeder = true;
+    w.scanner.options.regions = vec![[0., 0., 0.25, 1.], [0.75, 0., 1., 1.]];
+    w.scanner.options.group = "Receipts".into();
+    assert!(w.scanner.begin_feeder());
+    w.finished_scan(false, Ok(scan_result(12, 8)), &ctx);
+    assert_eq!(w.scanner.series_pages(), Some(2));
+    w.scanner.options.regions.clear();
+    w.scanner.options.group = "Other profile".into();
+    let mut partial = scan_result(20, 10);
+    partial.issue = Some(scanna::ScannerError::Interrupted);
+    w.finished_scan(false, Ok(partial), &ctx);
+    let pages = w.document.pages();
+    assert_eq!(pages.len(), 4);
+    assert!(pages.iter().all(|page| page.group() == Some("Receipts")));
+    assert_eq!(pages[2].dimensions(), [5, 10]);
+    assert_eq!(pages[3].dimensions(), [5, 10]);
+    assert_eq!(pages[3].render().unwrap().get_pixel(0, 0).0[0], 15);
+    assert!(w.status.text.contains("Kept 2 pages"), "{}", w.status.text);
+    assert!(w.status.guidance.contains("feeder"));
+    assert!(w.status.details[0].contains("interrupted"));
+    assert!(!w.status.success);
+    assert!(w.scanner.series.is_none());
+    assert!(w.scanner.countdown().is_none());
+    assert!(w.worker.is_none());
+    assert!(w.dirty);
+}
+
+#[test]
+fn an_interrupted_scan_reports_the_number_of_retained_regions() {
+    let ctx = egui::Context::default();
+    for canceled in [true, false] {
+        let mut w = flatbed();
+        w.scanner.options.regions = vec![[0., 0., 0.5, 1.], [0.5, 0., 1., 1.]];
+        let mut partial = scan_result(20, 10);
+        partial.canceled = canceled;
+        if !canceled {
+            partial.issue = Some(scanna::ScannerError::Interrupted);
+        }
+        w.finished_scan(false, Ok(partial), &ctx);
+        assert_eq!(w.document.pages().len(), 2);
+        assert!(w.status.text.contains("Kept 2 pages"), "{}", w.status.text);
+        assert_eq!(w.status.details.is_empty(), canceled);
+        assert!(!w.status.success);
+    }
+}
+
+#[test]
 fn an_interrupted_feeder_keeps_completed_pages_without_starting_another_batch() {
     let context = egui::Context::default();
     let mut workspace = flatbed();
