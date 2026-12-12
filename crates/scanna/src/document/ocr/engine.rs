@@ -59,7 +59,7 @@ impl Recognition {
             return Err(DocumentError::InvalidProcessing);
         }
         match self.provider {
-            OcrProvider::Bundled => LocalOcr::new(),
+            OcrProvider::Bundled => LocalOcr::bundled(self.clone()),
             OcrProvider::Tesseract => Ok(LocalOcr(Engine::External(self.clone()))),
             _ => Ok(LocalOcr(Engine::System(self.clone()))),
         }
@@ -67,6 +67,7 @@ impl Recognition {
 }
 
 enum Engine {
+    Bundled(Box<OcrEngine>, Recognition),
     Models(Box<OcrEngine>),
     System(Recognition),
     External(Recognition),
@@ -82,10 +83,17 @@ impl LocalOcr {
     ///
     /// Model decoding or incompatible inference operators prevent initialization.
     pub fn new() -> Result<Self, DocumentError> {
-        Self::from_models(
-            Model::load_static_slice(DETECTOR)?,
-            Model::load_static_slice(RECOGNIZER)?,
-        )
+        Self::bundled(Recognition::default())
+    }
+
+    fn bundled(settings: Recognition) -> Result<Self, DocumentError> {
+        Ok(Self(Engine::Bundled(
+            Self::models(
+                Model::load_static_slice(DETECTOR)?,
+                Model::load_static_slice(RECOGNIZER)?,
+            )?,
+            settings,
+        )))
     }
 
     /// Loads a pair of compatible local ONNX recognition models.
@@ -102,18 +110,40 @@ impl LocalOcr {
 
     /// Uses an alternative pair of compatible detection and recognition models.
     pub fn from_models(detector: Model, recognizer: Model) -> Result<Self, DocumentError> {
-        Ok(Self(Engine::Models(Box::new(OcrEngine::new(
-            OcrEngineParams {
-                detection_model: Some(detector),
-                recognition_model: Some(recognizer),
-                ..Default::default()
-            },
-        )?))))
+        Ok(Self(Engine::Models(Self::models(detector, recognizer)?)))
+    }
+
+    fn models(detector: Model, recognizer: Model) -> Result<Box<OcrEngine>, DocumentError> {
+        Ok(Box::new(OcrEngine::new(OcrEngineParams {
+            detection_model: Some(detector),
+            recognition_model: Some(recognizer),
+            ..Default::default()
+        })?))
     }
 
     /// Recognizes the visible crop, including its current rotation.
     pub fn read(&self, page: &Page) -> Result<TextLayer, DocumentError> {
-        self.read_image(page.render()?)
+        self.read_rendered(page, None)
+    }
+
+    pub(in crate::document) fn read_rendered(
+        &self,
+        page: &Page,
+        rendered: Option<DynamicImage>,
+    ) -> Result<TextLayer, DocumentError> {
+        let read = || {
+            self.read_image(match rendered {
+                Some(image) => image,
+                None => page.render()?,
+            })
+        };
+        match &self.0 {
+            Engine::Bundled(_, settings) | Engine::System(settings) => {
+                page.read_with(settings, read)
+            }
+            // A custom model or executable can change between calls at the same path.
+            Engine::External(_) | Engine::Models(_) => read(),
+        }
     }
 
     /// Compares the four reading directions without rotating the displayed page.
@@ -148,7 +178,9 @@ impl LocalOcr {
                 return Err(DocumentError::InvalidPreviewRegion);
             }
             let lines = match &self.0 {
-                Engine::Models(engine) => model_lines(engine, &pixels)?,
+                Engine::Bundled(engine, _) | Engine::Models(engine) => {
+                    model_lines(engine, &pixels)?
+                }
                 Engine::External(settings) => super::tesseract::read(&pixels, settings)?,
                 Engine::System(settings) => system_lines(&pixels, &settings.language)?,
             };

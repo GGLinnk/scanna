@@ -1,3 +1,5 @@
+mod text;
+
 use std::{
     io::{BufWriter, Write},
     path::Path,
@@ -17,6 +19,7 @@ const MAX_QUARTER_TURNS: u8 = 4;
 #[derive(Clone)]
 pub struct Page {
     source: Arc<NamedTempFile>,
+    history: Arc<text::History>,
     name: String,
     group: Option<String>,
     pub(crate) series: Option<Arc<()>>,
@@ -59,6 +62,7 @@ impl Page {
         let dimensions = [image.width(), image.height()];
         Ok(Self {
             source: Arc::new(source),
+            history: Arc::default(),
             name,
             group: None,
             series: None,

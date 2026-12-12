@@ -107,7 +107,7 @@ impl Capture {
         if !request.valid_limit() {
             return Err(scanna::ScannerError::PageLimit.into());
         }
-        profile.request = Some(request.clone());
+        profile.request = Some(request);
         let mut series = ScanSeries::begin(&source, profile.clone());
         if self.series > 1 && series.is_none() {
             bail!("A feeder transfers a full batch. Use --series with a flatbed.");
@@ -120,8 +120,7 @@ impl Capture {
             let mut session = ScanSeries::begin_feeder(&source, profile.clone())
                 .context("Repeated batches require a feeder source")?;
             while !cancel.load(Ordering::Relaxed) {
-                let report =
-                    scanner::acquire(request.clone(), cancel.clone(), ScanPreview::new(|_| {}));
+                let report = profile.acquire(cancel.clone(), ScanPreview::new(|_| {}));
                 match report {
                     Err(scanna::ScannerError::FeederEmpty) => (),
                     Err(error) => return Err(error.into()),
@@ -178,7 +177,7 @@ impl Capture {
             if cancel.load(Ordering::Relaxed) {
                 break;
             }
-            let scan = scanner::acquire(request.clone(), cancel.clone(), ScanPreview::new(|_| {}));
+            let scan = profile.acquire(cancel.clone(), ScanPreview::new(|_| {}));
             let result = match scan {
                 Ok(result) => result,
                 Err(error) if !pages.is_empty() => {

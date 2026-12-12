@@ -86,10 +86,7 @@ pub(super) fn render(
         ]);
         content.x_object(IMAGE_NAME).restore_state();
         if let Some(engine) = ocr {
-            let layer = match image {
-                Some(rendered) => engine.read_image(rendered)?,
-                None => engine.read(page)?,
-            };
+            let layer = engine.read_rendered(page, image)?;
             text::write(
                 &mut content,
                 &layer,

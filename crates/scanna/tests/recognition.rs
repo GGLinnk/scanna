@@ -37,3 +37,20 @@ fn automatic_orientation_respects_deliberate_page_rotation() {
     upright.rotate(true);
     assert_eq!(apply(&upright).unwrap().unwrap().dimensions(), [820, 1320]);
 }
+
+#[test]
+fn recropping_a_recognized_page_removes_the_excluded_text_from_the_pdf() {
+    let source = image::load_from_memory(SAMPLE).unwrap();
+    let mut page = Page::from_image(source, "Letter".into()).unwrap();
+    let original = LocalOcr::new().unwrap().read(&page).unwrap();
+    assert!(original.text().contains("42871"));
+    assert!(page.set_crop([0.0, 0.0, 1.0, 0.30]));
+    assert!(page.cached_text(&scanna::Recognition::default()).is_none());
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("heading.pdf");
+    ExportFormat::SearchablePdf.write(&[page], &path).unwrap();
+    let reopened = lopdf::Document::load(&path).unwrap();
+    let text = reopened.extract_text(&[1]).unwrap();
+    assert!(text.contains("Scanna"), "{text}");
+    assert!(!text.contains("42871"), "{text}");
+}

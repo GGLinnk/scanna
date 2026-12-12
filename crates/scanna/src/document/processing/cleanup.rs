@@ -139,20 +139,24 @@ impl Cleanup {
         })
     }
 
-    fn apply_pixels(&self, page: &Page) -> Result<Option<Page>, DocumentError> {
-        let view = self
-            .pixel_crop
-            .map(|bounds| page.cropped_pixels(bounds))
-            .transpose()?;
-        let page = view.as_ref().unwrap_or(page);
-        let no_enhancement = *self
+    pub(crate) fn preserves_pixels(&self) -> bool {
+        *self
             == Self {
                 auto_orient: self.auto_orient,
                 pixel_crop: self.pixel_crop,
                 sharpness: self.sharpness,
                 skip_blank: self.skip_blank,
                 ..Self::default()
-            };
+            }
+    }
+
+    pub(crate) fn apply_pixels(&self, page: &Page) -> Result<Option<Page>, DocumentError> {
+        let view = self
+            .pixel_crop
+            .map(|bounds| page.cropped_pixels(bounds))
+            .transpose()?;
+        let page = view.as_ref().unwrap_or(page);
+        let no_enhancement = self.preserves_pixels();
         if no_enhancement && !self.skip_blank {
             return Ok(Some(page.clone()));
         }

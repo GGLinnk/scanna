@@ -6,7 +6,7 @@ use std::{
 use crate::{
     document::{ExportFormat, ImportBatch, Page},
     printer::{self, PrintRequest},
-    scanner::{self, ScanPreview, ScanRequest, Scanner},
+    scanner::{self, ScanPreview, Scanner},
 };
 
 use super::Outcome;
@@ -32,7 +32,7 @@ pub(in crate::desktop) enum Operation {
     DiscoverScanners,
     ReadScanSources(Scanner),
     Scan {
-        request: ScanRequest,
+        profile: Box<scanna::ScanProfile>,
         cancel: Arc<AtomicBool>,
     },
     DiscoverPrinters,
@@ -63,7 +63,9 @@ impl Operation {
             Self::Import(_) => "Importing images",
             Self::DiscoverScanners => "Finding scanners",
             Self::ReadScanSources(_) => "Reading scanner settings",
-            Self::Scan { request, .. } if request.preview => "Scanning preview",
+            Self::Scan { profile, .. } if profile.request.as_ref().is_some_and(|r| r.preview) => {
+                "Scanning preview"
+            }
             Self::Scan { .. } => "Scanning",
             Self::DiscoverPrinters => "Finding printers",
             Self::Print(_) => "Submitting to printer",
@@ -119,11 +121,11 @@ impl Operation {
             Self::Import(paths) => Outcome::Imported(ImportBatch::from_paths(paths)),
             Self::DiscoverScanners => Outcome::Scanners(scanner::discover()),
             Self::ReadScanSources(device) => Outcome::Sources(scanner::sources(&device)),
-            Self::Scan { request, cancel } => {
-                let preview = request.preview;
+            Self::Scan { profile, cancel } => {
+                let preview = profile.request.as_ref().is_some_and(|r| r.preview);
                 Outcome::Scanned {
                     preview,
-                    result: scanner::acquire(request, cancel, scan_preview),
+                    result: profile.acquire(cancel, scan_preview),
                 }
             }
             Self::DiscoverPrinters => Outcome::Printers(printer::discover()),

@@ -389,6 +389,11 @@ Profiles contain device addresses, folder names and settings.
 Choose **Text recognition and JPEG quality** under **Profiles and devices > Recognition** to change the reading engine for text, filing, rotation and searchable output.
 The built-in recognition models work best on printed English.
 Automatic mode tries the system first and uses the bundled models if the system fails or finds no text.
+For searchable output, plain text or automatic orientation, the reader can start while the feeder transfers the next sheet.
+A scan that changes the pixels waits until those changes are complete.
+Each source retains up to four text layers in memory for matching crop, rotation and recognition settings.
+Changing the visible area requires matching text before export.
+External programs and user-selected recognition models always read the current image again.
 System only mode requires an available operating system reader.
 [Windows OCR](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr) requires package identity and an installed language.
 The standalone Windows executable can use bundled and automatic modes.
@@ -435,6 +440,9 @@ Use [scanna](crates/scanna/src/lib.rs) for acquisition, editing, batch export an
 The library has no dependency on the desktop.
 Use `ScanTask::start` and poll it from a running event loop for non-blocking acquisition.
 Attach a `ScanPreview::on_page` callback to receive completed physical pages before the batch ends.
+Use `ScanProfile::acquire` on a worker thread for overlapping feeder acquisition and recognition.
+Inspect the partial result before calling `ScanProfile::process` to prepare logical pages.
+Use `Page::cached_text` for a nonblocking lookup of a recognized crop.
 A local image conversion needs no scanner.
 
 ```rust

@@ -118,7 +118,8 @@ impl Workspace {
         if self.scanner.series_pages().is_none() {
             self.scanner.options.format = self.export_format;
         }
-        if !preview && !self.scanner.profile().valid() {
+        let mut profile = self.scanner.profile();
+        if !preview && !profile.valid() {
             self.edits.placement = super::Placement::Append;
             self.status = Status::message(
                 "Check the output folder, template and scan settings before scanning.",
@@ -126,6 +127,7 @@ impl Workspace {
             return;
         }
         if let Some(request) = self.scanner.request(preview) {
+            profile.request = Some(request);
             let cancel = Arc::new(AtomicBool::new(false));
             self.show_scanner_preview(true);
             self.scanner.live_preview = None;
@@ -133,7 +135,7 @@ impl Workspace {
             self.scanner.refresh_at = None;
             self.start(
                 Operation::Scan {
-                    request,
+                    profile: Box::new(profile),
                     cancel: cancel.clone(),
                 },
                 ctx,

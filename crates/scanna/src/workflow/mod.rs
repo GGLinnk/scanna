@@ -1,3 +1,4 @@
+mod acquire;
 mod models;
 mod output;
 mod profile;

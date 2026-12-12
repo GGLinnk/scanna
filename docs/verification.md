@@ -33,7 +33,7 @@ A missing position is reported separately on desktops that restrict positioning.
 
 | Target | Evidence | Still needed |
 | --- | --- | --- |
-| Windows x64 | [Hosted run](https://github.com/GGLinnk/scanna/actions/runs/48914211235/job/150436986807), 36 identical parent and child centers across two local runs, WIA callback and cancellation tests, PDF reopening and text extraction | Physical WIA flatbed and duplex order, printer output, mixed-scale monitors |
+| Windows x64 | [Hosted run](https://github.com/GGLinnk/scanna/actions/runs/48922918443/job/150466249108) with 32 matching centers, 36 matching centers across two local runs, WIA callback and cancellation tests, PDF reopening and text extraction | Physical WIA flatbed and duplex order, printer output, mixed-scale monitors |
 | Linux x64 | [X11 run](https://github.com/GGLinnk/scanna/actions/runs/48922918443/job/150466249375) with 32 matching centers, two five-page exports, four Tesseract rotations and SANE test driver acquisition | Physical SANE devices, CUPS output and a Wayland session |
 | macOS ARM64 | [Native run](https://github.com/GGLinnk/scanna/actions/runs/48922918443/job/150466249384) with 32 matching centers, two five-page exports and Apple Vision text recognition | Physical Image Capture devices, driver capabilities and CUPS output |
 | AirScan | [Loopback test](../crates/scanna/tests/airscan.rs) for a duplex job and endpoint checks | Network discovery, TLS and cancellation on real devices |
@@ -45,7 +45,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 
 | Reference | Scanna behavior | Verification or gap |
 | --- | --- | --- |
-| [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs | [Sample tests](../crates/scanna/tests/sample.rs) and CLI runs cover ordering, polling and cancellation with synthetic data. |
+| [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) and CLI runs cover ordering, polling and cancellation with synthetic data. |
 | [ScanPro editing](https://github.com/mica-alex/ScanPro#scanpro) | Insert, rescan, rotate, group, rearrange, remove, undo and redo | [Workspace tests](../apps/scanna/src/desktop/workspace/tests.rs) and the desktop scenario exercise edits and retained pages. |
 | [ScanPro output](https://github.com/mica-alex/ScanPro#scanpro) | Profiles, folder templates, suggested names, group limits and extra formats | [Workflow tests](../crates/scanna/tests/workflow.rs) cover traversal, collisions, grouping and numeric date extraction. |
 | [ScanPro PDF](https://github.com/mica-alex/ScanPro#scanpro) | Searchable PDF and original JPEG reuse for eligible unedited pages | [JPEG tests](../crates/scanna/tests/jpeg.rs) verify byte identity and cropped image replacement. |
@@ -91,6 +91,10 @@ Its output exercises the system scanning interface without operating a physical 
 | [AirScan](https://mopria.org/mopria-escl-specification) | Offsets and size in units of one three-hundredth of an inch | The local server checks all four coordinates. |
 
 ## Searchable text
+
+The [feeder reader](../crates/scanna/src/workflow/acquire.rs) receives snapshots through a bounded queue.
+Tests cover the original preview callback, crop isolation and reuse on the processed page.
+A [PDF regression test](../crates/scanna/tests/recognition.rs) reads the full page, crops the document number away and reopens the PDF to verify that only the heading remains searchable.
 
 The [word geometry check](../crates/scanna/src/document/ocr/layer.rs) breaks recognition ties using the displayed word dimensions in pixels.
 The test document was exported with Tesseract at 0, 90, 180 and 270 degrees.

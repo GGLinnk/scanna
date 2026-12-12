@@ -95,6 +95,7 @@ impl Request {
         if format == ExportFormat::Pdf && profile.format == ExportFormat::SearchablePdf {
             format = profile.format;
         }
+        profile.format = format;
         // An unconfigured host must never start the first physical device by accident.
         let device = self
             .device

@@ -45,6 +45,16 @@ impl ScanPreview {
         self
     }
 
+    pub(crate) fn observe(mut self, observer: impl Fn(&Page) + Send + Sync + 'static) -> Self {
+        let previous = self.page.take();
+        self.on_page(move |page| {
+            observer(page);
+            if let Some(callback) = &previous {
+                callback(page);
+            }
+        })
+    }
+
     pub(in crate::scanner) fn completed(&self, page: &Page) {
         if let Some(publish) = &self.page {
             publish(page);
