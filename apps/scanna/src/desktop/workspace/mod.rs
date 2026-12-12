@@ -197,6 +197,23 @@ impl Workspace {
         true
     }
 
+    /// Returns the orientation used for the next physical back on the current source.
+    pub fn duplex_back(&self) -> scanna::DuplexBack {
+        self.scanner.back_side
+    }
+
+    /// Sets the back-side correction until the source changes.
+    ///
+    /// The choice stays fixed across repeated batches.
+    /// Returns false for a non-duplex source or while a transfer or series is active.
+    pub fn set_duplex_back(&mut self, back: scanna::DuplexBack) -> bool {
+        if self.scanner_busy() || !self.scanner.can_rotate_backs() {
+            return false;
+        }
+        self.scanner.back_side = back;
+        true
+    }
+
     /// Returns the active flatbed or feeder session, including its timer and progress.
     pub fn series(&self) -> Option<&scanna::ScanSeries> {
         self.scanner.series.as_ref()

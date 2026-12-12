@@ -16,6 +16,7 @@ pub(in crate::desktop) struct ScanPanel {
     pub(in crate::desktop) options: ScanProfile,
     pub(in crate::desktop) region: usize,
     pub(in crate::desktop) capture_limit: u32,
+    pub(in crate::desktop) back_side: scanna::DuplexBack,
     pub(in crate::desktop) devices: Vec<Scanner>,
     pub(in crate::desktop) device: usize,
     pub(in crate::desktop) sources: Vec<Source>,
@@ -45,6 +46,7 @@ impl Default for ScanPanel {
             options: ScanProfile::default(),
             region: 0,
             capture_limit: 0,
+            back_side: scanna::DuplexBack::default(),
             devices: Vec::new(),
             device: 0,
             sources: Vec::new(),
@@ -82,6 +84,20 @@ impl ScanPanel {
         self.series.is_none()
             && self.devices.get(self.device).is_some()
             && self.sources.get(self.source).is_some_and(|s| s.feeder)
+    }
+
+    pub(in crate::desktop) fn can_rotate_backs(&self) -> bool {
+        self.can_repeat_feeder() && self.sources[self.source].duplex
+    }
+
+    pub(in crate::desktop) fn toggle_backs(&mut self) {
+        use scanna::DuplexBack::{AsScanned, Rotate180};
+        if self.can_rotate_backs() {
+            self.back_side = match self.back_side {
+                AsScanned => Rotate180,
+                Rotate180 => AsScanned,
+            };
+        }
     }
 
     pub(in crate::desktop) fn feeder_batches(&self) -> Option<u32> {
@@ -235,6 +251,7 @@ impl ScanPanel {
         self.source = index;
         self.area = None;
         self.page_limit = 0;
+        self.back_side = scanna::DuplexBack::default();
         self.settings = self
             .sources
             .get(index)

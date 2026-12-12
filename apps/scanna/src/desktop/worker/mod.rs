@@ -52,6 +52,7 @@ impl Worker {
 
     pub(super) fn scan(
         profile: scanna::ScanProfile,
+        back: scanna::DuplexBack,
         ctx: &egui::Context,
     ) -> Result<(Self, scanna::ScanHandle), scanna::ScannerError> {
         let preview = profile
@@ -82,10 +83,15 @@ impl Worker {
             });
         }
         let ctx = ctx.clone();
-        let transfer = scanna::ScanHandle::start_profile(profile, events, move |result| {
-            let _ = sender.send(Outcome::Scanned { preview, result });
-            ctx.request_repaint_of(egui::ViewportId::ROOT);
-        })?;
+        let transfer = scanna::ScanHandle::start_profile_with_back_side(
+            profile,
+            back,
+            events,
+            move |result| {
+                let _ = sender.send(Outcome::Scanned { preview, result });
+                ctx.request_repaint_of(egui::ViewportId::ROOT);
+            },
+        )?;
         Ok((worker, transfer))
     }
 
