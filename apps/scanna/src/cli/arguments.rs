@@ -500,76 +500,8 @@ pub(crate) struct Options {
         conflicts_with = "print_to"
     )]
     pub password_file: Option<PathBuf>,
-    #[arg(env = "SCANNA_TONE", hide_env_values = true, long)]
-    pub tone: Option<Mode>,
-    #[arg(
-        env = "SCANNA_BRIGHTNESS",
-        hide_env_values = true,
-        long,
-        allow_hyphen_values = true
-    )]
-    pub brightness: Option<i16>,
-    #[arg(
-        env = "SCANNA_CONTRAST",
-        hide_env_values = true,
-        long,
-        allow_hyphen_values = true
-    )]
-    pub contrast: Option<i16>,
-    #[arg(env = "SCANNA_DESKEW", hide_env_values = true, long, num_args=0..=1, require_equals=true, default_missing_value="true")]
-    pub deskew: Option<bool>,
-    /// Orient printed pages locally before applying an explicit rotation.
-    #[arg(env = "SCANNA_AUTO_ORIENT", hide_env_values = true, long, num_args=0..=1, require_equals=true, default_missing_value="true")]
-    pub auto_orient: Option<bool>,
-    #[arg(env = "SCANNA_TRIM", hide_env_values = true, long, num_args=0..=1, require_equals=true, default_missing_value="true")]
-    pub trim: Option<bool>,
-    #[arg(env = "SCANNA_SKIP_BLANK", hide_env_values = true, long, num_args=0..=1, require_equals=true, default_missing_value="true")]
-    pub skip_blank: Option<bool>,
-    #[arg(env = "SCANNA_WHITE_BALANCE", hide_env_values = true, long, num_args=0..=1, require_equals=true, default_missing_value="true")]
-    pub white_balance: Option<bool>,
-    /// Unsharp mask strength, from 0 to 5. A bare switch selects 1.
-    #[arg(env = "SCANNA_SHARPEN", hide_env_values = true, long, num_args=0..=1, require_equals=true, default_missing_value="1",value_parser=clap::value_parser!(u8).range(0..=5))]
-    pub sharpen: Option<u8>,
-    /// Crop each framed page to left,top,width,height in pixels.
-    #[arg(env = "SCANNA_CROP", hide_env_values = true, long, value_parser = pixel_crop)]
-    pub crop: Option<[u32; 4]>,
-    /// Fit the processed page within this pixel width and retain its aspect ratio.
-    #[arg(env = "SCANNA_WIDTH", hide_env_values = true, long, value_parser=clap::value_parser!(u32).range(1..=65535))]
-    pub width: Option<u32>,
-    /// Fit the processed page within this pixel height and retain its aspect ratio.
-    #[arg(env = "SCANNA_HEIGHT", hide_env_values = true, long, value_parser=clap::value_parser!(u32).range(1..=65535))]
-    pub height: Option<u32>,
-    #[arg(env = "SCANNA_MIRROR", hide_env_values = true, long, num_args=0..=1, require_equals=true, default_missing_value="true")]
-    pub mirror: Option<bool>,
-    #[arg(env = "SCANNA_FLIP", hide_env_values = true, long, num_args=0..=1, require_equals=true, default_missing_value="true")]
-    pub flip: Option<bool>,
-    /// Clockwise rotation in degrees.
-    #[arg(env = "SCANNA_ROTATE", hide_env_values = true, long,default_value_t=0,value_parser=rotation)]
-    pub rotate: u16,
-}
-
-fn rotation(value: &str) -> Result<u16, &'static str> {
-    value
-        .parse()
-        .ok()
-        .filter(|v| matches!(v, 0 | 90 | 180 | 270))
-        .ok_or("Expected 0, 90, 180 or 270")
-}
-
-fn pixel_crop(s: &str) -> Result<[u32; 4], &'static str> {
-    let values = s
-        .split(',')
-        .map(|v| v.trim().parse::<u32>())
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|_| "Use four nonnegative pixel values")?;
-    let fields: [u32; 4] = values
-        .try_into()
-        .map_err(|_| "Expected left,top,width,height")?;
-    let [x, y, w, h] = fields;
-    if w == 0 || h == 0 || x.checked_add(w).is_none() || y.checked_add(h).is_none() {
-        return Err("Choose positive pixel dimensions within the image");
-    }
-    Ok(fields)
+    #[command(flatten)]
+    pub(super) adjustments: super::adjustments::Adjustments,
 }
 
 fn scan_area(value: &str) -> Result<scanna::ScanArea, &'static str> {

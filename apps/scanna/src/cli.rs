@@ -1,3 +1,4 @@
+mod adjustments;
 mod arguments;
 pub(crate) mod capture;
 mod color;
@@ -9,7 +10,7 @@ mod password;
 use anyhow::{Context, Result, bail};
 use arguments::Options;
 pub(crate) use arguments::{Arguments, Command};
-use scanna::{ExportFormat, ImportBatch, Page, ProfileStore, ScanProfile, Tone, scanner};
+use scanna::{ExportFormat, ImportBatch, Page, ProfileStore, ScanProfile, scanner};
 use std::path::{Path, PathBuf};
 
 impl Arguments {
@@ -369,49 +370,7 @@ impl Options {
         if !self.region.is_empty() {
             profile.regions.clone_from(&self.region);
         }
-        if let Some(tone) = self.tone {
-            profile.cleanup.tone = match tone {
-                arguments::Mode::Color => Tone::Color,
-                arguments::Mode::Gray => Tone::Gray,
-                arguments::Mode::Document => Tone::Document,
-                arguments::Mode::Negative => Tone::Negative,
-                arguments::Mode::Sepia => Tone::Sepia,
-                arguments::Mode::Blue => Tone::Blue,
-            };
-        }
-        let process = &mut profile.cleanup;
-        for (setting, requested) in [
-            (&mut process.deskew, self.deskew),
-            (&mut process.auto_orient, self.auto_orient),
-            (&mut process.trim, self.trim),
-            (&mut process.skip_blank, self.skip_blank),
-            (&mut process.white_balance, self.white_balance),
-            (&mut process.mirror, self.mirror),
-            (&mut process.flip, self.flip),
-        ] {
-            if let Some(value) = requested {
-                *setting = value;
-            }
-        }
-        if let Some(strength) = self.sharpen {
-            process.sharpen = strength != 0;
-            process.sharpness = process.sharpen.then_some(strength);
-        }
-        if self.width.is_some() || self.height.is_some() {
-            process.resize = scanna::Resize {
-                width: self.width,
-                height: self.height,
-            };
-        }
-        if self.crop.is_some() {
-            process.pixel_crop = self.crop;
-        }
-        if let Some(value) = self.brightness {
-            profile.cleanup.brightness = value;
-        }
-        if let Some(value) = self.contrast {
-            profile.cleanup.contrast = value;
-        }
+        self.adjustments.configure(&mut profile.cleanup);
         if let Some(path) = &self.output {
             if self.no_clobber {
                 match path.symlink_metadata() {
@@ -493,7 +452,7 @@ impl Options {
             bail!("No pages remain after processing");
         }
         for page in &mut pages {
-            for _ in 0..self.rotate / 90 {
+            for _ in 0..self.adjustments.rotate / 90 {
                 page.rotate(true);
             }
         }
