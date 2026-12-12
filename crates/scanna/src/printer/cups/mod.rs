@@ -68,3 +68,18 @@ fn invalid(action: &'static str, error: impl std::fmt::Display) -> PrinterError 
         reason: error.to_string(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn print_service_thread_state_can_be_released_after_discovery() {
+        // Queue availability is optional. Exiting a worker must always be safe.
+        for _ in 0..2 {
+            std::thread::spawn(|| {
+                let _ = super::discover();
+            })
+            .join()
+            .unwrap();
+        }
+    }
+}

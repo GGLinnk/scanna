@@ -1,6 +1,7 @@
 use std::ffi::{CStr, c_char, c_int, c_void};
 
 use libloading::Library;
+use std::sync::OnceLock;
 
 use crate::printer::PrinterError;
 
@@ -48,14 +49,23 @@ pub(super) struct Api {
         *const CupOption,
     ) -> c_int,
     last_error: unsafe extern "C" fn() -> *const c_char,
-    _library: Library,
 }
 
 impl Api {
     pub(super) fn load() -> Result<Self, PrinterError> {
         // These symbols use libcups's public C ABI.
         unsafe {
-            let library = Library::new(LIBRARY).map_err(PrinterError::CupsLibrary)?;
+            // CUPS registers thread-local destructors. They still run after the job returns.
+            // Keep the module resident while configuring the password callback on each worker.
+            static RESIDENT: OnceLock<Library> = OnceLock::new();
+            if RESIDENT.get().is_none() {
+                let handle = Library::new(LIBRARY).map_err(PrinterError::CupsLibrary)?;
+                let _ = RESIDENT.set(handle);
+            }
+            let library = RESIDENT.get().ok_or_else(|| PrinterError::Cups {
+                action: "load CUPS",
+                reason: "The print library was not initialized".into(),
+            })?;
             let set_password_callback = *library
                 .get::<unsafe extern "C" fn(Option<PasswordCallback>, *mut c_void)>(
                     b"cupsSetPasswordCB2\0",
@@ -84,7 +94,6 @@ impl Api {
                 last_error: *library
                     .get(b"cupsLastErrorString\0")
                     .map_err(PrinterError::CupsLibrary)?,
-                _library: library,
             })
         }
     }
