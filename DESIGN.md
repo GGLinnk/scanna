@@ -166,6 +166,18 @@ Open each tool and file chooser in an independent native window centered on the 
 
 Keep the main window usable during directory reads.
 
+Open [page copies](apps/scanna/src/desktop/layout/files/copies.rs) from **File** in the independent folder window.
+
+Keep the image format and the optional [series checkbox](https://learn.microsoft.com/en-us/windows/apps/design/controls/checkbox) above a separate notice about unencrypted images.
+
+Leave the checkbox clear on opening and after a scanner change.
+
+Name the primary action for the selected operation and show its keyboard shortcut beside it.
+
+Reserve Enter for navigation and require `Ctrl+Enter` or explicit activation to scan.
+
+Identify page copies separately from a finished document in the file report.
+
 Show **Include group names in TIFF** below the destination only for TIFF exports with named pages.
 
 Align the unchecked option, `Alt+G` and a visible privacy notice on one control row.
