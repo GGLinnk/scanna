@@ -146,6 +146,10 @@ Open **Scan > Scan area** or click the current area in the **Capture** panel.
 Choose **Full bed**, a sheet size or **Custom** in the independent window.
 Use the arrow keys to select a size and **Alt+L** or **Alt+P** to choose landscape or portrait.
 Set the offsets from the top left in millimeters or switch to pixels at the selected resolution.
+Check **Max** beside **Width** or **Height** to use all space after the offset on that axis.
+Press **Alt+W** or **Alt+H** in the editor to toggle the corresponding limit.
+Clear **Max** to restore the previous fixed measurement for the current source.
+Choose **Custom** to start with editable dimensions when the full bed is selected.
 Check the resulting dimensions and choose **Apply** or press **Ctrl+Enter**.
 Press **Esc** to discard changes.
 Reopen the window if the device, source, resolution or saved area changed while editing.
@@ -651,6 +655,32 @@ On `scan`, `--full-bed` is an alternative to `--scan-area full`.
 
 Set `SCANNA_SCAN_AREA` and `SCANNA_DPI` for `scan`.
 Set `SCANNA_PLUGIN_SCAN_AREA` and `SCANNA_PLUGIN_DPI` for `plugin`.
+
+### Limit one scan dimension
+
+Use `--scan-width` and `--scan-height` on `scan` or `plugin` to change one dimension or both.
+An integer such as `600` or `600px` counts pixels at the chosen resolution.
+A measurement such as `80mm` stays the same physical size when the resolution changes.
+Use `max` to reach the right or bottom edge from the current offset.
+
+An omitted dimension keeps the sheet size or saved profile value.
+Without a rectangle, the other dimension reaches the source edge.
+Scanna checks the remaining space after applying the offsets.
+A fixed dimension must fit in full.
+A device that cannot report a required limit cannot resolve that edge.
+A TIFF file source uses each page's own dimensions and embedded resolution.
+
+| Command | Result |
+| --- | --- |
+| `scanna scan --device sample --scan-width 600 -o column.png` | Read the first 600 columns at the full height of 820 pixels. |
+| `scanna scan --device sample --scan-area 12.7,0,a6-landscape --scan-height max -o strip.png` | Keep the 874 pixel width and 75 pixel left offset and extend to the bottom. |
+| `scanna scan --device sample --scan-area 12.7,25.4,max,25.4 -o row.png` | Read a 25.4 mm band reaching the right edge. |
+| `scanna scan --device sample --scan-width 600 --height 410 -o scaled.png` | Read 600 × 820 pixels, then resize to 300 × 410. |
+| `scanna plugin --no-probe --device sample --scan-height 25.4mm -o row.png` | Send a 1320 × 150 image to a host. |
+
+The image resizing options `--width` and `--height` still apply after acquisition.
+Set `SCANNA_SCAN_WIDTH` and `SCANNA_SCAN_HEIGHT` for `scan`.
+Set `SCANNA_PLUGIN_SCAN_WIDTH` and `SCANNA_PLUGIN_SCAN_HEIGHT` for `plugin`.
 
 ### Keep and select TIFF groups
 
@@ -1512,6 +1542,12 @@ Set `ScanRequest::area` to `Some(ScanArea::from_paper(PaperFormat::A6)?.transpos
 Set it to `None` to read the entire source.
 Use `ScanArea::from_pixels` with the original horizontal and vertical DPI for a pixel rectangle.
 Call `ScanRequest::area_pixels` to check the window at the requested resolution.
+Use `ScanArea { height: 25.4, ..ScanArea::FULL }` for a 25.4 mm strip spanning the width of the bed.
+Use `ScanArea::TO_EDGE` for an extent that follows the source.
+A saved area uses the string `"max"` for this value.
+Use `ScanArea::with_pixel_size` to override either length and keep the original offsets.
+Call `ScanArea::pixel_axes` for partial dimensions and `ScanArea::pixels_within` to resolve the current page.
+A request can return `None` from `area_pixels` until the device reports its limits.
 The driver checks its own limits when it receives the request.
 Desktop hosts can open a single known scanner with [`Workspace::for_scanner`](apps/scanna/src/desktop/workspace/mod.rs).
 It loads the controls asynchronously and leaves stored preferences alone.
