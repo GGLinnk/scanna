@@ -103,6 +103,17 @@ Keep **Scan now** and **Finish series** in the same positions for glass and feed
 
 Show **Next group** above the locked settings and align **Change…** with its label.
 
+## Page selection
+
+Open **Select pages** at 464 by 324 points.
+Keep the page count aligned with the field label and the validation message below the field.
+Group **All**, **Fronts** and **Backs** in one [radio group](https://learn.microsoft.com/en-us/windows/apps/design/controls/radio-button).
+Keep arrow keys local to the focused group.
+Use the space below the choices for the number of matches, their page numbers and the pairing rule.
+Show **Pair and select** when the action will record a new pairing.
+Keep **Select** for pages that already have a side or a selection by number alone.
+Keep the actions in place when the count changes or the field reports an error.
+
 ## Commands
 
 Use the filled accent for the principal action of each work area.
