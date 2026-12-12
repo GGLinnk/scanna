@@ -230,7 +230,7 @@ fn tone_curve_and_apply_use_the_same_selection_from_the_menu_and_the_keyboard() 
         assert!(Apply.enabled(&w));
         invoke(&mut w, Key::Enter, Key::Y);
         assert!(!Apply.enabled(&w));
-        let mut worker = w.worker.take().unwrap();
+        let worker = w.worker.take().unwrap();
         let end = Instant::now() + Duration::from_secs(8);
         let result = loop {
             if let Some(result) = worker.poll() {
