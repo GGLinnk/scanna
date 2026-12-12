@@ -37,6 +37,7 @@ pub(super) enum Command {
     Left,
     Right,
     Book,
+    NextArea,
     Split,
     Earlier,
     Later,
@@ -108,7 +109,7 @@ impl Command {
             Previous => (plain, Key::PageUp),
             Insert => (command, Key::I),
             Rescan => (shift, Key::K),
-            Network | Sample | Ungroup | Appearance(_) => return None,
+            Network | Sample | Ungroup | NextArea | Appearance(_) => return None,
         };
         Some(KeyboardShortcut::new(mods, key))
     }
@@ -134,6 +135,7 @@ impl Command {
             Ungroup => w.can_ungroup(),
             SaveToProfile => has && scanner.options.output.can_save(),
             Book => w.can_frame_areas(),
+            NextArea => super::super::preview::regions::can_cycle(w),
             Split => w.can_split_areas(),
             Earlier => w.can_move(scanna::PageMove::Earlier),
             Later => w.can_move(scanna::PageMove::Later),
@@ -220,6 +222,7 @@ impl Command {
             }
             Left | Right => w.rotate(self == Right, ctx),
             Book => w.frame_book(),
+            NextArea => super::super::preview::regions::cycle(w),
             Split => w.split_areas(ctx),
             Earlier => w.move_selected(scanna::PageMove::Earlier, ctx),
             Later => w.move_selected(scanna::PageMove::Later, ctx),
