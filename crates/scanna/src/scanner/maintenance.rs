@@ -20,7 +20,7 @@ impl Maintenance {
         }
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     pub(super) fn names(self) -> &'static [&'static str] {
         match self {
             Self::Calibrate => &["calibrate", "calibrate-now", "calibration"],
@@ -59,14 +59,11 @@ impl Scanner {
         if self.id.starts_with(airscan::PREFIX) || self.id.starts_with(super::file::PREFIX) {
             return unsupported(requested);
         }
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
-        {
-            #[cfg(target_os = "linux")]
-            return super::sane::maintenance(&self.id, requested);
-            #[cfg(target_os = "macos")]
-            if let Some(id) = self.id.strip_prefix(super::sane::PREFIX) {
-                return super::sane::maintenance(id, requested);
-            }
+        #[cfg(target_os = "linux")]
+        return super::sane::maintenance(&self.id, requested);
+        #[cfg(any(windows, target_os = "macos"))]
+        if let Some(id) = self.id.strip_prefix(super::sane::PREFIX) {
+            return super::sane::maintenance(id, requested);
         }
         #[cfg(not(target_os = "linux"))]
         unsupported(requested)

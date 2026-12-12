@@ -81,6 +81,9 @@ impl Api {
         };
         // All symbols below use the SANE public C ABI.
         unsafe {
+            #[cfg(windows)]
+            let library = super::windows::load()?;
+            #[cfg(not(windows))]
             let library = Library::new(LIBRARY).map_err(ScannerError::SaneLibrary)?;
             let init = *library
                 .get::<unsafe extern "C" fn(*mut c_int, Option<Auth>) -> c_int>(b"sane_init\0")

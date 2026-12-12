@@ -44,7 +44,7 @@ impl Request {
                 "airscan": true,
                 "sample": true,
                 "wia": cfg!(windows),
-                "sane": cfg!(any(target_os = "linux", target_os = "macos")),
+                "sane": cfg!(any(windows, target_os = "linux", target_os = "macos")),
                 "image_capture": cfg!(target_os = "macos"),
             },
             "formats": ExportFormat::ALL,

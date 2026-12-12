@@ -12,7 +12,7 @@ mod source;
 
 #[cfg(target_os = "macos")]
 mod image_capture;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod sane;
 #[cfg(windows)]
 mod wia;
@@ -91,12 +91,20 @@ pub enum ScannerError {
     /// The transfer ended without a complete page.
     #[error("The scanner returned no complete pages")]
     EmptyScan,
+    /// Windows requires an explicit path to a trusted SANE library.
+    #[cfg(windows)]
+    #[error("Set SCANNA_SANE_LIBRARY to the absolute path of a trusted local SANE DLL")]
+    SanePath,
+    /// The optional Windows backend can crash during diagnostic initialization.
+    #[cfg(windows)]
+    #[error("Unset SANE_DEBUG_* variables before using SANE on Windows")]
+    SaneDebug,
     /// The system SANE library could not be loaded.
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     #[error("Could not load the system SANE scanner library")]
     SaneLibrary(#[source] libloading::Error),
     /// The SANE backend returned an error.
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     #[error("Could not {action} through SANE (status {status})")]
     Sane {
         /// Operation that failed.
@@ -105,7 +113,7 @@ pub enum ScannerError {
         status: i32,
     },
     /// The SANE raster format is invalid or unsupported.
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     #[error("The scanner returned an invalid or unsupported raster")]
     Raster,
     /// Staging a decoded raster failed.
@@ -128,28 +136,42 @@ pub enum ScannerError {
 
 /// Discovers scanners without opening an operating-system window.
 pub fn discover() -> Result<Vec<Scanner>, ScannerError> {
-    #[cfg(windows)]
-    return wia::discover();
     #[cfg(target_os = "linux")]
     return sane::discover();
-    #[cfg(target_os = "macos")]
+    #[cfg(any(windows, target_os = "macos"))]
     {
-        let mut devices = image_capture::discover()?;
-        if sane::installed() {
-            match sane::discover() {
-                Ok(extra) => devices.extend(extra.into_iter().map(|device| Scanner {
-                    id: format!("{}{}", sane::PREFIX, device.id),
-                    label: format!("{} · SANE", device.label),
-                })),
-                Err(error) if devices.is_empty() => return Err(error),
-                // An optional backend cannot hide usable Image Capture devices.
-                Err(_) => {}
-            }
+        #[cfg(windows)]
+        let primary = wia::discover();
+        #[cfg(target_os = "macos")]
+        let primary = image_capture::discover();
+        if !sane::installed() {
+            return primary;
         }
-        Ok(devices)
+        merge_devices(primary, sane::discover())
     }
     #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     Err(ScannerError::Unsupported)
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn merge_devices(
+    primary: Result<Vec<Scanner>, ScannerError>,
+    optional: Result<Vec<Scanner>, ScannerError>,
+) -> Result<Vec<Scanner>, ScannerError> {
+    // Failure in one backend must not hide working devices from the other.
+    match (primary, optional) {
+        (Ok(devices), Err(_)) if !devices.is_empty() => Ok(devices),
+        (_, Err(error)) => Err(error),
+        (Err(error), Ok(extra)) if extra.is_empty() => Err(error),
+        (devices, Ok(extra)) => {
+            let mut devices = devices.unwrap_or_default();
+            devices.extend(extra.into_iter().map(|device| Scanner {
+                id: format!("{}{}", sane::PREFIX, device.id),
+                label: format!("{} · SANE", device.label),
+            }));
+            Ok(devices)
+        }
+    }
 }
 
 /// Reads the available sources and controls from one scanner.
@@ -163,19 +185,19 @@ pub fn sources(scanner: &Scanner) -> Result<Vec<Source>, ScannerError> {
     if let Some(base) = scanner.id.strip_prefix(airscan::PREFIX) {
         return airscan::sources(base);
     }
+    #[cfg(any(windows, target_os = "macos"))]
+    if let Some(id) = scanner.id.strip_prefix(sane::PREFIX) {
+        return sane::sources(&Scanner {
+            id: id.to_owned(),
+            label: scanner.label.clone(),
+        });
+    }
     #[cfg(windows)]
     return wia::sources(scanner);
     #[cfg(target_os = "linux")]
     return sane::sources(scanner);
     #[cfg(target_os = "macos")]
-    if let Some(id) = scanner.id.strip_prefix(sane::PREFIX) {
-        sane::sources(&Scanner {
-            id: id.to_owned(),
-            label: scanner.label.clone(),
-        })
-    } else {
-        image_capture::sources(scanner)
-    }
+    return image_capture::sources(scanner);
     #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     {
         let _ = scanner;
@@ -224,26 +246,51 @@ fn transfer(
     if let Some(base) = request.scanner_id.strip_prefix(airscan::PREFIX) {
         return airscan::acquire(base, &request, &cancel, &preview);
     }
-    #[cfg(windows)]
-    return wia::acquire(request, cancel, preview);
-    #[cfg(target_os = "linux")]
-    return sane::acquire(request, &cancel, preview);
-    #[cfg(target_os = "macos")]
+    #[cfg(any(windows, target_os = "macos"))]
     if let Some(id) = request.scanner_id.strip_prefix(sane::PREFIX) {
-        sane::acquire(
+        return sane::acquire(
             ScanRequest {
                 scanner_id: id.to_owned(),
                 ..request
             },
             &cancel,
             preview,
-        )
-    } else {
-        image_capture::acquire(request, &cancel, preview)
+        );
     }
+    #[cfg(windows)]
+    return wia::acquire(request, cancel, preview);
+    #[cfg(target_os = "linux")]
+    return sane::acquire(request, &cancel, preview);
+    #[cfg(target_os = "macos")]
+    return image_capture::acquire(request, &cancel, preview);
     #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     {
         let _ = (request, cancel, preview);
         Err(ScannerError::Unsupported)
+    }
+}
+
+#[cfg(all(test, any(windows, target_os = "macos")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn discovery_keeps_usable_devices_and_distinguishes_backend_ids() {
+        let devices = || {
+            vec![Scanner {
+                id: "1".into(),
+                label: "Flatbed".into(),
+            }]
+        };
+        let all = merge_devices(Ok(devices()), Ok(devices())).unwrap();
+        assert_eq!(all[0].id, "1");
+        assert_eq!(all[1].id, "sane+1");
+        assert_eq!(all[1].label, "Flatbed · SANE");
+        let primary = merge_devices(Ok(devices()), Err(ScannerError::Busy)).unwrap();
+        assert_eq!(primary[0].id, "1");
+        let optional = merge_devices(Err(ScannerError::Busy), Ok(devices())).unwrap();
+        assert_eq!(optional[0].id, "sane+1");
+        assert!(merge_devices(Err(ScannerError::Busy), Ok(Vec::new())).is_err());
+        assert!(merge_devices(Ok(Vec::new()), Err(ScannerError::Busy)).is_err());
     }
 }

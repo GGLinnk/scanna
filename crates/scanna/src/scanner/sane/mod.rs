@@ -3,6 +3,10 @@ mod options;
 pub(super) use options::maintenance;
 mod raster;
 mod session;
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub(super) use windows::installed;
 mod source;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,7 +25,7 @@ use self::{
     session::{Session, text},
 };
 
-#[cfg(target_os = "macos")]
+#[cfg(any(windows, target_os = "macos"))]
 pub(super) const PREFIX: &str = "sane+";
 
 #[cfg(target_os = "macos")]
