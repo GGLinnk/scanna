@@ -1,6 +1,6 @@
 mod defaults;
 use defaults::READER_GUIDANCE;
-use scanna::DocumentError;
+use scanna::{DocumentError, ScannerError};
 use std::error::Error;
 
 #[derive(Clone, Default)]
@@ -37,6 +37,43 @@ impl Status {
             details: vec![describe_error(error)],
             ..Self::default()
         }
+    }
+
+    pub(in crate::desktop) fn scan_failure(
+        error: &ScannerError,
+        retained: usize,
+        feeder_duplex: Option<bool>,
+    ) -> Self {
+        let summary = match error {
+            ScannerError::Interrupted => "Scan interrupted.".to_owned(),
+            ScannerError::IncompleteDuplex => "Missing a side of a sheet.".to_owned(),
+            ScannerError::Overrun => "Scanner exceeded the page limit.".to_owned(),
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+            ScannerError::Raster => "Incomplete or unsupported scan data.".to_owned(),
+            _ => error.to_string(),
+        };
+        let text = if retained == 0 {
+            summary
+        } else {
+            format!("Kept {}. {summary}", Self::quantity(retained, "page"))
+        };
+        let mut status = Self::failure(text, error);
+        status.guidance = match error {
+            ScannerError::FeederEmpty => "Load the feeder and start a new scan.",
+            ScannerError::Busy => "Wait for the other scan to finish and try again.",
+            ScannerError::Area => "Choose a smaller scan area or reduce the resolution.",
+            ScannerError::PageLimit => "Use an even page limit for two-sided scans.",
+            ScannerError::FileSource => "Choose a readable image in Scan > Use image as scanner.",
+            ScannerError::IncompleteDuplex => defaults::DUPLEX_GUIDANCE,
+            ScannerError::SourceMissing => "Refresh the scanner list and choose a source.",
+            ScannerError::Overrun => "Check the page order and the device page limit.",
+            _ => match feeder_duplex {
+                Some(true) => defaults::DUPLEX_GUIDANCE,
+                Some(false) => defaults::FEEDER_GUIDANCE,
+                None => "Check the scan settings and the source before scanning again.",
+            },
+        };
+        status
     }
 
     pub(super) fn export_failure(summary: &str, error: &DocumentError, open_pages: usize) -> Self {
