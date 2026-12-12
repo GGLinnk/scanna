@@ -61,13 +61,13 @@ A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.14 local runner passed 281 workspace tests on Windows and 268 on Ubuntu under WSL.
+The 0.2.15 local runner passed 291 workspace tests on Windows and 278 on Ubuntu under WSL.
 The console configuration passed 57 checks on each host.
 The Windows console also passed all 47 command tests in an unoptimized build.
 The debug build previously exhausted the Windows stack on startup.
 The parser now handles scanning, conversion, reading and model analysis in separate argument types.
 The Windows run also passed the SANE library check.
-The Linux runner exercises both SANE and CUPS with and without desktop support.
+The Linux runner passed three SANE checks and one CUPS check in each build.
 Windows and X11 each measured 48 identical window centers and reopened six five-page PDFs across the two window sizes.
 Each host also reopened two pairs of encrypted group PDFs.
 With X11 at 150 percent scale, each axis of all 48 comparisons differed by at most half a physical pixel.
@@ -266,14 +266,14 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 
 | Reference | Scanna behavior | Verification or gap |
 | --- | --- | --- |
-| [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) and CLI runs cover ordering, polling and cancellation with synthetic data. |
+| [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) cover order and polling. [Interruption checks](#interrupted-scan-feedback) verify the last received regions. |
 | [ScanPro editing](https://github.com/mica-alex/ScanPro#scanpro) | Insert, rescan, rotate, group, rearrange, remove, undo and redo | [Workspace tests](../apps/scanna/src/desktop/workspace/tests.rs) and the desktop scenario exercise edits and retained pages. |
 | [ScanPro output](https://github.com/mica-alex/ScanPro#scanpro) | Direct and automatic filing, filename preview, formatted dates, group limits and extra formats | [Workflow tests](../crates/scanna/tests/workflow.rs) check traversal, collisions, grouping, date extraction and preview accuracy. [Command tests](../apps/scanna/tests/commands.rs) verify refusal to overwrite before acquisition. |
 | [ScanPro PDF](https://github.com/mica-alex/ScanPro#scanpro) | Searchable PDF and original JPEG reuse for eligible unedited pages | [JPEG tests](../crates/scanna/tests/jpeg.rs) verify byte identity and cropped image replacement. |
 | [ScanPro integrations](https://github.com/mica-alex/ScanPro#scanpro) | Bundled recognition, Windows OCR, Apple Vision and deterministic document naming | Automatic fallback passed on unpackaged Windows. Native Apple Vision read the sample on macOS. Packaged Windows recognition still needs verification. The macOS SANE path needs hardware validation. |
 | [ScanPro post-save action](https://github.com/mica-alex/ScanPro#scanpro) | Optional trusted program after each committed file | [Workflow tests](../crates/scanna/tests/workflow.rs) check successful execution, the single filename argument and recovery after a failed program. |
 | [ScanPro naming](https://github.com/mica-alex/ScanPro#scanpro) | Per-group text, rendered image or both through a loopback service | [Protocol tests](../crates/scanna/tests/models.rs) cover Ollama and LM Studio listing and loading, compatible chat, filtering, redirect rejection and filename isolation. A local Ollama model produced the same name for all three input modes. The compatible route passed against the local Ollama server. LM Studio still needs a live check. |
-| [Open Scanline sources](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | WIA on Windows, Image Capture on macOS and SANE on all three systems | [Backend tests](../crates/scanna/src/scanner/mod.rs) check distinct device IDs and discovery after one driver fails. Linux exercised image transfer. Windows exercised SANE initialization and enumeration. |
+| [Open Scanline sources](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | WIA on Windows, Image Capture on macOS and SANE on all three systems | [Backend tests](../crates/scanna/src/scanner/mod.rs) check distinct device IDs and discovery after one driver fails. Linux exercised [one-pass and three-pass color](#sane-color-transfers). Windows exercised SANE initialization and enumeration. |
 | [Open Scanline file sources](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#scan-area) | Reopen a local image or a TIFF for each acquisition | [Source tests](../crates/scanna/tests/sample.rs) cover TIFF preview, multiple pages and paths containing reserved characters. |
 | [Open Scanline portable packaging](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#portable-package) | Native ZIP containing one or both builds, the manual and notices | [Command tests](../apps/scanna/tests/commands.rs) check the MIT text, binary length, SHA-256 digest and refusal to replace existing output. |
 | [Open Scanline host integration](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#desktop-and-host-modes) | Versioned JSON status and single-job acquisition for a local host | [Command tests](../apps/scanna/tests/commands.rs) cover isolated settings, invalid input, capture, quiet mode and collisions. A TWAIN-capable host remains external. |
@@ -352,6 +352,40 @@ Separate Windows and Ubuntu tests each wrote 344 pages in 4,330,062,861 bytes an
 The file used synthetic noise and was removed when the test finished.
 On Linux, five pages from the virtual SANE feeder produced one TIFF and two contact sheets with a two-by-two grid.
 
+## SANE color transfers
+
+The [SANE image format](https://sane-project.gitlab.io/standard/environment.html#image-transmission) packs eight one-bit samples of one channel into each byte.
+A group of eight RGB pixels uses three bytes.
+The [decoder](../crates/scanna/src/scanner/sane/raster.rs) uses the same byte and bit offsets for live previews and finished pages.
+Only one-bit grayscale reverses the polarity.
+Tests cover the first pixel past a byte boundary, unused bits in a partial group and a padded row.
+
+The [header checks](../crates/scanna/src/scanner/sane/raster/transmission.rs) compare the declared width and row length before reading any image data.
+A three-pass scan accepts channels in any order and allows an initially unknown height.
+A repeated channel, extra plane, inconsistent size or truncated row rejects the page.
+An empty tray can finish a batch only between pages.
+
+The [Linux driver test](../apps/scanna/tests/sane.rs) compares one-pass color with separate green, blue and red planes from the same virtual scanner.
+The initial 0.2.14 PNG differed from the [SANE test pattern](https://gitlab.com/sane-project/backends/-/blob/1.2.1/backend/test-picture.c#L336) at 21,364 of 30,772 pixels.
+Its three-pass counterpart matched every pixel.
+An independent check decoded each corrected file with ImageMagick and calculated the expected color from the pixel coordinates.
+The single pass and all six channel orders matched the 157 by 196 pattern.
+Both extracted Linux executables also scanned four pages into a multipage TIFF.
+All 676,984 pixels matched across the 22 PNG and TIFF views.
+These checks use the virtual test backend.
+
+## Interrupted scan feedback
+
+The [workspace tests](../apps/scanna/src/desktop/workspace/tests.rs) interrupt the second batch after changing the pending profile.
+The two completed sheets retain all four regions and their original group.
+The status reports two pages from the interrupted batch.
+A cancellation also counts the split pages.
+The feeder stays stopped and the retained pages remain unsaved.
+
+Following [Fluent message guidance](https://fluent2.microsoft.design/components/web/react/core/messagebar/usage), the status summarizes the result and **Details** explains how to check the last sheet.
+The [layout tests](../apps/scanna/src/desktop/layout/chrome/tests.rs) measure the recovery instructions before the technical cause in both themes at 100, 125, 150 and 200 percent.
+They check the standard window and its minimum width with single-sided and duplex advice.
+
 ## SANE recovery
 
 An unrestricted virtual feeder run on Ubuntu stopped after page one with libsane 1.2.1.
@@ -371,6 +405,26 @@ A diagnostic run checked 300 three-page batches in sequence and another 800 with
 A final run of the original 300-batch check also completed.
 Poppler confirmed all 4,200 pages across the 1,400 successful batches.
 These passes cannot rule out another intermittent stop.
+
+The 0.2.15 desktop executable stopped on batch 275 in a separate three-page run.
+It reported the interruption and one recovered page.
+A direct client of Ubuntu's libsane 1.2.1 completed 4,000 three-page transfers.
+In four independent streams of `scanimage` jobs, 4,064 jobs finished and two stalled when starting page two.
+Both stalled processes were waiting on a futex without any Scanna process handling their scans.
+The symptom can occur outside Scanna.
+The exact cancellation or locking sequence remains unknown.
+
+The extracted Scanna program subsequently completed 800 three-page batches across four clients.
+The original 300-batch run also completed with the same ten-second inactivity limit.
+Poppler confirmed 3,300 pages across those two checks.
+Neither run proves that the underlying driver issue is resolved.
+
+Both extracted Linux executables were also tested with the private SANE process suspended after one completed sheet.
+The test exercised a two-second inactivity timeout and an explicit interrupt separately.
+Each run preserved the original file and recovered the two regions in a separate password-protected PDF.
+Poppler rejected access without the password and measured the page widths as 56.64 and 169.92 points.
+The timeout returned status 1 and the interrupt returned 130.
+No transfer directory remained.
 
 Scanna isolates each SANE transfer and accepts only complete page files from its private directory.
 The [packet tests](../crates/scanna/src/scanner/sane/worker/packets.rs) check 16-bit samples, resolution, interrupted writes and invalid preview dimensions.
