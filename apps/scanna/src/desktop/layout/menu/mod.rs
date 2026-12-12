@@ -323,9 +323,10 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                             let response = ui
                                 .add_enabled_ui(enabled, |ui| {
                                     let area_label;
+                                    let keep_backs = command == RotateBacks && w.duplex_back() == scanna::DuplexBack::Rotate180;
                                     let title = if command == Timer && w.scanner.timer_paused() {
                                         "Resume timer"
-                                    } else if command == RotateBacks && w.duplex_back() == scanna::DuplexBack::Rotate180 {
+                                    } else if keep_backs {
                                         "Keep original backs"
                                     } else if command == Rescan && w.scanner.options.regions.len() > 1 {
                                         area_label = format!("Rescan area {}", w.scanner.region + 1);
@@ -362,8 +363,17 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                         response.on_hover_text("Turn every second marked page in document order. The first marked page is a front.")
                                             .on_disabled_hover_text("Select at least two pages in front and back order.")
                                     } else if command == RotateBacks {
-                                        response.on_hover_text(super::BACK_SIDE_HINT)
-                                            .on_disabled_hover_text("Choose a duplex feeder before starting the scan or series.")
+                                        let hint = if keep_backs {
+                                            "Keep the scanner's orientation for future backs. Pages already scanned stay as they are."
+                                        } else {
+                                            super::BACK_SIDE_HINT
+                                        };
+                                        let unavailable = if w.series().is_some() || w.scanner_busy() {
+                                            "Wait for the scan or series to finish before changing the back orientation."
+                                        } else {
+                                            "Choose a duplex feeder to change the back orientation."
+                                        };
+                                        response.on_hover_text(hint).on_disabled_hover_text(unavailable)
                                     } else if command == Rescan {
                                         response.on_hover_text("Replace the current page with one scan. Keep its group.")
                                             .on_disabled_hover_text("Select a page and a flatbed or one-sided feeder outside a series.")
