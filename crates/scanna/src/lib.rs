@@ -20,6 +20,13 @@ pub use inference::{
     ImageInput, ImageModel, InferenceError, Layout, ModelWorker, Normalization, TensorSummary,
     WorkerError,
 };
+/// Native Windows distribution with package identity.
+#[cfg(windows)]
+pub mod package;
+#[cfg(windows)]
+mod windows_runtime;
+#[cfg(windows)]
+pub use package::{PackageError, windows_package};
 /// Native print queues and job submission.
 pub mod printer;
 /// Device discovery, capabilities and cancellable transfers.
@@ -36,7 +43,7 @@ pub use document::{
     ExportSettings, Film, GroupName, GroupTarget, GroupTargetChanged, ImportBatch, Levels,
     LocalOcr, OcrPack, OcrProvider, Page, PageMove, PageNumber, PageSelection, PageSelectionError,
     PageTurn, PaperFormat, Recognition, Reduction, Resize, ScanTarget, ScanTargetError, SheetSide,
-    TextEditError, TextLayer, TextReview, TextRevision, Tone, Word,
+    SystemOcr, TextEditError, TextLayer, TextReview, TextRevision, Tone, Word,
 };
 pub use printer::{
     Orientation, PrintPage, PrintPreview, PrintQueue, PrintRequest, Printer, PrinterError,
