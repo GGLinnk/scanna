@@ -91,7 +91,14 @@ fn ollama_lists_running_vision_models_loads_and_respects_text_only() {
     assert_eq!(response.filename(), "2026-03-19 Léa Letter");
     let requests = job.join().unwrap();
     assert!(requests[3]["messages"].is_null());
-    let user = &requests[4]["messages"][1];
+    let chat = &requests[4];
+    assert_eq!(chat["think"], false);
+    assert_eq!(chat["options"]["temperature"], 0);
+    assert_eq!(chat["format"]["additionalProperties"], false);
+    for field in ["title", "sender", "type", "date"] {
+        assert_eq!(chat["format"]["properties"][field]["type"], "string");
+    }
+    let user = &chat["messages"][1];
     assert!(user["content"].as_str().unwrap().contains("A sample"));
     assert!(user["images"].is_null());
 }

@@ -4,6 +4,20 @@ use base64::prelude::*;
 use image::{DynamicImage, codecs::jpeg::JpegEncoder};
 use serde_json::{Value, json};
 
+fn filing_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "title": {"type": "string"},
+            "sender": {"type": "string"},
+            "type": {"type": "string"},
+            "date": {"type": "string"}
+        },
+        "required": ["title", "sender", "type", "date"],
+        "additionalProperties": false
+    })
+}
+
 /// Optional local inference settings saved with a scan profile.
 #[derive(Default, Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -59,11 +73,20 @@ impl NamingModel {
         let prompt = format!("Document text\n{text}");
         let result = if self.server.service == ModelService::Ollama {
             let mut user = json!({"role":"user","content":prompt});
-            if let Some(image) = image { user["images"] = json!([image]); }
-            let reply = self.server.request("api/chat", Some(json!({
-                "model":self.model, "stream":false, "format":"json",
-                "messages":[{"role":"system","content":defaults::INSTRUCTIONS},user]
-            })))?;
+            if let Some(image) = image {
+                user["images"] = json!([image]);
+            }
+            let reply = self.server.request(
+                "api/chat",
+                Some(json!({
+                    "model": self.model,
+                    "stream": false,
+                    "think": false,
+                    "options": {"temperature": 0},
+                    "format": filing_schema(),
+                    "messages": [{"role":"system","content":defaults::INSTRUCTIONS}, user]
+                })),
+            )?;
             reply["message"]["content"].as_str().map(str::to_owned)
         } else {
             let content = match image {
