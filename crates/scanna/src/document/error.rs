@@ -4,8 +4,13 @@ use std::io;
 #[derive(Debug, thiserror::Error)]
 pub enum DocumentError {
     /// Password protection requires a PDF and a nonempty password within the PDF limit.
-    #[error("Choose PDF output and a password of 1 to 127 UTF-8 bytes")]
+    #[error("Choose PDF output and a password of 1 to 127 UTF-8 bytes after normalization")]
     InvalidPassword,
+    /// A protected job would also write unprotected files.
+    #[error(
+        "Choose only PDF output and disable extra copies and contact sheets for protected batches"
+    )]
+    UnprotectedCopies,
     /// The operating system could not supply a random PDF key.
     #[error("Could not generate an encryption key")]
     Random(#[from] getrandom::Error),

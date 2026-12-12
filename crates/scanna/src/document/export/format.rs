@@ -37,6 +37,9 @@ pub enum ExportFormat {
 }
 
 impl ExportFormat {
+    /// Maximum raw UTF-8 input size accepted for one PDF opening password.
+    pub const PASSWORD_INPUT_LIMIT: usize = super::defaults::MAX_PASSWORD_INPUT;
+
     /// Formats available to the desktop and command line.
     pub const ALL: [Self; 10] = [
         Self::Pdf,
@@ -123,11 +126,9 @@ impl ExportFormat {
         self.write_with(pages, destination, &ExportSettings::default(), false, None)
     }
 
-    /// Returns whether a PDF password fits the supported encoding and length.
+    /// Checks the password before and after the PDF 2.0 SASLprep normalization step.
     pub fn valid_password(password: &str) -> bool {
-        !password.trim().is_empty()
-            && password.len() <= protected::MAX_PASSWORD_BYTES
-            && !password.chars().any(char::is_control)
+        protected::valid(password)
     }
 
     /// Writes a PDF with an opening password and an optional searchable text layer.

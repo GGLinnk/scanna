@@ -9,7 +9,19 @@ use zeroize::Zeroizing;
 const FILTER: &[u8] = b"StdCF";
 const FILE_KEY_LEN: usize = 32;
 const IDENTIFIER_LEN: usize = 16;
-pub(super) const MAX_PASSWORD_BYTES: usize = 127;
+use super::defaults::{MAX_PASSWORD_BYTES, MAX_PASSWORD_INPUT};
+
+pub(super) fn valid(password: &str) -> bool {
+    if password.len() > MAX_PASSWORD_INPUT || password.chars().any(char::is_control) {
+        return false;
+    }
+    // Reject empty mapped passwords and avoid the encoder's silent truncation.
+    let Ok(value) = stringprep::saslprep(password) else {
+        return false;
+    };
+    let prepared = Zeroizing::new(value.into_owned());
+    !prepared.trim().is_empty() && prepared.len() <= MAX_PASSWORD_BYTES
+}
 
 /// Encrypts the generated document before any bytes reach the output file.
 pub(super) fn write(
