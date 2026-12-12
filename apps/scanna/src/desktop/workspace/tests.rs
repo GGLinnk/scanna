@@ -8,6 +8,7 @@ use image::{DynamicImage, GenericImageView, Rgb, RgbImage};
 use super::Workspace;
 
 mod placement;
+mod series;
 
 fn scan_result(width: u32, height: u32) -> Acquisition {
     let pixels = RgbImage::from_fn(width, height, |x, y| Rgb([x as u8, y as u8, 0]));
