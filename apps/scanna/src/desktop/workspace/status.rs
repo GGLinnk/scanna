@@ -39,12 +39,49 @@ impl Status {
         }
     }
 
+    pub(in crate::desktop) fn series_progress(
+        series: &scanna::ScanSeries,
+        limit: Option<std::num::NonZeroU32>,
+    ) -> String {
+        let scans = series.captures();
+        let singular = limit.map_or(scans == 1, |total| total.get() == 1);
+        let unit = match (series.batches().is_some(), singular) {
+            (true, true) => "batch",
+            (true, false) => "batches",
+            (false, true) => "scan",
+            (false, false) => "scans",
+        };
+        let progress = match limit {
+            Some(total) => format!("{scans} of {total}"),
+            None => scans.to_string(),
+        };
+        let pages = Self::quantity(series.completed(), "page");
+        format!("{progress} {unit}  ·  {pages} kept")
+    }
+
+    pub(super) fn scan_summary(summary: &str, retained: usize, series: Option<usize>) -> String {
+        let pages = Self::quantity(retained, "page");
+        match series {
+            Some(total) if total > retained && retained > 0 => {
+                format!("Kept {pages} from this scan · {total} in series. {summary}")
+            }
+            Some(total) if total > 0 => format!(
+                "Kept {} in series. {summary}",
+                Self::quantity(total, "page")
+            ),
+            _ if retained > 0 => format!("Kept {pages}. {summary}"),
+            _ => summary.to_owned(),
+        }
+    }
+
     pub(in crate::desktop) fn scan_failure(
         error: &ScannerError,
         retained: usize,
         feeder_duplex: Option<bool>,
+        series: Option<usize>,
     ) -> Self {
         let summary = match error {
+            ScannerError::Area => "Scan area unavailable.".to_owned(),
             ScannerError::Interrupted => "Scan interrupted.".to_owned(),
             ScannerError::IncompleteDuplex => "Missing a side of a sheet.".to_owned(),
             ScannerError::Overrun => "Scanner exceeded the page limit.".to_owned(),
@@ -52,11 +89,7 @@ impl Status {
             ScannerError::Raster => "Incomplete or unsupported scan data.".to_owned(),
             _ => error.to_string(),
         };
-        let text = if retained == 0 {
-            summary
-        } else {
-            format!("Kept {}. {summary}", Self::quantity(retained, "page"))
-        };
+        let text = Self::scan_summary(&summary, retained, series);
         let mut status = Self::failure(text, error);
         status.guidance = match error {
             ScannerError::FeederEmpty => "Load the feeder and start a new scan.",

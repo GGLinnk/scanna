@@ -104,10 +104,10 @@ impl Workspace {
 
     pub(in crate::desktop) fn finish_series(&mut self) {
         if self.scanner.cancel.is_none()
-            && let Some(count) = self.scanner.end_series()
+            && let Some(series) = self.scanner.series.take()
         {
-            let noun = if count == 1 { "page" } else { "pages" };
-            self.status = Status::success(format!("Series finished. Scanned {count} {noun}."));
+            let summary = Status::series_progress(&series, None);
+            self.status = Status::success(format!("Series finished. {summary}."));
         }
     }
 
@@ -249,13 +249,17 @@ impl Workspace {
                 return;
             }
             Err(error) => {
-                if cancel_requested || self.scanner.feeder_batches().is_some() {
-                    let _ = self.scanner.end_series();
+                let kept = self.scanner.series_pages();
+                if cancel_requested
+                    || self.scanner.feeder_batches().is_some()
+                    || matches!(error, ScannerError::Area | ScannerError::SourceMissing)
+                {
+                    self.scanner.end_series();
                 }
                 if placement.is_some() {
                     self.show_scanner_preview(false);
                 }
-                self.status = Status::scan_failure(&error, 0, feeder_duplex);
+                self.status = Status::scan_failure(&error, 0, feeder_duplex, kept);
                 return;
             }
         };
@@ -275,6 +279,7 @@ impl Workspace {
             return;
         }
         let mut retained = 0;
+        let mut framing_failed = false;
         let mut failed = !report.batch.failures.is_empty();
         if preview {
             let dpi = request
@@ -306,7 +311,10 @@ impl Workspace {
                 .map_or_else(|| self.scanner.profile(), |pending| pending.profile.clone());
             match profile.frame_batch(&report.batch.pages) {
                 Ok(pages) => report.batch.pages = pages,
-                Err(error) => report.batch.failures.push(("Scan framing".into(), error)),
+                Err(error) => {
+                    framing_failed = true;
+                    report.batch.failures.push(("Scan framing".into(), error));
+                }
             }
             retained = report.batch.pages.len();
             failed = !report.batch.failures.is_empty();
@@ -317,20 +325,26 @@ impl Workspace {
                 self.add_scans(report.batch, complete, ctx);
             }
         }
-        // The last received sheet still needs the series regions and group.
-        let stop_feeder =
-            self.scanner.feeder_batches().is_some() && (report.issue.is_some() || failed);
-        let ended = if report.canceled || stop_feeder {
+        // Keep the frozen regions and group until the last completed sheet is in the document.
+        let ended = if report.canceled || report.issue.is_some() || failed {
             self.scanner.end_series()
         } else {
             None
         };
         if let Some(error) = &report.issue {
-            let mut status = Status::scan_failure(error, retained, feeder_duplex);
+            let mut status = Status::scan_failure(error, retained, feeder_duplex, ended);
             if failed {
                 status.details.append(&mut self.status.details);
             }
             self.status = status;
+        } else if failed && !preview {
+            let summary = if framing_failed {
+                self.status.guidance = "Check the crop areas before saving the original scans.";
+                "Could not apply the crop areas."
+            } else {
+                "Could not read the next page."
+            };
+            self.status.text = Status::scan_summary(summary, retained, ended);
         } else if report.canceled && !failed {
             self.status = if let Some(kept) = ended {
                 Status::message(format!(

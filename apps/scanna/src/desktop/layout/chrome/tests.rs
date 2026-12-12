@@ -60,11 +60,13 @@ fn scan_recovery_instructions_fit_both_window_sizes() {
             "front and back",
         ),
     ] {
-        let report = Status::scan_failure(&issue, 2, sides);
-        assert!(report.guidance.contains(hint));
-        assert!(report.text.contains("Kept 2 pages"));
-        assert!(!report.success);
-        check_report(&report);
+        for total in [None, Some(127)] {
+            let report = Status::scan_failure(&issue, 2, sides, total);
+            assert!(report.guidance.contains(hint));
+            assert!(report.text.contains("Kept 2 pages"));
+            assert!(!report.success);
+            check_report(&report);
+        }
     }
 }
 
