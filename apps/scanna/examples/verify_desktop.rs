@@ -678,6 +678,60 @@ impl Scenario {
                     pages.is_empty(),
                     "Selection could not be removed with tools open"
                 );
+                self.workspace = Workspace::sample(ctx);
+                None
+            }
+            83 => {
+                ensure!(
+                    self.workspace
+                        .configure_flatbed_series(4, std::num::NonZeroU32::new(3)),
+                    "Timed flatbed controls unavailable"
+                );
+                Some((command | Modifiers::SHIFT, Key::N))
+            }
+            84 => {
+                ensure!(pages.len() == 1, "Timed series did not start");
+                Some((command | Modifiers::SHIFT, Key::L))
+            }
+            85 => {
+                ensure!(
+                    self.workspace
+                        .series()
+                        .is_some_and(scanna::ScanSeries::paused),
+                    "The accelerator did not pause the timer"
+                );
+                self.capture(ctx, "series-paused", root);
+                None
+            }
+            86 => Some((Modifiers::NONE, Key::Enter)),
+            87 => {
+                ensure!(
+                    self.workspace
+                        .series()
+                        .is_some_and(|s| s.paused() && s.captures() == 2),
+                    "Manual advance must keep the timer paused"
+                );
+                Some((Modifiers::ALT, Key::S))
+            }
+            88 => {
+                self.capture(ctx, "series-menu", root);
+                None
+            }
+            89 => Some((Modifiers::NONE, Key::T)),
+            90 => {
+                ensure!(
+                    self.workspace.series().is_some_and(|s| !s.paused()),
+                    "The menu mnemonic did not resume the timer"
+                );
+                self.capture(ctx, "series-running", root);
+                None
+            }
+            91 => {
+                if self.workspace.series().is_some() {
+                    return Ok(false);
+                }
+                ensure!(pages.len() == 3, "The timed series missed its stop count");
+                println!("Completed three scans with a pause, a manual step and a timed resume");
                 for (name, capture) in self.captures.drain(..) {
                     capture
                         .recv_timeout(Duration::from_secs(3))
