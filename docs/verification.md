@@ -35,6 +35,7 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/native-compact --compact` | Exercise the minimum size of 880 by 580 in light mode. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --tiff-groups target/tiff` | Limit the isolated desktop run to grouped TIFF export and reopening. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --airscan target/airscan` | Check duplex acquisition, page turns and undo on four simulated faces on a private display. |
+| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --scan-area target/area` | Check the physical area window and a two-page series on a private display. |
 | `cargo run --release --locked -p scanna-app --example verify_local` | Check formatting, lints, documentation, offscreen interactions and console mode. |
 | `cargo run --release --locked -p scanna-app --example verify_local -- --isolated-desktop` | Include both native sizes on a private display. |
 | `cargo run --release --locked -p scanna-app --example verify_local -- --target aarch64-apple-darwin` | Add a Clippy pass for an installed cross target. |
@@ -128,6 +129,65 @@ The script opens the two text export destinations with `Alt+F` followed by `B` o
 It verifies [correction, restoration and undo](#applying-and-restoring-corrections) before the final crop undo.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
+
+## Local verification for 0.2.37
+
+Windows ran on a private desktop with standard input disconnected.
+Ubuntu under WSL ran without X11, Wayland or the inherited Wayland socket during the grouped checks.
+Neither runner requested native windows.
+Formatting, Clippy and the public and private documentation checks passed.
+The macOS ARM64 check covered cross-target Clippy only.
+
+| Configuration | Windows x64 | Ubuntu x64 under WSL |
+| --- | ---: | ---: |
+| Workspace with all features | 572 | 557 |
+| Console | 122 | 122 |
+| Driver checks | 1 | 8 |
+| Total | 695 | 687 |
+
+### Physical scan area
+
+The [sample scanner](../crates/scanna/tests/sample.rs) read a landscape A6 rectangle starting 12.7 mm from the left and 6.35 mm from the top.
+The preview at 96 DPI returned 559 × 397 pixels at (48, 24).
+The scan at 300 DPI returned 1748 × 1240 pixels at (150, 75).
+The sample rejected the taller portrait sheet before acquisition.
+Physical devices still need separate checks of their limits and rounding.
+
+The [command checks](../apps/scanna/tests/commands/scan_area.rs) kept the same scan area across a group change.
+Every pixel in the two TIFF pages matched the corresponding rectangle of the full scan.
+The host returned the same 271 × 125 PNG as the console at 96 DPI.
+An override left the saved profile intact.
+Invalid bounds preserved the existing PDF.
+
+The [offscreen editor checks](../apps/scanna/src/desktop/layout/peripherals/scan/area/tests.rs) covered typing, clicking, applying, cancelling and changing the source during an edit.
+Editing only the width in pixels preserved the exact 105 mm height.
+Tests checked row alignment in both themes at heights of 370 and 430 points at 100%, 125%, 150% and 200%.
+
+The [native scenario](../apps/scanna/examples/verify_desktop/scan_area.rs) used a private Xvfb display under WSL.
+It opened **Scan area** with `Alt+S` followed by `E`.
+An early capture showed focus one row below the selection after a single arrow move.
+After correcting the extra move, the focused row and the selected sheet both showed A6.
+The editor disabled **Apply** until `Alt+L` switched to landscape.
+Reopening with `Ctrl+Shift+C` and cancelling a change kept both pages of a manual series at 874 × 620 pixels and 150 DPI.
+
+| Rendered frame | Light at 100% | Dark at 150% |
+| --- | ---: | ---: |
+| Main window in physical pixels | 880 × 580 | 1830 × 1170 |
+| Area window in physical pixels | 500 × 430 | 750 × 645 |
+| Largest center difference across two openings | 0 px | 0.5 px |
+| Selected sheet contrast | 12.42:1 | 7.99:1 |
+| Field value contrast | 14.96:1 | 10.74:1 |
+| Pixel dimensions contrast | 8.51:1 | 9.59:1 |
+| Invalid area text contrast | 6.91:1 | 8.51:1 |
+
+### Packaged scan output
+
+Both portable archives passed ZIP integrity, SHA-256, license and notice checks.
+The console and desktop programs in each archive ran with `--headless`.
+Each scanned two sample duplex faces with `--dpi 150 --scan-area 12.7,0,a6-landscape --ocr`.
+MuPDF on Windows and Poppler on Ubuntu found two images of 874 × 620 pixels on pages measuring 419.52 × 297.60 points.
+Text extraction returned `42871` on both pages in each file.
+The host command with `--dpi 96 --scan-area 7,9,271,125px` produced a 271 × 125 PNG in all four cases.
 
 ## Local verification for 0.2.36
 
@@ -862,7 +922,7 @@ Each program also produced two separately named duplex batches and left the sett
 ### Turning duplex backs
 
 The [GNOME checkbox guidelines](https://developer.gnome.org/hig/patterns/controls/checkboxes.html) and [Windows checkbox guidance](https://learn.microsoft.com/en-us/windows/apps/design/controls/checkbox) informed the independent **Turn backs** option.
-Changing it leaves **Limit area** unchanged.
+Changing it leaves the physical scan area unchanged.
 The [interaction test](../apps/scanna/src/desktop/layout/menu/interaction.rs) clicks the checkbox and both Scan menu actions at 150 percent scale.
 Switching to a one-sided feeder clears the option.
 The [Page menu tests](../apps/scanna/src/desktop/layout/menu/tests.rs) mark pages 2, 4 and 5 and check the two areas of page 4 through undo and redo.
@@ -1037,6 +1097,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [ScanPro post-save action](https://github.com/mica-alex/ScanPro#scanpro) | Optional trusted program after each committed file | [Workflow tests](../crates/scanna/tests/workflow.rs) check successful execution, the single filename argument and recovery after a failed program. |
 | [ScanPro naming](https://github.com/mica-alex/ScanPro#scanpro) | Per-group text, rendered image or both through a loopback service | [Protocol tests](../crates/scanna/tests/models.rs) cover Ollama and LM Studio listing and loading, compatible chat, filtering, redirect rejection and filename isolation. A local Ollama model produced the same name for all three input modes. The compatible route passed against the local Ollama server. LM Studio still needs a live check. |
 | [Open Scanline sources](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | WIA on Windows, Image Capture on macOS and SANE on all three systems | [Backend tests](../crates/scanna/src/scanner/mod.rs) check distinct device IDs and discovery after one driver fails. Linux exercised [one-pass and three-pass color](#sane-color-transfers). Windows exercised SANE initialization and enumeration. |
+| [Open Scanline scan area](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#scan-area) | Choose a sheet, orientation or rectangle in millimeters or pixels before scanning | [Physical scan area](#physical-scan-area) covers bounds, profiles and series. Scanna accepts a complete rectangle. A width or height override alone with a device maximum on the other axis remains open. |
 | [Open Scanline file sources](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#scan-area) | Reopen a local image or a TIFF for each acquisition | [Source tests](../crates/scanna/tests/sample.rs) cover TIFF preview, multiple pages and paths containing reserved characters. [Interruption tests](#interrupted-scans-and-retained-pages) verify partial recovery and early termination. |
 | [Open Scanline portable packaging](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#portable-package) | Native ZIP containing one or both builds, the manual and notices | [Command tests](../apps/scanna/tests/commands.rs) check the MIT text, binary length, SHA-256 digest and refusal to replace existing output. |
 | [Open Scanline host integration](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#desktop-and-host-modes) | Versioned JSON status and single-job acquisition for a local host | [Command tests](../apps/scanna/tests/commands.rs) cover isolated settings, invalid input, capture, quiet mode and collisions. A TWAIN-capable host remains external. |
