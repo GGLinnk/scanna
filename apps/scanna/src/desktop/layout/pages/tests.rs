@@ -1,0 +1,200 @@
+use super::*;
+use egui::{Context, Event, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
+use scanna::Page;
+
+fn document(ctx: &Context) -> Workspace {
+    let mut workspace = Workspace::empty();
+    let pages = ["North", "South", "East", "West", "Center"]
+        .map(|name| Page::from_image(image::DynamicImage::new_rgb8(48, 36), name.into()).unwrap());
+    workspace.document.append(pages.into());
+    workspace.document.assign_group(&[0, 2], "Receipts");
+    workspace.select_group("Receipts", ctx);
+    workspace
+}
+
+fn pointer(pos: Pos2, pressed: bool) -> Event {
+    Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+fn drag(workspace: &mut Workspace, ctx: &Context, scale: f32, from: f32, to: f32) {
+    let mut frame = |events: Vec<Event>| {
+        let mut input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1180., 132.))),
+            events,
+            ..Default::default()
+        };
+        input
+            .viewports
+            .get_mut(&egui::ViewportId::ROOT)
+            .unwrap()
+            .native_pixels_per_point = Some(scale);
+        let mut stride = 0.;
+        let result = ctx.run_ui(input, |ui| {
+            stride = TILE_WIDTH + ui.spacing().item_spacing.x;
+            draw(workspace, ui, true);
+        });
+        let caption = result
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) if text.galley.text().starts_with("1   ") => {
+                    Some(text.visual_bounding_rect().center().y)
+                }
+                _ => None,
+            });
+        result.drop_without_applying_deltas();
+        (stride, caption)
+    };
+    frame(vec![]);
+    let (stride, y) = frame(vec![]);
+    let point = |offset: f32| pos2(offset * stride, y.unwrap());
+    let start = point(from);
+    let target = point(to);
+    frame(vec![Event::PointerMoved(start), pointer(start, true)]);
+    frame(vec![Event::PointerMoved(target)]);
+    frame(vec![pointer(target, false)]);
+    assert!(workspace.edits.dragged.is_none());
+}
+
+fn names(workspace: &Workspace) -> Vec<&str> {
+    workspace.document.pages().iter().map(Page::name).collect()
+}
+
+#[test]
+fn dropping_a_marked_page_moves_the_group_before_or_after_the_target() {
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            let ctx = Context::default();
+            ctx.set_theme(appearance);
+            theme::configure(&ctx);
+            let mut workspace = document(&ctx);
+            drag(&mut workspace, &ctx, scale, 2.5, 3.2);
+            assert_eq!(
+                names(&workspace),
+                ["South", "North", "East", "West", "Center"]
+            );
+            assert_eq!(workspace.document.selection(), Some(1));
+            assert_eq!(workspace.edits.marked, [1, 2].into());
+            workspace.undo(&ctx);
+            assert_eq!(
+                names(&workspace),
+                ["North", "South", "East", "West", "Center"]
+            );
+            assert_eq!(workspace.edits.marked, [0, 2].into());
+            drag(&mut workspace, &ctx, scale, 0.5, 3.8);
+            assert_eq!(
+                names(&workspace),
+                ["South", "West", "North", "East", "Center"]
+            );
+            assert_eq!(workspace.document.selection(), Some(2));
+            assert_eq!(workspace.edits.marked, [2, 3].into());
+            assert!(
+                workspace
+                    .output_selection()
+                    .all(|page| page.group() == Some("Receipts"))
+            );
+            assert_eq!(workspace.edits.history.len(), 1);
+            assert!(workspace.edits.future.is_empty());
+        }
+    }
+}
+
+#[test]
+fn invalid_drops_are_inert_and_dragging_an_unmarked_page_moves_only_that_page() {
+    let ctx = Context::default();
+    let mut workspace = document(&ctx);
+    drag(&mut workspace, &ctx, 1., 0.5, 2.8);
+    drag(&mut workspace, &ctx, 1., 2.5, 5.5);
+    assert!(workspace.edits.history.is_empty());
+    assert_eq!(workspace.edits.marked, [0, 2].into());
+    drag(&mut workspace, &ctx, 1., 4.5, 0.2);
+    assert_eq!(
+        names(&workspace),
+        ["Center", "North", "South", "East", "West"]
+    );
+    assert_eq!(workspace.document.selection(), Some(0));
+    assert!(workspace.edits.marked.is_empty());
+    workspace.undo(&ctx);
+    assert_eq!(workspace.edits.marked, [0, 2].into());
+    assert_eq!(workspace.document.selection(), Some(0));
+    assert_eq!(
+        names(&workspace),
+        ["North", "South", "East", "West", "Center"]
+    );
+}
+
+#[test]
+fn dragging_at_the_edge_reveals_offscreen_destinations_and_escape_cancels() {
+    let ctx = Context::default();
+    theme::configure(&ctx);
+    for cancel in [false, true] {
+        let mut workspace = document(&ctx);
+        let pages = ["Six", "Seven", "Eight", "Nine", "Ten"].map(|name| {
+            Page::from_image(image::DynamicImage::new_luma8(8, 8), name.into()).unwrap()
+        });
+        workspace.document.append(pages.into());
+        workspace.select_group("Receipts", &ctx);
+        let mut frame = |events: Vec<Event>| {
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1080., 130.))),
+                events,
+                ..Default::default()
+            };
+            let output = ctx.run_ui(input, |ui| draw(&mut workspace, ui, true));
+            let captions = output
+                .shapes
+                .iter()
+                .filter_map(|clipped| match &clipped.shape {
+                    egui::Shape::Text(text) if text.galley.text().contains("   ") => Some((
+                        text.galley.text().to_owned(),
+                        text.visual_bounding_rect().center(),
+                    )),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            output.drop_without_applying_deltas();
+            captions
+        };
+        frame(vec![]);
+        let initial = frame(vec![]);
+        let start = initial
+            .iter()
+            .find(|(t, _)| t.starts_with("1   "))
+            .unwrap()
+            .1;
+        assert!(initial.iter().all(|(t, _)| !t.starts_with("10   ")));
+        let edge = pos2(1072., start.y);
+        frame(vec![Event::PointerMoved(start), pointer(start, true)]);
+        frame(vec![Event::PointerMoved(edge)]);
+        for _ in 0..112 {
+            frame(vec![]);
+        }
+        let visible = frame(vec![]);
+        assert!(
+            visible.iter().any(|(t, _)| t.starts_with("10   ")),
+            "{visible:?}"
+        );
+        if cancel {
+            frame(vec![Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }]);
+        }
+        frame(vec![pointer(edge, false)]);
+        if cancel {
+            assert_eq!(workspace.edits.marked, [0, 2].into());
+            assert!(workspace.edits.history.is_empty());
+        } else {
+            assert_eq!(&names(&workspace)[7..], ["Ten", "North", "East"]);
+            assert_eq!(workspace.edits.marked, [8, 9].into());
+        }
+    }
+}

@@ -47,6 +47,48 @@ fn send(w: &mut Workspace, ctx: &egui::Context, modifiers: Modifiers, key: Optio
 }
 
 #[test]
+fn moving_a_selection_retains_groups_focus_and_the_undo_boundary() {
+    let ctx = egui::Context::default();
+    let mut w = Workspace::empty();
+    for _ in 0..5 {
+        w.receive_test_scan(&ctx);
+    }
+    w.document.assign_group(&[0, 2, 3], "Invoices");
+    w.select_group("Invoices", &ctx);
+    let initial = w.document.clone();
+    let history = w.edits.history.len();
+    let verify = |w: &Workspace, expected: &[usize], focused: usize| {
+        assert_eq!(w.document.selection(), Some(focused));
+        assert_eq!(w.edits.marked, expected.iter().copied().collect());
+        let invoices = initial.collect_pages(Some("Invoices"));
+        assert_eq!(w.output_pages().len(), invoices.len());
+        for (page, original) in w.output_selection().zip(invoices) {
+            assert!(page.same_view(&original));
+        }
+    };
+    verify(&w, &[0, 2, 3], 0);
+    assert!(Earlier.enabled(&w));
+    assert!(!Previous.enabled(&w));
+    send(&mut w, &ctx, Modifiers::COMMAND, Some(Key::ArrowLeft));
+    verify(&w, &[0, 1, 2], 0);
+    assert!(!Earlier.enabled(&w));
+    send(&mut w, &ctx, Modifiers::COMMAND, Some(Key::ArrowLeft));
+    assert_eq!(w.edits.history.len(), history + 1);
+    send(&mut w, &ctx, Modifiers::COMMAND, Some(Key::Z));
+    verify(&w, &[0, 2, 3], 0);
+    w.redo(&ctx);
+    verify(&w, &[0, 1, 2], 0);
+    send(&mut w, &ctx, Modifiers::ALT, Some(Key::P));
+    send(&mut w, &ctx, Modifiers::NONE, Some(Key::M));
+    verify(&w, &[1, 2, 3], 1);
+    send(&mut w, &ctx, Modifiers::COMMAND, Some(Key::ArrowRight));
+    verify(&w, &[2, 3, 4], 2);
+    assert!(!Later.enabled(&w));
+    assert!(Next.enabled(&w));
+    assert_eq!(w.edits.history.len(), history + 3);
+}
+
+#[test]
 fn access_keys_and_accelerators_are_unique_within_their_scope() {
     let mut keys = std::collections::HashSet::new();
     let mut shortcuts = Vec::new();
