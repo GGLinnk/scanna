@@ -42,24 +42,27 @@ The protected destination uses the last center of the password window after a de
 The ordinary and encrypted save windows remain open together, and both files reopen with five pages each.
 The script assigns two pages to a group with Enter and adds three ungrouped pages.
 It reopens the password window, selects group splitting with `Alt+G`, opens a separate folder window and verifies two encrypted PDFs containing two and three pages.
+It chooses the same folder in the output settings and uses `Alt+F` followed by `S` to file all five pages directly.
+It checks the new PDF and the two earlier groups before closing the session.
+The [print range test](../apps/scanna/src/desktop/workspace/peripherals/print_scope.rs) clears the marks after choosing **Selection** and checks that no pages would be sent.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
 
 ## Native evidence
 
-The 0.2.6 local runner passed 166 workspace tests on Windows and 150 on Ubuntu under WSL.
-The console configuration passed 33 checks on Windows and 32 on Ubuntu.
+The 0.2.7 local runner passed 179 workspace tests on Windows and 163 on Ubuntu under WSL.
+The console configuration passed 34 checks on Windows and 33 on Ubuntu.
 The Windows run also passed the SANE library check.
 The Linux run included separate successful SANE and CUPS checks.
-Windows and X11 each measured 42 identical window centers and reopened four five-page PDFs across the two window sizes.
+Windows and X11 each measured 42 identical window centers and reopened six five-page PDFs across the two window sizes.
 Each host also reopened two pairs of encrypted group PDFs.
 With X11 at 150 percent scale, each axis of all 42 comparisons differed by at most half a physical pixel.
 The scaled workspace frames measured 1830 by 1170 and 1320 by 870 pixels.
-A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 44 application frames and reopened the same eight documents.
+A separate run on a private headless Weston compositor exercised both Wayland layouts, captured 54 application frames and reopened the same ten documents.
 The Wayland backend provided no window positions for the 42 comparisons.
 The compositor controls placement on that backend.
 The local macOS ARM64 check was a cross-target Clippy pass.
-The Windows and Linux ZIP archives were extracted and checked against both executables and the MIT license.
+The Windows and Linux ZIP archives were extracted and checked against both executables, the manual, the MIT license and the Inter license.
 Separate SHA-256 calculations matched both executable entries in each archive's build record.
 The extracted console builds produced two searchable pages from one sample duplex sheet.
 
@@ -70,6 +73,25 @@ The extracted console builds produced two searchable pages from one sample duple
 | macOS ARM64 | [Historical native run](https://github.com/GGLinnk/scanna/actions/runs/48922918443/job/150466249384) with 32 matching centers, two five-page exports and Apple Vision text recognition | Physical Image Capture devices, driver capabilities and CUPS output |
 | AirScan | [Loopback test](../crates/scanna/tests/airscan.rs) for a duplex job and endpoint checks | Network discovery, TLS and cancellation on real devices |
 
+## Desktop readability
+
+The [GNOME typography guidelines](https://developer.gnome.org/hig/guidelines/typography.html) inform the type hierarchy.
+Scanna uses [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1) with regular, medium and semibold weights.
+The default sizes are 15 logical points for controls, 14 for captions and 18 for headings.
+The [Fluent divider](https://fluent2.microsoft.design/components/web/react/core/divider/usage) and [menu guidance](https://fluent2.microsoft.design/components/web/react/core/menu/usage) inform the grouping of related actions.
+Spacing separates the scanner settings and menu groups.
+Short vertical dividers separate adjacent toolbar groups.
+An underline identifies the active tab.
+
+The [palette tests](../apps/scanna/src/desktop/theme.rs) compare enabled text against four backgrounds in both themes and check the primary action separately.
+They use the WCAG thresholds for [normal text](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) of 4.5 to 1 and [control outlines](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) of 3 to 1.
+These checks cover specific color combinations and do not establish accessibility conformance.
+The [layout tests](../apps/scanna/src/desktop/layout/tests.rs) compare the vertical centers of text boxes in six control rows at 100, 125, 150 and 200 percent scale in both themes.
+The tolerance is one logical point.
+The tests also check compact labels and activate the profile window through the rendered control.
+A long document name must stay between the final menu and the window controls with the modified indicator visible.
+The [profile recovery tests](../apps/scanna/src/desktop/workspace/profiles/removal/tests.rs) undo a deletion after a failed write and preserve a newer profile from a second writer.
+
 ## Functional comparison
 
 These references describe the public feature sets used for assessment.
@@ -79,7 +101,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | --- | --- | --- |
 | [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) and CLI runs cover ordering, polling and cancellation with synthetic data. |
 | [ScanPro editing](https://github.com/mica-alex/ScanPro#scanpro) | Insert, rescan, rotate, group, rearrange, remove, undo and redo | [Workspace tests](../apps/scanna/src/desktop/workspace/tests.rs) and the desktop scenario exercise edits and retained pages. |
-| [ScanPro output](https://github.com/mica-alex/ScanPro#scanpro) | Profiles, folder templates, suggested names, group limits and extra formats | [Workflow tests](../crates/scanna/tests/workflow.rs) cover traversal, collisions, grouping and numeric date extraction. |
+| [ScanPro output](https://github.com/mica-alex/ScanPro#scanpro) | Direct and automatic filing, filename preview, formatted dates, group limits and extra formats | [Workflow tests](../crates/scanna/tests/workflow.rs) check traversal, collisions, grouping, date extraction and preview accuracy. [Command tests](../apps/scanna/tests/commands.rs) verify refusal to overwrite before acquisition. |
 | [ScanPro PDF](https://github.com/mica-alex/ScanPro#scanpro) | Searchable PDF and original JPEG reuse for eligible unedited pages | [JPEG tests](../crates/scanna/tests/jpeg.rs) verify byte identity and cropped image replacement. |
 | [ScanPro integrations](https://github.com/mica-alex/ScanPro#scanpro) | Bundled recognition, Windows OCR, Apple Vision and deterministic document naming | Automatic fallback passed on unpackaged Windows. Native Apple Vision read the sample on macOS. Packaged Windows recognition still needs verification. The macOS SANE path needs hardware validation. |
 | [ScanPro post-save action](https://github.com/mica-alex/ScanPro#scanpro) | Optional trusted program after each committed file | [Workflow tests](../crates/scanna/tests/workflow.rs) check successful execution, the single filename argument and recovery after a failed program. |
