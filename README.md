@@ -157,14 +157,14 @@ Apply them to the selection or the whole document to change existing pages.
 | Action | Behavior |
 | --- | --- |
 | Scan series | Keep the flatbed settings and crop areas fixed until the series ends. |
-| Delay | Keep **Manual** at zero to advance with Enter or type a delay in seconds. |
+| Delay | Use **Manual** on the flatbed or set a delay in seconds. The feeder waits at least one second. |
 | Scans | Enter the number of flatbed scans or use zero for **Any** to finish manually. |
 | Pause | Freeze the remaining time before the next scan or feeder batch. |
 | Scan now | Advance once while paused and keep the timer paused. |
 | Resume | Continue the countdown with the remaining time. |
 | Repeat | Wait for paper between feeder batches. |
-| Sheets per batch | Choose a sheet count or set zero to scan the entire stack. |
-| Batches | Set a limit or use zero to continue until stopped. |
+| Sheets | Set the number of sheets per batch or enter zero for **All**. Both sides of a duplex sheet count as one sheet. |
+| Batches | Set a limit or enter zero for **Any** to keep going until you finish. |
 | Cancel scan | Stop acquisition and keep completed pages. |
 | Group selection | Assign a name to marked pages or the current page. |
 | Export by group | Save each group separately, retaining the relative order of its pages. |
@@ -252,6 +252,26 @@ With no marks, the command moves the current page.
 The focused page and group names follow the move.
 Undo restores the order, focus and selection together.
 
+### Group the next scans
+
+Set **Group** before the first scan to name the first set of pages.
+Between scans or feeder batches, select **Change…** beside **Next group**.
+You can also press `Ctrl+Shift+J` or choose **Scan > Change next group**.
+Opening the window pauses a running timer.
+
+Type a name or pick one from **Existing groups**.
+Clear the field to leave future pages ungrouped.
+Press Enter to apply the change or Escape to cancel.
+Both actions leave the timer paused.
+Choose **Scan now** to advance once or **Resume** to continue automatically.
+
+The group applies to every side and crop until you change it or finish the series.
+Existing pages and the saved profile keep their groups.
+Use **File > Export by group** to save the results separately.
+For automatic filing, select **Separate document for each group** in the profile.
+A flatbed series files its retained pages together when it ends.
+The feeder files each completed batch separately.
+
 ### Group pages
 
 Press `Ctrl+G` to name the marked pages or the current page.
@@ -298,6 +318,7 @@ The previous **Page** mnemonics for these tools still work.
 | `Ctrl+N` | Start a scan. |
 | `Ctrl+Shift+P` | Preview the flatbed. |
 | `Ctrl+Shift+N` | Start a series or repeat feeder batches. |
+| `Ctrl+Shift+J` | Change the next group with the timer paused, also available through `Alt+S` then `G`. |
 | `Ctrl+Shift+L` | Pause or resume the timer, also available through `Alt+S` then `T`. |
 | `Enter` | Advance the series once. |
 | `Ctrl+Enter` | Finish a series. |
@@ -397,6 +418,7 @@ Keep deployment variables scoped to the process that needs them, especially outp
 | `scanna scan --device file:/absolute/path/book.tif -o book.pdf` | Read all TIFF pages as a scan source. |
 | `scanna scan --device sample --scan-area 5,7,50,25 -o label.png` | Read a 50 by 25 mm area starting 5 mm from the left and 7 mm from the top. |
 | `scanna scan --profile Book --full-bed -o sheet.pdf` | Ignore the profile's acquisition rectangle for one job. |
+| `scanna scan --device sample --series 0 --folder out --split-by-group --name "{group}" --group Book` | Type `group Appendix` and press Enter, press Enter again to scan, then type `q` and press Enter to save both groups. |
 | `scanna scan --device sample --series 2 --interval 1 -o test.pdf` | Capture two test sheets automatically. |
 | `scanna scan --device sample -o scan.pdf --no-clobber` | Refuse an existing file before capture and check again when publishing. |
 | `scanna scan --device sample --source duplex --pages 2 -o pair.pdf` | Acquire both sides of one sheet. |
@@ -487,6 +509,8 @@ An empty feeder check consumes no batch.
 | Enter | Advance once and keep any pause in effect. |
 | `p` then Enter | Freeze the timer. |
 | `r` then Enter | Resume with the remaining time. |
+| `group NAME` then Enter | Set the group for future scans in a split folder export and pause the timer. |
+| `ungroup` then Enter | Clear the group for future scans in a split folder export and pause the timer. |
 | `q` then Enter | Finish early and save completed pages. |
 | Ctrl+C | Interrupt the job and return status 130 after recovery. |
 
@@ -548,8 +572,16 @@ Use `before:N` or `after:N` to gather all selected pages beside page N.
 A selected destination keeps the current order.
 An invalid list or a missing destination stops the command before output.
 
-Use `--group Receipts` to name every output page, including multiple regions from each scan.
-For different groups, supply one `--groups` name per output page, in order.
+Use `--group Receipts` to set the initial group, including multiple regions from each scan.
+For interactive changes, use `--folder` with `--split-by-group`, `SCANNA_SPLIT_BY_GROUP=true` or a profile that separates groups.
+On a timer, send `p` and Enter before you start typing a name.
+Scanna reads each command only after Enter.
+The command `group July, Paris` assigns one name including the comma and space.
+The name can contain Unicode characters.
+Changing or clearing the name leaves the next scan waiting for Enter or an explicit resume.
+
+Group changes during capture are unavailable with `-o`, `--print-to` or a fixed `--groups` list.
+For a fixed list, supply one `--groups` name per output page, in order.
 An early finish uses only the names for completed pages.
 A completed job still requires an exact match.
 
@@ -1162,6 +1194,11 @@ Parse a page list with `"1,3-5".parse::<scanna::PageSelection>()`.
 Use `PageSelection::indices` for zero-based positions or `PageSelection::retain` to filter a page vector in place.
 Both check the entire list before returning any positions or changing the vector.
 Build a compact page list from zero-based positions with `PageSelection::from_indices`.
+Use `ScanSeries::group` to inspect the group for the next acquisition.
+Pass `GroupName::new("Receipts")` or `None` to `ScanSeries::set_group` between captures.
+Process each new batch with the current `ScanSeries::profile`.
+The setter leaves the timer unchanged, so pause it before requesting input.
+Desktop hosts can use `Workspace::configure_feeder_series` with an advertised feeder ID, delay and optional batch count.
 Use `Document::group_counts` for group names and sizes in order of first appearance.
 Call `PageSelection::for_group` to select the positions of one named group.
 A missing name returns `None`.
