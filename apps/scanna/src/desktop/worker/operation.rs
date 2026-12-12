@@ -124,10 +124,11 @@ impl Operation {
                 name,
                 password,
             } => {
-                let exported = match password {
-                    Some(password) => profile.save_batch_protected(&pages, &name, &password),
-                    None => profile.save_batch(&pages, &name),
-                };
+                let exported = profile.save_batch_report(
+                    &pages,
+                    &name,
+                    password.as_ref().map(|secret| secret.as_str()),
+                );
                 Outcome::BatchExport(exported.map(|paths| {
                     let single_document =
                         paths.len() == 1 && saves_document(profile.format, &pages);

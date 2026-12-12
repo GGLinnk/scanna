@@ -1,4 +1,5 @@
 mod defaults;
+mod export;
 use defaults::READER_GUIDANCE;
 use scanna::{DocumentError, ScannerError};
 use std::error::Error;
@@ -7,6 +8,8 @@ use std::error::Error;
 pub(in crate::desktop) struct Status {
     pub(in crate::desktop) text: String,
     pub(in crate::desktop) details: Vec<String>,
+    pub(in crate::desktop) files: std::sync::Arc<[std::path::PathBuf]>,
+    pub(in crate::desktop) destination: Option<std::path::PathBuf>,
     pub(in crate::desktop) guidance: &'static str,
     pub(in crate::desktop) success: bool,
 }

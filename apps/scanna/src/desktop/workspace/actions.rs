@@ -160,38 +160,21 @@ impl Workspace {
                 }
             },
             Outcome::Network(result) => self.found_network(result),
-            Outcome::BatchExport(result) => match result {
-                Ok((paths, saved)) => {
-                    self.mark_exported(saved);
-                    if let [path] = paths.as_slice() {
-                        self.status = Status::success(format!("Saved {}", path.display()));
-                        return;
+            Outcome::BatchExport(result) => {
+                let report = match result {
+                    Ok((paths, saved)) => {
+                        self.mark_exported(saved);
+                        Status::saved(paths)
                     }
-                    self.status = Status::success(format!(
-                        "Saved {} in {}",
-                        Status::quantity(paths.len(), "file"),
-                        paths
-                            .first()
-                            .and_then(|p| p.parent())
-                            .unwrap_or(std::path::Path::new("."))
-                            .display()
-                    ))
-                }
-                Err(error) => {
-                    if self.scanner.feeder_batches().is_some() {
-                        self.scanner.end_series();
+                    Err(failure) => {
+                        if self.scanner.feeder_batches().is_some() {
+                            self.scanner.end_series();
+                        }
+                        Status::batch_failure(failure, self.document.pages().len())
                     }
-                    self.status = Status::export_failure(
-                        if matches!(error, scanna::DocumentError::AfterSave { .. }) {
-                            "File saved. The post-save program failed and the batch stopped."
-                        } else {
-                            "Batch export failed."
-                        },
-                        &error,
-                        self.document.pages().len(),
-                    );
-                }
-            },
+                };
+                self.record_export(report);
+            }
             Outcome::Imported(batch) => self.add_batch(batch, ctx),
             Outcome::Scanners(result) => self.found_scanners(result, ctx),
             Outcome::Sources(result) => self.found_sources(result),
@@ -200,10 +183,10 @@ impl Workspace {
             Outcome::Printed(result) => self.finished_print(result),
             Outcome::Exported(Ok((path, saved))) => {
                 self.mark_exported(saved);
-                self.status = Status::success(format!("Saved {}", path.display()));
+                self.record_export(Status::saved(vec![path]));
             }
             Outcome::Exported(Err(error)) => {
-                self.status = Status::export_failure(
+                let mut report = Status::export_failure(
                     if matches!(error, scanna::DocumentError::AfterSave { .. }) {
                         "File saved. The post-save program failed."
                     } else {
@@ -211,7 +194,11 @@ impl Workspace {
                     },
                     &error,
                     self.document.pages().len(),
-                )
+                );
+                if let scanna::DocumentError::AfterSave { file, .. } = error {
+                    report.files = vec![file].into();
+                }
+                self.record_export(report);
             }
             Outcome::Interrupted => {
                 self.reading_failed();
@@ -258,7 +245,7 @@ impl Workspace {
                     .into_iter()
                     .map(|(path, error)| format!("{}\n{}", path.display(), describe_error(&error)))
                     .collect(),
-                success: false,
+                ..Status::default()
             }
         };
     }

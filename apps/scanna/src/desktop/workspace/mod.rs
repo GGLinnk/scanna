@@ -55,6 +55,8 @@ pub struct Workspace {
     pub(super) area_draft: Option<layout::AreaDraft>,
     pub(super) last_folder: Option<PathBuf>,
     pub(super) operation_details: Option<Status>,
+    pub(super) selected_export: usize,
+    pub(super) last_export: Option<Status>,
     pub(super) close_dialog: bool,
     pub(super) scanner: ScanPanel,
     pub(super) printer: PrintPanel,
@@ -108,6 +110,16 @@ impl Workspace {
     /// Sets the initial directory for the next file window.
     pub fn set_file_directory(&mut self, directory: PathBuf) {
         self.last_folder = Some(directory);
+    }
+
+    /// Lists the paths committed by the most recent export that saved at least one file.
+    ///
+    /// The paths follow write order even if a later file or a post-save program failed.
+    /// The list is local to this workspace and survives edits to the open pages.
+    pub fn saved_files(&self) -> &[PathBuf] {
+        self.last_export
+            .as_ref()
+            .map_or(&[], |report| &report.files)
     }
 
     /// Returns the most recent JSON output or diagnostic from the page analysis window.
@@ -318,6 +330,8 @@ impl Workspace {
             area_draft: None,
             last_folder: None,
             operation_details: None,
+            selected_export: 0,
+            last_export: None,
             close_dialog: false,
             scanner: ScanPanel::default(),
             printer: PrintPanel::default(),

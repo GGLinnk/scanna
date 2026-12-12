@@ -220,7 +220,11 @@ fn failed_exports_keep_dirty_pages_and_explain_how_to_retry() {
     assert!(workspace.dirty && !workspace.status.success);
     workspace.receive_test_scan(&ctx);
     workspace.finish(
-        Outcome::BatchExport(Err(DocumentError::InvalidDestination)),
+        Outcome::BatchExport(Err(scanna::BatchFailure {
+            committed: Default::default(),
+            destination: None,
+            reason: DocumentError::InvalidDestination,
+        })),
         &ctx,
     );
     assert!(workspace.status.text.contains("2 pages still open"));
@@ -581,4 +585,32 @@ fn the_profile_worker_selects_only_verified_ocr_models() {
     load(&mut workspace, None);
     assert!(!workspace.status.success);
     assert_eq!(workspace.scanner.options.export.recognition, selected);
+}
+
+#[test]
+fn a_partial_export_keeps_the_close_guard_and_does_not_claim_one_common_folder() {
+    use crate::desktop::worker::Outcome;
+    let ctx = egui::Context::default();
+    let mut workspace = flatbed();
+    workspace.receive_test_scan(&ctx);
+    let paths = vec![std::path::PathBuf::from("East/1.pdf"), "West/1.pdf".into()];
+    let blocked = std::path::PathBuf::from("North/1.pdf");
+    workspace.finish(
+        Outcome::BatchExport(Err(scanna::BatchFailure {
+            committed: paths.clone().into(),
+            destination: Some(blocked.clone()),
+            reason: scanna::DocumentError::InvalidDestination,
+        })),
+        &ctx,
+    );
+    assert!(workspace.dirty && !workspace.status.success);
+    assert_eq!(workspace.saved_files(), paths);
+    assert_eq!(workspace.status.destination, Some(blocked));
+    assert!(workspace.status.text.contains("after saving 2 files"));
+    workspace.rotate(true, &ctx);
+    assert_eq!(workspace.saved_files(), paths);
+    workspace.finish(Outcome::BatchExport(Ok((paths.clone(), None))), &ctx);
+    assert!(workspace.dirty && workspace.status.success);
+    assert_eq!(workspace.status.text, "Saved 2 files.");
+    assert_eq!(workspace.saved_files(), paths);
 }
