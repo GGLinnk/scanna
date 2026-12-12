@@ -280,6 +280,14 @@ pub(crate) enum Command {
     Convert {
         #[arg(env = "SCANNA_CONVERT_IMAGES", hide_env_values = true, required = true)]
         images: Vec<PathBuf>,
+        /// Choose input pages before processing, for example 1,3-5.
+        #[arg(
+            long,
+            env = "SCANNA_SELECT_PAGES",
+            hide_env_values = true,
+            value_name = "LIST"
+        )]
+        select_pages: Option<scanna::PageSelection>,
         #[command(flatten)]
         options: Options,
     },

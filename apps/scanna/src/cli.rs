@@ -244,10 +244,18 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             println!("{}", serde_json::to_string(&result)?);
             Ok(())
         }
-        Some(Command::Convert { images, options }) => {
+        Some(Command::Convert {
+            images,
+            select_pages,
+            options,
+        }) => {
             let profile = options.profile(false, config)?;
             let password = options.password(&profile)?;
-            let pages = profile.process(import(images)?)?;
+            let mut pages = import(images)?;
+            if let Some(selection) = select_pages {
+                selection.retain(&mut pages)?;
+            }
+            let pages = profile.process(pages)?;
             options.save(
                 pages,
                 &profile,
