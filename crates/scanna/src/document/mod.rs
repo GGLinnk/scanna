@@ -24,7 +24,9 @@ pub use processing::{Cleanup, ColorProfile, Film, Levels, Reduction, Resize, Ton
 mod scan_target;
 pub use scan_target::{ScanTarget, ScanTargetError};
 mod selection;
-pub use selection::{PageMove, PageNumber, PageSelection, PageSelectionError, PageTurn};
+pub use selection::{
+    PageMove, PageNumber, PageRotation, PageSelection, PageSelectionError, PageTurn,
+};
 mod session;
 #[cfg(test)]
 mod tests;
@@ -32,7 +34,9 @@ mod tests;
 pub use batch::ImportBatch;
 pub use error::DocumentError;
 pub use export::{ExportFormat, ExportSettings, ExportTarget};
-pub use page::{AreaIndex, Page, SheetSide, TextEditError, TextReview, TextRevision};
+pub use page::{
+    AreaIndex, Page, PageOrientation, SheetSide, TextEditError, TextReview, TextRevision,
+};
 pub(crate) use paper::MILLIMETERS_PER_INCH;
 pub use paper::PaperFormat;
 pub(crate) use pixels::over_white;

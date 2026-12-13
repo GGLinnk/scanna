@@ -39,12 +39,7 @@ impl PageSelection {
         pages: &mut [Page],
         turn: PageTurn,
     ) -> Result<usize, PageSelectionError> {
-        let mut count = 0;
-        for index in self.indices(pages)? {
-            turn.apply(&mut pages[index]);
-            count += 1;
-        }
-        Ok(count)
+        self.apply_rotation(pages, super::PageRotation::Turn(turn))
     }
 }
 

@@ -1,4 +1,7 @@
-use super::{Page, PageMove, PageNumber, PageSelection, PageSelectionError, PageTurn};
+use super::{
+    Page, PageMove, PageNumber, PageOrientation, PageRotation, PageSelection, PageSelectionError,
+    PageTurn,
+};
 
 /// Ordered pages with an optional focused page.
 #[derive(Default, Clone)]
@@ -205,6 +208,36 @@ impl Document {
         turn: PageTurn,
     ) -> Result<usize, PageSelectionError> {
         selection.rotate_pages(&mut self.pages, turn)
+    }
+
+    /// Sets the physical orientation of selected pages and preserves the current focus.
+    ///
+    /// Only mismatched sources turn, including all their numbered areas.
+    /// The result counts changed sources.
+    ///
+    /// # Errors
+    ///
+    /// An empty document or a missing selected page leaves the document unchanged.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use scanna::{Document, Page, PageOrientation};
+    ///
+    /// let page = Page::from_image(image::DynamicImage::new_luma8(8, 6), "Original".into())?;
+    /// let mut document = Document::default();
+    /// document.append(vec![page; 2]);
+    /// let both = "1-2".parse()?;
+    /// assert_eq!(document.orient_pages(&both, PageOrientation::Portrait)?, 2);
+    /// assert_eq!(document.orient_pages(&both, PageOrientation::Portrait)?, 0);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn orient_pages(
+        &mut self,
+        selection: &PageSelection,
+        target: PageOrientation,
+    ) -> Result<usize, PageSelectionError> {
+        selection.apply_rotation(&mut self.pages, PageRotation::Orient(target))
     }
 
     /// Records a front-first pairing for the given pages without changing focus.

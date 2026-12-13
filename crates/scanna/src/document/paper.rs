@@ -160,7 +160,7 @@ impl PaperFormat {
     }
 }
 
-fn image_inches(pixels: [u32; 2], dpi: Option<[f32; 2]>) -> [f64; 2] {
+pub(super) fn image_inches(pixels: [u32; 2], dpi: Option<[f32; 2]>) -> [f64; 2] {
     let density = dpi.unwrap_or([DEFAULT_IMAGE_DPI; 2]);
     std::array::from_fn(|axis| f64::from(pixels[axis]) / f64::from(density[axis]))
 }

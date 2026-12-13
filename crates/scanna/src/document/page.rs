@@ -5,6 +5,8 @@ use correction::Correction;
 mod defaults;
 mod error;
 pub use error::TextEditError;
+mod page_orientation;
+pub use page_orientation::PageOrientation;
 mod review;
 pub use review::{TextReview, TextRevision};
 mod sheet_side;

@@ -1,10 +1,12 @@
 mod error;
 mod movement;
 mod page_number;
+mod page_rotation;
 mod page_turn;
 
 pub use movement::PageMove;
 pub use page_number::PageNumber;
+pub use page_rotation::PageRotation;
 pub use page_turn::PageTurn;
 
 use super::{Page, SheetSide};
