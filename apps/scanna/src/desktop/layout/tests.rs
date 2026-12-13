@@ -169,6 +169,63 @@ fn click_at(workspace: &mut Workspace, ctx: &egui::Context, target: Rect, scale:
 }
 
 #[test]
+fn the_orientation_choices_fit_between_the_heading_and_the_preview_tabs() {
+    for size in [MIN_WINDOW_SIZE, crate::desktop::WINDOW_SIZE] {
+        for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+            for scale in [1., 1.25, 1.5, 2.] {
+                let ctx = egui::Context::default();
+                ctx.set_theme(appearance);
+                theme::configure(&ctx);
+                let mut workspace = Workspace::empty();
+                let pages = [(60, 90), (90, 60)].map(|(width, height)| {
+                    Page::from_image(
+                        image::DynamicImage::new_luma8(width, height),
+                        "Receipt".into(),
+                    )
+                    .unwrap()
+                });
+                workspace.document.append(pages.into());
+                workspace.select(0, &ctx);
+                workspace.select_all();
+                let mut render = || {
+                    visible_labels(
+                        workspace_frame(&mut workspace, &ctx, vec![], scale, size),
+                        size,
+                    )
+                };
+                render();
+                let labels = render();
+                let row = [
+                    "Preview",
+                    "Portrait",
+                    "Landscape",
+                    "Mixed",
+                    "Scanner bed",
+                    "Page 1",
+                ];
+                let mut previous = labels[row[0]];
+                assert!((previous.center().y - labels["Capture"].center().y).abs() <= 1.);
+                for label in &row[1..] {
+                    let rect = labels.get(*label).unwrap_or_else(|| {
+                        panic!("Missing {label} at {size:?} and {scale}: {labels:?}")
+                    });
+                    assert!(
+                        rect.left() - previous.right() >= theme::ITEM_SPACE,
+                        "{label}: {previous:?} {rect:?}"
+                    );
+                    assert!(
+                        (rect.center().y - labels["Portrait"].center().y).abs() <= 1.,
+                        "{label}: {rect:?} {:?}",
+                        labels["Portrait"]
+                    );
+                    previous = *rect;
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn compact_workspace_keeps_the_selected_page_and_its_editing_tools_in_view() {
     let ctx = egui::Context::default();
     theme::configure(&ctx);

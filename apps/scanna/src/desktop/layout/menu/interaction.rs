@@ -194,3 +194,103 @@ fn the_half_turn_works_from_a_menu_a_mnemonic_and_an_accelerator() {
         assert_eq!(view.state().document.selection(), Some(1));
     }
 }
+
+#[test]
+fn the_preview_and_page_menu_share_one_orientation_edit_per_selection() {
+    use scanna::PageOrientation::{Landscape, Portrait};
+
+    let mut workspace = Workspace::empty();
+    let pages = [(48, 36), (36, 48), (30, 30), (48, 36)].map(|(width, height)| {
+        scanna::Page::from_image(image::DynamicImage::new_luma8(width, height), "Form".into())
+            .unwrap()
+    });
+    workspace.document.append(pages.into());
+    workspace.document.assign_group(&[0, 1, 2], "Forms");
+    let mut view = menu_harness(MIN_WINDOW_SIZE, 1.5, workspace);
+    let ctx = view.ctx.clone();
+    assert!(view.state_mut().select_group("Forms", &ctx));
+    view.run();
+    let original = view.state().document.clone();
+    let command = Modifiers::COMMAND | Modifiers::CTRL;
+    for (target, key, number) in [
+        (Portrait, Key::U, Key::Num1),
+        (Landscape, Key::D, Key::Num2),
+    ] {
+        for route in 0..3 {
+            view.get_by_label("Mixed");
+            assert!(Orient(target).enabled(view.state()));
+            match route {
+                0 => view.get_by_label(target.label()).click(),
+                1 => {
+                    view.key_press_modifiers(Modifiers::ALT, Key::P);
+                    view.run();
+                    view.key_press(key);
+                }
+                _ => view.key_press_modifiers(command | Modifiers::SHIFT, number),
+            }
+            view.run();
+            let status = format!("Turned 1 page to {}.", target.label().to_lowercase());
+            assert_eq!(view.state().status.text, status, "route {route}");
+            assert!(!Orient(target).enabled(view.state()));
+            view.get_by_label(target.label()).click();
+            view.run();
+            let state = view.state();
+            assert_eq!(state.edits.history.len(), 1);
+            assert_eq!(state.indices(), [0, 1, 2]);
+            assert_eq!(state.document.selection(), Some(0));
+            let pages = state.document.pages();
+            assert_eq!(pages[0].orientation(), Some(target));
+            assert_eq!(pages[1].orientation(), Some(target));
+            for index in [2, 3] {
+                assert!(pages[index].same_view(&original.pages()[index]));
+            }
+            view.key_press_modifiers(command, Key::Z);
+            view.run();
+            assert!(
+                view.state()
+                    .document
+                    .pages()
+                    .iter()
+                    .zip(original.pages())
+                    .all(|(p, q)| p.same_view(q))
+            );
+        }
+    }
+    view.get_by_label("Portrait").focus();
+    view.run();
+    view.key_press(Key::ArrowRight);
+    view.run();
+    assert!(view.get_by_label("Landscape").is_focused());
+    assert_eq!(
+        view.state().document.pages()[1].orientation(),
+        Some(Landscape)
+    );
+    view.key_press(Key::ArrowLeft);
+    view.run();
+    assert!(view.get_by_label("Portrait").is_focused());
+    assert_eq!(
+        view.state().document.pages()[0].orientation(),
+        Some(Portrait)
+    );
+    view.key_press_modifiers(command, Key::Z);
+    view.run();
+    assert_eq!(
+        view.state().document.pages()[0].orientation(),
+        Some(Landscape)
+    );
+    view.state_mut().select(2, &ctx);
+    view.run();
+    view.get_by_label("Square");
+    assert!(!Orient(Portrait).enabled(view.state()));
+    assert!(!Orient(Landscape).enabled(view.state()));
+    view.get_by_label("Scanner bed").focus();
+    view.run();
+    view.key_press_modifiers(command, Key::B);
+    view.run();
+    assert!(view.query_by_label("Square").is_none());
+    assert!(view.get_by_label("Scanner bed").is_focused());
+    view.key_press_modifiers(command, Key::L);
+    view.run();
+    view.get_by_label("Square");
+    assert!(view.get_by_label("Scanner bed").is_focused());
+}
