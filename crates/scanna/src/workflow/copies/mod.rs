@@ -3,7 +3,7 @@
 mod sequence;
 mod task;
 
-use crate::{DocumentError, ExportFormat, Page, PageTurn, ScanPreview, ScanProfile};
+use crate::{DocumentError, ExportFormat, Page, PageRotation, PageTurn, ScanPreview, ScanProfile};
 use sequence::Sequence;
 use std::{
     io,
@@ -23,7 +23,7 @@ pub struct PageCopies {
     directory: PathBuf,
     format: ExportFormat,
     sequence: Arc<Mutex<Sequence>>,
-    turn: Option<PageTurn>,
+    rotation: PageRotation,
 }
 
 impl PageCopies {
@@ -54,14 +54,20 @@ impl PageCopies {
             directory: directory.to_owned(),
             format,
             sequence: Arc::default(),
-            turn: None,
+            rotation: PageRotation::Keep,
         })
     }
 
     /// Applies a manual turn to each copy after automatic orientation and cropping.
     #[must_use]
-    pub fn with_turn(mut self, turn: Option<PageTurn>) -> Self {
-        self.turn = turn;
+    pub fn with_turn(self, turn: Option<PageTurn>) -> Self {
+        self.with_rotation(turn.map_or(PageRotation::Keep, PageRotation::Turn))
+    }
+
+    /// Chooses a relative turn or a physical orientation for each processed area.
+    #[must_use]
+    pub fn with_rotation(mut self, rotation: PageRotation) -> Self {
+        self.rotation = rotation;
         self
     }
 
@@ -118,9 +124,7 @@ impl PageCopies {
         profile: &ScanProfile,
         path: &Path,
     ) -> Result<PathBuf, DocumentError> {
-        if let Some(turn) = self.turn {
-            turn.apply(&mut page);
-        }
+        self.rotation.apply(&mut page);
         page.include_group_in_tiff(false);
         let mut settings = profile.export.clone();
         settings.after_save = None;
