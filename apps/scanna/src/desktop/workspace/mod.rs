@@ -3,7 +3,7 @@ mod editing;
 mod profiles;
 mod reading;
 use editing::Edits;
-pub(in crate::desktop) use editing::Placement;
+pub(in crate::desktop) use editing::{Placement, SelectionOrientation};
 use profiles::Preferences;
 pub(super) use profiles::{Languages, ProfileSection};
 pub(in crate::desktop) use reading::{Reading, ReadingState};

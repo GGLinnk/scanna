@@ -1,6 +1,8 @@
 mod blank_backs;
 pub(super) use blank_backs::frame_transfer;
 mod movement;
+mod orientation;
+pub(in crate::desktop) use orientation::SelectionOrientation;
 mod placement;
 mod revision;
 use placement::PendingScan;
