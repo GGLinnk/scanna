@@ -116,6 +116,15 @@ Keep **Scan now** and **Finish series** in the same positions for glass and feed
 
 Show **Next group** above the locked settings and align **Change…** with its label.
 
+## Page orientation
+
+Keep the [orientation choices](apps/scanna/src/desktop/layout/preview/orientation.rs) in the preview heading row.
+Use two [radio buttons](https://learn.microsoft.com/en-us/windows/apps/design/controls/radio-button) for mutually exclusive directions.
+Show **Mixed** when both directions occur in the selection and **Square** when no page has a direction.
+Hide the choices on the scanner bed.
+Keep the heading, choices and tabs on one center line.
+Use arrow keys within a group and keep Undo available when a choice has keyboard focus.
+
 ## Page strip
 
 Use [thumbnail tiles](apps/scanna/src/desktop/layout/pages.rs) of 184 by 46 points.
@@ -153,7 +162,8 @@ Keep routine toolbar actions quiet until hover or focus.
 | Dismissal | Return to the workspace with Escape. |
 | Command list | Reserve at least 368 points inside an 8 point frame inset. |
 | Row | Keep 36 point targets with 2 points between them, or 1 point below 720 points of window height. |
-| Tallest menu | Below 600 points high, keep all 14 **Scan** targets at full height with adjoining rows and 6 points on either side of the group boundary. |
+| Scan menu | Below 600 points high, keep all 14 targets at full height with adjoining rows and 6 points on either side of the group boundary. |
+| Page menu | Keep 14 full-height targets. Use 6 points around each group boundary below 650 points high. Below 620 points use adjoining rows and 3 points around each boundary. |
 | Shortcut | Reserve 40 points between the label and the right-aligned accelerator. |
 
 Place **Rotate 180°** with the two quarter-turn commands and show its [accelerator](https://learn.microsoft.com/en-us/windows/apps/develop/input/keyboard-accelerators) in the shortcut column.
