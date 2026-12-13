@@ -12,9 +12,9 @@ pub(crate) struct OnnxArgs {
     /// Send only this normalized left, top, right and bottom rectangle to the model.
     #[arg(long, env = "SCANNA_ONNX_REGION", hide_env_values = true, value_parser = super::region)]
     pub region: Option<[f32; 4]>,
-    /// Clockwise rotation of the crop before inference.
-    #[arg(long, env = "SCANNA_ONNX_ROTATE", hide_env_values = true, default_value_t = 0, value_parser = crate::cli::adjustments::rotation)]
-    pub rotate: u16,
+    /// Set portrait or landscape or turn each crop by 0, 90, 180 or 270 degrees clockwise.
+    #[arg(long, env = "SCANNA_ONNX_ROTATE", hide_env_values = true, default_value = "0", value_parser = crate::cli::adjustments::rotation)]
+    pub rotate: scanna::PageRotation,
     #[arg(env = "SCANNA_ONNX_MODEL", hide_env_values = true, long)]
     pub model: PathBuf,
     #[arg(env = "SCANNA_ONNX_LAYOUT", hide_env_values = true, long, default_value="auto",value_parser=["auto","nchw","nhwc"])]

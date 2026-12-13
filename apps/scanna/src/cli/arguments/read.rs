@@ -43,13 +43,13 @@ pub(crate) struct ReadArgs {
         value_name = "LIST"
     )]
     pub rotate_selected_backs: Option<scanna::PageSelection>,
-    /// Turn original input pages clockwise after back correction and before crops.
-    /// Repeat with disjoint lists and angles of 90, 180 or 270 degrees.
+    /// Set the direction of original pages after back correction and before crops.
+    /// Use disjoint lists with portrait, landscape, 90, 180 or 270.
     #[arg(
         long,
         env = "SCANNA_READ_PAGE_ROTATE",
         hide_env_values = true,
-        value_name = "LIST=DEGREES"
+        value_name = "LIST=TARGET"
     )]
     pub page_rotate: Vec<super::PageRotation>,
     /// Skip blank backs in this list. Pair unmarked stacks front first.
@@ -86,9 +86,9 @@ pub(crate) struct ReadArgs {
         value_name = "PAGE=LEFT,TOP,RIGHT,BOTTOM"
     )]
     pub page_region: Vec<super::PageRegion>,
-    /// Clockwise rotation of each crop before recognition.
-    #[arg(long, env = "SCANNA_READ_ROTATE", hide_env_values = true, default_value_t = 0, value_parser = crate::cli::adjustments::rotation)]
-    pub rotate: u16,
+    /// Set portrait or landscape or turn each crop by 0, 90, 180 or 270 degrees clockwise.
+    #[arg(long, env = "SCANNA_READ_ROTATE", hide_env_values = true, default_value = "0", value_parser = crate::cli::adjustments::rotation)]
+    pub rotate: scanna::PageRotation,
     /// Use this trusted ONNX detector with a matching recognition model.
     #[arg(
         env = "SCANNA_READ_DETECTION",

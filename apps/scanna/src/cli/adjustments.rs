@@ -47,17 +47,28 @@ pub(super) struct Adjustments {
     mirror: Option<bool>,
     #[arg(env = "SCANNA_FLIP", hide_env_values = true, long, num_args=0..=1, require_equals=true, default_missing_value="true")]
     flip: Option<bool>,
-    /// Clockwise rotation in degrees.
-    #[arg(env = "SCANNA_ROTATE", hide_env_values = true, long,default_value_t=0,value_parser=rotation)]
-    rotate: u16,
+    /// Set portrait or landscape, or turn each processed page by 0, 90, 180 or 270 degrees clockwise.
+    #[arg(env = "SCANNA_ROTATE", hide_env_values = true, long, default_value="0",value_parser=rotation)]
+    pub(super) rotate: scanna::PageRotation,
 }
 
-pub(super) fn rotation(value: &str) -> Result<u16, &'static str> {
-    value
-        .parse()
-        .ok()
-        .filter(|v| matches!(v, 0 | 90 | 180 | 270))
-        .ok_or("Expected 0, 90, 180 or 270")
+pub(super) fn rotation(value: &str) -> Result<scanna::PageRotation, &'static str> {
+    use scanna::{PageOrientation, PageRotation, PageTurn};
+    match value {
+        v if v.eq_ignore_ascii_case("portrait") => {
+            Ok(PageRotation::Orient(PageOrientation::Portrait))
+        }
+        v if v.eq_ignore_ascii_case("landscape") => {
+            Ok(PageRotation::Orient(PageOrientation::Landscape))
+        }
+        _ => match value.parse::<u16>() {
+            Ok(0) => Ok(PageRotation::Keep),
+            Ok(90) => Ok(PageRotation::Turn(PageTurn::Right)),
+            Ok(180) => Ok(PageRotation::Turn(PageTurn::Half)),
+            Ok(270) => Ok(PageRotation::Turn(PageTurn::Left)),
+            _ => Err("Expected portrait, landscape, 0, 90, 180 or 270"),
+        },
+    }
 }
 
 fn pixel_crop(s: &str) -> Result<[u32; 4], &'static str> {
@@ -77,15 +88,6 @@ fn pixel_crop(s: &str) -> Result<[u32; 4], &'static str> {
 }
 
 impl Adjustments {
-    pub(super) fn turn(&self) -> Option<scanna::PageTurn> {
-        match self.rotate {
-            90 => Some(scanna::PageTurn::Right),
-            180 => Some(scanna::PageTurn::Half),
-            270 => Some(scanna::PageTurn::Left),
-            _ => None,
-        }
-    }
-
     pub(super) fn configure(&self, process: &mut Cleanup) {
         if let Some(tone) = self.tone {
             process.tone = match tone {

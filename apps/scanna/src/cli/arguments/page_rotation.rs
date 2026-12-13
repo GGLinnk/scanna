@@ -1,31 +1,32 @@
 //! Resolve manual turns in the original input order before cropping and filtering.
 
 use anyhow::{Context, Result, ensure};
-use scanna::{Page, PageSelection, PageTurn};
+use scanna::{Page, PageSelection};
 
 #[derive(Clone, Debug)]
 pub(crate) struct PageRotation {
     selection: PageSelection,
-    turn: PageTurn,
+    rotation: scanna::PageRotation,
 }
 
 impl std::str::FromStr for PageRotation {
     type Err = &'static str;
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
-        let (pages, degrees) = value
+        let (pages, target) = value
             .split_once('=')
-            .ok_or("Use LIST=90, LIST=180 or LIST=270")?;
-        let turn = match degrees.trim() {
-            "90" => PageTurn::Right,
-            "180" => PageTurn::Half,
-            "270" => PageTurn::Left,
-            _ => return Err("Choose a clockwise turn of 90, 180 or 270 degrees"),
-        };
+            .ok_or("Use LIST=portrait, LIST=landscape or LIST=DEGREES")?;
+        let rotation = crate::cli::adjustments::rotation(target.trim())?;
+        if rotation == scanna::PageRotation::Keep {
+            return Err("Choose portrait, landscape or a turn of 90, 180 or 270 degrees");
+        }
         let selection = pages
             .parse()
             .map_err(|_| "Use input pages such as 1,3-5 before the equals sign")?;
-        Ok(Self { selection, turn })
+        Ok(Self {
+            selection,
+            rotation,
+        })
     }
 }
 
@@ -50,7 +51,7 @@ impl PageRotation {
             }
         }
         for item in rotations {
-            item.selection.rotate_pages(pages, item.turn)?;
+            item.selection.apply_rotation(pages, item.rotation)?;
         }
         Ok(())
     }
@@ -63,7 +64,10 @@ mod tests {
     #[test]
     fn one_turn_per_original_even_if_a_list_contains_duplicates() {
         let input = "4,2-3, 2 = 270".parse::<PageRotation>().unwrap();
-        assert_eq!(input.turn, PageTurn::Left);
+        assert_eq!(
+            input.rotation,
+            scanna::PageRotation::Turn(scanna::PageTurn::Left)
+        );
         assert_eq!(input.selection.to_string(), "2-4");
         for invalid in ["", "2", "0=180", "1=0", "1=45", "1=90=90", "3-1=270"] {
             assert!(invalid.parse::<PageRotation>().is_err(), "{invalid}");

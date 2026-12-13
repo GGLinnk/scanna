@@ -286,9 +286,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             };
             let mut views = profile.frame_batch(&pages)?;
             for page in &mut views {
-                for _ in 0..rotate / 90 {
-                    page.rotate(true);
-                }
+                rotate.apply(page);
             }
             let engine = match (detection, recognition) {
                 (Some(d), Some(r)) => scanna::LocalOcr::from_files(&d, &r)?,
@@ -354,9 +352,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             if let Some(bounds) = region {
                 page.set_areas(&[bounds], scanna::AreaIndex::default())?;
             }
-            for _ in 0..rotate / 90 {
-                page.rotate(true);
-            }
+            rotate.apply(page);
             let result = ImageModel::analyze_file(&model, page, &options, limit)?;
             println!("{}", serde_json::to_string(&result)?);
             Ok(())
@@ -472,7 +468,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                         directory,
                         page_format.unwrap_or(ExportFormat::Png),
                     )?
-                    .with_turn(options.adjustments.turn());
+                    .with_rotation(options.adjustments.rotate);
                     copies.check_directory().with_context(|| {
                         format!("Choose an existing page folder at {}", directory.display())
                     })?;
@@ -786,10 +782,8 @@ impl Options {
         if pages.is_empty() {
             bail!("No pages remain after processing");
         }
-        if let Some(turn) = self.adjustments.turn() {
-            for page in &mut pages {
-                turn.apply(page);
-            }
+        for page in &mut pages {
+            self.adjustments.rotate.apply(page);
         }
         if let Some(path) = corrections {
             review::apply(path, self.output.as_deref(), profile, &mut pages)?;
