@@ -44,6 +44,7 @@ pub(super) enum Command {
     Left,
     Right,
     HalfTurn,
+    Orient(scanna::PageOrientation),
     SelectedBacks,
     SelectBlankBacks,
     Book,
@@ -107,6 +108,8 @@ impl Command {
             Left => (shift, Key::R),
             Right => (command, Key::R),
             HalfTurn => (command, Key::Num2),
+            Orient(scanna::PageOrientation::Portrait) => (shift, Key::Num1),
+            Orient(scanna::PageOrientation::Landscape) => (shift, Key::Num2),
             SelectedBacks => (command, Key::U),
             SelectBlankBacks => (command, Key::K),
             Book => (shift, Key::B),
@@ -152,6 +155,7 @@ impl Command {
             Read => w.can_open_reading(),
             Export | Searchable | Text | ExportGroups | Protect | Print | Remove | Left | Right
             | HalfTurn | Analyze | Page | Group | SelectAll | SelectPages => has,
+            Orient(target) => has && w.selected_orientation().can_turn_to(target),
             SelectBlankBacks => w.has_back(),
             SelectedBacks => !w.edits.marked.is_empty() && w.has_back(),
             SelectGroup => w.document.pages().iter().any(|page| page.group().is_some()),
@@ -262,6 +266,7 @@ impl Command {
             }
             Left | Right => w.rotate(self == Right, ctx),
             HalfTurn => w.turn_pages(scanna::PageTurn::Half, ctx),
+            Orient(target) => w.orient_pages(target, ctx),
             SelectedBacks => w.rotate_selected_backs(ctx),
             SelectBlankBacks => w.select_blank_backs(ctx),
             Book => w.frame_book(),

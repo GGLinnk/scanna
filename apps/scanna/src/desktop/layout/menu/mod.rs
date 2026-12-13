@@ -168,7 +168,9 @@ pub(in crate::desktop) fn handle_menu(w: &mut Workspace, ctx: &egui::Context) ->
         }
     } else if !crate::desktop::layout::popup_open(ctx)
         && (!ctx.egui_wants_keyboard_input()
-            || mods.command && !matches!(key, Key::A | Key::Z | Key::ArrowLeft | Key::ArrowRight))
+            || mods.command
+                && (!matches!(key, Key::A | Key::Z | Key::ArrowLeft | Key::ArrowRight)
+                    || matches!(key, Key::A | Key::Z) && !ctx.text_edit_focused()))
     {
         command = MENUS
             .iter()
@@ -301,7 +303,10 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                         ui.set_width(menu_width(ui, items));
                         ui.spacing_mut().button_padding.x = MENU_TEXT_PADDING;
                         let height = ui.ctx().viewport_rect().height();
-                        let tight = height < defaults::SCAN_MENU_MIN_HEIGHT && items.iter().any(|entry| entry.2 == ScanArea);
+                        let compact_page = height < defaults::PAGE_MENU_MIN_HEIGHT
+                            && items.iter().any(|entry| entry.2 == HalfTurn);
+                        let tight = compact_page && height < defaults::PAGE_MENU_TIGHT_HEIGHT
+                            || height < defaults::SCAN_MENU_MIN_HEIGHT && items.iter().any(|entry| entry.2 == ScanArea);
                         ui.spacing_mut().item_spacing.y = if tight {
                             0.
                         } else if height < super::ROOMY_HEIGHT {
@@ -326,7 +331,9 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                     | Details
                                     | Appearance(egui::ThemePreference::System)
                             ) {
-                                if tight {
+                                if tight && compact_page {
+                                    theme::group_boundary(ui, defaults::PAGE_GROUP_PADDING);
+                                } else if tight || compact_page {
                                     theme::group_boundary(ui, theme::ITEM_SPACE);
                                 } else {
                                     theme::separate_groups(ui);
@@ -381,6 +388,9 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                     } else if command == HalfTurn {
                                         response.on_hover_text("Rotate every marked page, or the current page if none are marked.")
                                             .on_disabled_hover_text("Choose a page after the current operation finishes.")
+                                    } else if let Orient(target) = command {
+                                        let hint = format!("Turn only mismatched pages to {}. Squares stay unchanged.", target.label().to_lowercase());
+                                        response.on_hover_text(hint).on_disabled_hover_text("Select a page of the opposite orientation after the current operation finishes.")
                                     } else if command == SelectedBacks {
                                         response.on_hover_text("Turn marked backs. If no sides are recorded, pair marked pages front first.")
                                             .on_disabled_hover_text("Select a recorded back or a front and back pair.")

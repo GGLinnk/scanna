@@ -62,6 +62,16 @@ pub(super) const MENUS: [(&str, Key, &[Entry]); 6] = [
             ("Rotate left", Key::L, Left),
             ("Rotate right", Key::R, Right),
             ("Rotate 180°", Key::O, HalfTurn),
+            (
+                "Use portrait",
+                Key::U,
+                Orient(scanna::PageOrientation::Portrait),
+            ),
+            (
+                "Use landscape",
+                Key::D,
+                Orient(scanna::PageOrientation::Landscape),
+            ),
             ("Turn selected backs 180°", Key::K, SelectedBacks),
             ("Frame book spread", Key::B, Book),
             ("Next area", Key::N, NextArea),
@@ -120,6 +130,9 @@ pub(super) const MENU_INSET: i8 = 8;
 pub(super) const MENU_ROW_GAP: f32 = 2.;
 pub(super) const COMPACT_MENU_ROW_GAP: f32 = 1.;
 pub(super) const SCAN_MENU_MIN_HEIGHT: f32 = 600.;
+pub(super) const PAGE_MENU_TIGHT_HEIGHT: f32 = 620.;
+pub(super) const PAGE_MENU_MIN_HEIGHT: f32 = 650.;
+pub(super) const PAGE_GROUP_PADDING: f32 = 3.;
 pub(super) const MENU_TEXT_PADDING: f32 = 12.;
 pub(super) const MENU_ACCELERATOR_GAP: f32 = 40.;
 pub(super) const ICON_SIZE: f32 = 11.;
