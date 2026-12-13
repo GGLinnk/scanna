@@ -130,7 +130,14 @@ fn invalid_turns_never_replace_a_previous_document_or_emit_partial_text() {
         .save(root.join("page.png"))
         .unwrap();
     fs::write(root.join("keep.tiff"), b"original").unwrap();
-    for invalid in ["2-3=90", "1=270", "2=45"] {
+    for invalid in [
+        "2-3=90",
+        "1=270",
+        "2=45",
+        "1=portrait",
+        "3=landscape",
+        "2=tall",
+    ] {
         let options = [
             "page.png",
             "page.png",
@@ -148,5 +155,98 @@ fn invalid_turns_never_replace_a_previous_document_or_emit_partial_text() {
         assert_eq!(fs::read(root.join("keep.tiff")).unwrap(), b"original");
         let text = run(root, &[&["read"][..], &options].concat(), b"");
         assert!(!text.status.success() && text.stdout.is_empty());
+    }
+}
+
+#[test]
+fn targets_apply_to_each_input_or_each_finished_crop() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let landscape = image::GrayImage::from_fn(20, 12, |x, y| image::Luma([(x + y * 20) as u8]));
+    let portrait = image::imageops::rotate270(&landscape);
+    let square = image::imageops::crop_imm(&landscape, 3, 0, 12, 12).to_image();
+    for (name, image) in [
+        ("wide.png", &landscape),
+        ("tall.png", &portrait),
+        ("square.png", &square),
+    ] {
+        image.save(root.join(name)).unwrap();
+    }
+    success(
+        root,
+        &[
+            "convert",
+            "wide.png",
+            "tall.png",
+            "square.png",
+            "wide.png",
+            "--page-rotate",
+            "1-3=portrait",
+            "-o",
+            "inputs.tiff",
+        ],
+        b"",
+    );
+    let result = ImportBatch::from_paths(vec![root.join("inputs.tiff")]);
+    let expected = [
+        image::imageops::rotate90(&landscape),
+        portrait,
+        square,
+        landscape.clone(),
+    ];
+    assert_eq!(result.pages.len(), expected.len());
+    for (page, pixels) in result.pages.iter().zip(expected) {
+        assert_eq!(page.render().unwrap().to_luma8(), pixels);
+    }
+    success(
+        root,
+        &[
+            "convert",
+            "wide.png",
+            "--book-spread",
+            "--rotate",
+            "landscape",
+            "-o",
+            "areas.tiff",
+        ],
+        b"",
+    );
+    let areas = ImportBatch::from_paths(vec![root.join("areas.tiff")]);
+    assert_eq!(areas.pages.len(), 2);
+    for (i, page) in areas.pages.iter().enumerate() {
+        let crop = image::imageops::crop_imm(&landscape, 10 * i as u32, 0, 10, 12).to_image();
+        assert_eq!(
+            page.render().unwrap().to_luma8(),
+            image::imageops::rotate90(&crop)
+        );
+    }
+}
+
+#[test]
+fn a_target_orientation_applies_to_page_copies_and_the_document() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    success(
+        root,
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--book-spread",
+            "--rotate",
+            "landscape",
+            "--page-folder",
+            ".",
+            "-o",
+            "all.tiff",
+        ],
+        b"",
+    );
+    let result = ImportBatch::from_paths(vec![root.join("all.tiff")]);
+    assert_eq!(result.pages.len(), 2);
+    for (number, page) in (1..=2).zip(&result.pages) {
+        let copy = image::open(root.join(format!("Scan 0001/Page {number:04}.png"))).unwrap();
+        assert_eq!(page.dimensions(), [820, 660]);
+        assert_eq!(copy.to_rgb8(), page.render().unwrap().to_rgb8());
     }
 }
