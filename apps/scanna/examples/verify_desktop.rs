@@ -8,6 +8,8 @@ mod batch_report;
 #[cfg(target_os = "linux")]
 #[path = "verify_desktop/linux.rs"]
 mod linux;
+#[path = "verify_desktop/orientation.rs"]
+mod orientation;
 #[path = "verify_desktop/page_copies.rs"]
 mod page_copies;
 #[path = "verify_desktop/recognition.rs"]
@@ -163,6 +165,9 @@ struct Arguments {
     /// Save a TIFF at each manual pause and verify the next scan is independent.
     #[arg(long, conflicts_with_all = ["tiff_groups", "airscan", "scan_area", "ocr_languages", "batch_report", "save_conflict"])]
     page_copies: bool,
+    /// Orient a mixed series in both directions, undo each turn and save a portrait PDF.
+    #[arg(long, conflicts_with_all = ["tiff_groups", "airscan", "scan_area", "ocr_languages", "batch_report", "save_conflict", "page_copies"])]
+    page_orientation: bool,
     /// Use the smallest supported window.
     #[arg(long)]
     compact: bool,
@@ -208,6 +213,7 @@ struct Scenario {
     batch_report: bool,
     save_conflict: bool,
     page_copies: bool,
+    page_orientation: bool,
     airscan: bool,
     scan_area: bool,
     ocr_languages: bool,
@@ -936,6 +942,9 @@ impl Scenario {
         }
         if self.airscan && self.step >= 3 {
             return self.check_airscan(ctx, input, command);
+        }
+        if self.page_orientation && self.step >= 7 {
+            return self.check_orientation(ctx, input, command);
         }
         if self.save_conflict && self.step >= 7 {
             return self.check_save_conflict(ctx, input, command);
@@ -2642,6 +2651,7 @@ fn main() -> Result<()> {
                 batch_report: args.batch_report,
                 save_conflict: args.save_conflict,
                 page_copies: args.page_copies,
+                page_orientation: args.page_orientation,
                 airscan: args.airscan,
                 scan_area: args.scan_area,
                 ocr_languages: args.ocr_languages,
