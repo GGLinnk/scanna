@@ -41,6 +41,33 @@ pub(super) fn alt_shortcut(ui: &egui::Ui, key: egui::Key) -> bool {
         && ui.input_mut(|input| input.consume_key(egui::Modifiers::ALT, key))
 }
 
+// A radio group owns all four arrow keys. Tab still moves to the next control.
+fn radio_navigation(ui: &egui::Ui, controls: &[egui::Response]) -> Option<usize> {
+    use egui::{Key, Modifiers};
+
+    if !ui.is_enabled() || popup_open(ui.ctx()) {
+        return None;
+    }
+    let current = controls.iter().position(egui::Response::has_focus)?;
+    let next = ui.input_mut(|input| {
+        if input.modifiers.any() {
+            return None;
+        }
+        let mut pressed = |key| input.consume_key(Modifiers::NONE, key);
+        if pressed(Key::ArrowLeft) || pressed(Key::ArrowUp) {
+            Some((current + controls.len() - 1) % controls.len())
+        } else if pressed(Key::ArrowRight) || pressed(Key::ArrowDown) {
+            Some((current + 1) % controls.len())
+        } else {
+            None
+        }
+    })?;
+    // egui queues an arrow move before the group consumes the key.
+    ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
+    controls[next].request_focus();
+    Some(next)
+}
+
 // Center the selected row when possible. Asking for an offset past the last
 // full viewport triggers the scroll area's overscroll animation on every End.
 fn centered_row_offset(row: usize, count: usize, height: f32, spacing: f32) -> f32 {

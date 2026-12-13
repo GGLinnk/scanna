@@ -52,32 +52,8 @@ fn choose_side(ui: &mut egui::Ui, side: &mut Option<SheetSide>, field: &egui::Re
                     .format_shortcut(&egui::KeyboardShortcut::new(Modifiers::ALT, key)),
             )
         });
-        let Some(current) = controls.iter().position(egui::Response::has_focus) else {
-            return;
-        };
-        ui.memory_mut(|memory| {
-            memory.set_focus_lock_filter(
-                controls[current].id,
-                egui::EventFilter {
-                    horizontal_arrows: true,
-                    vertical_arrows: true,
-                    ..Default::default()
-                },
-            )
-        });
-        let next = ui.input_mut(|input| {
-            let mut pressed = |key| input.consume_key(Modifiers::NONE, key);
-            if pressed(Key::ArrowLeft) || pressed(Key::ArrowUp) {
-                Some((current + choices.len() - 1) % choices.len())
-            } else if pressed(Key::ArrowRight) || pressed(Key::ArrowDown) {
-                Some((current + 1) % choices.len())
-            } else {
-                None
-            }
-        });
-        if let Some(index) = next {
+        if let Some(index) = layout::radio_navigation(ui, &controls) {
             *side = choices[index].0;
-            controls[index].request_focus();
         }
     });
 }
