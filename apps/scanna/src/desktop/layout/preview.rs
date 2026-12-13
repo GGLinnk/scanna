@@ -1,5 +1,6 @@
 mod crop;
 mod detail;
+mod orientation;
 pub(super) mod regions;
 mod view;
 
@@ -28,6 +29,12 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     ui.horizontal(|ui| {
         ui.heading("Preview");
         if let Some(index) = workspace.document.selection() {
+            // Keep the tab IDs stable when the scanner bed hides the page controls.
+            ui.push_id("page-orientation", |ui| {
+                if !workspace.show_scan_preview {
+                    orientation::show(workspace, ui, active);
+                }
+            });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if theme::tab(
                     ui,
