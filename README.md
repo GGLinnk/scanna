@@ -285,6 +285,23 @@ Later edits and PDF protection leave the image files unchanged.
 Scanna omits group names from these TIFF files and skips post-save commands for the copies.
 The next ordinary scan starts without copies.
 
+### Set a page orientation
+
+Select a page or mark a group.
+Choose **Portrait** or **Landscape** beside **Preview**.
+**Mixed** means the selection contains both directions.
+Scanna turns only pages facing the other way by 90 degrees.
+Switching back restores the original reading direction of each page you turned.
+One Undo restores the whole selection.
+
+Scanna measures the current crop using both resolution values.
+A custom sheet uses its specified width and height.
+A square keeps its direction.
+Use a relative turn to rotate a square or correct upside-down text.
+
+On a page with several areas, the active area determines the direction of the whole page.
+Choose **Page > Split into pages** first to set the direction of each area independently.
+
 ### Rotate individual pages
 
 Click a page or mark several pages and choose **Rotate left**, **Rotate right** or **Rotate 180°** in **Page**.
@@ -533,6 +550,8 @@ The previous **Page** mnemonics for these tools still work.
 | `Ctrl+Z` | Undo. |
 | `Ctrl+Shift+Z` | Redo. |
 | `Ctrl+R` | Rotate right. |
+| `Ctrl+Shift+1` or `Alt+P`, then `U` | Use portrait for the marked pages or the current page. |
+| `Ctrl+Shift+2` or `Alt+P`, then `D` | Use landscape for the marked pages or the current page. |
 | `Ctrl+2` or `Alt+P`, then `O` | Rotate the marked pages or the current page by 180 degrees. |
 | `Ctrl+U` or `Alt+P`, then `K` | Turn marked backs by 180 degrees. |
 | `Ctrl+Shift+R` | Rotate left. |
@@ -798,9 +817,9 @@ Both accept `front` and `back`.
 
 ### Turn specific input pages
 
-Use `--page-rotate LIST=DEGREES` in `convert` and `read` for a mixed stack.
+Use `--page-rotate LIST=TARGET` in `convert` and `read` for a mixed stack.
 The numbers refer to the original input across all files.
-Use 90, 180 or 270 degrees clockwise.
+Set the target to `portrait`, `landscape` or a clockwise turn of 90, 180 or 270 degrees.
 A repeated number in one list turns once.
 Use separate lists for different turns.
 A missing page or a page shared between options rejects the command before output.
@@ -808,10 +827,13 @@ A missing page or a page shared between options rejects the command before outpu
 Scanna corrects duplex backs first, then turns the listed pages.
 Specify regions on the corrected image before selecting, moving or splitting pages.
 Automatic orientation leaves manually turned pages alone.
-The separate `--rotate` option still turns every resulting view at the end.
+Use `--rotate` to apply a target to each finished crop separately.
+It also sets the direction of the individual images saved with `--page-folder`.
 
 | Command | Result |
 | --- | --- |
+| `scanna convert input.tiff --page-rotate 1,3-5=portrait -o forms.pdf` | Turn only landscape originals in the list before cropping. |
+| `scanna convert spread.tiff --book-spread --rotate landscape -o halves.tiff` | Turn each portrait half after the split. |
 | `scanna convert input.tiff --page-rotate 2,5=90 --page-rotate 3=180 -o mixed.pdf` | Turn pages 2 and 5 right and turn page 3 upside down. |
 | `scanna read input.tiff --page-rotate 2=270 --select-pages 2 --review` | Turn page 2 left and review its recognized text. |
 | `scanna convert input.tiff --page-rotate 2=270 --page-region 2=0,0.5,1,1 -o cropped.tiff` | Keep the lower half of page 2 after turning it left. |
@@ -966,12 +988,12 @@ Invalid rectangles and missing input pages stop the command before output.
 Use the same page numbers and rectangles with `read`.
 Set `--region` repeatedly or use `--book-spread` for the default crops.
 Use `--page-region` to replace those defaults on a particular page.
-Use `--rotate` with 0, 90, 180 or 270 degrees clockwise after cropping.
+Use `--rotate` with `portrait`, `landscape` or 0, 90, 180 or 270 degrees clockwise after cropping.
 With `--json`, each line describes one crop in output order.
 The `turns` field counts additional clockwise quarter turns to make that crop upright.
 Word coordinates run from 0 to 1 in the upright image.
 The environment variables are `SCANNA_READ_SELECT_PAGES`, `SCANNA_READ_REGION`, `SCANNA_READ_BOOK_SPREAD`, `SCANNA_READ_PAGE_REGION` and `SCANNA_READ_ROTATE`.
-For a single image, `onnx` accepts one rectangle and the same rotation angles through `--region` and `--rotate` or `SCANNA_ONNX_REGION` and `SCANNA_ONNX_ROTATE`.
+For a single image, `onnx` accepts one rectangle and the same rotation targets through `--region` and `--rotate` or `SCANNA_ONNX_REGION` and `SCANNA_ONNX_ROTATE`.
 
 Both `convert` and `read` use the names stored in the input TIFFs.
 Repeat `--input-group NAME` once per imported page to replace those names before filtering.
@@ -1732,6 +1754,10 @@ A missing name returns `None`.
 Use [`PageTurn`](crates/scanna/src/document/selection/page_turn.rs) with `PageSelection::rotate_pages` for a slice or `Document::rotate_pages` for a document.
 Each returns the number of source pages turned and rejects an invalid selection before the first change.
 Use `PageTurn::Left`, `PageTurn::Right` or `PageTurn::Half` to turn a selection relative to its displayed orientation.
+Call [`Page::orientation`](crates/scanna/src/document/page/page_orientation.rs) to distinguish portrait, landscape and square (`None`).
+Use `Page::set_orientation` on one source or `Document::orient_pages` on a selection.
+Only pages of the opposite orientation count as changes.
+Use [`PageRotation::Orient`](crates/scanna/src/document/selection/page_rotation.rs) with `PageSelection::apply_rotation` on a slice or `PageCopies::with_rotation` for processed copies.
 Use `PageMove::Before` or `PageMove::After` with a one-based `PageNumber`.
 Call `PageSelection::preview_move` to check the future positions without changing the order.
 Use `PageSelection::reorder` for a slice or `Document::move_pages` to keep focus on the same page.
