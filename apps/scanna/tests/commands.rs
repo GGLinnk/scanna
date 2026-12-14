@@ -12,6 +12,8 @@ mod depth;
 mod duplex_back;
 #[path = "commands/group_selection.rs"]
 mod group_selection;
+#[path = "commands/histogram.rs"]
+mod histogram;
 #[path = "commands/ocr_languages.rs"]
 mod ocr_languages;
 #[path = "commands/page_copies.rs"]
