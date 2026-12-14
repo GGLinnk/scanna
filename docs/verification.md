@@ -16,6 +16,7 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo test --locked --workspace --release` | Exercise library, CLI, GUI state and documentation examples. |
 | `cargo test --locked --release -p scanna-app --no-default-features` | Run console tests without linking the desktop. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna --test streaming --test airscan` | Check ownership, delivery order, cancellation and partial transfers with local sources. |
+| `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --lib -- desktop::workspace::tests::airscan::` | Exercise offline profile edits, discovery changes and explicit scanner selection. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna --test duplex_back` | Check physical pairing, page callbacks, cropping and interruption. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --test commands -- duplex_back::` | Compare selected pairs, feeder groups, host output and recognition. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna --test blank_backs` | Check blank fronts, incomplete pairs, transparent originals and printed sides with white crops. |
@@ -37,6 +38,7 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --airscan target/airscan` | Check duplex acquisition, page turns and undo on four simulated faces on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --batch-report target/reports` | Exercise partial grouped export and retry on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --save-conflict target/conflicts` | Verify file conflicts and concurrent edits on a private display. |
+| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --histogram target/histogram` | Check two crops, exact levels, shortcuts and centering on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --page-orientation target/orientation` | Check a mixed series, both target directions, undo and PDF output on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --page-copies target/copies` | Verify saved images at each manual pause on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --ocr-languages target/recognition` | Check the reader menu, Escape and the language field on a private display. |
@@ -134,6 +136,165 @@ The script opens the two text export destinations with `Alt+F` followed by `B` o
 It verifies [correction, restoration and undo](#applying-and-restoring-corrections) before the final crop undo.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
+
+## Local verification for 0.2.44
+
+### Image histogram
+
+[Open Scanline](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#desktop-and-host-modes) lists a histogram among its image tools.
+
+Scanna previously counted colors for automatic adjustments without exposing the distribution.
+
+The [library checks](../crates/scanna/src/document/processing/histogram/image_histogram.rs) measure a complete 16-bit ramp, primary colors, white paper behind transparency and a neighboring black crop.
+
+A pure green 8-bit pixel contributes 182 to luma after rounding 255 times 183 divided by 256.
+
+Each ramp level appeared exactly once in each channel after rotation.
+
+The [command checks](../apps/scanna/tests/commands/histogram.rs) cover groups, reading order, final orientation and invalid input before the first record.
+
+### Histogram interaction
+
+The [offscreen checks](../apps/scanna/src/desktop/layout/histogram/tests.rs) covered pointer selection, channel changes, scaling, arrow keys, Home, End, page steps and AccessKit actions.
+
+They also checked a stopped decoder, a delayed result for another area of identical size and changes during a crop drag.
+
+Both window sizes kept all measured rows visible within one point at 100%, 125%, 150% and 200% in both themes.
+
+Spoken output still needs a screen reader check.
+
+The [native scenario](../apps/scanna/examples/verify_desktop/histogram.rs) used a 1024 by 512 pixel spread with 16-bit channels.
+
+The first shortcut conflicted with **Pause timer**.
+
+The final run opened **Tools > Histogram** with `Alt+T`, then `H`, switched to red, changed scale and inspected level 1.
+
+With the child still open, the main window framed the spread and selected the next half.
+
+Each half contained 262,144 pixels.
+
+Every red sample in the left half was below 32,768 and every sample in the right half was at least 32,768.
+
+Escape closed the window and `Ctrl+T` reopened it.
+
+| Private display | Histogram size in points | Largest center spread in a row | Text contrast | Control outline contrast | Chart contrast | Offset on both openings |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Ubuntu X11, light, 100% | 500 by 370 | 1 point | 8.51 to 1 | 3.42 to 1 | 6.20 to 1 | 0 pixels |
+| Ubuntu X11, dark, 150% | 632 by 460 | 0.34 points | 9.59 to 1 | 4.40 to 1 | 9.69 to 1 | 0 pixels |
+| Windows, dark, 100% | 632 by 460 | 1 point | 9.59 to 1 | 4.17 to 1 | 9.69 to 1 | 0 pixels |
+
+Measurements use the initials, figures and controls sampled in the red channel and right crop frames.
+
+The compact window opened at its default size before the script resized it.
+
+Separately drawn columns produced hairlines at the minimum width.
+
+Across two 60-point strips inside the peaks, the largest color variation fell from 24 levels to zero on Ubuntu.
+
+Windows varied by one level.
+
+The frame checks cover Windows and X11 only.
+
+### Live AirScan announcements
+
+The original discovery loop indexed endpoints by URL and kept entries after a withdrawal.
+
+The [discovery checks](../crates/scanna/src/scanner/airscan/discovery.rs) feed service events directly into the same handler used during browsing.
+
+| Event | Expected list |
+| --- | --- |
+| Two names for the same endpoint | One device |
+| One name changes its port | Both current addresses |
+| The other name withdraws with different letter case | Only the new port |
+| The remaining name advertises an invalid resource | Empty |
+| Only IPv6 addresses are advertised for HTTP | A stable bracketed address or the host name for link-local scope |
+| The HTTP service withdraws while HTTPS remains active | The secure endpoint with its advertised host name |
+
+These cases use synthetic announcements in memory.
+
+The [desktop checks](../apps/scanna/src/desktop/workspace/tests/airscan.rs) cover successive searches.
+
+| Change | Desktop result |
+| --- | --- |
+| A returned device moves in the list and changes its name | Keep the device by ID, its source and the four-face limit. |
+| A saved address stops advertising | Keep one entry for the saved address. |
+| A search fails | Retain earlier results and the active request. |
+| A device disappears | Clear the selection, sources and preview while keeping the completed page. |
+| The first item is chosen explicitly | Start reading sources for that device. |
+| A profile points to a missing scanner | Leave acquisition idle and preserve the source and crop areas when filing changes are saved. |
+
+The offscreen selector used the minimum window at 150% and the sample scanner.
+
+It requested the list of sources without contacting the network.
+
+The packaged Ubuntu desktop opened a saved profile pointing to an absent endpoint with a different address still available.
+
+The private X11 server had no access to the network.
+The settings file stayed byte-identical.
+The dark 1220 by 780 frame showed **No scanner selected** and the complete two-line notice.
+Text and arrow centers were within half a pixel of the field center.
+The notice measured 9.59 to 1 against the panel.
+The field outline measured at least 3.54 to 1 on each side.
+
+Physical multicast discovery and IPv6 transport need hardware checks.
+
+### Packaged histogram records
+
+The portable checks created a grayscale PNG containing every possible 16-bit level once.
+
+The first input belonged to another group.
+
+The second input was a back in the selected group.
+
+The first command measured both halves of the selected image.
+
+The next command turned the original clockwise before framing the left half, then made the resulting crop landscape.
+
+Independent counts used the original column for each half and the original bottom 128 rows for the rotated crop.
+
+Each program returned 786,432 matching bin counts and 48 matching statistics across the three records.
+
+The source digest stayed unchanged.
+
+### Packaged PDF output
+
+Both portable builds include the desktop and console programs.
+
+Each program saved a two-page file with 874 by 820 pixel images and a rotated crop returned to reading orientation at 1188 by 820 pixels.
+
+MuPDF on Windows and Poppler on Ubuntu extracted the expected text on each page.
+
+MuPDF found ink inside all 144 word boxes across the eight PDFs.
+The document number appeared once on each page.
+
+### Local checks for 0.2.44
+
+| Configuration | Windows x64 | Ubuntu x64 under WSL |
+| --- | ---: | ---: |
+| Workspace with all features | 644 | 627 |
+| Console | 139 | 138 |
+| Driver checks | 1 | 10 |
+| Total | 784 | 775 |
+
+Each passing case counts once per configuration.
+Only affected and pending cases ran after repairs.
+The scanner selector checks add three distinct desktop cases on each host.
+
+Formatting, strict Clippy and public and private documentation passed.
+macOS ARM64 passed cross-target Clippy only.
+
+The histogram frames preceded the dependency refresh and scanner selection fixes.
+The packaged offline frame and portable output checks used the final binaries.
+
+Rust 1.100.1 resolved 48 direct dependencies at the latest stable versions in the refreshed index.
+The remaining dependency, `rustls-rustcrypto`, offered only `0.1.0-pre.0`.
+Scanna uses `quick-xml` 0.42.0 directly.
+The Wayland scanner still requires the 0.41 series.
+
+Both ZIP archives and the unsigned MSIX passed decompression and SHA-256 checks.
+The Windows SDK unpacked the MSIX.
+All 1314 blocks matched across 11 entries.
+No installation or registration took place.
 
 ## Local verification for 0.2.43
 
@@ -1606,6 +1767,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [Open Scanline host integration](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#desktop-and-host-modes) | Versioned JSON status and single-job acquisition for a local host | [Command tests](../apps/scanna/tests/commands.rs) cover isolated settings, invalid input, capture, quiet mode and collisions. A TWAIN-capable host remains external. |
 | [Open Scanline maintenance](https://github.com/sebastianspicker/open-scanline#what-you-can-do) | Inspect device actions, calibrate and focus when advertised by SANE | Library and CLI tests cover simulated actions, invalid requests and devices with no reported support. Real cycles are pending. |
 | [Open Scanline processing](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Regions, curves, balance, film, dust, grain, sharpening, descreening, orientation and cleanup | RGB dust filtering needs a physical film comparison. |
+| [Open Scanline histogram](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#desktop-and-host-modes) | Inspect the distribution of image levels | [Pixel checks](#image-histogram) cover full-depth counts. [Interaction checks](#histogram-interaction) cover live changes to the focused crop. |
 | [Open Scanline tone controls](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Apply tone and restoration settings to high-depth scans and edit curve points by keyboard | [Channel tests](#high-depth-adjustments) compare 16-bit pixel data and verify the keyboard path through Undo. Physical scanner depth still depends on the driver. |
 | [Open Scanline scanner profiles](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#pdf-and-scanner-profile-export) | Fit or load an affine RGB transform shared across the desktop, library and CLI | [Calibration tests](../crates/scanna/src/document/processing/calibration/) cover channel mixing, offsets and singular inputs. An executable test verifies pixels and preservation of the destination. A physical reference chart is pending. |
 | [Open Scanline batch output](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Numbered contact sheets, TIFF compression and automatic BigTIFF | [Batch tests](../crates/scanna/tests/workflow.rs) cover group order and collisions. [TIFF groups](#tiff-groups) cover selected metadata on export and import. [Sheet tests](../crates/scanna/src/document/contact.rs) exclude hidden crop pixels. [TIFF tests](../crates/scanna/src/document/export/tiff.rs) verify offset selection, page order and resolution. |
