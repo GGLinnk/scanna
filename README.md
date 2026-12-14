@@ -12,6 +12,7 @@ Scanna's source code is available under the [MIT License](LICENSE).
 - Split one scan into several crop areas.
 - Group, insert, replace, rotate, reorder and remove pages.
 - Save device settings, adjustments and output rules in named profiles.
+- Inspect [brightness and color counts](#inspect-a-crop) for each crop.
 - Correct levels, curves, color, skew, grain, dust and film negatives.
 - Recognize printed text locally and export a searchable or password-protected PDF.
 - Save multipage TIFF, text, PNG, JPEG, WebP, BMP, GIF and JPEG XL files.
@@ -47,6 +48,15 @@ On Windows, use the console build for interactive terminal sessions.
 
 AirScan uses the scanner's HTTP or HTTPS service on all three systems.
 Discovery sends local multicast queries when requested.
+
+If a service changes its address or port during discovery, the list keeps its latest announcement.
+
+A withdrawn service disappears unless another active name still points to the same address.
+
+HTTP prefers a reported IPv4 address, then an IPv6 address that works without an interface identifier.
+
+HTTPS and link-local IPv6 use the advertised host name.
+
 An explicit URL can be used without discovery.
 The sample scanner runs offline without a scanner driver.
 
@@ -508,7 +518,7 @@ Alt or F10 activates the menu bar.
 Use the underlined letters, arrows, Enter and Escape to navigate.
 Press the up arrow on a closed menu to reach its last available command.
 Use **Page** to rotate, split, move or replace a page.
-Use **Tools** for adjustments, curves, text recognition and analysis.
+Use **Tools** for adjustments, curves, the histogram, text recognition and analysis.
 The previous **Page** mnemonics for these tools still work.
 
 | Keys | Action |
@@ -566,6 +576,7 @@ The previous **Page** mnemonics for these tools still work.
 | `Alt+U` in Move pages | Review the current document and clear a stale destination. |
 | `Page Up`, `Page Down` | Navigate the document. |
 | `Ctrl+E` | Switch between capture and adjustments. |
+| `Ctrl+T` or `Alt+T`, then `H` | Open the [histogram](#inspect-a-crop) for the active crop. |
 | `Ctrl+Shift+E` or `Alt+T`, then `C` | Open the tone curve and focus **Add point** when a free input remains. |
 | `Ctrl+Shift+Enter` or `Alt+T`, then `Y` | Apply adjustments to the marked pages or the current page. |
 | `Ctrl+Shift+I` | Analyze the current page with a local model. |
@@ -817,7 +828,7 @@ Both accept `front` and `back`.
 
 ### Turn specific input pages
 
-Use `--page-rotate LIST=TARGET` in `convert` and `read` for a mixed stack.
+Use `--page-rotate LIST=TARGET` in `convert`, `read` and `histogram` for a mixed stack.
 The numbers refer to the original input across all files.
 Set the target to `portrait`, `landscape` or a clockwise turn of 90, 180 or 270 degrees.
 A repeated number in one list turns once.
@@ -1427,6 +1438,63 @@ Scanna lists calibration and focus only when SANE advertises active, writable co
 Follow the device instructions before activating an action.
 The sample scanner simulates both operations without touching a device.
 
+### Inspect a crop
+
+Choose **Tools > Histogram** or press `Ctrl+T` on a document page.
+
+Keep the histogram open while selecting another page or using **Page > Next area**.
+
+The window measures the current crop at its original depth once you release the crop handles.
+
+Apply pending adjustments to see their effect on the counts.
+
+| Control | Result |
+| --- | --- |
+| **Luma** (`Alt+L`) | Show the brightness of each pixel on white paper. |
+| **Red**, **Green** or **Blue** (`Alt+R`, `Alt+G`, `Alt+B`) | Inspect one color channel at a time. |
+| **Log scale** (`Alt+S`) | Make small counts easier to see beside a large peak. Clear it for heights proportional to counts. |
+| Click or drag on the chart | Inspect the most frequent level in a column. Ties select the lower level. |
+| `Alt+V` | Focus the chart. |
+| Right or Up, Left or Down | Move by one level in either direction. |
+| Page Up or Page Down | Move by one sixteenth of the range. |
+| Home or End | Go to zero or the highest possible level. |
+| **Level** | Type an exact value to see its count and share of all pixels. |
+
+An 8-bit image has one column for each of its 256 levels.
+
+A 16-bit image groups 256 adjacent levels in each column and keeps all 65,536 counts.
+
+Read the range total below the chart and the exact count beside **Level**.
+
+The statistics cover the entire crop, with the lower middle sample as the median.
+
+### Measure images from the command line
+
+Run `scanna histogram book.tiff --book-spread` to write one JSON line per half of each spread.
+
+| Input | Effect |
+| --- | --- |
+| `IMAGE` | Supply one or more files in reading order. |
+| `--input-group NAME` | Assign one group per imported page. |
+| `--select-group NAME` | Keep pages from the named group. |
+| `--select-pages LIST` | Select original page numbers across all input files. |
+| `--select-side front` or `back` | Keep one side of each sheet. Unmarked stacks start with a front. |
+| `--page-rotate LIST=TARGET` | [Turn selected inputs](#turn-specific-input-pages) before framing. |
+| `--book-spread` | Measure the left half, then the right half. |
+| `--region LEFT,TOP,RIGHT,BOTTOM` | Use normalized edges from 0 to 1. Repeat for more areas. This excludes `--book-spread`. |
+| `--page-region PAGE=LEFT,TOP,RIGHT,BOTTOM` | Override the default areas for one original page. |
+| `--rotate TARGET` | Orient each finished crop before reporting its dimensions. |
+
+Each record includes `page` in selection order, `area` within that page and the optional `group`.
+
+Both numbers start at one.
+
+The `width`, `height`, `depth` and `pixels` fields describe the measured area.
+
+Each of `luma`, `red`, `green` and `blue` contains `minimum`, `median`, `mean`, `maximum` and the complete `bins` array indexed from zero.
+
+Check the exit status before treating a stream as complete.
+
 ### Channel depth and tone curves
 
 Open **Adjust** to see how many bits each channel of the current page uses.
@@ -1434,7 +1502,7 @@ Hover over a thumbnail for the dimensions and depth of that page.
 The preview uses eight bits per channel.
 Scanna processes the original snapshot when applying edits.
 
-1. Choose **Page > Tone curve** or use `Ctrl+Shift+E`.
+1. Choose **Tools > Tone curve** or use `Ctrl+Shift+E`.
 2. Press Enter to add a point in the widest gap.
 3. Tab to **Input** and **Output** to edit the coordinates.
 4. Use **Remove** to delete one point or **Reset curve** to clear all points.
@@ -1754,6 +1822,10 @@ A missing name returns `None`.
 Use [`PageTurn`](crates/scanna/src/document/selection/page_turn.rs) with `PageSelection::rotate_pages` for a slice or `Document::rotate_pages` for a document.
 Each returns the number of source pages turned and rejects an invalid selection before the first change.
 Use `PageTurn::Left`, `PageTurn::Right` or `PageTurn::Half` to turn a selection relative to its displayed orientation.
+Call [`Page::histogram`](crates/scanna/src/document/processing/histogram/image_histogram.rs) for the active view or call it on each entry in `Page::output_views()`.
+
+Use [`ChannelHistogram::bins`](crates/scanna/src/document/processing/histogram/channel.rs) for exact counts and `columns()` for a 256-column plot.
+
 Call [`Page::orientation`](crates/scanna/src/document/page/page_orientation.rs) to distinguish portrait, landscape and square (`None`).
 Use `Page::set_orientation` on one source or `Document::orient_pages` on a selection.
 Only pages of the opposite orientation count as changes.
