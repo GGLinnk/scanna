@@ -53,6 +53,13 @@ If a service changes its address or port during discovery, the list keeps its la
 
 A withdrawn service disappears unless another active name still points to the same address.
 
+Each successful desktop search replaces earlier discoveries and keeps addresses you saved.
+A failed search leaves the previous list in place.
+
+If the selected scanner or the one named in a profile is missing, choose another scanner or refresh when it returns.
+Scanna keeps completed pages and waits for your choice.
+Updating a loaded profile while its scanner is offline preserves its source and crop areas.
+
 HTTP prefers a reported IPv4 address, then an IPv6 address that works without an interface identifier.
 
 HTTPS and link-local IPv6 use the advertised host name.
