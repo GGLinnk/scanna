@@ -11,7 +11,7 @@ license = "MIT"
 [workspace.dependencies]
 scanna = { path = "crates/scanna" }
 hex = "0.4.3"
-httpdate = "1.0.3"
+httpdate = "1.0.4"
 sha2 = "0.11.3"
 stringprep = "0.1.5"
 anyhow = "1.0.105"
@@ -32,9 +32,9 @@ jxl-oxide = { version = "0.12.6", default-features = false, features = ["image"]
 zune-core = "0.5.4"
 zune-jpegxl = "0.5.3"
 rten-tensor = "0.28.0"
-mdns-sd = { version = "0.22.1", default-features = false }
+mdns-sd = { version = "0.23.0", default-features = false }
 ocrs = { version = "0.14.0", default-features = false, features = ["onnx"] }
-pdf-writer = "0.15.0"
+pdf-writer = "0.16.0"
 png = "0.18.1"
 roxmltree = "0.21.3"
 rten = { version = "0.28.0", default-features = false, features = ["onnx_format"] }
