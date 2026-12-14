@@ -5,6 +5,8 @@
 mod airscan;
 #[path = "verify_desktop/batch_report.rs"]
 mod batch_report;
+#[path = "verify_desktop/histogram.rs"]
+mod histogram;
 #[cfg(target_os = "linux")]
 #[path = "verify_desktop/linux.rs"]
 mod linux;
@@ -168,6 +170,9 @@ struct Arguments {
     /// Orient a mixed series in both directions, undo each turn and save a portrait PDF.
     #[arg(long, conflicts_with_all = ["tiff_groups", "airscan", "scan_area", "ocr_languages", "batch_report", "save_conflict", "page_copies"])]
     page_orientation: bool,
+    /// Compare the red channel across both crops of a 16-bit spread.
+    #[arg(long, conflicts_with_all = ["tiff_groups", "airscan", "scan_area", "ocr_languages", "batch_report", "save_conflict", "page_copies", "page_orientation"])]
+    histogram: bool,
     /// Use the smallest supported window.
     #[arg(long)]
     compact: bool,
@@ -214,6 +219,7 @@ struct Scenario {
     save_conflict: bool,
     page_copies: bool,
     page_orientation: bool,
+    histogram: bool,
     airscan: bool,
     scan_area: bool,
     ocr_languages: bool,
@@ -942,6 +948,9 @@ impl Scenario {
         }
         if self.airscan && self.step >= 3 {
             return self.check_airscan(ctx, input, command);
+        }
+        if self.histogram && self.step >= 3 {
+            return self.check_histogram(ctx, input, command);
         }
         if self.page_orientation && self.step >= 7 {
             return self.check_orientation(ctx, input, command);
@@ -2652,6 +2661,7 @@ fn main() -> Result<()> {
                 save_conflict: args.save_conflict,
                 page_copies: args.page_copies,
                 page_orientation: args.page_orientation,
+                histogram: args.histogram,
                 airscan: args.airscan,
                 scan_area: args.scan_area,
                 ocr_languages: args.ocr_languages,
