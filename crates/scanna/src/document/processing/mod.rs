@@ -5,6 +5,7 @@ mod defaults;
 mod film;
 mod geometry;
 mod histogram;
+pub use histogram::{ChannelHistogram, ImageHistogram};
 mod levels;
 mod reduction;
 mod resize;

@@ -2,7 +2,7 @@ use image::{Pixel, Rgb};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    defaults::{AUTO_TAIL, LUMA_SCALE, LUMA_WEIGHTS, PERCENT},
+    defaults::{AUTO_TAIL, PERCENT},
     histogram,
     sample::{Color, Sample},
 };
@@ -115,11 +115,9 @@ impl Levels {
         let tables: [_; 3] = std::array::from_fn(|channel| {
             self.channel_table::<T>(bounds[channel], self.channels[channel])
         });
-        let [r, g, b] = LUMA_WEIGHTS;
         for pixel in image.pixels_mut() {
             let rgb: [i32; 3] = std::array::from_fn(|i| tables[i][pixel[i].into() as usize]);
-            let [red, green, blue] = rgb;
-            let luma = (r * red + g * green + b * blue + LUMA_SCALE / 2) / LUMA_SCALE;
+            let luma = super::sample::luma(rgb);
             pixel.0 = rgb.map(|c| T::clip(c + (c - luma) * i32::from(self.saturation) / PERCENT));
         }
         if self.hue != 0 {

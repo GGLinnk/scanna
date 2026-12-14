@@ -2,7 +2,12 @@
 
 use image::{ImageBuffer, Rgb};
 
-use super::defaults::{BYTE_MAX, HUE_GREEN, HUE_LUMA, WORD_UNIT};
+use super::defaults::{BYTE_MAX, HUE_GREEN, HUE_LUMA, LUMA_SCALE, LUMA_WEIGHTS, WORD_UNIT};
+
+pub(super) fn luma([red, green, blue]: [i32; 3]) -> i32 {
+    let [r, g, b] = LUMA_WEIGHTS;
+    (r * red + g * green + b * blue + LUMA_SCALE / 2) / LUMA_SCALE
+}
 
 pub(super) type Color<T> = ImageBuffer<Rgb<T>, Vec<T>>;
 

@@ -20,7 +20,9 @@ mod paper;
 mod pixels;
 pub(crate) mod processing;
 pub(crate) mod program;
-pub use processing::{Cleanup, ColorProfile, Film, Levels, Reduction, Resize, Tone};
+pub use processing::{
+    ChannelHistogram, Cleanup, ColorProfile, Film, ImageHistogram, Levels, Reduction, Resize, Tone,
+};
 mod scan_target;
 pub use scan_target::{ScanTarget, ScanTargetError};
 mod selection;

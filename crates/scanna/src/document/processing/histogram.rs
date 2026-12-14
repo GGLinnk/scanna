@@ -1,3 +1,8 @@
+mod channel;
+mod image_histogram;
+pub use channel::ChannelHistogram;
+pub use image_histogram::ImageHistogram;
+
 use image::{Pixel, Rgb};
 
 use super::{
@@ -10,13 +15,27 @@ pub(super) fn bounds<T: Sample>(image: &Color<T>, tail: usize) -> [[i32; 2]; 3]
 where
     Rgb<T>: Pixel<Subpixel = T>,
 {
+    let bins = counts(image, |_| {});
+    let discard = image.pixels().len() / tail;
+    bounds_after_discard::<T>(bins, discard)
+}
+
+fn counts<T: Sample>(image: &Color<T>, mut observe: impl FnMut([i32; 3])) -> [Vec<usize>; 3]
+where
+    Rgb<T>: Pixel<Subpixel = T>,
+{
     let mut bins: [_; 3] = std::array::from_fn(|_| vec![0_usize; T::WHITE as usize + 1]);
     for pixel in image.pixels() {
-        for (histogram, sample) in bins.iter_mut().zip(pixel.0) {
-            histogram[sample.into() as usize] += 1;
+        let channels = pixel.0.map(Into::into);
+        observe(channels);
+        for (histogram, sample) in bins.iter_mut().zip(channels) {
+            histogram[sample as usize] += 1;
         }
     }
-    let discard = image.pixels().len() / tail;
+    bins
+}
+
+fn bounds_after_discard<T: Sample>(bins: [Vec<usize>; 3], discard: usize) -> [[i32; 2]; 3] {
     bins.map(|histogram| {
         let mut count = 0;
         let lo = histogram.iter().position(|&n| {

@@ -184,13 +184,7 @@ impl Cleanup {
             return Ok(Some(page.clone()));
         }
         let rendered = page.render()?;
-        let high_depth = matches!(
-            rendered,
-            DynamicImage::ImageLuma16(_)
-                | DynamicImage::ImageLumaA16(_)
-                | DynamicImage::ImageRgb16(_)
-                | DynamicImage::ImageRgba16(_)
-        );
+        let high_depth = high_depth(&rendered);
         let unit = if high_depth { WORD_UNIT } else { 1 };
         let mut image = if high_depth {
             let visible = flatten16(rendered);
@@ -317,7 +311,17 @@ impl Cleanup {
     }
 }
 
-fn flatten16(image: DynamicImage) -> DynamicImage {
+pub(super) fn high_depth(image: &DynamicImage) -> bool {
+    matches!(
+        image,
+        DynamicImage::ImageLuma16(_)
+            | DynamicImage::ImageLumaA16(_)
+            | DynamicImage::ImageRgb16(_)
+            | DynamicImage::ImageRgba16(_)
+    )
+}
+
+pub(super) fn flatten16(image: DynamicImage) -> DynamicImage {
     use image::{ImageBuffer, Luma};
 
     match image {
