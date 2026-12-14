@@ -160,7 +160,7 @@ impl CanvasView {
         self.geometry(canvas, pixels, *selection, density)
     }
 
-    pub(super) fn dragging_crop(&self) -> bool {
+    pub(in crate::desktop::layout) fn dragging_crop(&self) -> bool {
         self.crop_drag.is_some()
     }
 }

@@ -1,3 +1,5 @@
+mod histogram;
+pub(in crate::desktop) use histogram::HistogramWindow;
 mod analysis;
 pub(in crate::desktop) use analysis::{Analysis, Models};
 mod auxiliary;
@@ -147,6 +149,7 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
     pages::grouping(workspace, ui);
     protection::draw(workspace, ui);
     analysis::draw(workspace, ui);
+    histogram::draw(workspace, ui);
     peripherals::draw(workspace, ui);
     workspace.poll_files(ui);
 }
