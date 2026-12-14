@@ -279,7 +279,7 @@ fn device(workspace: &mut Workspace, ui: &mut egui::Ui) {
     }
     let mut selected = workspace.scanner.device;
     ui.add_enabled_ui(!workspace.scanner.devices.is_empty(), |ui| {
-        let device = workspace.scanner.devices.get(selected);
+        let device = workspace.scanner.selected_device();
         let name = device.map_or("No scanner selected", |device| device.label.as_str());
         egui::ComboBox::from_id_salt("scanner-device")
             .width(ui.available_width())
@@ -288,15 +288,17 @@ fn device(workspace: &mut Workspace, ui: &mut egui::Ui) {
             .show_ui(ui, |ui| {
                 theme::menu_list(ui);
                 for (index, scanner) in workspace.scanner.devices.iter().enumerate() {
-                    ui.selectable_value(&mut selected, index, &scanner.label);
+                    ui.selectable_value(&mut selected, Some(index), &scanner.label);
                 }
             })
             .response
             .labelled_by(label.id)
             .on_hover_text(name);
     });
-    if selected != workspace.scanner.device {
-        workspace.choose_scanner(selected, ui.ctx());
+    if selected != workspace.scanner.device
+        && let Some(index) = selected
+    {
+        workspace.choose_scanner(index, ui.ctx());
     }
 }
 

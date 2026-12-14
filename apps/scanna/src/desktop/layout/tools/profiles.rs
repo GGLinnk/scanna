@@ -441,7 +441,7 @@ fn devices(w: &mut Workspace, ui: &mut egui::Ui) {
     });
     theme::separate_sections(ui);
     ui.label(theme::emphasis("Scanner maintenance"));
-    let Some(scanner) = w.scanner.devices.get(w.scanner.device) else {
+    let Some(scanner) = w.scanner.selected_device() else {
         ui.label(theme::muted("Choose a scanner on the Capture tab."));
         return;
     };

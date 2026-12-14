@@ -201,7 +201,7 @@ impl Workspace {
     ) -> bool {
         if self.scanner_busy()
             || self.series().is_some()
-            || self.scanner.devices.get(self.scanner.device).is_none()
+            || self.scanner.selected_device().is_none()
         {
             return false;
         }

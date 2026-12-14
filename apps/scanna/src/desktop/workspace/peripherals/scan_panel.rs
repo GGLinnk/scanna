@@ -20,7 +20,8 @@ pub(in crate::desktop) struct ScanPanel {
     pub(in crate::desktop) back_side: scanna::DuplexBack,
     pub(in crate::desktop) skip_blank_backs: bool,
     pub(in crate::desktop) devices: Vec<Scanner>,
-    pub(in crate::desktop) device: usize,
+    pub(in crate::desktop) device: Option<usize>,
+    pub(in crate::desktop::workspace) missing: Option<String>,
     pub(in crate::desktop) sources: Vec<Source>,
     pub(in crate::desktop) source: usize,
     pub(in crate::desktop) area: Option<scanna::ScanArea>,
@@ -53,7 +54,8 @@ impl Default for ScanPanel {
             back_side: scanna::DuplexBack::default(),
             skip_blank_backs: false,
             devices: Vec::new(),
-            device: 0,
+            device: None,
+            missing: None,
             sources: Vec::new(),
             source: 0,
             area: None,
@@ -77,9 +79,33 @@ impl Default for ScanPanel {
 }
 
 impl ScanPanel {
+    pub(in crate::desktop) fn selected_device(&self) -> Option<&Scanner> {
+        self.devices.get(self.device?)
+    }
+
+    pub(in crate::desktop) fn select_device(&mut self, device: Scanner) {
+        let index = self
+            .devices
+            .iter()
+            .position(|known| known.id == device.id)
+            .unwrap_or_else(|| {
+                self.devices.push(device);
+                self.devices.len() - 1
+            });
+        self.device = Some(index);
+        self.missing = None;
+    }
+
+    pub(in crate::desktop::workspace) fn disconnect(&mut self, id: String) {
+        self.missing = Some(id);
+        self.device = None;
+        self.sources.clear();
+        self.clear_overview();
+    }
+
     pub(in crate::desktop) fn can_start_series(&self) -> bool {
         self.series.is_none()
-            && self.devices.get(self.device).is_some()
+            && self.selected_device().is_some()
             && self
                 .sources
                 .get(self.source)
@@ -88,7 +114,7 @@ impl ScanPanel {
 
     pub(in crate::desktop) fn can_repeat_feeder(&self) -> bool {
         self.series.is_none()
-            && self.devices.get(self.device).is_some()
+            && self.selected_device().is_some()
             && self.sources.get(self.source).is_some_and(|s| s.feeder)
     }
 
@@ -245,7 +271,7 @@ impl ScanPanel {
             return if preview { None } else { series.request() };
         }
         let mut request = self.sources.get(self.source)?.request(
-            self.devices.get(self.device)?,
+            self.selected_device()?,
             self.settings,
             preview,
         )?;

@@ -9,8 +9,7 @@ pub(super) fn summary(workspace: &Workspace, ui: &mut egui::Ui, session: &ScanSe
         return false;
     };
     let device = scanner
-        .devices
-        .get(scanner.device)
+        .selected_device()
         .map_or(request.scanner_id.as_str(), |d| d.label.as_str());
     let source = scanner
         .sources

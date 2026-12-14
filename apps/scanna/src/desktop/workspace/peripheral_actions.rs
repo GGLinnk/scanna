@@ -53,12 +53,25 @@ impl Workspace {
         if self.scanner.series_pages().is_some() {
             return;
         }
-        self.scanner.device = index;
+        if let Some(device) = self.scanner.devices.get(index).cloned() {
+            self.connect_device(device, ctx);
+        }
+    }
+
+    pub(super) fn connect_device(&mut self, device: Scanner, ctx: &egui::Context) {
+        if let Some(request) = self
+            .preferences
+            .pending
+            .as_ref()
+            .and_then(|p| p.request.as_ref())
+            && request.scanner_id != device.id
+        {
+            self.preferences.pending = None;
+        }
+        self.scanner.select_device(device.clone());
         self.scanner.sources.clear();
         self.scanner.clear_overview();
-        if let Some(scanner) = self.scanner.devices.get(index).cloned() {
-            self.start_discovery(Operation::ReadScanSources(scanner), ctx);
-        }
+        self.start_discovery(Operation::ReadScanSources(device), ctx);
     }
 
     pub(in crate::desktop) fn select_source(&mut self, index: usize) {
@@ -170,34 +183,42 @@ impl Workspace {
         result: Result<Vec<Scanner>, ScannerError>,
         ctx: &egui::Context,
     ) {
-        let result = self.include_network(result);
-        match result {
+        let previous = self
+            .preferences
+            .pending
+            .as_ref()
+            .and_then(|profile| profile.request.as_ref())
+            .map(|request| &request.scanner_id)
+            .or_else(|| self.scanner.selected_device().map(|device| &device.id))
+            .or(self.scanner.missing.as_ref())
+            .cloned();
+        match self.include_network(result) {
             Ok(devices) => {
-                let previous = self
-                    .scanner
-                    .devices
-                    .get(self.scanner.device)
-                    .map(|scanner| &scanner.id);
-                let previous = self
-                    .preferences
-                    .pending
-                    .as_ref()
-                    .and_then(|p| p.request.as_ref())
-                    .map(|r| &r.scanner_id)
-                    .or(previous);
-                let index = devices
-                    .iter()
-                    .position(|scanner| Some(&scanner.id) == previous)
-                    .unwrap_or_default();
                 self.scanner.devices = devices;
-                if self.scanner.devices.is_empty() {
+                if let Some(id) = previous {
+                    if let Some(index) = self
+                        .scanner
+                        .devices
+                        .iter()
+                        .position(|device| device.id == id)
+                    {
+                        self.choose_scanner(index, ctx);
+                    } else {
+                        self.scanner.disconnect(id);
+                        self.scanner.status =
+                            Status::message("Scanner offline. Refresh or choose another device.");
+                    }
+                } else if self.scanner.devices.is_empty() {
                     self.scanner.status =
                         Status::message("No scanner found. Connect a scanner and refresh.");
                 } else {
-                    self.choose_scanner(index, ctx);
+                    self.choose_scanner(0, ctx);
                 }
             }
             Err(error) => {
+                if let Some(id) = previous {
+                    self.scanner.disconnect(id);
+                }
                 self.scanner.devices.clear();
                 self.scanner.status = Status::failure("Scanner discovery failed.", &error);
             }

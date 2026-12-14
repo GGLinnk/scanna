@@ -20,6 +20,7 @@ pub(in crate::desktop) enum ProfileSection {
 pub(in crate::desktop) struct Preferences {
     pub config: Option<std::path::PathBuf>,
     pub store: ProfileStore,
+    discovered: Vec<Scanner>,
     pub name: String,
     pub address: String,
     pub visible: bool,
@@ -118,6 +119,21 @@ impl Workspace {
             return;
         }
         let mut profile = self.scanner.profile();
+        // Keep unavailable settings for filing edits without enabling a scan.
+        if let Some(id) = &self.scanner.missing
+            && let Some(saved) = self
+                .preferences
+                .pending
+                .as_ref()
+                .or_else(|| self.preferences.store.profiles.get(&name))
+            && saved
+                .request
+                .as_ref()
+                .is_some_and(|request| request.scanner_id == *id)
+        {
+            profile.request.clone_from(&saved.request);
+            profile.regions.clone_from(&saved.regions);
+        }
         profile.format = self.export_format;
         let mut store = self.preferences.store.clone();
         store.profiles.insert(name.clone(), profile);
@@ -144,14 +160,14 @@ impl Workspace {
         if let Some(index) = index {
             self.choose_scanner(index, ctx);
         } else {
-            self.scanner.use_regions(profile.regions, 0);
-            if profile.request.is_some() {
-                self.scanner.sources.clear();
+            if let Some(request) = profile.request {
+                self.scanner.disconnect(request.scanner_id);
                 self.scanner.status =
                     Status::message("Profile scanner offline. Refresh or choose another scanner.");
             } else {
                 self.preferences.pending = None;
             }
+            self.scanner.use_regions(profile.regions, 0);
         }
         let mut store = self.preferences.store.clone();
         store.active = Some(name.to_owned());
@@ -165,8 +181,7 @@ impl Workspace {
         if let Some(request) = &profile.request {
             let Some(device) = self
                 .scanner
-                .devices
-                .get(self.scanner.device)
+                .selected_device()
                 .filter(|s| s.id == request.scanner_id)
             else {
                 self.scanner.status =
@@ -217,36 +232,32 @@ impl Workspace {
         if self.scanner_busy() || self.scanner.series_pages().is_some() {
             return;
         }
-        let index = self
-            .scanner
-            .devices
-            .iter()
-            .position(|known| known.id == device.id)
-            .unwrap_or_else(|| {
-                self.scanner.devices.push(device);
-                self.scanner.devices.len() - 1
-            });
-        self.preferences.pending = None;
-        self.choose_scanner(index, ctx);
+        self.connect_device(device, ctx);
     }
 
     pub(in crate::desktop) fn discover_network(&mut self, ctx: &egui::Context) {
-        if !self.scanner_busy() {
+        if !self.scanner_busy() && self.series().is_none() {
             self.start_discovery(Operation::DiscoverNetwork, ctx);
         }
+    }
+
+    fn network_devices(&self) -> Vec<Scanner> {
+        let mut devices = self.preferences.discovered.clone();
+        for address in &self.preferences.store.network {
+            if let Ok(device) = Scanner::airscan(address)
+                && !devices.iter().any(|known| known.id == device.id)
+            {
+                devices.push(device);
+            }
+        }
+        devices
     }
 
     pub(super) fn include_network(
         &mut self,
         result: Result<Vec<Scanner>, ScannerError>,
     ) -> Result<Vec<Scanner>, ScannerError> {
-        let mut network: Vec<_> = self
-            .preferences
-            .store
-            .network
-            .iter()
-            .filter_map(|url| Scanner::airscan(url).ok())
-            .collect();
+        let mut network = self.network_devices();
         let sample = Scanner::sample();
         if self.scanner.devices.iter().any(|d| d.id == sample.id)
             || self
@@ -287,15 +298,44 @@ impl Workspace {
         match result {
             Ok(devices) => {
                 let count = devices.len();
-                for device in devices {
-                    if !self.scanner.devices.iter().any(|d| d.id == device.id) {
+                let previous = self
+                    .scanner
+                    .selected_device()
+                    .map(|device| device.id.clone());
+                // An advertised endpoint can also be saved. Rebuild the union by ID.
+                let old = self.network_devices();
+                self.scanner
+                    .devices
+                    .retain(|device| !old.iter().any(|known| known.id == device.id));
+                self.preferences.discovered = devices;
+                for device in self.network_devices() {
+                    if !self
+                        .scanner
+                        .devices
+                        .iter()
+                        .any(|known| known.id == device.id)
+                    {
                         self.scanner.devices.push(device);
                     }
                 }
-                self.scanner.status = Status::message(format!(
-                    "{} found. Choose a scanner.",
-                    Status::quantity(count, "AirScan device")
-                ));
+                let found = Status::quantity(count, "AirScan device");
+                if let Some(id) = previous {
+                    if let Some(index) = self.scanner.devices.iter().position(|d| d.id == id) {
+                        self.scanner.device = Some(index);
+                        self.scanner.status = Status::message(format!("{found} found."));
+                    } else {
+                        self.scanner.disconnect(id);
+                        self.scanner.status =
+                            Status::message("Scanner offline. Choose another device.");
+                    }
+                } else if self.scanner.devices.is_empty() {
+                    self.scanner.status = Status::message(
+                        "No AirScan devices found. Check the network and try again.",
+                    );
+                } else {
+                    self.scanner.status =
+                        Status::message(format!("{found} found. Choose a scanner."));
+                }
             }
             Err(error) => {
                 self.scanner.status = Status::failure("AirScan discovery failed.", &error)
@@ -304,6 +344,9 @@ impl Workspace {
     }
 
     pub(in crate::desktop) fn add_endpoint(&mut self, ctx: &egui::Context) {
+        if self.scanner_busy() || self.series().is_some() {
+            return;
+        }
         let address = self.preferences.address.trim().to_owned();
         match Scanner::airscan(&address) {
             Ok(device) => {
@@ -314,18 +357,8 @@ impl Workspace {
                 if !self.persist(store) {
                     return;
                 }
-                let index = self
-                    .scanner
-                    .devices
-                    .iter()
-                    .position(|d| d.id == device.id)
-                    .unwrap_or_else(|| {
-                        self.scanner.devices.push(device);
-                        self.scanner.devices.len() - 1
-                    });
-                self.preferences.pending = None;
                 self.preferences.visible = false;
-                self.choose_scanner(index, ctx);
+                self.choose_virtual(device, ctx);
             }
             Err(error) => self.preferences.message = error.to_string(),
         }
