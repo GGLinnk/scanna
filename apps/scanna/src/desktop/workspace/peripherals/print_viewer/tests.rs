@@ -1,4 +1,5 @@
 use super::*;
+use std::sync::mpsc;
 
 #[test]
 fn a_late_result_with_the_same_name_and_size_never_replaces_the_new_page() {

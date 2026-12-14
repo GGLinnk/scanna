@@ -1,5 +1,7 @@
+mod defaults;
 mod operation;
 mod outcome;
+pub(super) mod snapshot;
 #[cfg(test)]
 mod tests;
 
