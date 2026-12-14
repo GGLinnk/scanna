@@ -4,6 +4,7 @@ mod blank_backs;
 pub(crate) mod capture;
 mod color;
 mod devices;
+mod histogram;
 mod host;
 mod models;
 mod output;
@@ -233,6 +234,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             println!("{}", serde_json::to_string(&names)?);
             Ok(())
         }
+        Some(Command::Histogram(args)) => histogram::write(args),
         Some(Command::Read(arguments::ReadArgs {
             images,
             input_group,

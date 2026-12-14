@@ -8,6 +8,8 @@ mod scan_bounds;
 pub(super) use scan_bounds::ScanBounds;
 mod scan_length;
 pub(super) use scan_length::ScanLength;
+mod histogram;
+pub(super) use histogram::HistogramArgs;
 mod read;
 pub(super) use read::ReadArgs;
 mod onnx;
@@ -208,6 +210,8 @@ pub(crate) enum Command {
     ConfigPath,
     /// Capture one feeder batch or a sequence of flatbed pages.
     Scan(ScanArgs),
+    /// Print full-depth luma and RGB histograms as one JSON record per crop.
+    Histogram(HistogramArgs),
     /// Recognize printed text locally and optionally return word coordinates.
     Read(ReadArgs),
     /// Analyze one local image with a trusted ONNX image model.
