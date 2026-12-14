@@ -385,6 +385,9 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                     } else if command == ScanArea {
                                         response.on_hover_text("Set the physical area before scanning or previewing.")
                                             .on_disabled_hover_text("Select a scanner and finish the active operation first.")
+                                    } else if command == Histogram {
+                                        response.on_hover_text("Inspect the active crop on the focused page at full resolution.")
+                                            .on_disabled_hover_text("Choose a page after the current operation finishes.")
                                     } else if command == HalfTurn {
                                         response.on_hover_text("Rotate every marked page, or the current page if none are marked.")
                                             .on_disabled_hover_text("Choose a page after the current operation finishes.")

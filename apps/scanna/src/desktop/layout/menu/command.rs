@@ -55,6 +55,7 @@ pub(super) enum Command {
     Place,
     Process,
     Curve,
+    Histogram,
     Apply,
     Read,
     Analyze,
@@ -119,6 +120,7 @@ impl Command {
             Place => (shift, Key::M),
             Process => (command, Key::E),
             Curve => (shift, Key::E),
+            Histogram => (command, Key::T),
             Apply => (shift, Key::Enter),
             Read => (shift, Key::T),
             Analyze => (shift, Key::I),
@@ -154,7 +156,7 @@ impl Command {
         match self {
             Read => w.can_open_reading(),
             Export | Searchable | Text | ExportGroups | Protect | Print | Remove | Left | Right
-            | HalfTurn | Analyze | Page | Group | SelectAll | SelectPages => has,
+            | HalfTurn | Histogram | Analyze | Page | Group | SelectAll | SelectPages => has,
             Orient(target) => has && w.selected_orientation().can_turn_to(target),
             SelectBlankBacks => w.has_back(),
             SelectedBacks => !w.edits.marked.is_empty() && w.has_back(),
@@ -285,6 +287,7 @@ impl Command {
             }
             Apply => w.adjust(ctx, false),
             Read => w.recognize(ctx),
+            Histogram => w.open_histogram(ctx),
             Analyze => w.analyze(ctx),
             Details => super::super::chrome::open_details(w, ctx),
             Fit => w.canvas.fit(),

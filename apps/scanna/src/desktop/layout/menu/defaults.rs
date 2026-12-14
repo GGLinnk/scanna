@@ -89,6 +89,7 @@ pub(super) const MENUS: [(&str, Key, &[Entry]); 6] = [
         &[
             ("Adjustments", Key::A, Process),
             ("Tone curve", Key::C, Curve),
+            ("Histogram…", Key::H, Histogram),
             ("Apply selection", Key::Y, Apply),
             ("Read text", Key::T, Read),
             ("Analyze page", Key::Z, Analyze),
