@@ -125,6 +125,24 @@ Hide the choices on the scanner bed.
 Keep the heading, choices and tabs on one center line.
 Use arrow keys within a group and keep Undo available when a choice has keyboard focus.
 
+## Histogram
+
+Keep the [histogram window](apps/scanna/src/desktop/layout/histogram/mod.rs) independent of the page controls.
+
+Show the page and active area opposite the dimensions and bit depth.
+
+Choose one named channel at a time and keep the count readable when the vertical scale changes.
+
+Center the range caption on the plot even when the end labels have different widths.
+
+Draw adjacent columns with shared pixel boundaries so narrowing the window cannot add false gaps.
+
+Pair the chart with [readable values](https://www.w3.org/WAI/tutorials/images/complex/) for both the selected sample and the distribution.
+
+Support [keyboard inspection](https://www.w3.org/WAI/ARIA/apg/patterns/slider/) and expose the count at the selected level to assistive technology.
+
+Clear obsolete counts while the new area loads.
+
 ## Page strip
 
 Use [thumbnail tiles](apps/scanna/src/desktop/layout/pages.rs) of 184 by 46 points.
