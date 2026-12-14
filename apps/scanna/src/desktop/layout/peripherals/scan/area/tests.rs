@@ -7,7 +7,7 @@ fn setup() -> (Workspace, AreaDraft) {
     let mut workspace = Workspace::empty();
     let device = Scanner::sample();
     workspace.scanner.sources = scanner::sources(&device).unwrap();
-    workspace.scanner.devices.push(device);
+    workspace.scanner.select_device(device);
     workspace.scanner.reset_for_source(0);
     workspace.scanner.paper_format = PaperFormat::A4;
     workspace.scanner.use_regions(vec![[0., 0., 0.5, 1.]], 0);

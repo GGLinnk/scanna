@@ -150,7 +150,7 @@ fn live_progress_counts_physical_sides_before_splitting_and_keeps_keyboard_focus
     let mut workspace = Workspace::empty();
     let device = scanna::Scanner::sample();
     workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
-    workspace.scanner.devices.push(device);
+    workspace.scanner.select_device(device);
     workspace.scanner.reset_for_source(2);
     workspace.scanner.page_limit = 2;
     workspace.scanner.options.regions = scanna::Page::BOOK_SPREAD.to_vec();
@@ -203,7 +203,7 @@ fn a_bed_preview_does_not_contribute_a_physical_side() {
     let mut workspace = Workspace::empty();
     let device = scanna::Scanner::sample();
     workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
-    workspace.scanner.devices.push(device);
+    workspace.scanner.select_device(device);
     workspace.scanner.reset_for_source(0);
     workspace.run_scan(true, &context);
     let transfer = workspace.active_scan().unwrap().clone();

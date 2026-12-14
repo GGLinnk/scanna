@@ -137,7 +137,7 @@ fn the_scan_area_accelerator_and_mnemonic_open_the_editor_outside_a_series() {
     assert!(!ScanArea.enabled(&workspace));
     let device = scanna::Scanner::sample();
     workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
-    workspace.scanner.devices.push(device);
+    workspace.scanner.select_device(device);
     workspace.scanner.reset_for_source(0);
     send(&mut workspace, &ctx, Modifiers::ALT, Some(Key::S));
     send(&mut workspace, &ctx, Modifiers::NONE, Some(Key::E));
@@ -420,7 +420,7 @@ fn the_back_setting_locks_during_a_series_and_resets_on_a_source_change() {
     let mut workspace = Workspace::empty();
     let device = scanna::Scanner::sample();
     workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
-    workspace.scanner.devices.push(device);
+    workspace.scanner.select_device(device);
     workspace.scanner.reset_for_source(0);
     assert!(!workspace.set_duplex_back(Rotate180));
     assert!(!RotateBacks.enabled(&workspace));
@@ -450,7 +450,7 @@ fn the_timer_accepts_both_the_accelerator_and_the_scan_menu() {
     let mut workspace = Workspace::empty();
     let device = scanna::Scanner::sample();
     workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
-    workspace.scanner.devices.push(device);
+    workspace.scanner.select_device(device);
     workspace.scanner.reset_for_source(0);
     assert!(!Timer.enabled(&workspace));
     assert!(workspace.configure_flatbed_series(60, None));
@@ -549,7 +549,7 @@ fn the_current_area_and_one_sided_feeder_are_available_for_rescans() {
     let mut workspace = Workspace::empty();
     let device = scanna::Scanner::sample();
     workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
-    workspace.scanner.devices.push(device);
+    workspace.scanner.select_device(device);
     workspace.scanner.reset_for_source(0);
     workspace.receive_test_scan(&ctx);
     workspace

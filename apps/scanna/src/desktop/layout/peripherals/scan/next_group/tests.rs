@@ -8,7 +8,7 @@ fn series() -> Workspace {
     let mut workspace = Workspace::empty();
     let device = Scanner::sample();
     workspace.scanner.sources = scanner::sources(&device).unwrap();
-    workspace.scanner.devices.push(device);
+    workspace.scanner.select_device(device);
     workspace.scanner.reset_for_source(0);
     workspace.scanner.options.group = "First".into();
     workspace.scanner.options.interval_seconds = 60;

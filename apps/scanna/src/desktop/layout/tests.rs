@@ -365,7 +365,7 @@ fn check_control_rows(appearance: egui::Theme, scale: f32) {
     let mut workspace = Workspace::empty();
     let device = crate::scanner::Scanner::sample();
     workspace.scanner.sources = crate::scanner::sources(&device).unwrap();
-    workspace.scanner.devices.push(device);
+    workspace.scanner.select_device(device);
     workspace.scanner.reset_for_source(0);
     render_at(&mut workspace, &context, vec![], scale);
     let labels = render_at(&mut workspace, &context, vec![], scale);
@@ -478,7 +478,7 @@ fn feeder_fields_fit_on_both_sides_of_the_height_breakpoint() {
             let mut workspace = Workspace::empty();
             let device = scanna::Scanner::sample();
             workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
-            workspace.scanner.devices.push(device);
+            workspace.scanner.select_device(device);
             workspace.scanner.reset_for_source(0);
             assert!(workspace.configure_feeder_series(
                 "duplex-mixed",
@@ -544,7 +544,7 @@ fn the_compact_feeder_exposes_all_settings_and_keeps_each_row_centered() {
             let mut workspace = Workspace::empty();
             let device = scanna::Scanner::sample();
             workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
-            workspace.scanner.devices.push(device);
+            workspace.scanner.select_device(device);
             workspace.scanner.reset_for_source(0);
             assert!(!workspace.configure_feeder_series("flatbed", 0, None));
             assert!(workspace.configure_feeder_series("duplex", 0, None));
@@ -606,7 +606,7 @@ fn a_compact_series_keeps_pause_resume_and_both_scan_actions_visible() {
         let mut workspace = Workspace::empty();
         let device = scanna::Scanner::sample();
         workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
-        workspace.scanner.devices.push(device);
+        workspace.scanner.select_device(device);
         workspace.scanner.reset_for_source(0);
         assert!(workspace.configure_flatbed_series(60, std::num::NonZeroU32::new(5)));
         assert!(workspace.scanner.begin_series());
@@ -728,7 +728,7 @@ fn the_first_frame_after_capture_fits_the_series_controls_and_first_thumbnail() 
             let mut workspace = Workspace::empty();
             let device = scanna::Scanner::sample();
             workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
-            workspace.scanner.devices.push(device);
+            workspace.scanner.select_device(device);
             workspace.scanner.reset_for_source(0);
             workspace.start_series(&context);
             let scan = workspace.active_scan().unwrap();

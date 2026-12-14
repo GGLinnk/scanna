@@ -1,7 +1,8 @@
-//! The saved physical source can predate the scanner's separate resolution modes.
+//! AirScan selection and saved settings across changes in services and source modes.
 
 use super::{Control, Scanner, Source, Values, Workspace};
 use crate::desktop::{MIN_WINDOW_SIZE, layout, theme};
+use eframe::egui;
 use egui_kittest::{Harness, kittest::Queryable};
 use scanna::{DuplexBack, ScanArea, ScanProfile};
 
@@ -39,7 +40,7 @@ fn the_panel_restores_the_matching_mode_and_keeps_the_feeder_limit_and_rectangle
         height: 70.,
     });
     let mut workspace = Workspace::empty();
-    workspace.scanner.devices.push(device);
+    workspace.scanner.select_device(device);
     workspace.preferences.pending = Some(ScanProfile {
         request: Some(request.clone()),
         ..Default::default()
@@ -74,7 +75,7 @@ fn the_panel_reports_an_obsolete_pair_before_capture() {
     let mut request = rgb.request(&device, rgb.defaults(), false).unwrap();
     request.resolution = Some(600);
     let mut workspace = Workspace::empty();
-    workspace.scanner.devices.push(device);
+    workspace.scanner.select_device(device);
     workspace.preferences.pending = Some(ScanProfile {
         request: Some(request),
         ..Default::default()
@@ -88,4 +89,116 @@ fn the_panel_reports_an_obsolete_pair_before_capture() {
             .contains("Saved source unavailable")
     );
     assert!(!workspace.busy());
+}
+
+#[test]
+fn successive_searches_reconcile_endpoints_without_changing_the_capture() {
+    let saved = Scanner::airscan("https://saved.local").unwrap();
+    let old = Scanner::airscan("http://old.local").unwrap();
+    let mut device = Scanner::airscan("https://current.local").unwrap();
+    let mut workspace = Workspace::empty();
+    workspace
+        .preferences
+        .store
+        .network
+        .push("https://saved.local".into());
+    workspace.scanner.select_device(Scanner::sample());
+    workspace.found_network(Ok(vec![old, device.clone(), saved.clone()]));
+    assert_eq!(workspace.scanner.devices.len(), 4);
+    workspace.scanner.select_device(device.clone());
+    workspace.found_sources(Ok(vec![mode("duplex", "Duplex · RGB · 300 DPI", 300, 3)]));
+    workspace.scanner.page_limit = 4;
+    let request = workspace.scanner.request(false).unwrap();
+    device.label = "Reception".into();
+    workspace.found_network(Ok(vec![device.clone()]));
+    assert_eq!(workspace.scanner.devices.len(), 3);
+    assert_eq!(
+        workspace.scanner.selected_device().unwrap().label,
+        "Reception"
+    );
+    assert_eq!(workspace.scanner.request(false).as_ref(), Some(&request));
+    workspace.found_network(Err(Scanner::airscan("invalid").unwrap_err().into()));
+    assert_eq!(workspace.scanner.request(false).as_ref(), Some(&request));
+    let devices = workspace.include_network(Ok(Vec::new())).unwrap();
+    assert_eq!(devices.len(), 3);
+    for expected in [device, saved, Scanner::sample()] {
+        assert!(devices.iter().any(|d| d.id == expected.id));
+    }
+}
+
+#[test]
+fn a_withdrawn_scanner_leaves_the_first_available_choice_ready_for_explicit_selection() {
+    use egui::accesskit::Role;
+    let mut workspace = Workspace::empty();
+    workspace.receive_test_scan(&egui::Context::default());
+    let scanner = Scanner::airscan("https://old.local").unwrap();
+    let replacement = Scanner::airscan("https://new.local").unwrap();
+    workspace.found_network(Ok(vec![scanner.clone()]));
+    assert!(workspace.scanner.selected_device().is_none());
+    workspace.scanner.devices.insert(0, Scanner::sample());
+    workspace.scanner.select_device(scanner.clone());
+    workspace.found_sources(Ok(vec![mode("duplex", "Duplex · RGB · 300 DPI", 300, 3)]));
+    assert!(workspace.scanner.request(false).is_some());
+    workspace.found_network(Ok(vec![replacement]));
+    assert_eq!(workspace.scanner.missing.as_ref(), Some(&scanner.id));
+    assert!(workspace.scanner.selected_device().is_none());
+    assert!(workspace.scanner.sources.is_empty());
+    assert!(workspace.scanner.request(false).is_none());
+    let mut view = Harness::builder()
+        .with_size(MIN_WINDOW_SIZE)
+        .with_pixels_per_point(1.5)
+        .with_context_setup(theme::configure)
+        .build_ui_state(|ui, workspace| layout::draw(workspace, ui), workspace);
+    view.run();
+    view.get_by_label("Scanner offline. Choose another device.");
+    view.get_by_role_and_label(Role::ComboBox, "Scanner")
+        .click();
+    view.run();
+    view.get_by_label_contains("new.local");
+    view.get_by_label("Sample scanner").click();
+    // Source discovery repaints until the application consumes the worker result.
+    view.run_steps(3);
+    assert!(view.state().scanner_worker.is_some());
+    assert_eq!(
+        view.state().scanner.selected_device().unwrap().id,
+        Scanner::sample().id
+    );
+    assert!(view.state().scanner.missing.is_none());
+    assert_eq!(view.state().document.pages().len(), 1);
+}
+
+#[test]
+fn a_missing_profile_scanner_never_redirects_capture_to_the_first_device() {
+    let mut workspace = Workspace::empty();
+    let ctx = egui::Context::default();
+    let scanner = Scanner::airscan("https://offline.local").unwrap();
+    let source = mode("duplex", "Duplex · RGB · 300 DPI", 300, 3);
+    let request = source.request(&scanner, source.defaults(), false).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("profiles.json");
+    workspace.preferences.config = Some(path.clone());
+    workspace.preferences.name = "Receipts".into();
+    let regions = vec![[0.0, 0.1, 0.9, 1.0]];
+    workspace.preferences.pending = Some(ScanProfile {
+        request: Some(request.clone()),
+        regions: regions.clone(),
+        ..Default::default()
+    });
+    workspace.found_scanners(Ok(vec![Scanner::sample()]), &ctx);
+    assert!(workspace.scanner_worker.is_none());
+    assert!(workspace.scanner.selected_device().is_none());
+    workspace.scanner.options.group = "February".into();
+    workspace.save_profile();
+    let store = scanna::ProfileStore::load(&path).unwrap();
+    let saved = &store.profiles["Receipts"];
+    assert_eq!(saved.group, "February");
+    assert_eq!(saved.request.as_ref(), Some(&request));
+    assert_eq!(saved.regions, regions);
+    assert!(workspace.scanner.request(false).is_none());
+    workspace.choose_scanner(0, &ctx);
+    assert_eq!(
+        workspace.scanner.selected_device().unwrap().id,
+        Scanner::sample().id
+    );
+    assert!(workspace.preferences.pending.is_none());
 }

@@ -22,7 +22,7 @@ fn the_duplex_checkbox_and_scan_menu_control_the_same_setting() {
     let mut workspace = Workspace::empty();
     let device = scanna::Scanner::sample();
     workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
-    workspace.scanner.devices.push(device);
+    workspace.scanner.select_device(device);
     workspace.scanner.reset_for_source(0);
     assert!(workspace.configure_feeder_series("duplex", 0, None));
     let mut view = menu_harness(MIN_WINDOW_SIZE, 1.5, workspace);
@@ -51,7 +51,7 @@ fn skipping_blank_backs_matches_the_menu_and_never_overrides_full_cleanup() {
     let mut w = Workspace::empty();
     let device = scanna::Scanner::sample();
     w.scanner.sources = scanna::scanner::sources(&device).unwrap();
-    w.scanner.devices.push(device);
+    w.scanner.select_device(device);
     w.scanner.reset_for_source(0);
     assert!(!SkipBlankBacks.enabled(&w));
     assert!(w.configure_feeder_series("duplex-mixed", 0, None));

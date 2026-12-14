@@ -10,7 +10,7 @@ fn session(feeder: bool) -> (Workspace, FileMode, Browser) {
     let mut workspace = Workspace::empty();
     let device = scanna::Scanner::sample();
     workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
-    workspace.scanner.devices.push(device);
+    workspace.scanner.select_device(device);
     workspace.scanner.reset_for_source(0);
     if feeder {
         assert!(workspace.configure_feeder_series("duplex", 0, None));

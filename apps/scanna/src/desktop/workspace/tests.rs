@@ -54,7 +54,7 @@ impl Workspace {
 
 fn flatbed() -> Workspace {
     let mut workspace = Workspace::empty();
-    workspace.scanner.devices.push(Scanner {
+    workspace.scanner.select_device(Scanner {
         id: "test".into(),
         label: "Test scanner".into(),
     });
@@ -164,7 +164,7 @@ fn canceling_a_series_keeps_finished_pages_and_releases_the_settings() {
     let mut workspace = Workspace::empty();
     let device = Scanner::sample();
     let sources = scanna::scanner::sources(&device).unwrap();
-    workspace.scanner.devices.push(device);
+    workspace.scanner.select_device(device);
     workspace.found_sources(Ok(sources));
     assert!(workspace.scanner.begin_series());
     workspace.finished_scan(false, Ok(scan_result(32, 24)), &ctx);
@@ -517,7 +517,7 @@ fn a_saved_duplex_limit_survives_repeated_batches_and_resets_on_the_flatbed() {
     let mut workspace = Workspace::empty();
     let sample = Scanner::sample();
     let sources = crate::scanner::sources(&sample).unwrap();
-    workspace.scanner.devices.push(sample);
+    workspace.scanner.select_device(sample);
     workspace.found_sources(Ok(sources));
     workspace.select_source(2);
     workspace.scanner.page_limit = 2;
