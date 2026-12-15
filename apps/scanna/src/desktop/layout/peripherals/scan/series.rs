@@ -25,10 +25,7 @@ pub(super) fn summary(workspace: &Workspace, ui: &mut egui::Ui, session: &ScanSe
         let label = color_label(mode);
         settings.push(
             if workspace.duplex_back() == scanna::DuplexBack::Rotate180 {
-                label
-                    .strip_prefix("Color (")
-                    .and_then(|s| s.strip_suffix(')'))
-                    .unwrap_or(label)
+                super::compact_label(label)
             } else {
                 label
             }

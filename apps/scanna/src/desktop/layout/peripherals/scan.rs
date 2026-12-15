@@ -417,9 +417,23 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
         })
     });
     let mut changed = if compact {
-        ui.columns(COMPACT_COLUMNS, |columns| {
-            resolution_field(&mut columns[0]) | color_field(&mut columns[1])
+        ui.horizontal_top(|ui| {
+            let width = ui.available_width() - ui.spacing().item_spacing.x;
+            let equal = width / COMPACT_COLUMNS as f32;
+            // Keep both fields stationary when a longer color name replaces RGB.
+            if equal < COMPACT_COLOR_WIDTH + theme::SECTION_SPACE {
+                ui.spacing_mut().button_padding.x = theme::ITEM_SPACE;
+                ui.spacing_mut().icon_width = COMPACT_ARROW_WIDTH;
+            }
+            let resolution_changed = ui
+                .vertical(|ui| {
+                    ui.set_width(width - equal.max(COMPACT_COLOR_WIDTH));
+                    resolution_field(ui)
+                })
+                .inner;
+            resolution_changed | ui.vertical(color_field).inner
         })
+        .inner
     } else {
         let resolution_changed = resolution_field(ui);
         theme::separate_sections(ui);
@@ -443,6 +457,22 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
     }
     if changed {
         workspace.scan_settings_changed();
+    }
+}
+
+fn compact_label(label: &str) -> &str {
+    match label {
+        "Grayscale (16-bit)" => "Gray 16-bit",
+        "RGB (16-bit)" => "RGB 16-bit",
+        "Black and white" => "B&W",
+        "Dithered black and white" => "B&W dither",
+        "Dithered color" => "Color dither",
+        "Threshold color" => "Threshold",
+        "Driver-specific color" => "Custom",
+        value => value
+            .strip_prefix("Color (")
+            .and_then(|mode| mode.strip_suffix(')'))
+            .unwrap_or(value),
     }
 }
 
@@ -470,17 +500,7 @@ fn number(
         Values::List(values) => {
             let full = label(*value);
             let short = if ui.available_width() < FULL_CONTROL_WIDTH {
-                match full.as_str() {
-                    "Black and white" => "B&W",
-                    "Dithered black and white" => "Dithered",
-                    "Threshold color" => "Threshold",
-                    "Dithered color" => "Dithered",
-                    "Driver-specific color" => "Custom",
-                    value => value
-                        .strip_prefix("Color (")
-                        .and_then(|mode| mode.strip_suffix(')'))
-                        .unwrap_or(value),
-                }
+                compact_label(&full)
             } else {
                 &full
             };

@@ -97,6 +97,9 @@ impl Status {
         series: Option<usize>,
     ) -> Self {
         let summary = match error {
+            ScannerError::Network(network) if network.mode_mismatch().is_some() => {
+                "Unexpected scan format.".to_owned()
+            }
             ScannerError::Area => "Scan area unavailable.".to_owned(),
             ScannerError::Interrupted => "Scan interrupted.".to_owned(),
             ScannerError::IncompleteDuplex => "Missing a side of a sheet.".to_owned(),
@@ -110,6 +113,9 @@ impl Status {
         status.guidance = match error {
             ScannerError::FeederEmpty => "Load the feeder and start a new scan.",
             ScannerError::Busy => "Wait for the other scan to finish and try again.",
+            ScannerError::Network(network) if network.mode_mismatch().is_some() => {
+                "Check the received pages and choose a supported color mode."
+            }
             ScannerError::Area => "Choose a smaller scan area or reduce the resolution.",
             ScannerError::PageLimit => "Use an even page limit for two-sided scans.",
             ScannerError::FileSource => "Choose a readable image in Scan > Use image as scanner.",

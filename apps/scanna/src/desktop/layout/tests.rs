@@ -535,6 +535,45 @@ fn feeder_fields_fit_on_both_sides_of_the_height_breakpoint() {
 }
 
 #[test]
+fn the_two_dither_modes_remain_distinct_beside_four_digit_resolutions() {
+    use scanna::scanner::{Control, Values};
+
+    let context = egui::Context::default();
+    theme::configure(&context);
+    let mut workspace = Workspace::empty();
+    let device = scanna::Scanner::sample();
+    workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
+    workspace.scanner.select_device(device);
+    let source = &mut workspace.scanner.sources[0];
+    source.resolution = Some(Control {
+        current: 1200,
+        values: Values::List(vec![600, 1200]),
+    });
+    source.color = Some(Control {
+        current: 1,
+        values: Values::List(vec![1, 5]),
+    });
+    workspace.scanner.reset_for_source(0);
+    for scale in [1., 1.25, 1.5, 2.] {
+        for (code, caption) in [(1, "B&W dither"), (5, "Color dither")] {
+            workspace.scanner.settings[1] = Some(code);
+            let output = workspace_frame(&mut workspace, &context, vec![], scale, MIN_WINDOW_SIZE);
+            for expected in [caption, "1200 DPI"] {
+                assert!(
+                    output.shapes.iter().any(|item| matches!(
+                        &item.shape, egui::Shape::Text(text)
+                            if text.galley.text() == expected && !text.galley.elided
+                            && item.clip_rect.contains_rect(text.visual_bounding_rect())
+                    )),
+                    "{expected} at {scale}"
+                );
+            }
+            output.drop_without_applying_deltas();
+        }
+    }
+}
+
+#[test]
 fn the_compact_feeder_exposes_all_settings_and_keeps_each_row_centered() {
     for appearance in [egui::Theme::Light, egui::Theme::Dark] {
         let ctx = egui::Context::default();

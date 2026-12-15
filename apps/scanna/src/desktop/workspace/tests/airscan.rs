@@ -202,3 +202,95 @@ fn a_missing_profile_scanner_never_redirects_capture_to_the_first_device() {
     );
     assert!(workspace.preferences.pending.is_none());
 }
+
+#[test]
+fn the_color_menu_shows_and_retains_the_selected_airscan_precision() {
+    use egui::accesskit::Role;
+    use scanna::scanner::{AIRSCAN_GRAY16, AIRSCAN_RGB48};
+
+    for scale in [1., 1.25, 1.5, 2.] {
+        let device = Scanner::airscan("https://scanner.local").unwrap();
+        let mut source = mode("duplex", "Duplex", 600, 3);
+        source.color.as_mut().unwrap().values =
+            Values::List(vec![3, 2, AIRSCAN_RGB48, AIRSCAN_GRAY16]);
+        let mut workspace = Workspace::empty();
+        workspace.scanner.select_device(device.clone());
+        workspace.found_sources(Ok(vec![source.clone()]));
+        let mut view = Harness::builder()
+            .with_size(MIN_WINDOW_SIZE)
+            .with_pixels_per_point(scale)
+            .with_context_setup(theme::configure)
+            .build_ui_state(|ui, workspace| layout::draw(workspace, ui), workspace);
+        view.run();
+        for (code, option, caption) in [
+            (AIRSCAN_RGB48, "RGB (16-bit)", "RGB 16-bit"),
+            (AIRSCAN_GRAY16, "Grayscale (16-bit)", "Gray 16-bit"),
+        ] {
+            view.get_by_role_and_label(Role::ComboBox, "Color mode")
+                .click();
+            view.run();
+            view.get_by_label(option).click();
+            view.run();
+            for (name, caption) in [("Color mode", caption), ("Resolution", "600 DPI")] {
+                let field = view.get_by_role_and_label(Role::ComboBox, name).rect();
+                let text = view
+                    .output()
+                    .shapes
+                    .iter()
+                    .find_map(|clipped| {
+                        let egui::Shape::Text(text) = &clipped.shape else {
+                            return None;
+                        };
+                        (text.galley.text() == caption).then_some((text, clipped.clip_rect))
+                    })
+                    .unwrap_or_else(|| panic!("Missing {caption} at scale {scale}"));
+                let bounds = text.0.visual_bounding_rect();
+                assert!(
+                    !text.0.galley.elided
+                        && field.contains_rect(bounds)
+                        && text.1.contains_rect(bounds),
+                    "{caption} at {scale} {field:?} {bounds:?}, clip {:?}, elided {}",
+                    text.1,
+                    text.0.galley.elided
+                );
+            }
+            let profile = view.state().scanner.profile();
+            let request = profile.request.as_ref().unwrap();
+            assert_eq!(request.color, Some(code));
+            assert_eq!(request.resolution, Some(600));
+            let mut restored = Workspace::empty();
+            restored.scanner.select_device(device.clone());
+            restored.preferences.pending =
+                Some(serde_json::from_slice(&serde_json::to_vec(&profile).unwrap()).unwrap());
+            restored.found_sources(Ok(vec![source.clone()]));
+            assert_eq!(restored.scanner.request(false).as_ref(), Some(request));
+        }
+    }
+}
+
+#[test]
+fn a_change_of_precision_explains_how_to_review_the_received_pages() {
+    let mismatch = scanna::scanner::AirScanModeMismatch {
+        page: 2,
+        requested_mode: scanna::scanner::AIRSCAN_RGB48,
+        bits_per_channel: 8,
+        has_color_channels: true,
+    };
+    let error = scanna::ScannerError::Network(mismatch.into());
+    let status = crate::desktop::workspace::Status::scan_failure(&error, 2, Some(true), None);
+    assert!(!status.success);
+    assert!(
+        status.text.contains("Unexpected scan format") && status.text.contains("2 pages"),
+        "{}",
+        status.text
+    );
+    let details = status.details.join(" ");
+    assert_eq!(details.matches("Page 2 arrived as 8-bit RGB").count(), 1);
+    assert_eq!(
+        details
+            .matches("The requested mode was RGB (16-bit).")
+            .count(),
+        1
+    );
+    assert!(status.guidance.contains("color mode"));
+}
