@@ -73,6 +73,81 @@ fn the_next_manual_page_waits_with_both_crops_already_saved() {
 }
 
 #[test]
+fn copies_are_readable_while_the_feeder_is_still_waiting() {
+    use std::{sync::mpsc, thread, time::Duration};
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let (endpoint, server, release) = super::service::paused();
+    let mut child = support::client()
+        .current_dir(root)
+        .args([
+            "scan",
+            "--device",
+            &endpoint,
+            "--source",
+            "duplex",
+            "--color",
+            "gray",
+            "--dpi",
+            "600",
+            "--page-folder",
+            ".",
+            "--page-format",
+            "tiff",
+            "--book-spread",
+            "--progress",
+            "-o",
+            "sheets.tiff",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let messages = BufReader::new(child.stderr.take().unwrap());
+    let (send, lines) = mpsc::channel();
+    let reader = thread::spawn(move || {
+        for line in messages.lines() {
+            if send.send(line.unwrap()).is_err() {
+                break;
+            }
+        }
+    });
+    let mut sides = 0;
+    let mut copies = 0;
+    for _ in 0..12 {
+        let line = lines.recv_timeout(Duration::from_secs(15)).unwrap();
+        if let Some(path) = line.strip_prefix("Page copy saved at ") {
+            copies += 1;
+            let file = root.join(path);
+            assert!(
+                file.ends_with(format!("Scan 0001/Page {copies:04}.tiff")),
+                "{line}"
+            );
+            assert_eq!(image::image_dimensions(file).unwrap(), (660, 820));
+        } else {
+            sides += 1;
+            assert_eq!(line, format!("Received side {sides} (1320 x 820 px)."));
+        }
+    }
+    assert_eq!((sides, copies), (4, 8));
+    assert!(child.try_wait().unwrap().is_none());
+    let output = root.join("sheets.tiff");
+    assert!(!output.exists());
+    release.send(()).unwrap();
+    let result = child.wait_with_output().unwrap();
+    reader.join().unwrap();
+    server.join().unwrap();
+    assert!(result.status.success());
+    assert!(result.stdout.is_empty());
+    assert_eq!(lines.into_iter().collect::<Vec<_>>(), Vec::<String>::new());
+    let batch = scanna::ImportBatch::from_paths(vec![output]);
+    assert!(batch.failures.is_empty());
+    assert_eq!(batch.pages.len(), 8);
+}
+
+#[test]
 fn a_new_feeder_run_uses_a_fresh_folder_and_keeps_each_batch_in_order() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

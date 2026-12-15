@@ -102,7 +102,7 @@ fn progress_from_the_environment_keeps_counting_across_batches() {
     }
 }
 
-fn manual_series(root: &Path) -> std::process::Child {
+fn manual_series(root: &Path, options: &[&str]) -> std::process::Child {
     support::client()
         .current_dir(root)
         .args([
@@ -117,6 +117,7 @@ fn manual_series(root: &Path) -> std::process::Child {
             "-o",
             "both.pdf",
         ])
+        .args(options)
         .stdin(Stdio::piped())
         .stderr(Stdio::piped())
         .stdout(Stdio::piped())
@@ -134,7 +135,7 @@ fn an_edit_between_scans_keeps_the_external_copy_and_both_completed_pages() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("both.pdf");
     fs::write(&path, b"before").unwrap();
-    let mut child = manual_series(folder.path());
+    let mut child = manual_series(folder.path(), &[]);
     let mut progress = BufReader::new(child.stderr.take().unwrap());
     let mut first = String::new();
     progress.read_line(&mut first).unwrap();
@@ -162,16 +163,18 @@ fn an_edit_between_scans_keeps_the_external_copy_and_both_completed_pages() {
 }
 
 fn without_diagnostics(root: &Path, input: &[u8]) {
-    let mut child = manual_series(root);
+    let mut child = manual_series(root, &["--page-folder", "."]);
     drop(child.stderr.take());
     child.stdin.take().unwrap().write_all(input).unwrap();
     assert!(child.wait().unwrap().success());
+    assert!(root.join("Scan 0001/Page 0001.png").is_file());
 }
 
 #[test]
 fn a_closed_diagnostic_pipe_cannot_discard_a_series() {
     let root = tempfile::tempdir().unwrap();
     without_diagnostics(root.path(), b"\n");
+    assert!(root.path().join("Scan 0001/Page 0002.png").is_file());
     assert_eq!(pages(&root.path().join("both.pdf")), 2);
 }
 
