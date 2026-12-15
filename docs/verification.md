@@ -35,7 +35,7 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/native-wide` | Exercise native windows at 1220 by 780 in dark mode. |
 | `cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/native-compact --compact` | Exercise the minimum size of 880 by 580 in light mode. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --tiff-groups target/tiff` | Limit the isolated desktop run to grouped TIFF export and reopening. |
-| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --airscan target/airscan` | Check four simulated faces, rotation, navigation, AirScan timeouts, SANE page limits and export quality on a private display. |
+| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --airscan target/airscan` | Check four simulated faces, rotation, navigation, AirScan timeouts, SANE page limits, scan limits and export quality on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --batch-report target/reports` | Exercise partial grouped export and retry on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --save-conflict target/conflicts` | Verify file conflicts and concurrent edits on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --file-groups target/file-groups` | Change groups between four file scans, reuse a name on eight pages and undo the assignment on a private display. |
@@ -137,6 +137,98 @@ The script opens the two text export destinations with `Alt+F` followed by `B` o
 It verifies [correction, restoration and undo](#applying-and-restoring-corrections) before the final crop undo.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
+
+## Local verification for 0.2.58
+
+### Limits during acquisition
+
+The [library scenarios](../crates/scanna/tests/scan_limits.rs) count the original depth and channels of each side before any crop.
+An exact fit succeeds.
+The first side over either limit stays out of all completion callbacks.
+A [background scan](../crates/scanna/src/scanner/acquisition/handle.rs) holds the combined allowance until it returns.
+An owned stream releases each side at handoff unless the caller keeps the pages and opts into cumulative accounting.
+Changing session limits during a transfer affects the next transfer.
+
+A [simulated feeder](../crates/scanna/tests/waiting/documents.rs) reached the side limit inside a single multipage AirScan response.
+The job closed once after delivering the first front and back.
+The [driver checks](../crates/scanna/src/scanner/driver/tests.rs) covered stop requests and late callbacks.
+The [console scenarios](../apps/scanna/tests/commands/scan_limits.rs) distinguished a successful feeder stop from a rejected back, retained earlier copies and repeated a manual scan with a fresh allowance.
+
+The [defaults](../crates/scanna/src/scanner/defaults.rs) are 500 sides and 4,096 MiB per acquisition.
+The check runs after decoding.
+The scanner may already have advanced the last sheet.
+Check both faces before resuming.
+The limit excludes temporary buffers and documents assembled across multiple acquisitions.
+
+### Scan limit fields
+
+The [profile checks](../apps/scanna/src/desktop/layout/tools/profiles/tests.rs) originally looked for the default help text while editing two values.
+They now check the initial explanation, the pending confirmation prompt and the inline error in separate frames.
+The tests cover both themes at 100%, 125%, 150% and 200% in windows of 600 × 760, 600 × 580 and 500 × 370 points.
+They require the values and captions to align within one point.
+They also verify that restoring a pair returns focus to the invalid field.
+The [status checks](../apps/scanna/src/desktop/layout/chrome/tests.rs) include recovery instructions for both limits.
+
+The [native scenario](../apps/scanna/examples/verify_desktop/airscan.rs) reached **Sides** with `Alt+S`, rejected zero and moved to **Total (MiB)** with Tab.
+Switching to **Quality** with `Alt+Q` applied 24 sides and 512 MiB.
+The SANE setting remained at 704 MiB and AirScan retained its own timeouts.
+Each of the three runs saved 24 frames on private desktops.
+Five center comparisons per run gave zero offset on Windows at 100%, compact X11 at 100% and wide X11 at 150%.
+The window opened at 600 × 580 points on the short parent and 600 × 760 elsewhere.
+The selected fields, validation message and restoration link fit the compact view.
+
+In the captured frames, the centers of the labels and digits were within half a point of the field centers.
+The initial capitals of the error and the restoration link aligned exactly.
+Comparing the entire ink bounds would include the descender in “greater” on one side.
+The lowest measured contrast ratios for the error, restoration link and help text were 6.91, 7.09 and 8.51 to one respectively.
+Windows used Vulkan on a GeForce RTX 4090.
+The X11 runs used Vulkan on llvmpipe.
+The earlier graphics failure did not recur in these runs.
+
+### Duplex output after a rejected side
+
+The desktop and console programs from each portable archive ran seven simulated duplex jobs.
+Four stopped at the second side.
+They covered the side count, the combined size of two grayscale images, 16-bit color and a separate SANE input limit.
+Each stopped job retained its front, reported one completed side and preserved the existing document and previous recovery.
+The three successful jobs covered an exact per-side fit, three color planes with padding and 16-bit samples.
+
+Pillow and libtiff reopened 16 recoveries, 12 complete documents and 40 page copies.
+The readers checked 15,556,608 pixels across 80 images, the group name and the front or back tag.
+All 17 corresponding outputs per executable matched across the four programs by SHA-256.
+The two portable archives and the unsigned MSIX passed checksum verification.
+The Windows SDK unpacked the MSIX and all 1,353 block hashes matched.
+No package was registered.
+
+### Reading order across manual captures
+
+The packaged Ubuntu console read a grayscale image as a local flatbed source.
+Each acquisition used exactly one side and 1 MiB of decoded data.
+After the first two copies appeared, the script replaced the source with a different spread and advanced once.
+The four TIFF copies contained the expected gray levels 41, 89, 151 and 204 in reading order.
+Poppler rendered the four PDF pages in the same order with central values 40, 88, 150 and 203.
+These measurements confirm the page sequence and show a one-level difference in the PDF rendering.
+
+### Local checks for 0.2.58
+
+| Configuration | Windows x64 | Ubuntu x64 under WSL |
+| --- | ---: | ---: |
+| Workspace with all features | 737 | 719 |
+| Console | 153 | 152 |
+| Driver checks | 1 | 14 |
+| Total | 891 | 885 |
+
+The totals count each case once per configuration.
+After the initial profile check failed, verification resumed with 18 profile checks and the remaining commands.
+The Windows driver check used a SANE library with an empty backend list.
+Both Ubuntu builds exercised the SANE test driver and submitted a two-page job to a stopped private CUPS queue.
+Formatting, strict Clippy and Rust documentation checks passed with Rust 1.100.1.
+Cross-target Clippy included macOS ARM64.
+All 51 direct dependencies with stable releases matched the registry.
+Only a prerelease was available for `rustls-rustcrypto`.
+
+Native macOS, physical scanners, printer output, live discovery, spoken feedback and LM Studio remain unverified.
+The [intermittent SANE stall](#sane-recovery), [graphics failure](#device-settings-and-keyboard-navigation) and [absolute window placement on Wayland](#window-placement-on-wayland) remain open.
 
 ## Local verification for 0.2.57
 
@@ -3097,7 +3189,8 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [pagescan acquisition](https://docs.rs/pagescan/latest/pagescan/) | Discovery, capability checks, synchronous acquisition, background task, cancellation and device reservations | [Legacy WIA](../crates/scanna/src/scanner/wia/legacy/) tests cover source capabilities, memory bitmaps, rewritten bands and cancellation. Physical drivers still need testing. |
 | [pagescan background handles](https://docs.rs/pagescan/latest/pagescan/struct.ScanHandle.html) | [ScanHandle](../crates/scanna/src/scanner/acquisition/handle.rs) shares progress, cancellation and timed waits through the end of one callback. The polling owner retains its separate stop behavior. | [Background acquisition](#background-acquisition) covers dropping every handle, concurrent waits, staged cancellation, network interruption and a virtual feeder. Native macOS event delivery still needs testing. |
 | [pagescan stalled driver calls](https://docs.rs/pagescan/latest/pagescan/) | Bound waits for WIA and SANE, count outstanding calls and keep delivered pages. | [Driver recovery](#recovery-from-stalled-local-drivers) covers simulated SANE and the Windows bitmap callback. [Partial SANE input](#sane-input-before-the-first-preview-row) covers slow reads, empty reads and a blocked second side. Image Capture uses its own event loop. |
-| [pagescan size limits](https://docs.rs/pagescan/latest/pagescan/#constants) | Limit bytes and pixels per page. | [SANE size limits](#sane-size-limits-and-interrupted-transfers) cover input and unpacked samples, including padding and multiple planes. A shared limit across drivers and a budget for all retained pages remain open. |
+| [pagescan side count](https://docs.rs/pagescan/latest/pagescan/constant.MAXIMUM_PAGES.html) and [total size](https://docs.rs/pagescan/latest/pagescan/constant.MAXIMUM_SCAN_BYTES.html) | Limit pages and total size per acquisition. | [Acquisition checks](#limits-during-acquisition) cover retained sides after decoding. The defaults are 500 sides and 4,096 MiB. The [pagescan total](https://docs.rs/pagescan/latest/pagescan/constant.MAXIMUM_SCAN_BYTES.html) is 4,000,000,000 bytes. |
+| [pagescan size limits](https://docs.rs/pagescan/latest/pagescan/#constants) | Limit bytes and pixels per page. | [SANE size limits](#sane-size-limits-and-interrupted-transfers) cover input and unpacked samples, including padding and multiple planes. A shared limit before decoding across all sources remains open. |
 | [pagescan streaming](https://docs.rs/pagescan/latest/pagescan/fn.scan_with_pages.html) | Deliver one-based physical pages by value on the calling thread and report the count separately. | [Streaming completed pages](#streaming-completed-pages) covers snapshot lifetime, cancellation, observer order, incomplete pairs and late crop errors. Physical driver staging still needs measurement. |
 | [pagescan output](https://docs.rs/pagescan/latest/pagescan/output/) | Ordered snapshots, folder output and multipage PDF | [Executable tests](../apps/scanna/tests/commands.rs) run the compiled binary on synthetic images. |
 
