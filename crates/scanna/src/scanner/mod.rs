@@ -30,8 +30,8 @@ use std::sync::{Arc, atomic::AtomicBool};
 pub(crate) use acquisition::transfer_pages;
 pub use acquisition::{
     Acquisition, DuplexBack, PageLimitExceeded, PageLimits, ScanArea, ScanFrame, ScanHandle,
-    ScanLimitExceeded, ScanLimits, ScanPreview, ScanRequest, ScanTask, StreamedAcquisition,
-    acquire_with_pages,
+    ScanLimitExceeded, ScanLimits, ScanPreview, ScanRequest, ScanReview, ScanTask,
+    StreamedAcquisition, acquire_with_pages,
 };
 pub use controls::{Control, Values, color_label};
 pub use defaults::{AIRSCAN_GRAY16, AIRSCAN_RGB48};

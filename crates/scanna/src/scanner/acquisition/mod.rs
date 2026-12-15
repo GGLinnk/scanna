@@ -6,6 +6,7 @@ pub(super) mod preview;
 mod report;
 mod request;
 mod reservation;
+mod review;
 mod stream;
 mod task;
 
@@ -18,6 +19,7 @@ pub use preview::{ScanFrame, ScanPreview};
 pub use report::Acquisition;
 pub use request::ScanRequest;
 pub(super) use reservation::Reservation;
+pub use review::ScanReview;
 pub(crate) use stream::stream as transfer_pages;
 pub use stream::{StreamedAcquisition, acquire_with_pages};
 pub use task::ScanTask;
