@@ -1,6 +1,6 @@
-//! Check a single four-face response using the existing capture controls.
+//! Check a four-face transfer and the nonblocking AirScan session settings.
 
-use super::{Scenario, service};
+use super::{PROFILES, Scenario, check_center, service};
 use anyhow::{Result, ensure};
 use eframe::egui::{self, Key, Modifiers, ViewportId};
 
@@ -133,6 +133,44 @@ impl Scenario {
                 self.capture(ctx, "page-jump", ViewportId::ROOT);
             }
             36 => {
+                service::check(self.workspace.document().pages(), 16);
+                self.send_main(input, command, Key::Comma);
+            }
+            37 => {
+                check_center(input, PROFILES)?;
+                self.send_to(PROFILES, Modifiers::ALT, Key::W);
+            }
+            38 => self.capture(ctx, "airscan-timeouts", ViewportId::from_hash_of(PROFILES)),
+            39 | 43 | 46 => self.send_to(PROFILES, command, Key::A),
+            40 => self.enter_text(PROFILES, "0"),
+            41 | 48 => self.send_to(PROFILES, Modifiers::NONE, Key::Enter),
+            42 => {
+                ensure!(
+                    scanna::AirScanTimeouts::current() == scanna::AirScanTimeouts::DEFAULT,
+                    "Zero changed the active AirScan limits"
+                );
+                self.capture(ctx, "airscan-invalid", ViewportId::from_hash_of(PROFILES));
+                self.send_to(PROFILES, Modifiers::ALT, Key::W);
+            }
+            44 => self.enter_text(PROFILES, "75"),
+            45 => self.send_to(PROFILES, Modifiers::NONE, Key::Tab),
+            47 => self.enter_text(PROFILES, "135"),
+            49 => {
+                let active = scanna::AirScanTimeouts::current();
+                ensure!(
+                    (active.header_seconds.get(), active.page_seconds.get()) == (75, 135),
+                    "Unexpected AirScan limits {active:?}"
+                );
+                self.capture(ctx, "airscan-applied", ViewportId::from_hash_of(PROFILES));
+            }
+            50 => self.send_to(PROFILES, Modifiers::NONE, Key::Escape),
+            51 => {
+                ensure!(
+                    !input
+                        .viewports
+                        .contains_key(&ViewportId::from_hash_of(PROFILES)),
+                    "Settings stayed open after Escape"
+                );
                 service::check(self.workspace.document().pages(), 16);
                 return self.finish_captures();
             }

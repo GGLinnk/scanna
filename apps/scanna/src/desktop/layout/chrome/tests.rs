@@ -143,6 +143,11 @@ fn scan_recovery_instructions_fit_both_window_sizes() {
         ),
         (scanna::ScannerError::DriverIdle, Some(false), "last page"),
         (
+            scanna::ScannerError::Network(scanna::scanner::NetworkError::PageTimeout),
+            Some(true),
+            "AirScan timeouts",
+        ),
+        (
             scanna::ScannerError::IncompleteDuplex,
             None,
             "front and back",

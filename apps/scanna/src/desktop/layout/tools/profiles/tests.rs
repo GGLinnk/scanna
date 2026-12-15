@@ -259,3 +259,135 @@ fn grouping_and_naming_are_available_before_expanding_advanced_output() {
     let sample = std::path::Path::new("Scanna").join("Part 01.pdf");
     view.get_by_label(&format!("Example   {}", sample.display()));
 }
+
+#[test]
+fn the_airscan_address_and_both_limits_fit_the_narrowest_window() {
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            for size in [WINDOW_SIZE, [MIN_TOOL_WIDTH, WINDOW_SIZE[1]]] {
+                let context = egui::Context::default();
+                context.set_theme(appearance);
+                theme::configure(&context);
+                let mut workspace = Workspace::empty();
+                workspace
+                    .scanner
+                    .select_device(scanna::Scanner::airscan("https://scanner.local").unwrap());
+                workspace.preferences.section = ProfileSection::Devices;
+                workspace.preferences.address = "https://scanner.local/eSCL".into();
+                workspace.preferences.timeouts = Some(
+                    scanna::AirScanTimeouts {
+                        header_seconds: u32::MAX.try_into().unwrap(),
+                        page_seconds: (u32::MAX - 1).try_into().unwrap(),
+                    }
+                    .into(),
+                );
+                let mut draw = |ui: &mut egui::Ui| content(&mut workspace, ui);
+                tool_labels(&context, scale, size, &mut draw);
+                let labels = tool_labels(&context, scale, size, &mut draw);
+                let notice = "Maintenance is unavailable for this connection.";
+                assert!(!labels.contains_key("Check available actions"));
+                let maintenance = labels[notice];
+                workspace.preferences.timeouts.as_mut().unwrap().headers = "0".into();
+                let invalid = tool_labels(&context, scale, size, |ui| content(&mut workspace, ui));
+                assert!(invalid.contains_key("Revert"));
+                assert_eq!(maintenance, invalid[notice]);
+                workspace.scanner.select_device(scanna::Scanner::sample());
+                let sample = tool_labels(&context, scale, size, |ui| content(&mut workspace, ui));
+                assert!(sample.contains_key("Check available actions"));
+                for row in [
+                    &["https://scanner.local/eSCL", "Connect", "Discover"][..],
+                    &["Response (s)", "4294967295", "Full page (s)", "4294967294"][..],
+                ] {
+                    let mut centers = Vec::new();
+                    for key in row {
+                        let rect = labels.get(*key).unwrap_or_else(|| {
+                            panic!("{key} clipped at {scale} in {size:?}. Visible {labels:?}")
+                        });
+                        assert!(rect.left() >= 0., "Left edge for {key} {rect:?}");
+                        centers.push(rect.center().y);
+                    }
+                    for pair in row.windows(2) {
+                        assert!(
+                            labels[pair[0]].right() < labels[pair[1]].left(),
+                            "Reading order for {pair:?} {labels:?}"
+                        );
+                    }
+                    assert!(
+                        centers
+                            .iter()
+                            .all(|center| (center - centers[0]).abs() <= 1.),
+                        "{row:?} at {scale} in {size:?} {centers:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn airscan_shortcut_moves_to_the_response_field_and_tab_reaches_the_page_limit() {
+    use egui::{Key, Modifiers};
+    use egui_kittest::kittest::Queryable;
+    let mut view = reader_profile(scanna::SystemOcr::Available {
+        languages: Vec::new(),
+    });
+    view.run();
+    view.key_press_modifiers(Modifiers::ALT, Key::W);
+    view.run();
+    assert!(view.get_by_label("Response (s)").is_focused());
+    view.key_press(Key::Tab);
+    view.run();
+    assert!(view.get_by_label("Full page (s)").is_focused());
+}
+
+#[test]
+fn invalid_seconds_keep_both_limits_and_a_valid_edit_commits_only_on_exit() {
+    use egui::{Key, Modifiers};
+    use egui_kittest::kittest::Queryable;
+    use scanna::AirScanTimeouts;
+    let active = AirScanTimeouts::DEFAULT;
+    let mut view = egui_kittest::Harness::builder()
+        .with_size([MIN_TOOL_WIDTH, MIN_TOOL_HEIGHT])
+        .with_context_setup(theme::configure)
+        .build_ui_state(
+            |ui, (fields, limits, enabled)| {
+                ui.add_enabled_ui(*enabled, |ui| {
+                    if let Some(new) = timing::show(ui, fields, *limits, false) {
+                        *limits = new;
+                    }
+                });
+            },
+            (
+                crate::desktop::workspace::TimeoutFields::from(active),
+                active,
+                true,
+            ),
+        );
+    view.run();
+    let label = "Full page (s)";
+    for value in ["0", "120"] {
+        view.get_by_label(label).click();
+        view.run();
+        view.key_press_modifiers(Modifiers::COMMAND, Key::A);
+        view.run();
+        view.get_by_label(label).type_text(value);
+        view.run();
+        assert_eq!(view.state().1, active);
+        view.key_press(Key::Enter);
+        view.run();
+        if value == "0" {
+            view.get_by_label_contains("Limits unchanged");
+            assert_eq!(view.state().1, active);
+            view.get_by_label("Revert").click();
+            view.run();
+            assert_eq!(view.state().0.limits(), Some(active));
+        }
+    }
+    assert_eq!(view.state().1.page_seconds.get(), 120);
+    assert_eq!(view.state().1.header_seconds, active.header_seconds);
+    view.state_mut().2 = false;
+    view.run();
+    view.get_by_label(label).click();
+    view.run();
+    assert!(!view.get_by_label(label).is_focused());
+}
