@@ -35,7 +35,7 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/native-wide` | Exercise native windows at 1220 by 780 in dark mode. |
 | `cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/native-compact --compact` | Exercise the minimum size of 880 by 580 in light mode. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --tiff-groups target/tiff` | Limit the isolated desktop run to grouped TIFF export and reopening. |
-| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --airscan target/airscan` | Check mode changes, four simulated faces, rotation, undo and page jumps on a private display. |
+| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --airscan target/airscan` | Check four simulated faces, rotation, navigation, AirScan limits and export quality on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --batch-report target/reports` | Exercise partial grouped export and retry on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --save-conflict target/conflicts` | Verify file conflicts and concurrent edits on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --file-groups target/file-groups` | Change groups between four file scans on a private display and check the eight pages. |
@@ -137,6 +137,105 @@ The script opens the two text export destinations with `Alt+F` followed by `B` o
 It verifies [correction, restoration and undo](#applying-and-restoring-corrections) before the final crop undo.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
+
+## Local verification for 0.2.53
+
+### JPEG XL quality
+
+The [export settings](../crates/scanna/src/document/export/settings.rs) keep JPEG XL independent of the quality used for PDF and JPEG.
+The [CLI checks](../apps/scanna/tests/commands/jpeg_xl.rs) used a profile with only a JPEG value and a second profile with both values.
+They compared the resulting files after applying saved settings, environment values and job overrides.
+The settings file stayed byte-identical.
+Invalid levels preserved the existing destination and print preview rejected the JPEG XL override.
+
+A local experiment compared the two compression modes of [oxideav-jpegxl 0.0.16](https://docs.rs/crate/oxideav-jpegxl/0.0.16).
+The reference libjxl decoder read 64 files at 279 × 135 pixels.
+The input covered grayscale and RGB with and without alpha at 8 and 16 bits per channel.
+At level 90, quantized Modular changed some alpha values by 256 on a 16-bit grayscale page.
+VarDCT kept every tested alpha sample at levels 1, 30 and 90.
+The [encoder](../crates/scanna/src/document/export/raster.rs) uses VarDCT below 100.
+
+### Lossless grayscale with alpha
+
+The initial lossless round trip changed 5,202 samples on a 113 × 55 grayscale image with 16-bit alpha.
+Both jxl-oxide and libjxl reported 3,272 changed alpha values.
+The first changed sample fell from 32,789 to zero.
+[The two-channel conversion in zune-jpegxl 0.5.3](https://docs.rs/crate/zune-jpegxl/0.5.3/source/src/color_convert.rs) reads the gray and alpha words as signed integers.
+
+That layout now uses lossless Modular at level 100 and by default.
+The other lossless layouts keep their original encoder.
+The [round-trip tests](../crates/scanna/tests/jpeg_xl.rs) compare every byte for all eight integer layouts.
+A separate case pairs each of 0, 1, 32,767, 32,768, 32,769 and 65,535 with every value in the same set for alpha.
+The original and decoded pages match.
+
+### Export quality controls
+
+The [layout checks](../apps/scanna/src/desktop/layout/tools/profiles/tests.rs) covered 500 × 370 and 600 × 580 in both themes at 100%, 125%, 150% and 200%.
+The five tabs fit on one row.
+The initial wrapping row put the loss warning and its recovery link in overlapping layout bounds.
+A single row now keeps the warning, link and shortcut apart.
+The [native scenario](../apps/scanna/examples/verify_desktop/airscan.rs) reached quality with `Alt+Q`, reduced the value to 99 and enabled JPEG recompression with `Alt+J`.
+Restoring lossless JPEG XL with `Alt+X` kept JPEG at 94.
+
+The initial slider track used the fill of a raised control.
+The [shared slider](../apps/scanna/src/desktop/theme.rs) now uses the control outline color.
+The measurements compare the center of each track with the surrounding panel.
+The recovery link reached 7.09 to 1 or higher in all three captures.
+The [minimum contrast for controls](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) is 3 to 1.
+
+| Isolated surface | Original track | Final track | Child and parent centers |
+| --- | ---: | ---: | --- |
+| X11 light at 100% | 1.08 | 3.71 | (440, 290) |
+| X11 dark at 150% | 1.24 | 4.40 | (915, 585) |
+| Windows dark at 100% | 1.24 | 4.40 | (1130, 910) |
+
+### Packaged JPEG XL output
+
+The desktop and console executables in each ZIP processed synthetic 509 × 251 images.
+Each executable wrote three grayscale levels, two RGBA images and a grayscale image with alpha.
+The independent libjxl 0.7 decoder read all 24 files.
+For each of the six cases the four clients produced byte-identical files.
+
+| Grayscale level | Mean absolute sample error out of 65,535 | Bytes |
+| --- | ---: | ---: |
+| 35 | 494.8549 | 940 |
+| 88 | 147.3369 | 2,667 |
+| 100 | 0 | 111,121 |
+
+These figures apply to the generated grayscale pattern.
+The default RGBA output matched all four channels and level 75 preserved every alpha sample.
+The grayscale and alpha pairs matched on both sides of 32,768.
+
+### Local checks for 0.2.53
+
+| Configuration | Windows x64 | Ubuntu x64 under WSL |
+| --- | ---: | ---: |
+| Workspace with all features | 700 | 682 |
+| Console | 146 | 145 |
+| Driver checks | 1 | 10 |
+| Total | 847 | 837 |
+
+Each case counts once per configuration.
+The first Windows link reported an unavailable spirv archive.
+The archive was present and a build with two concurrent tasks linked successfully.
+The cause of the initial link failure remains unknown.
+The remaining targets and the cases affected by corrections ran locally.
+
+The Windows process used a private desktop.
+X11 used a private Xvfb server under WSL.
+Both scenarios supplied input directly to Scanna.
+The compiler, strict Clippy and Rust documentation checks used [Rust 1.100.1](https://blog.rust-lang.org/releases/).
+Cross-target Clippy included macOS ARM64.
+The registry check matched 51 direct dependencies with stable releases.
+Only a prerelease was available for `rustls-rustcrypto`.
+
+The Windows SDK unpacked the unsigned MSIX without registration.
+The binaries matched the portable package and all 1,354 block hashes matched.
+The four packaged clients each captured the 16-bit sheet twice, split both spreads and rotated all four pages.
+Pillow and libtiff confirmed the dimensions, two groups per document and all 1,022,072 samples.
+
+Native macOS, physical scanners, printer output, network discovery, spoken feedback and live LM Studio remain unverified.
+The [intermittent SANE stall](#sane-recovery) and absolute window placement on Wayland remain open.
 
 ## Local verification for 0.2.52
 
@@ -2618,6 +2717,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [Open Scanline batch output](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Numbered contact sheets, TIFF compression and automatic BigTIFF | [Batch tests](../crates/scanna/tests/workflow.rs) cover group order and collisions. [TIFF groups](#tiff-groups) cover selected metadata on export and import. [Sheet tests](../crates/scanna/src/document/contact.rs) exclude hidden crop pixels. [TIFF tests](../crates/scanna/src/document/export/tiff.rs) verify offset selection, page order and resolution. |
 | [Open Scanline page files](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#batch-output) | Save single images as the scanner delivers pages | [Page copies during capture](#page-copies-during-capture) checks the first files before the next physical side. [Page copy window](#page-copy-window) checks the native series and its file report. |
 | [Open Scanline batch recovery](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#batch-output) | Keep completed pages when a later crop, reader or export fails | [Scan recovery](#failed-scan-exports) checks ordered files and protected fallback after acquisition. [Grouped export reports](#grouped-export-reports) distinguish saved and failed destinations. A full or inaccessible destination can still prevent recovery. |
+| [Open Scanline JPEG XL quality](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Set quality for JPEG and JPEG XL | [JPEG XL quality](#jpeg-xl-quality) covers the shared level, independent overrides, old profiles and transparency. The [desktop checks](#export-quality-controls) exercise the same settings. |
 | [Open Scanline PDF compression](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#batch-output) | Automatic lossless grayscale, packed monochrome and 16-bit image streams | [Sample comparisons](#pdf-image-precision) cover automatic selection and an explicit JPEG override. |
 | [Open Scanline existing files](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#existing-files-and-permissions) | Protect existing files and retain Unix access bits on replacement | [Changes during a series](#changes-during-a-series) cover external edits and recovery. [Existing file choices](#existing-file-choices) cover keyboard actions and numbered copies. |
 | [Open Scanline export](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Multipage PDF and TIFF, raster formats, batch conversion, piped and file-based PDF passwords | [Protection tests](../crates/scanna/tests/protected.rs) verify decryption, Unicode handling, group limits and rejection of unprotected companion files. |
