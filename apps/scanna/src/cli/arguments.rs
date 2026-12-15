@@ -101,6 +101,14 @@ pub(crate) struct Arguments {
     #[arg(long, global = true, env = "SCANNA_SANE_PAGE_MIB", hide_env_values = true,
         default_value_t = scanna::SanePageLimit::DEFAULT.mebibytes.to_string(), value_name = "MIB")]
     sane_page_mib: String,
+    /// Maximum completed sides per acquisition, including blanks before cleanup.
+    #[arg(long, global = true, env = "SCANNA_SCAN_SIDES", hide_env_values = true,
+        default_value_t = scanna::ScanLimits::DEFAULT.sides.to_string(), value_name = "COUNT")]
+    scan_sides: String,
+    /// Maximum decoded size in MiB for all sides of one acquisition.
+    #[arg(long, global = true, env = "SCANNA_SCAN_MIB", hide_env_values = true,
+        default_value_t = scanna::ScanLimits::DEFAULT.mebibytes.to_string(), value_name = "MIB")]
+    scan_mib: String,
     #[command(subcommand)]
     pub command: Option<Command>,
     /// Export ordered input images without opening the desktop.
@@ -144,6 +152,13 @@ impl Arguments {
                 clap::error::ErrorKind::ValueValidation,
                 format!("{flag} requires positive whole {unit}. {error}"),
             )
+        })
+    }
+
+    pub(crate) fn scan_limits(&self) -> Result<scanna::ScanLimits, clap::Error> {
+        Ok(scanna::ScanLimits {
+            sides: Self::positive(&self.scan_sides, "--scan-sides", "sides")?,
+            mebibytes: Self::positive(&self.scan_mib, "--scan-mib", "mebibytes")?,
         })
     }
 

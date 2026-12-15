@@ -183,7 +183,8 @@ impl Capture {
         pages: &mut Vec<Page>,
         repeated: bool,
     ) -> Result<bool> {
-        let mut events = ScanPreview::new(|_| {});
+        // The CLI keeps the output pages until it can save the complete document.
+        let mut events = ScanPreview::new(|_| {}).count_streamed_pages();
         if let Some(progress) = &self.progress {
             events = progress.observe(events);
         }

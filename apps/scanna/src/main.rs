@@ -45,6 +45,10 @@ fn run() -> anyhow::Result<()> {
     if matches!(arguments.command, Some(cli::Command::SaneWorker)) {
         return cli::run(arguments);
     }
+    arguments
+        .scan_limits()
+        .unwrap_or_else(|error| error.exit())
+        .apply();
     let executable = std::env::current_exe()?;
     scanna::ModelWorker::enable(&executable)?;
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
