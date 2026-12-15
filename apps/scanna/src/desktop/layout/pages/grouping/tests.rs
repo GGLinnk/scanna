@@ -22,7 +22,7 @@ fn the_group_label_positions_and_review_action_stay_readable() {
             let mut workspace = document();
             let mut target = workspace.capture_group().unwrap();
             for (name, message, changed) in [
-                ("", "Enter a new or existing group name.", false),
+                ("", "Enter a group name.", false),
                 ("Invoices", "Add to the existing group.", false),
                 ("Letters", "Create a group for these pages.", false),
                 ("Letters", "Selection changed to 1-3", true),
@@ -47,6 +47,14 @@ fn the_group_label_positions_and_review_action_stay_readable() {
                 }
                 assert!(labels[message].bottom() < labels["Group"].top());
                 assert_eq!(labels.contains_key("Use selection"), changed);
+                assert_eq!(labels.contains_key("Existing groups"), !changed);
+                if !changed {
+                    let pick = labels["Existing groups"];
+                    let key = labels["Alt+G"];
+                    assert!((pick.center().y - labels["Group"].center().y).abs() <= 1.);
+                    assert!(pick.right() < key.left());
+                    assert!(key.right() + theme::SECTION_SPACE < labels["Cancel"].left());
+                }
                 if changed {
                     assert!(
                         (labels["Use selection"].center().y - labels["Group"].center().y).abs()
@@ -56,6 +64,97 @@ fn the_group_label_positions_and_review_action_stay_readable() {
                 }
             }
         }
+    }
+}
+
+#[test]
+fn picking_by_keyboard_or_pointer_only_fills_the_draft_until_confirmation() {
+    use crate::desktop::layout::TITLE_HEIGHT;
+    use egui::{Key, Modifiers};
+    use egui_kittest::{
+        Harness,
+        kittest::{NodeT, Queryable},
+    };
+
+    for keyboard in [false, true] {
+        let mut workspace = document();
+        workspace.document.assign_group(&[2, 4], "Café, Lyon");
+        let target = workspace.capture_group().unwrap();
+        let margin = 2. * f32::from(theme::PADDING);
+        let mut view = Harness::builder()
+            .with_size([
+                GROUP_SIZE[0] - margin,
+                GROUP_SIZE[1] - margin - TITLE_HEIGHT,
+            ])
+            .with_context_setup(theme::configure)
+            .build_ui_state(
+                |ui, (workspace, target, done)| {
+                    if !*done {
+                        *done = content(workspace, ui, target);
+                    }
+                },
+                (workspace, target, false),
+            );
+        view.run();
+        view.get_by_label("Group name").type_text("Draft");
+        view.run();
+        view.key_press_modifiers(Modifiers::ALT, Key::G);
+        view.run();
+        let trigger = view.get_by_label("Existing groups");
+        assert_eq!(
+            trigger.accesskit_node().data().keyboard_shortcut(),
+            Some("Alt+G")
+        );
+        assert_eq!(trigger.accesskit_node().data().is_expanded(), Some(true));
+        for (group, count) in [("Invoices", "1 page"), ("Café, Lyon", "2 pages")] {
+            assert_eq!(
+                view.get_by_label(group)
+                    .accesskit_node()
+                    .data()
+                    .description(),
+                Some(count)
+            );
+        }
+        view.key_press(Key::Escape);
+        view.run();
+        assert_eq!(view.state().0.edits.group_name, "Draft");
+        assert!(view.query_by_label("Invoices").is_none());
+        if keyboard {
+            view.key_press_modifiers(Modifiers::ALT, Key::G);
+            view.run();
+            assert!(view.get_by_label("Invoices").is_focused());
+            view.key_press(Key::ArrowDown);
+            view.run();
+            assert!(view.get_by_label("Café, Lyon").is_focused());
+            view.key_press(Key::Enter);
+        } else {
+            view.get_by_label("Existing groups").click();
+            view.run();
+            view.get_by_label("Café, Lyon").click();
+        }
+        view.run();
+        assert!(!view.state().2);
+        assert!(view.state().0.edits.history.is_empty());
+        assert_eq!(view.state().0.edits.group_name, "Café, Lyon");
+        view.get_by_label("Add to the existing group.");
+        if keyboard {
+            view.key_press(Key::Enter);
+        } else {
+            view.get_by_label("Group").click();
+        }
+        view.run();
+        let (workspace, _, done) = view.state_mut();
+        assert!(*done);
+        assert_eq!(
+            workspace.document.group_counts(),
+            [("Invoices", 1), ("Café, Lyon", 4)]
+        );
+        assert_eq!(workspace.edits.history.len(), 1);
+        workspace.undo(&egui::Context::default());
+        assert_eq!(
+            workspace.document.group_counts(),
+            [("Invoices", 1), ("Café, Lyon", 2)]
+        );
     }
 }
 

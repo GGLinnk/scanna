@@ -82,6 +82,36 @@ fn picking_an_existing_group_does_not_commit_it_until_apply() {
 }
 
 #[test]
+fn choosing_with_the_keyboard_keeps_the_timer_paused_and_the_old_pages_intact() {
+    let mut view = harness();
+    let document = &mut view.state_mut().0.document;
+    document.append(vec![document.pages()[0].clone()]);
+    document.assign_group(&[1], "Tickets");
+    view.run();
+    for (modifiers, key) in [
+        (Modifiers::ALT, Key::G),
+        (Modifiers::NONE, Key::ArrowDown),
+        (Modifiers::NONE, Key::Enter),
+    ] {
+        view.key_press_modifiers(modifiers, key);
+        view.run();
+    }
+    assert_eq!(view.state().1.name, "Tickets");
+    assert_eq!(view.state().0.series().unwrap().profile().group, "First");
+    assert!(!view.state().2);
+    view.key_press_modifiers(Modifiers::ALT, Key::A);
+    view.run();
+    let (workspace, _, done) = view.state();
+    assert!(*done);
+    assert_eq!(workspace.series().unwrap().profile().group, "Tickets");
+    assert_eq!(
+        workspace.document.group_counts(),
+        [("First", 1), ("Tickets", 1)]
+    );
+    assert!(workspace.scanner.timer_paused());
+}
+
+#[test]
 fn the_group_menu_scrolls_to_the_last_entry_and_keeps_its_full_name() {
     let mut view = harness();
     let document = &mut view.state_mut().0.document;
