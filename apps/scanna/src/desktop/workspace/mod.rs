@@ -109,6 +109,23 @@ impl Workspace {
         workspace
     }
 
+    /// Refreshes the selected scanner's sources without discovering other devices.
+    ///
+    /// Keeps the current settings and crops while the scanner responds.
+    /// If its previous mode is unavailable, choose a replacement or refresh again.
+    /// Returns true when the asynchronous read starts.
+    pub fn refresh_sources(&mut self, ctx: &egui::Context) -> bool {
+        if self.scanner_busy() || self.series().is_some() {
+            return false;
+        }
+        let Some(device) = self.scanner.selected_device().cloned() else {
+            return false;
+        };
+        self.remember_source();
+        self.connect_device(device, ctx);
+        self.scanner_worker.is_some()
+    }
+
     /// Sets the initial directory for the next file window.
     pub fn set_file_directory(&mut self, directory: PathBuf) {
         self.last_folder = Some(directory);
@@ -213,7 +230,7 @@ impl Workspace {
         else {
             return false;
         };
-        if index != self.scanner.source {
+        if Some(index) != self.scanner.source {
             self.select_source(index);
         }
         self.scanner.options.interval_seconds = interval_seconds;

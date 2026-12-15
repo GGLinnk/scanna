@@ -12,8 +12,7 @@ pub(super) fn summary(workspace: &Workspace, ui: &mut egui::Ui, session: &ScanSe
         .selected_device()
         .map_or(request.scanner_id.as_str(), |d| d.label.as_str());
     let source = scanner
-        .sources
-        .get(scanner.source)
+        .selected_source()
         .map_or(request.source_id.as_str(), |s| s.label.as_str());
     ui.label(theme::emphasis(device).heading());
     ui.label(source);

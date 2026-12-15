@@ -197,7 +197,7 @@ fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
 
 fn feeder_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
     let scanner = &mut workspace.scanner;
-    let sides = if scanner.sources[scanner.source].duplex {
+    let sides = if scanner.can_edit_duplex() {
         DUPLEX_FACES
     } else {
         1
@@ -349,7 +349,7 @@ fn source_label(workspace: &mut Workspace, ui: &mut egui::Ui) -> egui::Response 
 fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
     let scanner = &workspace.scanner;
     if scanner.file_source()
-        && let Some(source) = scanner.sources.get(scanner.source)
+        && let Some(source) = scanner.selected_source()
     {
         ui.label(theme::muted(&source.label));
         theme::separate_sections(ui);
@@ -358,28 +358,41 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
     }
     let label = source_label(workspace, ui);
     let mut selected = workspace.scanner.source;
-    let source = workspace.scanner.sources.get(selected);
-    ui.add_enabled_ui(source.is_some(), |ui| {
-        let name = source.map_or("No source selected", |source| source.label.as_str());
+    let choices = &workspace.scanner.sources;
+    let source = workspace.scanner.selected_source();
+    ui.add_enabled_ui(!choices.is_empty(), |ui| {
+        let hint = if choices.is_empty() {
+            "No source selected"
+        } else {
+            "Choose a source"
+        };
+        let name = source.map_or(hint, |source| source.label.as_str());
         egui::ComboBox::from_id_salt("scanner-source")
             .width(ui.available_width())
             .selected_text(name)
             .truncate()
             .show_ui(ui, |ui| {
                 theme::menu_list(ui);
-                for (index, source) in workspace.scanner.sources.iter().enumerate() {
-                    ui.selectable_value(&mut selected, index, &source.label);
+                for (index, source) in choices.iter().enumerate() {
+                    ui.selectable_value(&mut selected, Some(index), &source.label);
                 }
             })
             .response
             .labelled_by(label.id)
             .on_hover_text(name);
     });
-    if selected != workspace.scanner.source {
-        workspace.select_source(selected);
+    if selected != workspace.scanner.source
+        && let Some(index) = selected
+    {
+        workspace.select_source(index);
     }
-
-    let source = workspace.scanner.sources.get(selected);
+    let source = workspace
+        .scanner
+        .source
+        .and_then(|index| workspace.scanner.sources.get(index));
+    if workspace.scanner.needs_source_choice() {
+        return;
+    }
     let [resolution, color, brightness, contrast] = &mut workspace.scanner.settings;
     let mut resolution_field = |ui: &mut egui::Ui| {
         number(
@@ -647,8 +660,7 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
                     .labelled_by(label.id);
                 });
             } else {
-                let source = &workspace.scanner.sources[workspace.scanner.source];
-                ui.label(theme::muted(if source.duplex {
+                ui.label(theme::muted(if workspace.scanner.can_edit_duplex() {
                     "2 sides per sheet"
                 } else {
                     "1 side per sheet"
@@ -662,7 +674,7 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     } else {
         ui.columns(COMPACT_COLUMNS, |columns| {
             columns[0].vertical_centered(|ui| profiles(workspace, ui, active));
-            let source = workspace.scanner.sources.get(workspace.scanner.source);
+            let source = workspace.scanner.selected_source();
             let preview = if columns[1].available_width() >= FULL_CONTROL_WIDTH {
                 theme::tool(Icon::Preview, "Preview scan")
             } else {
@@ -689,7 +701,7 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         if scan_button(
             &mut columns[0],
             "scan-one-page",
-            active && !workspace.scanner.sources.is_empty(),
+            active && workspace.scanner.request(false).is_some(),
             scan_action.min_size(size),
         )
         .on_hover_text(chrome::shortcut(egui::Key::N))

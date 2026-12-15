@@ -44,8 +44,8 @@ impl Workspace {
         {
             return;
         }
-        self.scanner.sources.clear();
-        self.scanner.clear_overview();
+        self.remember_source();
+        self.scanner.unload_sources();
         self.start_discovery(Operation::DiscoverScanners, ctx);
     }
 
@@ -69,14 +69,16 @@ impl Workspace {
             self.preferences.pending = None;
         }
         self.scanner.select_device(device.clone());
-        self.scanner.sources.clear();
-        self.scanner.clear_overview();
+        self.scanner.unload_sources();
         self.start_discovery(Operation::ReadScanSources(device), ctx);
     }
 
     pub(in crate::desktop) fn select_source(&mut self, index: usize) {
-        if self.scanner.series_pages().is_some() {
+        if self.scanner.series_pages().is_some() || index >= self.scanner.sources.len() {
             return;
+        }
+        if self.preferences.pending.take().is_some() {
+            self.scanner.status = Status::default();
         }
         self.scanner.reset_for_source(index);
         self.show_scanner_preview(true);
@@ -229,7 +231,14 @@ impl Workspace {
         match result {
             Ok(sources) => {
                 self.scanner.sources = sources;
-                self.scanner.reset_for_source(0);
+                if self
+                    .preferences
+                    .pending
+                    .as_ref()
+                    .is_none_or(|profile| profile.request.is_none())
+                {
+                    self.scanner.reset_for_source(0);
+                }
                 self.restore_profile();
                 if self.scanner.sources.is_empty() {
                     self.scanner.status =

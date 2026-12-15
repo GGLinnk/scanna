@@ -31,7 +31,7 @@ impl Workspace {
 impl CopyDraft {
     pub(super) fn new(workspace: &Workspace) -> Self {
         let scanner = &workspace.scanner;
-        let source = scanner.sources.get(scanner.source).map_or_else(
+        let source = scanner.selected_source().map_or_else(
             || "Choose a scanner".to_owned(),
             |input| input.label.clone(),
         );

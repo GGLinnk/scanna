@@ -120,7 +120,13 @@ impl Workspace {
         }
         let mut profile = self.scanner.profile();
         // Keep unavailable settings for filing edits without enabling a scan.
-        if let Some(id) = &self.scanner.missing
+        let unavailable = self
+            .scanner
+            .missing
+            .as_ref()
+            .or_else(|| self.scanner.selected_device().map(|device| &device.id));
+        if profile.request.is_none()
+            && let Some(id) = unavailable
             && let Some(saved) = self
                 .preferences
                 .pending
@@ -156,6 +162,10 @@ impl Workspace {
         self.export_format = profile.format;
         self.scanner.options = profile.clone();
         self.scanner.skip_blank_backs = false;
+        if profile.request.is_some() {
+            self.scanner.back_side = scanna::DuplexBack::default();
+            self.scanner.fixed_dimensions = None;
+        }
         self.scanner.paper_format = profile.paper;
         if let Some(index) = index {
             self.choose_scanner(index, ctx);
@@ -174,11 +184,19 @@ impl Workspace {
         self.persist(store);
     }
 
+    pub(super) fn remember_source(&mut self) {
+        if self.preferences.pending.is_none() && self.scanner.selected_source().is_some() {
+            self.preferences.pending = Some(self.scanner.profile());
+        }
+    }
+
     pub(super) fn restore_profile(&mut self) {
-        let Some(profile) = self.preferences.pending.take() else {
+        let Some(profile) = self.preferences.pending.as_ref() else {
             return;
         };
         if let Some(request) = &profile.request {
+            // An unsupported setting leaves every alternative, including the first, unselected.
+            self.scanner.source = None;
             let Some(device) = self
                 .scanner
                 .selected_device()
@@ -188,40 +206,32 @@ impl Workspace {
                     Status::message("Profile device unavailable. Check the source settings.");
                 return;
             };
-            let Some(index) = device.source_index(
-                &self.scanner.sources,
-                Some(&request.source_id),
-                request.resolution,
-                request.color,
-            ) else {
-                self.scanner.status =
-                    Status::message("Saved source unavailable. Choose a new source.");
+            let Some(index) = device.restore_source(&self.scanner.sources, request) else {
+                let mode = match (
+                    request.color.map(scanna::scanner::color_label),
+                    request.resolution,
+                ) {
+                    (Some(color), Some(dpi)) => format!("{color} · {dpi} DPI\n"),
+                    (Some(color), None) => format!("{color}\n"),
+                    (None, Some(dpi)) => format!("{dpi} DPI\n"),
+                    (None, None) => String::new(),
+                };
+                self.scanner.status = Status::message(format!(
+                    "Saved source unavailable.\n{mode}Refresh or choose a source."
+                ));
                 return;
             };
-            self.scanner.reset_for_source(index);
+            self.scanner.source = Some(index);
             self.scanner.area = request.area;
             self.scanner.page_limit = request.page_limit.unwrap_or_default();
-            let source = &self.scanner.sources[index];
-            let stored = [
-                request.resolution,
-                request.color,
-                request.brightness,
-                request.contrast,
-            ];
-            let controls = [
-                &source.resolution,
-                &source.color,
-                &source.brightness,
-                &source.contrast,
-            ];
-            self.scanner.settings = std::array::from_fn(|i| {
-                controls[i]
-                    .as_ref()
-                    .map(|control| control.values.nearest(stored[i].unwrap_or(control.current)))
-            });
+            let defaults = self.scanner.sources[index].defaults();
+            let stored = request.settings();
+            self.scanner.settings = std::array::from_fn(|i| stored[i].or(defaults[i]));
         }
-        self.scanner.paper_format = profile.paper;
-        self.scanner.use_regions(profile.regions, 0);
+        if let Some(profile) = self.preferences.pending.take() {
+            self.scanner.paper_format = profile.paper;
+            self.scanner.use_regions(profile.regions, 0);
+        }
     }
 
     pub(in crate::desktop) fn choose_sample(&mut self, ctx: &egui::Context) {
@@ -304,11 +314,19 @@ impl Workspace {
                     .map(|device| device.id.clone());
                 // An advertised endpoint can also be saved. Rebuild the union by ID.
                 let old = self.network_devices();
+                self.preferences.discovered = devices;
+                let current = self.network_devices();
+                let withdrawn = previous.as_ref().is_some_and(|id| {
+                    old.iter().any(|known| known.id == *id)
+                        && !current.iter().any(|device| device.id == *id)
+                });
+                if withdrawn {
+                    self.remember_source();
+                }
                 self.scanner
                     .devices
                     .retain(|device| !old.iter().any(|known| known.id == device.id));
-                self.preferences.discovered = devices;
-                for device in self.network_devices() {
+                for device in current {
                     if !self
                         .scanner
                         .devices

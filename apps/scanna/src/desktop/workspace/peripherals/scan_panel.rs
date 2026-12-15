@@ -24,7 +24,7 @@ pub(in crate::desktop) struct ScanPanel {
     pub(in crate::desktop) device: Option<usize>,
     pub(in crate::desktop::workspace) missing: Option<String>,
     pub(in crate::desktop) sources: Vec<Source>,
-    pub(in crate::desktop) source: usize,
+    pub(in crate::desktop) source: Option<usize>,
     pub(in crate::desktop) area: Option<scanna::ScanArea>,
     pub(in crate::desktop) fixed_dimensions: Option<[f32; 2]>,
     pub(in crate::desktop) page_limit: u32,
@@ -58,7 +58,7 @@ impl Default for ScanPanel {
             device: None,
             missing: None,
             sources: Vec::new(),
-            source: 0,
+            source: None,
             area: None,
             fixed_dimensions: None,
             page_limit: 0,
@@ -100,27 +100,37 @@ impl ScanPanel {
     pub(in crate::desktop::workspace) fn disconnect(&mut self, id: String) {
         self.missing = Some(id);
         self.device = None;
+        self.unload_sources();
+    }
+
+    pub(in crate::desktop::workspace) fn unload_sources(&mut self) {
         self.sources.clear();
+        self.source = None;
         self.clear_overview();
+    }
+
+    pub(in crate::desktop) fn selected_source(&self) -> Option<&Source> {
+        self.sources.get(self.source?)
+    }
+
+    pub(in crate::desktop) fn needs_source_choice(&self) -> bool {
+        !self.sources.is_empty() && self.selected_source().is_none()
     }
 
     pub(in crate::desktop) fn can_start_series(&self) -> bool {
         self.series.is_none()
             && self.selected_device().is_some()
-            && self
-                .sources
-                .get(self.source)
-                .is_some_and(|source| !source.feeder)
+            && self.selected_source().is_some_and(|source| !source.feeder)
     }
 
     pub(in crate::desktop) fn can_repeat_feeder(&self) -> bool {
         self.series.is_none()
             && self.selected_device().is_some()
-            && self.sources.get(self.source).is_some_and(|s| s.feeder)
+            && self.selected_source().is_some_and(|s| s.feeder)
     }
 
     pub(in crate::desktop) fn can_edit_duplex(&self) -> bool {
-        self.can_repeat_feeder() && self.sources[self.source].duplex
+        self.can_repeat_feeder() && self.selected_source().is_some_and(|source| source.duplex)
     }
 
     pub(in crate::desktop) fn toggle_backs(&mut self) {
@@ -190,11 +200,13 @@ impl ScanPanel {
         if !self.can_start_series() {
             return false;
         }
-        self.series = ScanSeries::begin_flatbed(
-            &self.sources[self.source],
-            self.profile(),
-            std::num::NonZeroU32::new(self.capture_limit),
-        );
+        self.series = self.selected_source().and_then(|source| {
+            ScanSeries::begin_flatbed(
+                source,
+                self.profile(),
+                std::num::NonZeroU32::new(self.capture_limit),
+            )
+        });
         self.refresh_at = None;
         self.series.is_some()
     }
@@ -203,7 +215,9 @@ impl ScanPanel {
         if !self.can_repeat_feeder() {
             return false;
         }
-        self.series = ScanSeries::begin_feeder(&self.sources[self.source], self.profile());
+        self.series = self
+            .selected_source()
+            .and_then(|source| ScanSeries::begin_feeder(source, self.profile()));
         self.refresh_at = None;
         self.series.is_some()
     }
@@ -276,18 +290,16 @@ impl ScanPanel {
         if let Some(series) = &self.series {
             return if preview { None } else { series.request() };
         }
-        let mut request = self.sources.get(self.source)?.request(
-            self.selected_device()?,
-            self.settings,
-            preview,
-        )?;
+        let mut request =
+            self.selected_source()?
+                .request(self.selected_device()?, self.settings, preview)?;
         request.area = self.area;
         request.page_limit = (self.page_limit > 0).then_some(self.page_limit);
         Some(request)
     }
 
     pub(in crate::desktop) fn reset_for_source(&mut self, index: usize) {
-        self.source = index;
+        self.source = self.sources.get(index).map(|_| index);
         self.area = None;
         self.fixed_dimensions = None;
         self.page_limit = 0;
