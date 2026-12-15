@@ -13,6 +13,7 @@ use super::{Operation, Status, Workspace};
 pub(in crate::desktop) enum ProfileSection {
     #[default]
     Filing,
+    Quality,
     Recognition,
     Automation,
     Devices,

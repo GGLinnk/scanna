@@ -12,8 +12,7 @@ pub(super) fn show(
 ) -> Option<AirScanTimeouts> {
     ui.horizontal(|ui| {
         ui.label(theme::emphasis("AirScan timeouts"));
-        let shortcut = egui::KeyboardShortcut::new(egui::Modifiers::ALT, egui::Key::W);
-        ui.label(theme::muted(ui.ctx().format_shortcut(&shortcut)));
+        super::hint(ui, egui::Key::W);
     });
     let row = theme::action_row(ui, |ui| {
         let response = seconds(ui, "Response (s)", &mut fields.headers)

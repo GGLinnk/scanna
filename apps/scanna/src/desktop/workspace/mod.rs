@@ -146,6 +146,11 @@ impl Workspace {
         &self.analysis.result
     }
 
+    /// Returns the encoding and automation settings for the next export.
+    pub fn export_settings(&self) -> &scanna::ExportSettings {
+        &self.scanner.options.export
+    }
+
     /// Returns the current document without exposing mutable UI state.
     pub fn document(&self) -> &Document {
         &self.document

@@ -1,6 +1,7 @@
 //! Keyboard-accessible profile settings share one native, non-blocking window.
 
 mod defaults;
+mod quality;
 mod recognition;
 #[cfg(test)]
 mod tests;
@@ -32,6 +33,10 @@ fn content(w: &mut Workspace, ui: &mut egui::Ui) {
     let editable = !w.scanner_busy() && w.scanner.series_pages().is_none();
     let focus_reader = editable && alt_shortcut(ui, egui::Key::R);
     let focus_timeouts = editable && alt_shortcut(ui, egui::Key::W);
+    let quality_key = editable.then(|| quality::shortcut(ui)).flatten();
+    if quality_key.is_some() {
+        w.preferences.section = ProfileSection::Quality;
+    }
     if focus_reader {
         w.preferences.section = ProfileSection::Recognition;
     }
@@ -63,14 +68,26 @@ fn content(w: &mut Workspace, ui: &mut egui::Ui) {
     ui.add_enabled_ui(editable, |ui| profile_name(w, ui));
     theme::separate_sections(ui);
     ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = theme::SECTION_SPACE * 2.;
-        for (section, title) in [
+        let tabs = [
             (ProfileSection::Filing, "Output"),
+            (ProfileSection::Quality, "Quality"),
             (ProfileSection::Recognition, "Recognition"),
             (ProfileSection::Automation, "Automation"),
             (ProfileSection::Devices, "Devices"),
-        ] {
+        ];
+        let width: f32 = tabs
+            .iter()
+            .map(|(_, label)| theme::button_width(ui, label))
+            .sum();
+        let gap = ((ui.available_width() - width) / (tabs.len() - 1) as f32)
+            .clamp(0., theme::SECTION_SPACE);
+        ui.spacing_mut().item_spacing.x += gap;
+        for (section, title) in tabs {
             let tab = theme::tab(ui, w.preferences.section == section, title);
+            if section == ProfileSection::Quality {
+                tab.clone()
+                    .on_hover_text("Adjust JPEG XL, PDF and JPEG quality (Alt+Q)");
+            }
             if section == ProfileSection::Recognition {
                 tab.clone().on_hover_text("Choose the text reader (Alt+R)");
             }
@@ -93,6 +110,9 @@ fn content(w: &mut Workspace, ui: &mut egui::Ui) {
             .auto_shrink([false, false])
             .show(ui, |ui| match w.preferences.section {
                 ProfileSection::Filing => output(w, ui),
+                ProfileSection::Quality => {
+                    quality::show(ui, &mut w.scanner.options.export, quality_key)
+                }
                 ProfileSection::Recognition => {
                     ui.label(theme::emphasis("Text recognition"));
                     recognition::show(w, ui, focus_reader);
@@ -187,6 +207,11 @@ fn profile_name(w: &mut Workspace, ui: &mut egui::Ui) {
     });
 }
 
+fn hint(ui: &mut egui::Ui, key: egui::Key) {
+    let shortcut = egui::KeyboardShortcut::new(egui::Modifiers::ALT, key);
+    ui.label(theme::muted(ui.ctx().format_shortcut(&shortcut)));
+}
+
 fn output(w: &mut Workspace, ui: &mut egui::Ui) {
     ui.label(theme::emphasis("Output folder"));
     let mut browse = false;
@@ -209,10 +234,6 @@ fn output(w: &mut Workspace, ui: &mut egui::Ui) {
             .on_hover_text(label);
     });
     theme::separate_sections(ui);
-    let hint = |ui: &mut egui::Ui, key| {
-        let shortcut = egui::KeyboardShortcut::new(egui::Modifiers::ALT, key);
-        ui.label(theme::muted(ui.ctx().format_shortcut(&shortcut)));
-    };
     let template = ui
         .horizontal(|ui| {
             let label = ui.label(theme::emphasis("Filename template"));
@@ -494,37 +515,5 @@ fn devices(w: &mut Workspace, ui: &mut egui::Ui, focus_timeouts: bool) {
     ));
     if let Some(request) = request {
         w.start(request, ui.ctx());
-    }
-}
-
-fn quality(ui: &mut egui::Ui, value: &mut Option<u8>) {
-    ui.label(theme::emphasis("PDF and JPEG quality"));
-    let mut enabled = value.is_some();
-    let shortcut = ui.is_enabled()
-        && !crate::desktop::layout::popup_open(ui.ctx())
-        && ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::J));
-    let change = ui
-        .checkbox(&mut enabled, RECOMPRESS)
-        .on_hover_text("Toggle JPEG recompression (Alt+J)")
-        .changed();
-    if change || shortcut {
-        *value = value
-            .is_none()
-            .then_some(scanna::ExportSettings::DEFAULT_JPEG_QUALITY);
-    }
-    if let Some(level) = value {
-        theme::action_row(ui, |ui| {
-            let label = ui.label("JPEG quality");
-            ui.add(egui::Slider::new(level, 1..=100))
-                .labelled_by(label.id);
-        });
-        ui.label(theme::muted(
-            "Even at 100, JPEG reduces 16-bit pages to 8 bits.",
-        ));
-    } else {
-        ui.label(theme::muted(
-            "PDF keeps grayscale and 16-bit detail without loss.",
-        ));
-        ui.label(theme::muted("Original JPEGs are reused when possible."));
     }
 }

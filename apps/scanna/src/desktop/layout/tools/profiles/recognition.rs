@@ -1,6 +1,6 @@
 //! Choose one local reader and keep the profile's language editable across machines.
 
-use super::{FileMode, Operation, Workspace, defaults::*, quality, theme};
+use super::{FileMode, Operation, Workspace, defaults::*, theme};
 use crate::desktop::{layout::alt_shortcut, workspace::Languages};
 use eframe::egui::{self, Key, Modifiers, Ui};
 use scanna::{OcrProvider, Recognition, SystemOcr};
@@ -184,8 +184,7 @@ fn language(ui: &mut Ui, reader: &mut Recognition, catalog: &mut Languages) {
 }
 
 pub(super) fn show(w: &mut Workspace, ui: &mut Ui, focus_reader: bool) {
-    let settings = &mut w.scanner.options.export;
-    let reader = &mut settings.recognition;
+    let reader = &mut w.scanner.options.export.recognition;
     let previous = reader.provider;
     let mut use_pack = alt_shortcut(ui, Key::I);
     let mut choose = false;
@@ -286,8 +285,6 @@ pub(super) fn show(w: &mut Workspace, ui: &mut Ui, focus_reader: bool) {
             "Detector SHA-256 {detector}\nRecognizer SHA-256 {recognizer}"
         ));
     }
-    theme::separate_sections(ui);
-    quality(ui, &mut settings.jpeg_quality);
     if choose {
         w.open_files(FileMode::Reader, ui.ctx());
     } else if use_pack {
