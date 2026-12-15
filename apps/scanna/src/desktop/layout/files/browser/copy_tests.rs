@@ -6,6 +6,15 @@ use eframe::egui::{self, Key, Modifiers};
 use egui_kittest::{Harness, kittest::Queryable};
 use scanna::ExportFormat;
 
+const OPTION: &str = "Include group names";
+
+fn draft(mode: &FileMode) -> &CopyDraft {
+    let FileMode::Copies(draft) = mode else {
+        unreachable!()
+    };
+    draft
+}
+
 fn session(feeder: bool) -> (Workspace, FileMode, Browser) {
     let mut workspace = Workspace::empty();
     let device = scanna::Scanner::sample();
@@ -40,8 +49,25 @@ fn starting_a_scan_requires_confirmation_with_the_current_source() {
             (workspace, mode, browser, false),
         );
     view.run();
+    assert!(view.query_by_label(OPTION).is_none());
     view.key_press_modifiers(Modifiers::ALT, Key::I);
     view.run();
+    assert!(!draft(&view.state().1).keep_groups);
+    view.get_by_label(OPTION).click();
+    view.run();
+    assert!(draft(&view.state().1).keep_groups);
+    view.key_press_modifiers(Modifiers::ALT, Key::I);
+    view.run();
+    assert!(view.query_by_label(OPTION).is_none());
+    assert!(!draft(&view.state().1).keep_groups);
+    for _ in 1..scanna::PageCopies::FORMATS.len() {
+        view.key_press_modifiers(Modifiers::ALT, Key::I);
+        view.run();
+    }
+    assert!(!draft(&view.state().1).keep_groups);
+    view.key_press_modifiers(Modifiers::ALT, Key::G);
+    view.run();
+    assert!(draft(&view.state().1).keep_groups);
     view.get_by_label("Scan series").click();
     view.run();
     view.get_by_label("Start series");
@@ -56,21 +82,24 @@ fn starting_a_scan_requires_confirmation_with_the_current_source() {
     view.state_mut().0.scanner.capture_limit += 1;
     view.run();
     view.get_by_label("Review settings");
+    assert!(view.query_by_label(OPTION).is_none());
+    assert!(!draft(&view.state().1).keep_groups);
     view.key_press_modifiers(Modifiers::COMMAND, Key::Enter);
     view.run();
     assert!(!view.state().3);
     view.key_press_modifiers(Modifiers::ALT, Key::U);
     view.run();
     view.get_by_label("Scan now");
-    let FileMode::Copies(draft) = &view.state().1 else {
-        unreachable!()
-    };
-    assert_eq!(draft.format, ExportFormat::Tiff);
-    assert!(!draft.series);
+    assert_eq!(draft(&view.state().1).format, ExportFormat::Tiff);
+    assert!(!draft(&view.state().1).series);
+    assert!(!draft(&view.state().1).keep_groups);
     view.state_mut().0.export_format = ExportFormat::Jpeg;
     view.run();
     view.get_by_label("Review settings").click();
     view.run();
+    view.get_by_label(OPTION).click();
+    view.run();
+    assert!(draft(&view.state().1).keep_groups);
     assert!(!view.state().3);
     view.key_press_modifiers(Modifiers::COMMAND, Key::Enter);
     view.run();
@@ -86,31 +115,65 @@ fn source_options_and_privacy_notice_fit_above_the_actions() {
                     let context = egui::Context::default();
                     context.set_theme(appearance);
                     theme::configure(&context);
-                    let (workspace, mut mode, mut browser) = session(feeder);
-                    let mut draw = |ui: &mut egui::Ui| {
-                        assert!(browser.show(ui, &mut mode, true, &workspace).is_none());
-                    };
-                    tool_labels(&context, scale, size, &mut draw);
-                    let labels = tool_labels(&context, scale, size, &mut draw);
-                    let checkbox = if feeder {
-                        "Repeat batches"
-                    } else {
-                        "Scan series"
-                    };
-                    let row = ["Image", "PNG", "Alt+I", checkbox, "Alt+S"].map(|key| labels[key]);
-                    for pair in row.windows(2) {
-                        assert!(pair[0].right() < pair[1].left(), "{pair:?}");
+                    for format in [ExportFormat::Png, ExportFormat::Tiff] {
+                        let (mut workspace, _, mut browser) = session(feeder);
+                        workspace.scanner.skip_blank_backs = feeder;
+                        let mut draft = CopyDraft::new(&workspace);
+                        draft.format = format;
+                        let mut mode = FileMode::Copies(Box::new(draft));
+                        let mut draw = |ui: &mut egui::Ui| {
+                            assert!(browser.show(ui, &mut mode, true, &workspace).is_none());
+                        };
+                        tool_labels(&context, scale, size, &mut draw);
+                        let labels = tool_labels(&context, scale, size, &mut draw);
+                        let checkbox = if feeder {
+                            "Repeat batches"
+                        } else {
+                            "Scan series"
+                        };
+                        let row = ["Image", format.label(), "Alt+I", checkbox, "Alt+S"]
+                            .map(|key| labels[key]);
+                        for pair in row.windows(2) {
+                            assert!(pair[0].right() < pair[1].left(), "{pair:?}");
+                            assert!(
+                                (pair[0].center().y - pair[1].center().y).abs() <= 1.,
+                                "{pair:?}"
+                            );
+                        }
+                        assert!(row[4].right() < size[0], "{row:?}");
+                        assert!(labels["Folder"].bottom() < row[0].top());
+                        let notice = labels["Unencrypted"];
+                        let start = labels["Scan now"];
+                        assert!(row[0].bottom() < notice.top() && notice.bottom() < start.top());
                         assert!(
-                            (pair[0].center().y - pair[1].center().y).abs() <= 1.,
-                            "{pair:?}"
+                            labels["Cancel"].right() < start.left() && start.bottom() <= size[1]
                         );
+                        if format == ExportFormat::Tiff {
+                            let group = labels[OPTION];
+                            let key = labels["Alt+G"];
+                            assert!(notice.right() < group.left() && group.right() < key.left());
+                            for label in [group, key] {
+                                assert!(
+                                    (label.center().y - notice.center().y).abs() <= 1.,
+                                    "{label:?} {notice:?}"
+                                );
+                            }
+                            if feeder {
+                                let backs = labels
+                                    .get("All backs kept")
+                                    .or_else(|| labels.get("Copies include backs before blank filtering."))
+                                    .unwrap_or_else(|| {
+                                        panic!("Missing back notice at {size:?} and {scale}: {labels:?}")
+                                    });
+                                assert!(
+                                    key.right() < backs.left()
+                                        && (backs.center().y - key.center().y).abs() <= 1.
+                                );
+                            }
+                        } else {
+                            assert!(!labels.contains_key(OPTION));
+                        }
                     }
-                    assert!(row[4].right() < size[0], "{row:?}");
-                    assert!(labels["Folder"].bottom() < row[0].top());
-                    let notice = labels["Unencrypted"];
-                    let start = labels["Scan now"];
-                    assert!(row[0].bottom() < notice.top() && notice.bottom() < start.top());
-                    assert!(labels["Cancel"].right() < start.left() && start.bottom() <= size[1]);
                 }
             }
         }
