@@ -713,6 +713,48 @@ fn the_compact_feeder_exposes_all_settings_and_keeps_each_row_centered() {
 }
 
 #[test]
+fn a_compact_duplex_summary_shows_the_mode_once_without_clipping_the_lock() {
+    use scanna::scanner::{Control, Source, Values};
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            let ctx = egui::Context::default();
+            ctx.set_theme(appearance);
+            theme::configure(&ctx);
+            let mut workspace = Workspace::empty();
+            let device = scanna::Scanner::airscan("https://scanner.local").unwrap();
+            let choice = |current| {
+                Some(Control {
+                    current,
+                    values: Values::List(vec![current]),
+                })
+            };
+            workspace.scanner.select_device(device);
+            workspace.scanner.sources = vec![Source {
+                id: "duplex-2".into(),
+                label: "Duplex · Gray · 600 DPI".into(),
+                feeder: true,
+                duplex: true,
+                resolution: choice(600),
+                color: choice(2),
+                brightness: None,
+                contrast: None,
+            }];
+            workspace.scanner.reset_for_source(0);
+            assert!(workspace.configure_feeder_series("duplex-2", 0, None));
+            assert!(workspace.set_duplex_back(scanna::DuplexBack::Rotate180));
+            assert!(workspace.scanner.begin_feeder());
+            render_at(&mut workspace, &ctx, vec![], scale);
+            let labels = render_at(&mut workspace, &ctx, vec![], scale);
+            let mode = labels["600 DPI · Gray · Backs 180°"];
+            assert!(mode.height() <= labels["Duplex"].height() + 1.);
+            assert!(!labels.contains_key("Duplex · Gray · 600 DPI"));
+            let lock = labels["Locked until the series ends."];
+            assert!(lock.bottom() < labels["0 batches  ·  0 pages kept"].top());
+        }
+    }
+}
+
+#[test]
 fn a_compact_series_keeps_pause_resume_and_both_scan_actions_visible() {
     for appearance in [egui::Theme::Light, egui::Theme::Dark] {
         let ctx = egui::Context::default();
@@ -852,7 +894,9 @@ fn the_first_frame_after_capture_fits_the_series_controls_and_first_thumbnail() 
                     .unwrap()
             );
             let incoming = render_at(&mut workspace, &context, vec![], scale);
-            assert!(incoming.contains_key("Incoming"), "{incoming:?}");
+            assert!(incoming.contains_key("Side"), "{incoming:?}");
+            assert!(incoming.contains_key("Cancel scan"), "{incoming:?}");
+            assert!(incoming.contains_key("Finish after scan"), "{incoming:?}");
             assert!(workspace.scanner.live_preview.is_some());
             assert_eq!(workspace.scanner.live_dimensions, [1320, 820]);
             assert!(workspace.document.pages().is_empty());
@@ -860,7 +904,7 @@ fn the_first_frame_after_capture_fits_the_series_controls_and_first_thumbnail() 
             let first = render_at(&mut workspace, &context, vec![], scale);
             let next = render_at(&mut workspace, &context, vec![], scale);
             for label in [
-                "Press Enter for the next scan.",
+                "Ready for the next scan",
                 "Scan now",
                 "Finish series",
                 "1   Sample page",
@@ -872,6 +916,11 @@ fn the_first_frame_after_capture_fits_the_series_controls_and_first_thumbnail() 
                 );
                 assert_eq!(first[label], next[label], "{label} moved at {scale}");
             }
+            assert_eq!(incoming["Scan now"], first["Scan now"]);
+            assert_eq!(
+                incoming["Finish after scan"].center().y,
+                first["Finish series"].center().y
+            );
             assert!(first["Finish series"].bottom() < first["Added 1 page."].top());
         }
     }

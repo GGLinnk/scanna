@@ -157,6 +157,55 @@ fn view_menu_and_keyboard_navigate_sources_independently_of_export_areas() {
 }
 
 #[test]
+fn the_finish_action_waits_for_the_transfer_and_keeps_cancellation_available() {
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        let mut workspace = Workspace::empty();
+        let device = scanna::Scanner::sample();
+        workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
+        workspace.scanner.select_device(device);
+        workspace.scanner.reset_for_source(0);
+        assert!(workspace.configure_flatbed_series(60, None));
+        let mut view = menu_harness(MIN_WINDOW_SIZE, 1.5, workspace);
+        view.ctx.set_theme(appearance);
+        let ctx = view.ctx.clone();
+        view.state_mut().start_series(&ctx);
+        view.run_steps(4);
+        let finish = view.get_by_label("Finish after scan").rect();
+        let cancel = view.get_by_label("Cancel scan").rect();
+        let next = view.get_by_label("Scan now").rect();
+        assert!(cancel.bottom() <= next.top() && next.bottom() <= finish.top());
+        assert!(Finish.enabled(view.state()));
+        if appearance == egui::Theme::Light {
+            view.get_by_label("Finish after scan").click();
+        } else {
+            view.key_press_modifiers(Modifiers::ALT, Key::S);
+            view.run_steps(4);
+            view.key_press(Key::F);
+        }
+        view.run_steps(4);
+        view.get_by_label("Last scan");
+        assert!(!Finish.enabled(view.state()));
+        assert!(Cancel.enabled(view.state()));
+        assert!(view.state().series().unwrap().finish_requested());
+        let transfer = view.state().active_scan().unwrap().clone();
+        assert!(!transfer.cancellation_requested());
+        assert_eq!(view.get_by_label("Cancel scan").rect(), cancel);
+        assert_eq!(view.get_by_label("Finish after scan").rect(), finish);
+        assert_eq!(view.get_by_label("Scan now").rect(), next);
+        if appearance == egui::Theme::Dark {
+            view.get_by_label("Cancel scan").click();
+            view.run_steps(4);
+            assert!(transfer.cancellation_requested());
+        }
+        view.state_mut().finish_pending_for_test(&ctx);
+        assert!(view.state().series().is_none());
+        if appearance == egui::Theme::Light {
+            assert_eq!(view.state().document().pages().len(), 1);
+        }
+    }
+}
+
+#[test]
 fn the_duplex_checkbox_and_scan_menu_control_the_same_setting() {
     use scanna::DuplexBack::{AsScanned, Rotate180};
     let mut workspace = Workspace::empty();

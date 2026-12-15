@@ -450,6 +450,33 @@ fn the_back_setting_locks_during_a_series_and_resets_on_a_source_change() {
 }
 
 #[test]
+fn pending_group_edits_keep_scans_and_timer_shortcuts_inactive() {
+    let ctx = egui::Context::default();
+    let mut workspace = Workspace::empty();
+    let device = scanna::Scanner::sample();
+    workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
+    workspace.scanner.select_device(device);
+    workspace.scanner.reset_for_source(0);
+    assert!(workspace.configure_flatbed_series(60, None));
+    assert!(workspace.scanner.begin_series());
+    workspace.receive_test_scan(&ctx);
+    workspace.scanner.begin_group_edit();
+    assert!(NextGroup.enabled(&workspace) && Finish.enabled(&workspace));
+    assert!(!Timer.enabled(&workspace) && !Scan.enabled(&workspace));
+    send(
+        &mut workspace,
+        &ctx,
+        Modifiers::CTRL | Modifiers::COMMAND,
+        Some(Key::N),
+    );
+    assert!(!workspace.busy());
+    assert!(workspace.scanner.timer_paused());
+    workspace.scanner.group_draft = None;
+    assert!(Scan.enabled(&workspace) && Timer.enabled(&workspace));
+    assert!(workspace.scanner.timer_paused());
+}
+
+#[test]
 fn the_timer_accepts_both_the_accelerator_and_the_scan_menu() {
     let context = egui::Context::default();
     let mut workspace = Workspace::empty();
