@@ -289,6 +289,7 @@ fn long_group_captions_keep_the_page_name_on_the_second_line() {
 
 #[test]
 fn the_source_and_area_count_fit_on_two_lines_at_fractional_scale() {
+    let mut misaligned = Vec::new();
     for appearance in [egui::Theme::Light, egui::Theme::Dark] {
         for scale in [1., 1.25, 1.5, 2.] {
             let ctx = Context::default();
@@ -325,14 +326,25 @@ fn the_source_and_area_count_fit_on_two_lines_at_fractional_scale() {
             let one = bounds("4   West");
             assert!((two.center().y - one.center().y).abs() <= 1.);
             assert!(two.height() <= TILE_HEIGHT);
+            let heading = bounds("Pages");
+            let position = bounds("2");
+            let count = bounds("of 5");
+            assert!(heading.right() < position.left() && position.right() < count.left());
             let total = bounds("6 pages on export");
             let menu = bounds("Groups");
             let actions = bounds("Page actions");
+            assert!(count.right() + theme::SECTION_SPACE < menu.left());
+            for label in [heading, position, count, actions] {
+                if (menu.center().y - label.center().y).abs() > 1. {
+                    misaligned.push((appearance, scale, menu, label));
+                }
+            }
             assert!(menu.right() < total.left() && total.right() < actions.left());
             assert!((menu.center().y - total.center().y).abs() <= 1.);
             frame.drop_without_applying_deltas();
         }
     }
+    assert!(misaligned.is_empty(), "{misaligned:?}");
 }
 
 #[test]

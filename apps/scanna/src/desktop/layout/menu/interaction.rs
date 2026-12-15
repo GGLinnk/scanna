@@ -16,6 +16,117 @@ fn menu_harness(size: [f32; 2], scale: f32, workspace: Workspace) -> Harness<'st
         )
 }
 
+fn page_harness() -> Harness<'static, Workspace> {
+    let mut workspace = Workspace::empty();
+    assert!(!GoToPage.enabled(&workspace));
+    let pages = ["North", "South", "East", "West", "Center"].map(|name| {
+        scanna::Page::from_image(image::DynamicImage::new_rgb8(48, 36), name.into()).unwrap()
+    });
+    workspace.document.append(pages.into());
+    workspace.document.assign_group(&[0, 2], "Receipts");
+    let mut view = menu_harness(MIN_WINDOW_SIZE, 1.5, workspace);
+    let ctx = view.ctx.clone();
+    view.state_mut().select_group("Receipts", &ctx);
+    view.run();
+    view
+}
+
+#[test]
+fn the_number_field_commits_only_valid_source_pages() {
+    let mut view = page_harness();
+    let command = Modifiers::COMMAND | Modifiers::CTRL;
+    let message = view.state().status.text.clone();
+    view.key_press(Key::F6);
+    view.run();
+    let field = "Page number";
+    assert!(view.get_by_label(field).is_focused());
+    assert_eq!(view.get_by_label(field).value().as_deref(), Some("1"));
+    for draft in ["6", "0", "2-4", "99999999999999999999999999999999999999"] {
+        view.event(egui::Event::Text(draft.into()));
+        view.run();
+        assert_eq!(view.get_by_label(field).value().as_deref(), Some(draft));
+        view.key_press(Key::Enter);
+        view.run();
+        view.get_by_label("Enter a page number from 1 to 5.");
+        assert!(view.get_by_label(field).is_focused());
+        assert_eq!(view.state().indices(), [0, 2]);
+        assert_eq!(view.state().document.selection(), Some(0));
+    }
+    view.key_press_modifiers(command, Key::End);
+    view.run();
+    assert_eq!(view.state().document.selection(), Some(0));
+    view.key_press(Key::Escape);
+    view.run();
+    assert!(!view.get_by_label(field).is_focused());
+    assert_eq!(view.get_by_label(field).value().as_deref(), Some("1"));
+    assert_eq!(view.state().indices(), [0, 2]);
+    assert_eq!(view.state().status.text, message);
+    assert!(
+        view.query_by_label("Enter a page number from 1 to 5.")
+            .is_none()
+    );
+
+    view.get_by_label(field).click();
+    view.run();
+    view.event(egui::Event::Text("4".into()));
+    view.run();
+    assert_eq!(view.state().indices(), [0, 2]);
+    assert_eq!(view.state().document.selection(), Some(0));
+    view.key_press(Key::Enter);
+    view.run();
+    assert_eq!(view.state().indices(), [3]);
+    assert_eq!(view.state().document.selection(), Some(3));
+    assert!(!view.get_by_label(field).is_focused());
+    assert!(view.state().edits.history.is_empty());
+}
+
+#[test]
+fn view_menu_and_keyboard_navigate_sources_independently_of_export_areas() {
+    let mut view = page_harness();
+    let command = Modifiers::COMMAND | Modifiers::CTRL;
+    let ctx = view.ctx.clone();
+    view.state_mut().select(1, &ctx);
+    view.state_mut().frame_book();
+    view.run();
+    view.get_by_label("of 5");
+    view.get_by_label("6 pages on export");
+    view.key_press_modifiers(Modifiers::ALT, Key::V);
+    view.run();
+    view.key_press(Key::G);
+    view.run();
+    assert!(view.get_by_label("Page number").is_focused());
+    view.event(egui::Event::Text("6".into()));
+    view.run();
+    view.key_press(Key::Enter);
+    view.run();
+    assert_eq!(view.state().document.selection(), Some(1));
+    view.event(egui::Event::Text("3".into()));
+    view.run();
+    view.key_press(Key::Enter);
+    view.run();
+    assert_eq!(view.state().document.selection(), Some(2));
+    for (key, target, label, action) in [
+        (Key::End, 4, "Last page", LastPage),
+        (Key::Home, 0, "First page", FirstPage),
+    ] {
+        view.key_press_modifiers(command, key);
+        view.run();
+        assert_eq!(view.state().document.selection(), Some(target));
+        assert!(!action.enabled(view.state()));
+        view.state_mut().select(1, &ctx);
+        view.run();
+        view.get_by_label("View").click();
+        view.run();
+        view.get_by_label_contains(label).click();
+        view.run();
+        assert_eq!(view.state().document.selection(), Some(target));
+        assert_eq!(
+            view.get_by_label("Page number").value(),
+            Some((target + 1).to_string())
+        );
+    }
+}
+
 #[test]
 fn the_duplex_checkbox_and_scan_menu_control_the_same_setting() {
     use scanna::DuplexBack::{AsScanned, Rotate180};
