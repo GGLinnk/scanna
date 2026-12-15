@@ -138,6 +138,190 @@ It verifies [correction, restoration and undo](#applying-and-restoring-correctio
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
 
+## Local verification for 0.2.60
+
+### Input bytes and pixels per side
+
+The [page settings](../README.md#page-limits) match the defaults for [input bytes](https://docs.rs/pagescan/latest/pagescan/constant.MAXIMUM_PAGE_BYTES.html) and [decoded pixels](https://docs.rs/pagescan/latest/pagescan/constant.MAXIMUM_PAGE_PIXELS.html) in pagescan 0.1.1.
+
+The [acquisition](../crates/scanna/src/scanner/acquisition/preview.rs) keeps the original pair for the duration of a transfer.
+
+| Input | Observation |
+| --- | --- |
+| [Local files](../crates/scanna/tests/scan_limits.rs) | One TIFF shared a byte allowance across three directories. The two 1,024-pixel images fitted. A separate pixel limit stopped the 2,048-pixel image. |
+| [BigTIFF](../crates/scanna/src/document/decode/mod.rs) | A two-page stream without a filename returned both images in order. With six pixels allowed, only the first image fitted. |
+| [Sample scanner](../apps/scanna/tests/commands/scan_limits.rs) | Invalid settings failed before acquisition. A rejected page left an existing TIFF unchanged. Explicit options overrode invalid environment settings. |
+| [AirScan](../crates/scanna/tests/waiting/documents.rs) | Both images in a TIFF response fitted the same input allowance. Reducing the byte or pixel setting by one stopped the job and released the scanner. |
+| [Legacy WIA](../crates/scanna/src/scanner/wia/legacy/callback.rs) | A header rewrite fitted the original extent. An extra byte failed before copying the band. |
+| [WIA 2](../crates/scanna/src/scanner/wia/transfer/callback.rs) | A native callback accepted eight bytes and rejected a ninth on both stream allocation and write. |
+| [Image Capture](../crates/scanna/src/scanner/image_capture/transfer.rs) | The band and file checks compiled for macOS ARM64. Native execution remains open. |
+
+The initial file reader lost its extension fallback when checking input size.
+
+The revised decoder recognizes the [BigTIFF header](https://libtiff.gitlab.io/libtiff/specification/bigtiff.html) in either byte order and keeps the filename hint for unknown headers.
+
+The original two-page export reopened with both resolutions, side order and group metadata intact.
+
+A concurrent test changed the process limit to one side during the TIFF test.
+
+Each page test now specifies the normal scan limits independently, and all ten cases passed together.
+
+A local AirScan fixture sent a 96-byte image as a sequence of chunks.
+
+The next side either declared 97 bytes, returned an extra byte in a final chunk or matched the limit.
+
+Both excess cases returned failure and retained the first side.
+
+Both sides survived an exact fit.
+
+Each job released the device, and Pillow checked all saved pixels.
+
+The initial check incorrectly expected a recovery suffix with a free destination.
+
+The [recovery path](../crates/scanna/src/document/export/recovery.rs) keeps the requested name until a collision requires a numbered sibling.
+
+The corrected check reopened the original output without repeating the scan.
+
+### Duplex input on a simulated SANE driver
+
+The [row check](../crates/scanna/src/scanner/sane/raster/transmission.rs) counts input padding and each color plane, with one pixel grid for the full side.
+
+Each packaged program received the same 256 by 256 front before the following backs on Windows and Ubuntu.
+
+| Back | Limit under test | Reads on the last frame | Result |
+| --- | --- | ---: | --- |
+| Known height | 1,048,576 bytes or 1,048,576 pixels | 0 | Reject both oversize declarations before the first read. |
+| Unknown height | 1,048,575 bytes | 16 | Stop in the block containing the first excess row. |
+| Packed monochrome | 1,000,000 pixels | 2 | Stop at the area limit despite the small input. |
+| Three padded planes | 1,075,199 bytes | 0 | Stop before reading the third plane. |
+| Padded rows | 1,050,623 bytes | 0 | Reject the header one byte over the limit. |
+| Unknown height | 1,048,576 bytes and pixels | 17 | Keep both sides. |
+| Padded rows | 1,050,624 bytes and 262,656 pixels | 18 | Accept the padding at the exact limit. |
+| Three padded planes | 1,075,200 bytes and 262,144 pixels | 7 | Keep all channels. |
+| 16-bit RGB | 1,050,624 bytes and 175,104 pixels | 18 | Keep the sample depth. |
+
+A separate Rust client changed the process defaults after receiving the front.
+
+Both [direct acquisition](../crates/scanna/src/scanner/sane/raster/transmission.rs) and the [isolated worker](../crates/scanna/src/scanner/sane/worker/job.rs) retained the original limits.
+
+Reducing either limit by one preserved the front and returned the corresponding [typed error](../crates/scanna/src/scanner/acquisition/limits/page_exceeded.rs).
+
+An exact fit delivered both sides in order.
+
+The four programs produced 16 complete documents and 24 recoveries.
+
+Every recovery preserved the earlier document and its first recovery copy.
+
+Pillow checked the side and group metadata, and libtiff checked the samples in each row.
+
+The 112 sides included 56 individual copies and 19,230,720 pixels in all.
+
+Each program produced the same 24 file contents.
+
+### Editing page limits
+
+The [interaction checks](../apps/scanna/src/desktop/layout/tools/profiles/tests.rs) covered Alt+U, Tab, Alt+S, invalid entries, restoring both settings and disabled controls.
+
+The layout checks used both themes, three window sizes and 100%, 125%, 150% and 200% scale.
+
+The [native scenario](../apps/scanna/examples/verify_desktop/airscan.rs) rejected zero, applied 64,000,000 bytes and 12,000,000 pixels across a tab change and retained 24 sides and 512 MiB for the scan.
+
+The first layout let the last error fall below the visible area.
+
+The help and error use the same height, and the recovery link moves as a unit when space runs out.
+
+A separate Windows desktop and two private X11 layouts saved 81 frames in all.
+
+All 21 comparisons between the settings window and its parent measured zero offset.
+
+The two capital initials and the numbers shared a center within 0.5 points of the fields.
+
+At 150%, the full ink bounds of **Input bytes** extended 1.67 points off center because the p and y descend below the baseline.
+
+The error and link initials aligned exactly and their nearest characters were at least 10 points apart.
+
+The lowest measured foreground contrast among the field labels, values, error, link and help text was 6.91 to 1.
+
+### Reading and navigating the menus
+
+The six [menus](../apps/scanna/src/desktop/layout/menu/defaults.rs) contain 69 commands in 22 [groups](../apps/scanna/src/desktop/layout/menu/sections.rs).
+
+The [layout checks](../apps/scanna/src/desktop/layout/menu/tests.rs) covered 880 by 580 and 1,220 by 780 points in both themes at 100%, 125%, 150% and 200%.
+
+All commands fitted in each of the 96 combinations.
+
+The first check counted the bottom edge of the title bar as a separator.
+
+The revised check counts each divider between the first and last commands and compares that count with the headings.
+
+The [interaction checks](../apps/scanna/src/desktop/layout/menu/interaction.rs) open the same commands by click, access key and accelerator.
+
+The [native scenario](../apps/scanna/examples/verify_desktop/menus.rs) opens **Page** by pointer and leaves the pointer there.
+
+It then opens **File** with Alt+F, visits all six menus with the right arrow and selects the first page with I.
+
+In the first native frames, the stationary pointer over **Page** left a second highlight on the title bar.
+
+The first automated check also counted two parts of the scanner emblem.
+
+The revised check examines the six title positions and requires a single highlight on **View**.
+
+The final 18 keyboard captures showed a single highlighted menu on a private Windows desktop and two private X11 layouts.
+
+The three pointer captures showed **Page** without access key underlines.
+
+The centers of **Orientation**, **Rotate left** and Ctrl+Shift+R matched in all three images.
+
+| Appearance | Group | Command | Shortcut | Unavailable command |
+| --- | ---: | ---: | ---: | ---: |
+| Light at 100% | 7.09 | 16.21 | 8.51 | 4.98 |
+| Dark at 100% and 150% | 8.66 | 13.33 | 9.59 | 5.65 |
+
+Each ratio compares the strongest foreground pixel of the sampled label with its background.
+
+The light theme previously measured 4.08 to 1 for **Use landscape** when unavailable.
+
+### Local delivery checks
+
+The [workspace](../Cargo.toml) used Rust 1.100.1 and egui 0.38.0.
+
+A dependency check found no pending updates to the lockfile.
+
+The local counts below include each passing case once per configuration after corrections.
+
+| System | Workspace | Console | Driver checks | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Windows x64 | 763 | 154 | 1 | 918 |
+| Ubuntu x64 under WSL | 742 | 153 | 14 | 909 |
+
+Each workspace count includes 32 menu cases and 21 profile cases.
+
+Formatting, Rustdoc and Clippy passed locally.
+
+Clippy also checked the macOS ARM64 target.
+
+The X11 keymap compiler reported unavailable extended keys during startup.
+
+These warnings did not prevent the application from starting or the scripted events from reaching the menus.
+
+The documented [sample command](../README.md#page-limits) produced a 1,320 by 820 RGB TIFF with 3,247,200 decoded bytes.
+
+The Windows and Linux ZIP files contained the desktop and console programs, the matching license, the user guide and the font and OCR notices.
+
+Each executable matched its manifest.
+
+The Windows SDK unpacked the unsigned MSIX, and all 1,354 SHA-256 blocks matched the 11 entries.
+
+The files shared by the Windows ZIP and MSIX had identical content.
+
+All three packages matched the SHA-256 list on a separate read.
+
+Native macOS, physical scanners, printing, live discovery, spoken feedback and LM Studio still need verification.
+
+The Wayland placement discrepancy, intermittent SANE stall and earlier graphics failure remain open.
+
+The Windows package was extracted without installation or registration.
+
 ## Local verification for 0.2.59
 
 ### Checking the next side before decoding
@@ -3327,7 +3511,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [pagescan background handles](https://docs.rs/pagescan/latest/pagescan/struct.ScanHandle.html) | [ScanHandle](../crates/scanna/src/scanner/acquisition/handle.rs) shares progress, cancellation and timed waits through the end of one callback. The polling owner retains its separate stop behavior. | [Background acquisition](#background-acquisition) covers dropping every handle, concurrent waits, staged cancellation, network interruption and a virtual feeder. Native macOS event delivery still needs testing. |
 | [pagescan stalled driver calls](https://docs.rs/pagescan/latest/pagescan/) | Bound waits for WIA and SANE, count outstanding calls and keep delivered pages. | [Driver recovery](#recovery-from-stalled-local-drivers) covers simulated SANE and the Windows bitmap callback. [Partial SANE input](#sane-input-before-the-first-preview-row) covers slow reads, empty reads and a blocked second side. Image Capture uses its own event loop. |
 | [pagescan side count](https://docs.rs/pagescan/latest/pagescan/constant.MAXIMUM_PAGES.html) and [total size](https://docs.rs/pagescan/latest/pagescan/constant.MAXIMUM_SCAN_BYTES.html) | Limit pages and total size per acquisition. | [Acquisition checks](#limits-during-acquisition) account for completed pages and [header checks](#checking-the-next-side-before-decoding) enforce the remaining allowance. The defaults are 500 sides and 4,096 MiB. The [pagescan total](https://docs.rs/pagescan/latest/pagescan/constant.MAXIMUM_SCAN_BYTES.html) is 4,000,000,000 bytes. |
-| [pagescan size limits](https://docs.rs/pagescan/latest/pagescan/#constants) | Limit bytes and pixels per page. | [SANE size limits](#sane-size-limits-and-interrupted-transfers) cover input and unpacked samples, including padding and multiple planes. A [shared check](#checking-the-next-side-before-decoding) applies the remaining decoded allowance before expanding images. Independent pixel and byte limits per page across all sources remain open. |
+| [pagescan input bytes](https://docs.rs/pagescan/latest/pagescan/constant.MAXIMUM_PAGE_BYTES.html) and [pixels](https://docs.rs/pagescan/latest/pagescan/constant.MAXIMUM_PAGE_PIXELS.html) | Limit each stream to 1,000,000,000 bytes and each decoded side to 250,000,000 pixels by default. | [Page limits](#input-bytes-and-pixels-per-side) apply across acquisition sources alongside [SANE limits](#sane-size-limits-and-interrupted-transfers). Physical driver behavior and native Image Capture remain unverified. |
 | [pagescan streaming](https://docs.rs/pagescan/latest/pagescan/fn.scan_with_pages.html) | Deliver one-based physical pages by value on the calling thread and report the count separately. | [Streaming completed pages](#streaming-completed-pages) covers snapshot lifetime, cancellation, observer order, incomplete pairs and late crop errors. Physical driver staging still needs measurement. |
 | [pagescan output](https://docs.rs/pagescan/latest/pagescan/output/) | Ordered snapshots, folder output and multipage PDF | [Executable tests](../apps/scanna/tests/commands.rs) run the compiled binary on synthetic images. |
 
