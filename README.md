@@ -1458,6 +1458,41 @@ The reply must still contain valid JSON with usable filing metadata.
 A failed naming request stops that export and preserves earlier files.
 Use `--no-model` to retry with built-in rules.
 
+### When a scanner stops responding
+
+If the status bar reports a stalled scanner request, save the pages you have.
+Wait for the count to disappear before retrying that scanner.
+Use **Scanner details** for a failed lookup or **Details** for an interrupted scan.
+Choose **Reload scan sources** in the status bar to retry the selected scanner after a failed lookup.
+This reads its settings without taking a page.
+Press F5 to refresh the entire list of scanners.
+Check the last sheet and both faces before reloading the feeder.
+Scanna never starts a replacement scan automatically after a timeout.
+
+The desktop and console accept these settings at startup.
+A command-line value takes precedence over its environment variable.
+Use zero to disable the corresponding deadline.
+
+| Command-line option | Environment variable | Default | Scope |
+| --- | --- | --- | --- |
+| `--driver-query-seconds` | `SCANNA_DRIVER_QUERY_SECONDS` | 30 | Each WIA or SANE discovery, source query or maintenance listing |
+| `--driver-idle-seconds` | `SCANNA_DRIVER_IDLE_SECONDS` | 300 | Time without scan progress or total time for a SANE maintenance action |
+| `--sane-idle-seconds` | `SCANNA_SANE_IDLE_SECONDS` | Inherit the idle limit | Override for transfers in the private SANE process |
+
+A search using both WIA and SANE has a separate allowance for each driver.
+AirScan and Image Capture use their own waiting rules.
+
+For direct transfers, Scanna asks the driver to stop after inactivity or cancellation.
+It waits up to two more seconds for the driver.
+A slow page consumer can take longer to return.
+Completed pages stay available in capture order.
+
+A driver running in the application can remain blocked until the process exits.
+Scanna keeps the device reserved while that call runs.
+A blocked SANE call also holds the local SANE session.
+The console reports any remaining count on standard error at exit.
+Check the device before repeating a maintenance action that may already have started.
+
 ### SANE transfers
 
 The desktop and console start a private local process for each SANE transfer.
@@ -1475,7 +1510,7 @@ Review the completed pages and check the paper before starting another job.
 
 The default inactivity limit is 300 seconds without a preview or a completed page.
 Increase it for a slow device or set it to zero to wait until you cancel.
-Set `SCANNA_SANE_IDLE_SECONDS` or pass `--sane-idle-seconds` when starting either application.
+Use the [driver settings](#when-a-scanner-stops-responding) to change the limit for either application.
 For example, `scanna --sane-idle-seconds 600` starts the desktop with a ten-minute limit.
 The limit applies to transfers, including flatbed previews.
 Discovery and maintenance still run in the calling process.
@@ -1932,6 +1967,15 @@ Call `Page::output_preview` on a worker to crop the full image before resizing.
 Call `PrintPreview::write_pdf` to save a new image-only PDF.
 Use `QueueState::rejects_jobs` to check for an explicit refusal.
 Use `QueueState::delayed` to distinguish possible output delays.
+Configure [DriverTimeouts](crates/scanna/src/scanner/driver/timeouts.rs) once with `install()` before calling WIA or SANE.
+Read the effective values with `DriverTimeouts::current()`.
+A cooperative inactivity stop reports `ScannerError::DriverIdle`.
+A call that outlives the wait reports `ScannerError::DriverBlocked`.
+Check `Acquisition::canceled` separately for an explicit cancellation.
+Keep the pages in the report even when it contains an issue.
+Call [stuck_driver_threads](crates/scanna/src/scanner/driver/call.rs) to count outstanding calls in this process.
+A driver returning late releases its reservation without publishing more pages to the caller.
+
 To isolate SANE transfers in a library client, call `SaneWorker::enable` once with an absolute path to the matching Scanna executable and an idle duration.
 Pass `std::time::Duration::ZERO` for manual cancellation only.
 Direct SANE access remains available without registration.

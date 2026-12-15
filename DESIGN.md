@@ -303,6 +303,15 @@ Describe the action, its result and any recovery step in plain language.
 
 Show progress while a scan or preview is pending.
 
+Keep stalled scanner requests separate from the current operation in the status bar.
+Use a text count, the error color and a section gap.
+Replace **Ready** with retry guidance while requests remain stalled.
+Keep the last scan result and its **Details** link available.
+Announce each [status message](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html) politely without moving focus.
+Check once a second while the count is positive and remove the notice when it reaches zero.
+After a failed source lookup, offer **Reload scan sources** for the selected scanner once the driver returns.
+Keep F5 available to refresh the full list and preserve any document report.
+
 Clear a stale preview when a selection becomes invalid.
 
 Open menus immediately and keep essential status readable without motion.
