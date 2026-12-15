@@ -514,6 +514,18 @@ Center the progress indicator and information bubble in the same space beside **
 Keep **Refresh** and the scanner and source selectors in place when duplex controls or a scrollbar appear.
 Announce a failed discovery separately from an unavailable scan source.
 
+Keep the last confirmed controls visible when a refresh interrupts a configured scanner.
+Disable the settings that need confirmation and keep the group editable after an unsuccessful lookup.
+Keep the compact feeder group beside **Profiles** and the flatbed group beside its timer.
+Keep **Repeat** in its usual place and disable it while the feeder is unavailable.
+Show retained scan bounds in the same neutral ink as the other unavailable settings.
+Give inactive primary commands a neutral surface and outline, preserving their icon and text positions.
+Reserve the accent fill for actions that the operator can take.
+Show **Choose a source** when other modes are available.
+Leave the [source selector](https://learn.microsoft.com/en-us/windows/apps/design/controls/combo-box) unselected until the operator chooses a replacement.
+Use the information bubble beside **Scanner** to identify the missing mode and [suggest a correction](https://www.w3.org/WAI/WCAG22/Understanding/error-suggestion.html).
+Preserve the active crop area and any newer paper or filing changes when the original mode returns.
+
 Clear a stale preview when a selection becomes invalid.
 
 Open menus immediately and keep essential status readable without motion.
