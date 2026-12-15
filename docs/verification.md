@@ -146,6 +146,101 @@ It verifies [correction, restoration and undo](#applying-and-restoring-correctio
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
 
+## Local verification for 0.2.67
+
+### Recovering a SANE lookup
+
+A simulated driver took five seconds to answer discovery on Ubuntu.
+
+The direct call reached its deadline after one second and left one request running.
+
+An immediate source query returned `Busy`.
+
+The [isolated lookup](../crates/scanna/src/scanner/sane/worker/query/mod.rs) returned after 1,001 ms with zero outstanding calls.
+
+The next request in the same process returned the duplex feeder.
+
+The [reply checks](../crates/scanna/src/scanner/sane/worker/query/tests.rs) reject missing, truncated and unrelated answers.
+
+On Windows and Ubuntu, a maintenance lookup reserved the device until the process stopped.
+
+A concurrent source query returned `Busy`.
+
+Listing maintenance actions after the timeout succeeded without starting calibration.
+
+The same applications recovered from a worker exit and from SANE status 4.
+
+A complete reply survived a stall during library shutdown after the device closed.
+
+### Retrying a source query in the desktop
+
+The [interface checks](../apps/scanna/src/desktop/workspace/tests/lookup.rs) distinguish discovery from reading the selected scanner.
+
+**Refresh** repeats discovery.
+
+**Reload scan sources** keeps the selected scanner and the current page.
+
+Pressing Enter on the latter action starts a lookup without scanning.
+
+The first Windows captures showed **Refresh** moving six pixels when the scrollbar appeared.
+
+The progress indicator also sat to the left of the information bubble.
+
+The revised panel reserves space for both the scrollbar and the indicator.
+
+The scanner selector, source selector and **Refresh** kept their positions at 100%, 125%, 150% and 200% in both window sizes.
+
+The native scenarios used isolated displays at 1220 by 780 on Windows and at 880 by 580 and 1830 by 1170 on Ubuntu under WSL.
+
+Hovering over the information bubble revealed the recovery action.
+
+Escape dismissed the explanation while leaving the pointer over the indicator.
+
+Clicking the retry action restored the duplex controls without feeding a sheet.
+
+The preview and page strip stayed pixel identical during the wait, failure, dismissal and recovery.
+
+The compact layout places **Group** beside **Profiles** when a feeder becomes available.
+
+The two larger captures kept the group field in the settings column.
+
+### Local coverage and limits for 0.2.67
+
+The totals count each group once, using the final 266 application tests on each host.
+
+| Host | Workspace | Console only | Driver checks | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Windows x64 | 804 | 156 | 1 | 961 |
+| Ubuntu x64 under WSL | 785 | 155 | 14 | 954 |
+
+Formatting, strict Clippy and public and private documentation checks passed on both hosts.
+
+Clippy also checked Linux x64 and macOS ARM64 from Windows.
+
+Each packaged program exercised six simulated maintenance lookups.
+
+They covered a timeout, a disabled deadline, a driver error, a missing reply, a stalled shutdown and a normal response.
+
+No lookup activated a scanner control or left a working directory behind.
+
+The four packaged programs completed 40 simulated duplex jobs including 24 recoveries.
+
+Pillow and libtiff checked 19,230,720 pixels across 112 sides including 56 copies.
+
+Poppler reopened 20 PDFs from partial saves and retries and compared 122,880 rendered pixels.
+
+The Windows SDK unpacked the unsigned MSIX without registration and verified 1,365 SHA-256 blocks across eleven entries.
+
+Ubuntu verified the checksums of both ZIPs and the MSIX.
+
+Windows reported no present Image device and no online hardware print queue among the ports checked.
+
+Native macOS, physical scanners and printing, live discovery, spoken feedback, LM Studio and Wayland placement still need direct evidence.
+
+The earlier graphics failure and intermittent SANE transfer stall remain open.
+
+These simulations cannot establish how a physical device recovers after a forced stop.
+
 ## Local verification for 0.2.66
 
 ### Recovering an export after a folder error
@@ -4133,7 +4228,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [Open Scanline extensions](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Local printed-text recognition with bundled ONNX models | [Inference tests](../crates/scanna/tests/inference.rs) cover user-selected models and numeric samples. JPEG XL round trips through a separate decoder. The optional Tesseract interface read the sample on Ubuntu with French and English data. |
 | [pagescan acquisition](https://docs.rs/pagescan/latest/pagescan/) | Discovery, capability checks, synchronous acquisition, background task, cancellation and device reservations | [Legacy WIA](../crates/scanna/src/scanner/wia/legacy/) tests cover source capabilities, memory bitmaps, rewritten bands and cancellation. Physical drivers still need testing. |
 | [pagescan background handles](https://docs.rs/pagescan/latest/pagescan/struct.ScanHandle.html) | [ScanHandle](../crates/scanna/src/scanner/acquisition/handle.rs) shares progress, cancellation and timed waits through the end of one callback. The polling owner retains its separate stop behavior. | [Background acquisition](#background-acquisition) covers dropping every handle, concurrent waits, staged cancellation, network interruption and a virtual feeder. Native macOS event delivery still needs testing. |
-| [pagescan stalled driver calls](https://docs.rs/pagescan/latest/pagescan/) | Bound waits for WIA and SANE, count outstanding calls and keep delivered pages. | [Driver recovery](#recovery-from-stalled-local-drivers) covers simulated SANE and the Windows bitmap callback. [Partial SANE input](#sane-input-before-the-first-preview-row) covers slow reads, empty reads and a blocked second side. Image Capture uses its own event loop. |
+| [pagescan stalled driver calls](https://docs.rs/pagescan/latest/pagescan/) | Bound waits for WIA and SANE, count outstanding calls and keep delivered pages. | [SANE lookup recovery](#recovering-a-sane-lookup) covers retries after a timeout. [Driver recovery](#recovery-from-stalled-local-drivers) covers simulated SANE and the Windows bitmap callback. [Partial SANE input](#sane-input-before-the-first-preview-row) covers slow reads, empty reads and a blocked second side. Image Capture uses its own event loop. |
 | [pagescan side count](https://docs.rs/pagescan/latest/pagescan/constant.MAXIMUM_PAGES.html) and [total size](https://docs.rs/pagescan/latest/pagescan/constant.MAXIMUM_SCAN_BYTES.html) | Limit pages and total size per acquisition. | [Acquisition checks](#limits-during-acquisition) account for completed pages and [header checks](#checking-the-next-side-before-decoding) enforce the remaining allowance. The defaults are 500 sides and 4,096 MiB. The [pagescan total](https://docs.rs/pagescan/latest/pagescan/constant.MAXIMUM_SCAN_BYTES.html) is 4,000,000,000 bytes. |
 | [pagescan input bytes](https://docs.rs/pagescan/latest/pagescan/constant.MAXIMUM_PAGE_BYTES.html) and [pixels](https://docs.rs/pagescan/latest/pagescan/constant.MAXIMUM_PAGE_PIXELS.html) | Limit each stream to 1,000,000,000 bytes and each decoded side to 250,000,000 pixels by default. | [Page limits](#input-bytes-and-pixels-per-side) apply across acquisition sources alongside [SANE limits](#sane-size-limits-and-interrupted-transfers). Physical driver behavior and native Image Capture remain unverified. |
 | [pagescan streaming](https://docs.rs/pagescan/latest/pagescan/fn.scan_with_pages.html) | Deliver one-based physical pages by value on the calling thread and report the count separately. | [Streaming completed pages](#streaming-completed-pages) covers snapshot lifetime, cancellation, observer order, incomplete pairs and late crop errors. Physical driver staging still needs measurement. |
