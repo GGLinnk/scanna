@@ -1,5 +1,6 @@
 mod crop;
 mod detail;
+mod incoming;
 mod orientation;
 pub(super) mod regions;
 mod view;
@@ -25,6 +26,12 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     let tall = ui.ctx().viewport_rect().height() >= super::ROOMY_HEIGHT;
     if tall {
         ui.spacing_mut().item_spacing.y = theme::SECTION_SPACE + theme::ACTION_PADDING;
+    }
+    if let Some(worker) = &mut workspace.worker
+        && worker.review.selection().is_some()
+    {
+        incoming::draw(worker, ui);
+        return;
     }
     ui.horizontal(|ui| {
         ui.heading("Preview");
@@ -153,15 +160,7 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         } else {
             selected
         };
-        let visible = canvas.intersect(page_rect);
-        painter.rect_filled(
-            page_rect.translate(vec2(0.0, 3.0)).expand(1.0),
-            0.0,
-            Color32::from_black_alpha(65),
-        );
-        let image_painter = painter.with_clip_rect(visible);
-        image_painter.rect_filled(page_rect, 0.0, Color32::WHITE);
-        image_painter.image(texture.id(), image, crop::FULL, Color32::WHITE);
+        let image_painter = image_layer(&painter, canvas, page_rect, image, &texture);
         let detail_page = if scan {
             workspace
                 .scanner
@@ -409,6 +408,65 @@ fn empty(painter: &egui::Painter, area: Rect, dropping: bool, scanning: bool, ov
     );
 }
 
+const SHADOW_OFFSET: f32 = 3.;
+const SHADOW_ALPHA: u8 = 65;
+const PERCENT: f32 = 100.;
+const ZOOM_LABEL_WIDTH: f32 = 55.;
+
+fn image_layer(
+    painter: &egui::Painter,
+    canvas: Rect,
+    page_rect: Rect,
+    image: Rect,
+    texture: &TextureHandle,
+) -> egui::Painter {
+    let visible = canvas.intersect(page_rect);
+    painter.rect_filled(
+        page_rect.translate(vec2(0., SHADOW_OFFSET)).expand(1.0),
+        0.0,
+        Color32::from_black_alpha(SHADOW_ALPHA),
+    );
+    let image_painter = painter.with_clip_rect(visible);
+    image_painter.rect_filled(page_rect, 0.0, Color32::WHITE);
+    image_painter.image(texture.id(), image, crop::FULL, Color32::WHITE);
+
+    image_painter
+}
+
+fn zoom_controls(ui: &mut egui::Ui, canvas: &mut CanvasView, value: f32) {
+    ui.label(RichText::new("Zoom").color(theme::palette(ui.ctx()).muted));
+    ui.scope(|ui| {
+        if ui
+            .add(theme::quiet("−"))
+            .on_hover_text("Zoom out")
+            .clicked()
+        {
+            canvas.zoom_to(value, value / ZOOM_STEP, Vec2::ZERO);
+        }
+        let percent = format!("{:.0}%", value * PERCENT);
+        if ui
+            .add_sized(
+                [ZOOM_LABEL_WIDTH, ui.spacing().interact_size.y],
+                egui::Button::new(percent).frame_when_inactive(false),
+            )
+            .on_hover_text("Actual size (100%)")
+            .clicked()
+        {
+            canvas.zoom_to(value, 1.0, Vec2::ZERO);
+        }
+        if ui.add(theme::quiet("+")).on_hover_text("Zoom in").clicked() {
+            canvas.zoom_to(value, value * ZOOM_STEP, Vec2::ZERO);
+        }
+        if ui
+            .add(theme::tool(theme::Icon::Fit, "Fit").selected(canvas.zoom.is_none()))
+            .on_hover_text("Fit to view")
+            .clicked()
+        {
+            canvas.fit();
+        }
+    });
+}
+
 fn footer(
     workspace: &mut Workspace,
     ui: &mut egui::Ui,
@@ -419,41 +477,7 @@ fn footer(
     scan: bool,
 ) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Zoom").color(theme::palette(ui.ctx()).muted));
-        ui.scope(|ui| {
-            if ui
-                .add(theme::quiet("−"))
-                .on_hover_text("Zoom out")
-                .clicked()
-            {
-                workspace
-                    .canvas
-                    .zoom_to(value, value / ZOOM_STEP, Vec2::ZERO);
-            }
-            let percent = format!("{:.0}%", value * 100.);
-            if ui
-                .add_sized(
-                    [55.0, ui.spacing().interact_size.y],
-                    egui::Button::new(percent).frame_when_inactive(false),
-                )
-                .on_hover_text("Actual size (100%)")
-                .clicked()
-            {
-                workspace.canvas.zoom_to(value, 1.0, Vec2::ZERO);
-            }
-            if ui.add(theme::quiet("+")).on_hover_text("Zoom in").clicked() {
-                workspace
-                    .canvas
-                    .zoom_to(value, value * ZOOM_STEP, Vec2::ZERO);
-            }
-            if ui
-                .add(theme::tool(theme::Icon::Fit, "Fit").selected(workspace.canvas.zoom.is_none()))
-                .on_hover_text("Fit to view")
-                .clicked()
-            {
-                workspace.canvas.fit();
-            }
-        });
+        zoom_controls(ui, &mut workspace.canvas, value);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let dpi = if scan {
                 workspace
@@ -485,10 +509,7 @@ fn footer(
                     size.y * 25.4 / y
                 )));
             }
-            if let Some(error) = workspace.canvas.detail.error() {
-                ui.colored_label(theme::palette(ui.ctx()).error, "Detail unavailable")
-                    .on_hover_text(error);
-            }
+            theme::info(ui, workspace.canvas.detail.error());
         });
     });
 }

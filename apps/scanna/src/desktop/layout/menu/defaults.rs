@@ -135,7 +135,6 @@ pub(super) const BRAND_MARK_SIZE: f32 = 24.;
 pub(super) const BRAND_MARK_GAP: f32 = 4.;
 pub(super) const BRAND_MENU_GAP: f32 = 16.;
 pub(super) const TITLE_TEXT_PADDING: f32 = 12.;
-pub(super) const MNEMONIC_WEIGHT: f32 = 1.;
 pub(super) const LIGHT_UNAVAILABLE_OPACITY: f32 = 0.80;
 pub(super) const MENU_WIDTH: f32 = 388.;
 pub(super) const MENU_INSET: i8 = 8;

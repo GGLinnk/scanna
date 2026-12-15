@@ -240,36 +240,6 @@ fn consume(ctx: &egui::Context, key: Key) {
     });
 }
 
-fn mnemonic(ui: &egui::Ui, label: &str, key: Key, visible: bool) -> egui::text::LayoutJob {
-    let colors = theme::palette(ui.ctx());
-    let mut format = egui::TextFormat {
-        font_id: egui::TextStyle::Button.resolve(ui.style()),
-        color: if ui.is_enabled() {
-            colors.text
-        } else {
-            colors.muted
-        },
-        ..Default::default()
-    };
-    let mut text = egui::text::LayoutJob::default();
-    if visible
-        && ui.is_enabled()
-        && let Ok(key) = key.name().parse::<char>()
-        && let Some(index) = label.find(|letter: char| letter.eq_ignore_ascii_case(&key))
-    {
-        let (prefix, rest) = label.split_at(index);
-        let (letter, suffix) = rest.split_at(key.len_utf8());
-        text.append(prefix, 0., format.clone());
-        format.underline = egui::Stroke::new(MNEMONIC_WEIGHT, colors.accent);
-        text.append(letter, 0., format.clone());
-        format.underline = egui::Stroke::NONE;
-        text.append(suffix, 0., format);
-    } else {
-        text.append(label, 0., format);
-    }
-    text
-}
-
 // A parked pointer must not look like a second selection while moving with the arrow keys.
 fn highlight<'a>(
     ui: &egui::Ui,
@@ -314,7 +284,7 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.x = theme::ITEM_SPACE;
         for (index, &(label, key, items)) in MENUS.iter().enumerate() {
             let selected = w.menu.focus == Some(index);
-            let name = mnemonic(ui, label, key, w.menu.keyboard || w.menu.alt_down);
+            let name = theme::mnemonic(ui, label, key, w.menu.keyboard || w.menu.alt_down);
             let anchor = ui.add(highlight(ui, egui::Button::new(name).selected(selected), w.menu.keyboard, selected));
             inside |= anchor.contains_pointer();
             if anchor.clicked() {
@@ -374,7 +344,20 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                     } else {
                                         title
                                     };
-                                    let title = mnemonic(ui, title, access, w.menu.keyboard || w.menu.alt_down);
+                                    let title = if w.worker.as_ref().is_some_and(|worker| worker.received() > 0) {
+                                        match command {
+                                            Bed => "Live scanner",
+                                            GoToPage => "Go to side",
+                                            FirstPage => "First side",
+                                            Previous => "Previous side",
+                                            Next => "Next side",
+                                            LastPage => "Last side",
+                                            _ => title,
+                                        }
+                                    } else {
+                                        title
+                                    };
+                                    let title = theme::mnemonic(ui, title, access, w.menu.keyboard || w.menu.alt_down);
                                     let selected = w.menu.keyboard && w.menu.row == row && enabled;
                                     let mut button = egui::Button::new(title)
                                         .min_size(egui::vec2(

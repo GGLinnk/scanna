@@ -159,6 +159,26 @@ impl Command {
         if self == Details && w.active_page_copies().is_some() {
             return true;
         }
+        if self != Read
+            && let Some(worker) = &w.worker
+            && let Some(number) = worker.review.position()
+        {
+            let index = number.index();
+            return match self {
+                FirstPage => index > 0 || worker.review.selection().is_none(),
+                Previous => index > 0,
+                Next => index + 1 < worker.received(),
+                Page => has && (w.show_scan_preview || worker.review.selection().is_some()),
+                LastPage => worker
+                    .review
+                    .selection()
+                    .is_none_or(|selected| selected.index() + 1 < worker.received()),
+                GoToPage => true,
+                Fit => worker.review.selection().is_some(),
+                Bed => !w.show_scan_preview || worker.review.selection().is_some(),
+                _ => false,
+            };
+        }
         if w.worker.is_some() && self != Read {
             return false;
         }
@@ -222,6 +242,29 @@ impl Command {
         use Command::*;
         if !self.enabled(w) {
             return;
+        }
+        if let Some(worker) = &mut w.worker
+            && let Some(number) = worker.review.position()
+        {
+            let index = number.index();
+            match self {
+                Fit => return worker.side_canvas.fit(),
+                Bed | Page => {
+                    worker.inspect(None, ctx);
+                    return w.show_scanner_preview(self == Bed);
+                }
+                GoToPage => return w.edits.navigation.request_focus(),
+                FirstPage | LastPage | Next | Previous => {
+                    let target = match self {
+                        FirstPage => 0,
+                        Previous => index.saturating_sub(1),
+                        Next => index + 1,
+                        _ => worker.received() - 1,
+                    };
+                    return worker.inspect(scanna::PageNumber::from_index(target), ctx);
+                }
+                _ => {}
+            }
         }
         match self {
             Appearance(preference) => ctx.set_theme(preference),

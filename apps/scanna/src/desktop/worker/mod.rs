@@ -1,4 +1,5 @@
 mod defaults;
+pub(super) use defaults::VISIBLE_SIDES;
 mod operation;
 mod outcome;
 mod review;

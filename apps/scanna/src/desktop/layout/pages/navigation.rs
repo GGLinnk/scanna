@@ -23,43 +23,48 @@ impl PageNavigation {
         self.editor
             .is_some_and(|id| ctx.memory(|memory| memory.had_focus_last_frame(id)))
     }
-
-    pub(in crate::desktop) fn invalid(&self) -> bool {
-        self.invalid
-    }
-
-    fn set_invalid(&mut self, ctx: &egui::Context, invalid: bool) {
-        if self.invalid != invalid {
-            self.invalid = invalid;
-            // The status bar is painted before the page strip.
-            ctx.request_repaint();
-        }
-    }
 }
 
 pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
-    let count = workspace.document.pages().len();
+    let incoming = workspace
+        .worker
+        .as_ref()
+        .filter(|worker| worker.received() > 0);
+    let count = incoming.map_or_else(
+        || workspace.document.pages().len(),
+        |worker| worker.received(),
+    );
     let navigation = &mut workspace.edits.navigation;
-    let Some(index) = workspace
-        .document
-        .selection()
-        .filter(|_| active && count > 1)
-    else {
+    let current = if let Some(worker) = incoming {
+        worker.review.position().map(PageNumber::index)
+    } else {
+        workspace
+            .document
+            .selection()
+            .filter(|_| active && count > 1)
+    };
+    let Some(index) = current else {
         if let Some(id) = navigation.editor.take() {
             ui.memory_mut(|memory| memory.surrender_focus(id));
         }
         navigation.focus = false;
-        navigation.set_invalid(ui.ctx(), false);
+        navigation.invalid = false;
         ui.label(theme::muted(count.to_string()));
         return;
     };
 
-    let id = ui.make_persistent_id("source-page-number");
+    let side = incoming.is_some();
+    let label = if side { "Side number" } else { "Page number" };
+    let id = ui.make_persistent_id(label);
+    let info = ui.next_auto_id().with("error-focus");
+    let reading = ui
+        .data(|data| data.get_temp::<egui::Id>(info))
+        .is_some_and(|id| ui.memory(|m| m.has_focus(id)));
     navigation.editor = Some(id);
     let focus = std::mem::take(&mut navigation.focus);
-    if focus || !ui.memory(|memory| memory.has_focus(id)) {
+    if focus || (!reading && !ui.memory(|memory| memory.has_focus(id))) {
         navigation.draft = (index + 1).to_string();
-        navigation.set_invalid(ui.ctx(), false);
+        navigation.invalid = false;
     }
     let field = theme::field(&mut navigation.draft)
         .id(id)
@@ -68,34 +73,50 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         .return_key(None);
     let response = ui
         .add_sized([PAGE_NUMBER_WIDTH, theme::FIELD_HEIGHT], field)
-        .accessible_name("Page number")
-        .on_hover_text("Go to page (F6)\nPress Enter to go or Escape to cancel.");
+        .accessible_name(label)
+        .on_hover_text(if side {
+            "Inspect a received side. Press Enter to open or Escape to cancel."
+        } else {
+            "Go to page. Press Enter to open or Escape to cancel."
+        });
     egui::Frame::NONE.inner_margin(COUNT_INSET).show(ui, |ui| {
+        if side {
+            ui.set_min_width(theme::label_width(ui, &format!("of {}", u32::MAX)));
+        }
         ui.label(theme::muted(format!("of {count}")));
     });
     if focus || response.gained_focus() {
         layout::focus_text(ui, id, 0..navigation.draft.chars().count());
     }
-    if response.changed() || response.lost_focus() {
-        navigation.set_invalid(ui.ctx(), false);
+    // Tab gives focus to the next interactive widget as it is drawn. Keep the
+    // explanation available through that transfer and clear it on the next edit.
+    if response.changed() {
+        navigation.invalid = false;
     }
-    if !response.has_focus()
-        || !ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Enter))
+    if response.has_focus() && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Enter))
     {
-        return;
+        let target = navigation
+            .draft
+            .parse::<PageNumber>()
+            .ok()
+            .filter(|target| target.index() < count);
+        navigation.invalid = target.is_none();
+        if let Some(target) = target {
+            response.surrender_focus();
+            if side && let Some(worker) = workspace.worker.as_mut() {
+                worker.inspect(Some(target), ui.ctx());
+            } else {
+                workspace.select(target.index(), ui.ctx());
+                workspace.edits.scroll_to_page = true;
+            }
+        } else {
+            layout::focus_text(ui, id, 0..navigation.draft.chars().count());
+        }
     }
-    let target = navigation
-        .draft
-        .parse::<PageNumber>()
-        .ok()
-        .map(PageNumber::index)
-        .filter(|&target| target < count);
-    navigation.set_invalid(ui.ctx(), target.is_none());
-    if let Some(target) = target {
-        response.surrender_focus();
-        workspace.select(target, ui.ctx());
-        workspace.edits.scroll_to_page = true;
-    } else {
-        layout::focus_text(ui, id, 0..navigation.draft.chars().count());
-    }
+    let issue = workspace.edits.navigation.invalid.then(|| {
+        let noun = if side { "side" } else { "page" };
+        format!("Enter a {noun} number from 1 to {count}.")
+    });
+    let indicator = theme::info(ui, issue.as_deref());
+    ui.data_mut(|data| data.insert_temp(info, indicator.id));
 }

@@ -8,6 +8,7 @@ mod finder;
 pub(in crate::desktop) use finder::GroupFinder;
 pub(super) use finder::show as finder;
 mod grouping;
+mod incoming;
 mod navigation;
 pub(in crate::desktop) use navigation::PageNavigation;
 mod placement;
@@ -23,18 +24,17 @@ pub(super) use selection::show as selection;
 pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     let count = workspace.document.pages().len();
     ui.horizontal(|ui| {
-        ui.label(theme::emphasis("Pages"));
-        navigation::draw(workspace, ui, active);
-        if let Some(worker) = &workspace.worker
-            && worker.received() > 0
+        ui.set_height(theme::CONTROL_HEIGHT);
+        if workspace
+            .worker
+            .as_ref()
+            .is_some_and(|worker| worker.received() > 0)
         {
-            theme::separate_sections(ui);
-            ui.label(theme::muted("Incoming"));
-            for item in &worker.recent {
-                ui.add(egui::Image::new(item).max_width(28.).max_height(28.));
-            }
+            incoming::strip(workspace, ui);
             return;
         }
+        ui.label(theme::emphasis("Pages"));
+        navigation::draw(workspace, ui, active);
         if workspace.document.selection().is_some() {
             theme::separate_sections(ui);
             ui.add_enabled_ui(active, |ui| {
