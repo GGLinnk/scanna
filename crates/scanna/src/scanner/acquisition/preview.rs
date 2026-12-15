@@ -26,7 +26,7 @@ struct Delivery {
 pub struct ScanPreview {
     pub(crate) duplex_back: Option<super::DuplexBack>,
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-    pub(in crate::scanner) activity: Option<Arc<std::sync::atomic::AtomicBool>>,
+    activity: Option<Arc<dyn Fn() + Send + Sync>>,
     publish: Arc<dyn Fn(ScanFrame) + Send + Sync>,
     previous: Arc<Mutex<Option<Instant>>>,
     page: Option<PageCallback>,
@@ -156,9 +156,18 @@ impl ScanPreview {
     }
 
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    pub(in crate::scanner) fn on_input(
+        mut self,
+        notify: impl Fn() + Send + Sync + 'static,
+    ) -> Self {
+        self.activity = Some(Arc::new(notify));
+        self
+    }
+
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     pub(in crate::scanner) fn note_input(&self) {
-        if let Some(activity) = &self.activity {
-            activity.store(true, Ordering::Release);
+        if let Some(notify) = &self.activity {
+            notify();
         }
     }
 

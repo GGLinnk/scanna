@@ -94,11 +94,11 @@ pub(super) fn transfer(
         let mut events = ScanPreview::new(move |frame| {
             send(&frames, |receipt| Event::Frame(frame, receipt));
         })
+        .on_input(move || input.store(true, Ordering::Release))
         .into_pages(Arc::default(), move |page| {
             send(&output, |receipt| Event::Page(Box::new(page), receipt));
         });
         events.duplex_back = duplex;
-        events.activity = Some(input);
         Event::Finished(Box::new(run(signal, events)))
     })?;
     Transfer {
