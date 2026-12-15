@@ -1,4 +1,5 @@
 mod constants;
+mod samples;
 mod transmission;
 
 use constants::{BLUE, GRAY, GREEN, RED, RGB, RGB_CHANNELS};
@@ -9,11 +10,13 @@ use crate::scanner::{
     acquisition::preview::{dimensions, source_coordinate},
 };
 
-use super::api::Parameters;
+use super::{SanePageLimit, api::Parameters};
 
 pub(super) struct Frame {
     params: Parameters,
     bytes: Vec<u8>,
+    page_limit: SanePageLimit,
+    capacity: u64,
 }
 
 impl Frame {
@@ -60,47 +63,6 @@ impl Frame {
             return Err(ScannerError::Raster);
         }
         Ok((width, rows, stride))
-    }
-
-    fn samples(&self) -> Result<Vec<u16>, ScannerError> {
-        let (width, height, stride) = self.dimensions()?;
-        let row_samples = (width as usize)
-            .checked_mul(self.params.channels())
-            .ok_or(ScannerError::Raster)?;
-        let samples = row_samples
-            .checked_mul(height as usize)
-            .ok_or(ScannerError::Raster)?;
-        let mut output = Vec::new();
-        output
-            .try_reserve_exact(samples)
-            .map_err(|_| ScannerError::Raster)?;
-        for line in self.bytes.chunks_exact(stride) {
-            if self.params.depth == 1 {
-                for index in 0..row_samples {
-                    let sample = self
-                        .binary_sample(line, index)
-                        .ok_or(ScannerError::Raster)?;
-                    output.push(u16::from(sample));
-                }
-            } else if self.params.depth == u8::BITS as i32 {
-                let data = line.get(..row_samples).ok_or(ScannerError::Raster)?;
-                output.extend(data.iter().copied().map(u16::from));
-            } else if self.params.depth == u16::BITS as i32 {
-                let data = line
-                    .get(..row_samples * size_of::<u16>())
-                    .ok_or(ScannerError::Raster)?;
-                output.extend(
-                    data.as_chunks::<2>()
-                        .0
-                        .iter()
-                        .copied()
-                        .map(u16::from_ne_bytes),
-                );
-            } else {
-                return Err(ScannerError::Raster);
-            }
-        }
-        Ok(output)
     }
 }
 
@@ -160,36 +122,35 @@ pub(super) fn decode(frames: &[Frame]) -> Result<DynamicImage, ScannerError> {
     let (width, height, _) = first.dimensions()?;
     let depth = first.params.depth;
     let is_color = first.params.format != GRAY;
-    let samples = if frames.len() == 1 && matches!(first.params.format, GRAY | RGB) {
-        first.samples()?
+    let mut ordered = [first; RGB_CHANNELS];
+    let planes = if frames.len() == 1 && matches!(first.params.format, GRAY | RGB) {
+        std::slice::from_ref(&first)
     } else if frames.len() == RGB_CHANNELS {
-        let mut planes = Vec::new();
-        for color in [RED, GREEN, BLUE] {
+        for (plane, color) in ordered.iter_mut().zip([RED, GREEN, BLUE]) {
             let frame = frames
                 .iter()
                 .find(|frame| frame.params.format == color)
                 .ok_or(ScannerError::Raster)?;
-            let (w, h, _) = frame.dimensions()?;
-            if [w, h] != [width, height] || frame.params.depth != depth {
+            let (plane_width, plane_height, _) = frame.dimensions()?;
+            if [plane_width, plane_height] != [width, height] || frame.params.depth != depth {
                 return Err(ScannerError::Raster);
             }
-            planes.push(frame.samples()?);
+            *plane = frame;
         }
-        (0..planes[0].len())
-            .flat_map(|index| planes.iter().map(move |plane| plane[index]))
-            .collect()
+        &ordered[..]
     } else {
         return Err(ScannerError::Raster);
     };
 
     if depth == u16::BITS as i32 {
+        let samples = samples::words(planes)?;
         if is_color {
             ImageBuffer::from_raw(width, height, samples).map(DynamicImage::ImageRgb16)
         } else {
             ImageBuffer::from_raw(width, height, samples).map(DynamicImage::ImageLuma16)
         }
     } else {
-        let samples = samples.into_iter().map(|value| value as u8).collect();
+        let samples = samples::bytes(planes)?;
         if is_color {
             RgbImage::from_raw(width, height, samples).map(DynamicImage::ImageRgb8)
         } else {
@@ -214,6 +175,8 @@ mod tests {
                 last_frame: 0,
             },
             bytes: vec![sample],
+            page_limit: SanePageLimit::DEFAULT,
+            capacity: SanePageLimit::DEFAULT.bytes(),
         }
     }
 
@@ -241,6 +204,8 @@ mod tests {
                 last_frame: 1,
             },
             bytes,
+            page_limit: SanePageLimit::DEFAULT,
+            capacity: SanePageLimit::DEFAULT.bytes(),
         }
     }
 
@@ -293,6 +258,8 @@ mod tests {
                 ..Default::default()
             },
             bytes: vec![0b1010_0000, 0xff, 0b0100_0000, 0xff],
+            page_limit: SanePageLimit::DEFAULT,
+            capacity: SanePageLimit::DEFAULT.bytes(),
         };
         assert_eq!(
             decode(&[frame]).unwrap().into_luma8().as_raw(),
@@ -311,6 +278,8 @@ mod tests {
                 ..Default::default()
             },
             bytes: vec![20, 200, 17],
+            page_limit: SanePageLimit::DEFAULT,
+            capacity: SanePageLimit::DEFAULT.bytes(),
         };
         let (image, extent) = preview(&[frame]).unwrap();
         assert_eq!(extent, [2, 3]);
