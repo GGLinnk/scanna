@@ -5,6 +5,8 @@
 mod airscan;
 #[path = "verify_desktop/batch_report.rs"]
 mod batch_report;
+#[path = "verify_desktop/file_groups.rs"]
+mod file_groups;
 #[path = "verify_desktop/histogram.rs"]
 mod histogram;
 #[cfg(target_os = "linux")]
@@ -173,6 +175,9 @@ struct Arguments {
     /// Compare the red channel across both crops of a 16-bit spread.
     #[arg(long, conflicts_with_all = ["tiff_groups", "airscan", "scan_area", "ocr_languages", "batch_report", "save_conflict", "page_copies", "page_orientation"])]
     histogram: bool,
+    /// Change the treatment of existing TIFF groups during a timed series.
+    #[arg(long, conflicts_with_all = ["tiff_groups", "airscan", "scan_area", "ocr_languages", "batch_report", "save_conflict", "page_copies", "page_orientation", "histogram"])]
+    file_groups: bool,
     /// Use the smallest supported window.
     #[arg(long)]
     compact: bool,
@@ -220,6 +225,7 @@ struct Scenario {
     page_copies: bool,
     page_orientation: bool,
     histogram: bool,
+    file_groups: bool,
     airscan: bool,
     scan_area: bool,
     ocr_languages: bool,
@@ -948,6 +954,9 @@ impl Scenario {
         }
         if self.airscan && self.step >= 3 {
             return self.check_airscan(ctx, input, command);
+        }
+        if self.file_groups && self.step >= 3 {
+            return self.check_file_groups(ctx, input, command);
         }
         if self.histogram && self.step >= 3 {
             return self.check_histogram(ctx, input, command);
@@ -2623,6 +2632,8 @@ fn main() -> Result<()> {
     let (scanner, server) = if args.airscan {
         let (endpoint, server) = service::start(false);
         (scanna::Scanner::airscan(&endpoint)?, Some(server))
+    } else if args.file_groups {
+        (file_groups::source(fixture.path())?, None)
     } else {
         (scanna::Scanner::sample(), None)
     };
@@ -2662,6 +2673,7 @@ fn main() -> Result<()> {
                 page_copies: args.page_copies,
                 page_orientation: args.page_orientation,
                 histogram: args.histogram,
+                file_groups: args.file_groups,
                 airscan: args.airscan,
                 scan_area: args.scan_area,
                 ocr_languages: args.ocr_languages,
