@@ -181,8 +181,7 @@ fn append(
     let number = preview.received(batch) + 1;
     let mut page = Page::from_image(image, format!("Scan {number:03}"))?;
     page.set_dpi(dpi.map(|value| [value as f32; 2]));
-    preview.accept(batch, page);
-    Ok(())
+    preview.accept(batch, page)
 }
 
 fn finish(
