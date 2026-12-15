@@ -555,7 +555,9 @@ Between scans or feeder batches, select **Change…** beside **Next group**.
 You can also press `Ctrl+Shift+J` or choose **Scan > Change next group**.
 Opening the window pauses a running timer.
 
-Type a name or pick one from **Existing groups**.
+Type a name or press `Alt+G` to open **Existing groups**.
+Use the arrow keys to highlight a name and Enter to copy it into the field.
+Escape dismisses the list without changing the draft.
 Clear the field to leave future pages ungrouped.
 Press Enter to apply the change or Escape to cancel.
 Both actions leave the timer paused.
@@ -585,8 +587,12 @@ The feeder files each completed batch separately.
 
 Press `Ctrl+G` to name the marked pages or the current page.
 Check the page numbers beside **Group name**.
-Type a new name or the exact name of an existing group.
-Press Enter to group those pages or Escape to cancel.
+Type a new name or choose **Existing groups** with `Alt+G`.
+The list shows each name once with its page count, in order of first appearance.
+Click a name or use the arrow keys and press Enter to fill the field.
+Press Escape in the list to keep your draft.
+Choose **Group** or press Enter in the field to confirm.
+Escape in the window cancels the edit.
 
 If the selection changes, the window keeps the name you typed.
 Check the new pages and choose **Use selection** or press `Alt+U`.
@@ -647,6 +653,7 @@ The previous **Page** mnemonics for these tools still work.
 | `Ctrl+K` or `Alt+T`, then `K` | Select blank backs in the marked stack or the whole document for review. |
 | `Ctrl+D` | Clear the selection. |
 | `Ctrl+G` | Group selected pages. |
+| `Alt+G` in Group pages or Group for next scans | Pick a name from the current document. |
 | `Alt+U` in Group pages | Use the revised selection without losing the draft name. |
 | `Delete` | Remove marked pages or the current page. |
 | `Ctrl+Z` | Undo. |
@@ -915,6 +922,43 @@ Use `--keep-tiff-groups=false` or `--keep-page-groups=false` to override the cor
 | `scan` | `SCANNA_KEEP_PAGE_GROUPS` |
 | `convert` | `SCANNA_INPUT_GROUP`, `SCANNA_SELECT_GROUP` |
 | `read` | `SCANNA_READ_INPUT_GROUP`, `SCANNA_READ_SELECT_GROUP` |
+
+### Reuse a group without retyping its name
+
+First run `scanna groups book.tiff` to see the names in page order.
+Use the page numbers from the original files, starting at 1.
+The examples below start with `["Orders","Receipts"]`.
+
+| Command | Result |
+| --- | --- |
+| `scanna convert book.tiff --group-like 2=1 --keep-tiff-groups -o orders.tiff` | Give page 2 the name from page 1. Both pages belong to Orders. |
+| `scanna convert book.tiff --group-like 1=2 --group-like 2=1 --keep-tiff-groups -o swapped.tiff` | Exchange the names without moving the pages. |
+| `scanna convert book.tiff --page-group "1=Café, Lyon" --page-group 2= --keep-tiff-groups -o filed.tiff` | Rename the first page and remove the second from its group. |
+| `scanna read book.tiff --group-like 2=1 --select-group Orders --json` | Read both pages under Orders without changing the source. |
+| `scanna histogram book.tiff --page-group 1-2=March --select-group March` | Measure both pages under March. |
+
+Use `--page-group LIST=NAME` for a new or existing name.
+A blank name clears the group.
+Spaces, commas and additional equals signs inside the name are preserved.
+Use `--group-like LIST=PAGE` to copy a name from a page.
+For example, `--group-like 2,4-6=1` assigns the first page's name to four other pages.
+
+Scanna reads all references after applying any `--input-group` list and before changing individual names.
+Repeat either option with disjoint target lists.
+An absent page, an ungrouped reference or overlapping targets stop the job before output.
+Selection and side filters see the edited groups.
+Every crop inherits its page's group.
+
+In `convert`, individual edits override the saved profile's group for this job.
+Use `--split-by-group` to file each group separately in a folder.
+Use `--keep-tiff-groups` to include readable names in TIFF files.
+Omit `--group`, `--groups` and `--source-groups clear` when editing individual pages.
+
+| Command | Environment settings |
+| --- | --- |
+| `convert` | `SCANNA_PAGE_GROUP`, `SCANNA_GROUP_LIKE` |
+| `read` | `SCANNA_READ_PAGE_GROUP`, `SCANNA_READ_GROUP_LIKE` |
+| `histogram` | `SCANNA_HISTOGRAM_PAGE_GROUP`, `SCANNA_HISTOGRAM_GROUP_LIKE` |
 
 ### Select a side from the command line
 
@@ -2046,6 +2090,9 @@ After acquisition and processing succeed, call `ScanTarget::apply` and use the r
 A changed target, an empty batch or multiple candidates for a replacement leave the document untouched.
 Call `GroupTarget::capture` before editing a group and pass the live list to `GroupTarget::apply`.
 A changed page or selection rejects the entire edit.
+Use [`GroupAssignment::apply`](crates/scanna/src/document/group_assignment.rs) on a slice or `Document::assign_groups` on an open document.
+Each pair combines a borrowed `PageSelection` with `GroupAssignment::from_name`, `FromPage` or `Ungroup`.
+Both methods return the number of changed pages and leave all pages intact on failure.
 Use `ScanProfile::recover_ungrouped` to preserve an unassigned batch in capture order.
 Use `printer::queues` for direct printers, current queue conditions and available job counts.
 Use [PrintPreview](crates/scanna/src/printer/print_preview.rs) to inspect one copy without opening a queue.

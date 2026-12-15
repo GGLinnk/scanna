@@ -327,9 +327,15 @@ Keep **Apply** and **Cancel** at the bottom, including at the minimum height of 
 Support [keyboard navigation](https://developer.gnome.org/hig/guidelines/keyboard.html) through the list and the fields.
 Keep edits local until applied and show an explanation if the source changes.
 
-Open **Group for next scans** at 464 by 224 points with a visible field label and a separate pause indicator.
-
-Keep the list of existing groups scrollable after three rows and preserve full names when selected.
+Open **Group pages** and **Group for next scans** at 464 by 224 points.
+Keep the visible field label opposite the target pages or pause indicator.
+Offer **Existing groups** with `Alt+G` only when the document contains names.
+Keep three rows visible before scrolling and align the page counts on the right.
+Follow the [keyboard pattern for choosing a value](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) with arrow keys, Enter and Escape.
+Preserve the complete name when a row is truncated.
+A choice fills the draft and returns focus to the field.
+Require a separate confirmation to apply the draft.
+When the target changes, replace the list command with **Use selection** and retain the draft.
 
 Respect subsequent moves and never add a modal overlay.
 
