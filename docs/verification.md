@@ -9,6 +9,12 @@ The historical hosted runs below used revision `6fe05f1`.
 
 ## Reproduce
 
+Run the desktop and console checks in sequence when they share the same target directory.
+
+Finish the checks before packaging or use a separate Cargo target directory for each build.
+
+The [Windows archive test](#local-coverage-and-limits-for-0265) illustrates how overlapping builds can replace the executable under test.
+
 | Command | Check |
 | --- | --- |
 | `cargo fmt --all --check` | Verify Rust formatting. |
@@ -43,7 +49,7 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --page-orientation target/orientation` | Check a mixed series, both target directions, undo and PDF output on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --page-copies target/copies` | Verify saved images at each manual pause on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --copy-progress target/live-copies` | Inspect front, back and live views alongside four saved TIFFs while a loopback feeder waits for release. |
-| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --menus target/menus` | Visit the six menus by keyboard and open Page with the pointer. |
+| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --menus target/menus` | Visit all six menus, compare available page commands and open [export from File](#export-from-an-open-menu) with the platform shortcut. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --ocr-languages target/recognition` | Check the reader menu, Escape and the language field on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --scan-area target/area` | Check the scan area window, a two-page series and a third scan to the bottom edge on a private display. |
 | `cargo run --release --locked -p scanna-app --example verify_local` | Check formatting, lints, documentation, offscreen interactions and console mode. |
@@ -139,6 +145,99 @@ The script opens the two text export destinations with `Alt+F` followed by `B` o
 It verifies [correction, restoration and undo](#applying-and-restoring-corrections) before the final crop undo.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
+
+## Local verification for 0.2.65
+
+### Export from an open menu
+
+With **File** open, the previous key handler treated Ctrl+S as the access letter **S**.
+
+A configured profile could then save directly without showing the requested destination.
+
+The [menu handler](../apps/scanna/src/desktop/layout/menu/mod.rs) now checks the full combination separately from the access letter.
+
+The [menu tests](../apps/scanna/src/desktop/layout/menu/tests.rs) set a valid output folder before opening **File** or focusing the menu bar with F10.
+
+Both Ctrl+S and the simulated Command+S open one chooser, leave the output folder empty and start no worker.
+
+With an empty document, Ctrl+R and Ctrl+Alt+R leave the current menu and row intact.
+
+The letter **R** alone still opens the profile editor.
+
+The [native menu scenario](../apps/scanna/examples/verify_desktop/menus.rs) opens **Page** with the pointer and visits all six menus from the keyboard.
+
+It selects the first page by its access letter, checks **Page** again and opens **File**.
+
+Ctrl+S opens the export chooser for the two pages.
+
+The chooser opened within half a pixel of the parent center on all three displays and closed with Escape.
+
+### Visible shortcuts and stable labels
+
+The sample flatbed has no active series and no duplex output.
+
+The **Scan** menu now shows five of the eleven possible shortcuts in that state.
+
+The other six commands retain their positions.
+
+Compared with the earlier menu captures, all changes inside **Scan** were confined to the shortcut column.
+
+In **Page**, switching from the last page to the first changed only the two move commands.
+
+The **M** underline extends to the left of the first letter in **Move later**.
+
+Comparing the glyphs above the underline confirmed that both names kept their origins as the active command changed.
+
+The pointer and keyboard captures differed below the focused command at seven underline regions.
+
+In the first row, the group name, command and shortcut shared a vertical center.
+
+The lowest sampled text contrast was 4.98 to 1 in the light menu and 5.65 to 1 in the dark menu.
+
+The layout tests check both sizes and themes at 100%, 125%, 150% and 200%.
+
+### Local coverage and limits for 0.2.65
+
+The native checks ran on a private Windows desktop at 1220 by 780 and isolated Ubuntu X displays at 880 by 580 and 1830 by 1170.
+
+A concurrent Windows packaging build replaced the executable used by the console integration tests.
+
+The [portable archive assertion](../apps/scanna/tests/commands.rs) caught a missing console entry.
+
+The observed hash matched the packaged desktop program.
+
+The console suite then ran alone and all 156 tests passed.
+
+Cargo reported separate binaries for the console test, console build and desktop build.
+
+Each hash matched the corresponding artifact when checked separately.
+
+The totals count only the successful console run.
+
+| Host | Workspace | Console only | Driver checks | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Windows x64 | 791 | 156 | 1 | 948 |
+| Ubuntu x64 under WSL | 770 | 155 | 14 | 939 |
+
+Formatting, strict Clippy and public and private documentation checks passed on both hosts.
+
+Clippy also checked Linux x64 and macOS ARM64 from Windows.
+
+The Windows and Linux ZIPs contained the same guide and license as the checkout.
+
+The four packaged programs completed 40 simulated duplex jobs including 24 recoveries.
+
+Pillow and libtiff checked 19,230,720 pixels across 112 sides including 56 copies.
+
+Poppler reopened 20 PDFs from partial saves and retries and compared 122,880 rendered pixels.
+
+The Windows SDK unpacked the unsigned MSIX without registration and verified 1,358 SHA-256 blocks across eleven entries.
+
+Ubuntu verified the checksums of the MSIX and both ZIPs.
+
+Native macOS, physical scanners and printing, live discovery, spoken feedback, LM Studio and Wayland placement still need direct evidence.
+
+The earlier graphics failure and intermittent SANE stall remain open.
 
 ## Local verification for 0.2.64
 
