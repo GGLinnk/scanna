@@ -232,7 +232,7 @@ impl Scenario {
                 );
                 self.capture(ctx, "sane-invalid", ViewportId::from_hash_of(PROFILES));
             }
-            65 | 70 | 74 | 78 | 87 | 90 => self.send_to(PROFILES, command, Key::A),
+            65 | 70 | 74 | 78 | 87 | 90 | 101 | 104 => self.send_to(PROFILES, command, Key::A),
             66 => self.enter_text(PROFILES, "768"),
             68 => {
                 check_center(input, PROFILES)?;
@@ -248,7 +248,7 @@ impl Scenario {
                 self.capture(ctx, "sane-applied", ViewportId::from_hash_of(PROFILES));
             }
             71 => self.enter_text(PROFILES, "0"),
-            72 | 76 | 80 | 92 => self.send_to(PROFILES, Modifiers::ALT, Key::Q),
+            72 | 76 | 80 | 92 | 106 => self.send_to(PROFILES, Modifiers::ALT, Key::Q),
             73 => {
                 ensure!(
                     scanna::SanePageLimit::current().mebibytes.get() == 768,
@@ -313,8 +313,51 @@ impl Scenario {
                     ViewportId::from_hash_of(PROFILES),
                 );
             }
-            95 => self.send_to(PROFILES, Modifiers::NONE, Key::Escape),
+            95 | 100 => self.send_to(PROFILES, Modifiers::ALT, Key::U),
             96 => {
+                check_center(input, PROFILES)?;
+                self.capture(ctx, "page-limits", ViewportId::from_hash_of(PROFILES));
+                self.send_to(PROFILES, command, Key::A);
+            }
+            97 => self.enter_text(PROFILES, "0"),
+            98 => self.send_to(PROFILES, Modifiers::NONE, Key::Enter),
+            99 => {
+                ensure!(
+                    scanna::PageLimits::current() == scanna::PageLimits::DEFAULT,
+                    "Zero changed the page limits"
+                );
+                self.capture(
+                    ctx,
+                    "page-limits-invalid",
+                    ViewportId::from_hash_of(PROFILES),
+                );
+            }
+            102 => self.enter_text(PROFILES, "64000000"),
+            103 => self.send_to(PROFILES, Modifiers::NONE, Key::Tab),
+            105 => self.enter_text(PROFILES, "12000000"),
+            107 => {
+                let active = scanna::PageLimits::current();
+                ensure!(
+                    (active.bytes.get(), active.pixels.get()) == (64_000_000, 12_000_000),
+                    "Page settings lost on tab change {active:?}"
+                );
+                let scan = scanna::ScanLimits::current();
+                ensure!(
+                    (scan.sides.get(), scan.mebibytes.get()) == (24, 512),
+                    "Page settings changed the scan limits"
+                );
+                self.send_to(PROFILES, Modifiers::ALT, Key::U);
+            }
+            108 => {
+                check_center(input, PROFILES)?;
+                self.capture(
+                    ctx,
+                    "page-limits-applied",
+                    ViewportId::from_hash_of(PROFILES),
+                );
+            }
+            109 => self.send_to(PROFILES, Modifiers::NONE, Key::Escape),
+            110 => {
                 ensure!(
                     !input
                         .viewports

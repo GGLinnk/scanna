@@ -732,3 +732,129 @@ fn focus_device_field(
         content(workspace, ui);
     });
 }
+
+#[test]
+fn the_page_shortcut_reaches_both_fields_without_changing_the_scan_settings() {
+    use egui::{Key, Modifiers};
+    use egui_kittest::kittest::Queryable;
+    let mut view = reader_profile(scanna::SystemOcr::ManualLanguage);
+    view.run();
+    view.key_press_modifiers(Modifiers::ALT, Key::U);
+    view.run();
+    assert!(view.get_by_label("Input bytes").is_focused());
+    view.key_press(Key::Tab);
+    view.run();
+    assert!(view.get_by_label("Pixels").is_focused());
+    view.key_press_modifiers(Modifiers::ALT, Key::S);
+    view.run();
+    assert!(view.get_by_label("Sides").is_focused());
+    assert_eq!(
+        view.state()
+            .preferences
+            .page_limits
+            .as_ref()
+            .unwrap()
+            .limits()
+            .unwrap(),
+        scanna::PageLimits::current()
+    );
+}
+
+#[test]
+fn a_page_draft_keeps_the_pair_until_valid_and_restores_the_invalid_field() {
+    use crate::desktop::workspace::PageFields;
+    use egui::{Key, Modifiers};
+    use egui_kittest::{Harness, kittest::Queryable};
+    let active = scanna::PageLimits::DEFAULT;
+    let mut view = Harness::builder()
+        .with_size([MIN_TOOL_WIDTH, MIN_TOOL_HEIGHT])
+        .with_context_setup(theme::configure)
+        .build_ui_state(
+            |ui, (fields, limits, enabled)| {
+                ui.add_enabled_ui(*enabled, |ui| {
+                    if let Some(new) = page_limits::show(ui, fields, *limits, false) {
+                        *limits = new;
+                    }
+                });
+            },
+            (PageFields::from(active), active, true),
+        );
+    view.run();
+    for (field, value, message) in [
+        ("Input bytes", "0", "Input bytes must be greater than zero."),
+        ("Pixels", "0.5", "Use a whole number for Pixels."),
+        (
+            "Pixels",
+            "18446744073709551616",
+            "Pixels cannot exceed 18446744073709551615.",
+        ),
+        ("Input bytes", "4294967296", ""),
+    ] {
+        view.get_by_label(field).click();
+        view.run();
+        view.key_press_modifiers(Modifiers::COMMAND, Key::A);
+        view.run();
+        view.get_by_label(field).type_text(value);
+        view.run();
+        assert_eq!(view.state().1, active);
+        view.key_press(Key::Enter);
+        view.run();
+        if !message.is_empty() {
+            view.get_by_label(message);
+            assert_eq!(view.state().1, active);
+            view.get_by_label("Restore page limits").click();
+            view.run();
+            assert!(view.get_by_label(field).is_focused());
+            assert_eq!(view.state().0.limits().unwrap(), active);
+        }
+    }
+    assert_eq!(view.state().1.bytes.get(), 4294967296);
+    assert_eq!(view.state().1.pixels, active.pixels);
+    view.state_mut().2 = false;
+    view.run();
+    view.get_by_label("Pixels").click();
+    view.run();
+    assert!(!view.get_by_label("Pixels").is_focused());
+}
+
+#[test]
+fn page_fields_and_recovery_fit_after_scrolling_in_both_themes() {
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            for size in [WINDOW_SIZE, [MIN_TOOL_WIDTH, MIN_TOOL_HEIGHT], [600., 580.]] {
+                let context = egui::Context::default();
+                context.set_theme(appearance);
+                theme::configure(&context);
+                let mut workspace = Workspace::empty();
+                workspace.preferences.section = ProfileSection::Devices;
+                tool_labels(&context, scale, size, |ui| content(&mut workspace, ui));
+                focus_device_field(&context, scale, size, &mut workspace, egui::Key::U);
+                let normal = tool_labels(&context, scale, size, |ui| content(&mut workspace, ui));
+                let row = ["Input bytes", "1000000000", "Pixels", "250000000"];
+                for pair in row.windows(2) {
+                    let first = normal[pair[0]];
+                    let next = normal[pair[1]];
+                    assert!(first.right() < next.left());
+                    assert!((first.center().y - next.center().y).abs() <= 1.);
+                }
+                assert!(normal["Page limits"].bottom() < normal["Input bytes"].top());
+                let help = "Bytes apply per stream. Pixels count per decoded side.";
+                assert!(normal[help].top() > normal["Input bytes"].bottom());
+                workspace.preferences.page_limits.as_mut().unwrap().pixels = "0".into();
+                let invalid = tool_labels(&context, scale, size, |ui| content(&mut workspace, ui));
+                let message = "Pixels must be greater than zero.";
+                assert!(
+                    invalid.contains_key(message) && invalid.contains_key("Restore page limits"),
+                    "{appearance:?} {scale} {size:?} {invalid:?}"
+                );
+                let error = invalid[message];
+                let restore = invalid["Restore page limits"];
+                assert_eq!(normal["Input bytes"], invalid["Input bytes"]);
+                assert!((normal[help].center().y - error.center().y).abs() <= 1.);
+                assert!(error.top() > invalid["Pixels"].bottom());
+                assert!(error.right() < restore.left(), "{error:?} {restore:?}");
+                assert!((error.center().y - restore.center().y).abs() <= 1.);
+            }
+        }
+    }
+}
