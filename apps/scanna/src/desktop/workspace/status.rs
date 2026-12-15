@@ -121,7 +121,7 @@ impl Status {
             ScannerError::DriverBlocked { .. } => {
                 "Save your pages. Wait for the driver to return before using this scanner."
             }
-            ScannerError::DriverIdle => {
+            ScannerError::DriverIdle if feeder_duplex.is_none() => {
                 "Check the scanner and the last page before starting another scan."
             }
             ScannerError::Network(network) if network.is_timeout() => {
