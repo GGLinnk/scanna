@@ -276,8 +276,12 @@ impl Workspace {
 
     pub(super) fn refresh_preview(&mut self, ctx: &egui::Context) {
         self.preview = self.document.page().map(|page| {
-            let image = page.uncropped_preview();
-            super::theme::texture(ctx, "page-preview", &image)
+            let image = page.display_preview();
+            ctx.load_texture(
+                "page-preview",
+                super::theme::display_image(&image),
+                egui::TextureOptions::LINEAR,
+            )
         });
     }
 }

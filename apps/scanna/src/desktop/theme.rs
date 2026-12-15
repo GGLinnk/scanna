@@ -186,6 +186,27 @@ pub(super) fn texture(
     ctx.load_texture(name, color_image(image), egui::TextureOptions::LINEAR)
 }
 
+// Build the texture directly from the channels retained by the document.
+pub(super) fn display_image(image: &image::DynamicImage) -> egui::ColorImage {
+    use image::DynamicImage::*;
+    let size = [image.width() as usize, image.height() as usize];
+    match image {
+        ImageLuma8(gray) => egui::ColorImage::from_gray(size, gray.as_raw()),
+        ImageRgb8(rgb) => egui::ColorImage::from_rgb(size, rgb.as_raw()),
+        ImageRgba8(rgba) => color_image(rgba),
+        ImageLumaA8(gray) => egui::ColorImage::new(
+            size,
+            gray.pixels()
+                .map(|pixel| {
+                    let [value, alpha] = pixel.0;
+                    Color32::from_rgba_unmultiplied(value, value, value, alpha)
+                })
+                .collect(),
+        ),
+        _ => color_image(&image.to_rgba8()),
+    }
+}
+
 pub(super) fn color_image(image: &image::RgbaImage) -> egui::ColorImage {
     egui::ColorImage::from_rgba_unmultiplied(
         [image.width() as usize, image.height() as usize],
@@ -197,6 +218,25 @@ pub(super) fn color_image(image: &image::RgbaImage) -> egui::ColorImage {
 mod tests {
     use super::*;
     use eframe::egui::Rgba;
+
+    #[test]
+    fn textures_match_the_unmultiplied_rgba_reference() {
+        use image::{DynamicImage, Rgba, RgbaImage};
+        let source = DynamicImage::ImageRgba8(RgbaImage::from_fn(256, 256, |x, y| {
+            Rgba([x as u8, y as u8, 173, y as u8])
+        }));
+        for image in [
+            DynamicImage::ImageLuma8(source.to_luma8()),
+            DynamicImage::ImageLumaA8(source.to_luma_alpha8()),
+            DynamicImage::ImageRgb8(source.to_rgb8()),
+            source,
+        ] {
+            let actual = display_image(&image);
+            let expected = color_image(&image.to_rgba8());
+            assert_eq!(actual.resolution(), expected.resolution());
+            assert!(actual.pixels() == expected.pixels(), "{:?}", image.color());
+        }
+    }
 
     fn contrast(foreground: Color32, background: Color32) -> f32 {
         let luminance = |color| {
