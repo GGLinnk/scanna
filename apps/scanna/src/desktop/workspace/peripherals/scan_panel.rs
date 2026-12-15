@@ -154,6 +154,15 @@ impl ScanPanel {
         }
     }
 
+    /// A retry must never restart an unattended series without an explicit resume.
+    pub(in crate::desktop::workspace) fn pause_after_failure(&mut self) {
+        if let Some(session) = &mut self.series {
+            let now = Instant::now();
+            session.schedule_next(now);
+            session.pause(now);
+        }
+    }
+
     pub(in crate::desktop) fn countdown(&self) -> Option<Duration> {
         self.series.as_ref()?.remaining(Instant::now())
     }

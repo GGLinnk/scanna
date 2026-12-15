@@ -111,6 +111,15 @@ impl Workspace {
         }
     }
 
+    pub(in crate::desktop) fn can_finish_series(&self) -> bool {
+        self.series().is_some_and(|session| {
+            self.active_scan().map_or_else(
+                || self.worker.is_none(),
+                |scan| !scan.cancellation_requested() && !session.finish_requested(),
+            )
+        })
+    }
+
     pub(in crate::desktop) fn finish_series(&mut self) {
         if self.scanner.transfer.is_none()
             && let Some(series) = self.scanner.take_series()
@@ -121,7 +130,12 @@ impl Workspace {
     }
 
     pub(in crate::desktop) fn run_scan(&mut self, preview: bool, ctx: &egui::Context) {
-        if self.scanner_busy() || (preview && self.scanner.series_pages().is_some()) {
+        if self.scanner_busy()
+            || self.scanner.group_draft.is_some()
+            || self
+                .series()
+                .is_some_and(|session| preview || session.finish_requested())
+        {
             return;
         }
         if self.scanner.series_pages().is_none() {
@@ -161,6 +175,7 @@ impl Workspace {
                     self.scanner.transfer = Some(transfer);
                 }
                 Err(error) => {
+                    self.scanner.pause_after_failure();
                     self.status = Status::failure("Could not start the scan.", &error);
                 }
             }
@@ -251,6 +266,18 @@ impl Workspace {
         }
     }
 
+    fn empty_feeder(&mut self, ctx: &egui::Context) {
+        if self
+            .series()
+            .is_some_and(scanna::ScanSeries::finish_requested)
+        {
+            self.finish_series();
+        } else {
+            self.scanner.schedule_next(ctx);
+            self.status = Status::message("Waiting for paper in the feeder.");
+        }
+    }
+
     pub(super) fn finished_scan(
         &mut self,
         preview: bool,
@@ -274,17 +301,21 @@ impl Workspace {
             Err(ScannerError::FeederEmpty)
                 if !cancel_requested && self.scanner.feeder_batches().is_some() =>
             {
-                self.scanner.schedule_next(ctx);
-                self.status = Status::message("Waiting for paper in the feeder.");
+                self.empty_feeder(ctx);
                 return;
             }
             Err(error) => {
                 let kept = self.scanner.series_pages();
                 if cancel_requested
                     || self.scanner.feeder_batches().is_some()
+                    || self
+                        .series()
+                        .is_some_and(scanna::ScanSeries::finish_requested)
                     || matches!(error, ScannerError::Area | ScannerError::SourceMissing)
                 {
                     self.scanner.end_series();
+                } else {
+                    self.scanner.pause_after_failure();
                 }
                 if placement.is_some() {
                     self.show_scanner_preview(false);
@@ -304,8 +335,7 @@ impl Workspace {
             && report.batch.failures.is_empty()
             && matches!(report.issue, None | Some(ScannerError::FeederEmpty))
         {
-            self.scanner.schedule_next(ctx);
-            self.status = Status::message("Waiting for paper in the feeder.");
+            self.empty_feeder(ctx);
             return;
         }
         let mut retained = 0;

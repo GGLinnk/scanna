@@ -421,10 +421,15 @@ impl Workspace {
     }
 
     pub(in crate::desktop) fn end_series(&mut self, ctx: &egui::Context) {
-        let Some(series) = &self.scanner.series else {
+        if !self.can_finish_series() {
+            return;
+        }
+        let Some(series) = &mut self.scanner.series else {
             return;
         };
-        if self.worker.is_some() || self.scanner.transfer.is_some() {
+        if self.scanner.transfer.is_some() {
+            series.finish_after_current();
+            ctx.request_repaint();
             return;
         }
         if series.batches().is_some() {
