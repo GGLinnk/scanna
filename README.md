@@ -1589,8 +1589,11 @@ The RGB fit assumes that the source and reference values use the same encoding.
 
 ## Data and recognition
 
-Scanna keeps page snapshots in temporary files during editing.
+Scanna keeps full-resolution page snapshots in temporary files during editing.
 Treat these snapshots as sensitive even when the final PDF is protected.
+Crops of one page share its preview in memory.
+Long series of printed text usually take less memory than the same number of detailed photographs.
+Recognition and export still use the full-resolution image.
 Passwords apply only to the current export and are excluded from profiles.
 Profiles contain device addresses, folder names and settings.
 Choose **Profiles and devices > Recognition > Reader** to change the reader for text, filing, rotation and searchable output.
@@ -1932,6 +1935,10 @@ A `ScanPreview::on_page` observer borrows each completed capture before ownershi
 The transfer waits for the consumer to return before the next handoff.
 Release each page after using it to avoid accumulating snapshots.
 Keeping a crop, an edit or a clone keeps the underlying source available.
+The [display preview](crates/scanna/src/document/page/preview.rs) keeps the source's channel count at eight bits per channel.
+Scanna reduces the size at the original depth before converting to display values.
+It keeps an LZ4 block only when the block is smaller than the preview pixels.
+`Page::preview`, `Page::uncropped_preview` and `Page::thumbnail` return RGBA images without reading the snapshot file.
 A driver can still use its own transfer files, and recognition can hold a snapshot while reading it.
 
 Check `StreamedAcquisition::delivered` for the physical count.
