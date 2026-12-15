@@ -53,6 +53,14 @@ pub(crate) struct Arguments {
         value_name = "FILE"
     )]
     pub airscan_trust: Option<PathBuf>,
+    /// Positive seconds to wait for AirScan response headers, including page retries.
+    #[arg(long, global = true, env = "SCANNA_AIRSCAN_HEADER_SECONDS", hide_env_values = true,
+        default_value_t = scanna::AirScanTimeouts::DEFAULT.header_seconds.to_string(), value_name = "SECONDS")]
+    airscan_header_seconds: String,
+    /// Positive seconds to receive a whole AirScan page, including headers and retries.
+    #[arg(long, global = true, env = "SCANNA_AIRSCAN_PAGE_SECONDS", hide_env_values = true,
+        default_value_t = scanna::AirScanTimeouts::DEFAULT.page_seconds.to_string(), value_name = "SECONDS")]
+    airscan_page_seconds: String,
     /// Absolute path of a trusted local Windows SANE library.
     #[cfg(windows)]
     #[arg(
@@ -114,6 +122,26 @@ pub(crate) struct Arguments {
     /// Open these images in the desktop workspace.
     #[arg(env = "SCANNA_IMAGES", hide_env_values = true, value_name = "IMAGE")]
     pub images: Vec<PathBuf>,
+}
+
+impl Arguments {
+    // Clap merges global options after parsing the environment for each command.
+    // Validate the winning values so an invalid fallback cannot mask a valid flag.
+    pub(crate) fn airscan_timeouts(&self) -> Result<scanna::AirScanTimeouts, clap::Error> {
+        use clap::CommandFactory;
+        let seconds = |value: &str, flag: &str| {
+            value.parse::<std::num::NonZeroU32>().map_err(|error| {
+                Self::command().error(
+                    clap::error::ErrorKind::ValueValidation,
+                    format!("{flag} requires positive whole seconds. {error}"),
+                )
+            })
+        };
+        Ok(scanna::AirScanTimeouts {
+            header_seconds: seconds(&self.airscan_header_seconds, "--airscan-header-seconds")?,
+            page_seconds: seconds(&self.airscan_page_seconds, "--airscan-page-seconds")?,
+        })
+    }
 }
 
 #[derive(Subcommand)]

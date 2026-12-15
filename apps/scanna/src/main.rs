@@ -34,6 +34,10 @@ fn main() -> std::process::ExitCode {
 
 fn run() -> anyhow::Result<()> {
     let arguments = Arguments::parse();
+    arguments
+        .airscan_timeouts()
+        .unwrap_or_else(|error| error.exit())
+        .apply();
     if matches!(arguments.command, Some(cli::Command::ModelWorker)) {
         return cli::run(arguments);
     }
