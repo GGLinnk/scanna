@@ -96,7 +96,7 @@ fn copies_are_readable_while_the_feeder_is_still_waiting() {
             "--page-format",
             "tiff",
             "--book-spread",
-            "--progress",
+            "--side-details",
             "-o",
             "sheets.tiff",
         ])
@@ -128,7 +128,11 @@ fn copies_are_readable_while_the_feeder_is_still_waiting() {
             assert_eq!(image::image_dimensions(file).unwrap(), (660, 820));
         } else {
             sides += 1;
-            assert_eq!(line, format!("Received side {sides} (1320 x 820 px)."));
+            let face = if sides % 2 == 1 { "front" } else { "back" };
+            assert_eq!(
+                line,
+                format!("Received side {sides} (1320 x 820 px, {face}, 8 bits per channel).")
+            );
         }
     }
     assert_eq!((sides, copies), (4, 8));
