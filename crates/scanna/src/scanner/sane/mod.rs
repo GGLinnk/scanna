@@ -325,9 +325,15 @@ fn read_page(
             frame.append(chunk)?;
             if status == EOF {
                 frame.dimensions()?;
+                if !chunk.is_empty() {
+                    preview.note_input();
+                }
                 break;
             }
-            if !chunk.is_empty() {
+            if chunk.is_empty() {
+                // A nonblocking read can succeed without returning data.
+                std::thread::sleep(super::driver::defaults::POLL);
+            } else {
                 preview.update(|| raster::preview(&frames));
             }
         }
