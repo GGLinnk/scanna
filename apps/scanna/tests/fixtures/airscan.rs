@@ -159,15 +159,15 @@ fn serve(
         };
         capabilities(CAPS);
         let Some(depth) = depth else { return };
-        let current = if change_resolution {
+        if change_resolution {
             let updated = CAPS.replace(">600<", ">550<");
             assert_ne!(updated, CAPS);
             capabilities(&updated);
-            updated
-        } else {
-            CAPS.to_owned()
-        };
-        capabilities(&current);
+            // The original mode returns on the next explicit refresh.
+            capabilities(CAPS);
+        }
+        // Every transfer rechecks the device before creating a job.
+        capabilities(CAPS);
         reply(
             &listener,
             "POST /eSCL/ScanJobs ",

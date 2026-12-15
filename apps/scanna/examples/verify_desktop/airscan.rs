@@ -4,7 +4,62 @@ use super::{PROFILES, Scenario, check_center, service};
 use anyhow::{Result, ensure};
 use eframe::egui::{self, Key, Modifiers, ViewportId};
 
+const SCANNER_INFO_X: f32 = 115.;
+const SCANNER_INFO_COMPACT_Y: f32 = 163.;
+const SCANNER_INFO_Y: f32 = 177.;
+
 impl Scenario {
+    fn check_missing_source(
+        &mut self,
+        ctx: &egui::Context,
+        input: &mut egui::RawInput,
+        command: Modifiers,
+    ) -> Result<bool> {
+        use scanna::DuplexBack;
+        match self.source_step {
+            0 => {
+                ensure!(
+                    self.workspace.configure_feeder_series("duplex-2", 0, None),
+                    "Missing original duplex mode"
+                );
+                ensure!(self.workspace.set_duplex_back(DuplexBack::Rotate180));
+                ensure!(self.workspace.set_skip_blank_backs(true));
+            }
+            1 => self.capture(ctx, "source-confirmed", ViewportId::ROOT),
+            2 => ensure!(self.workspace.refresh_sources(ctx)),
+            3 => {
+                ensure!(
+                    !self.workspace.set_duplex_back(DuplexBack::AsScanned),
+                    "Changed resolution left a feeder selected"
+                );
+                self.capture(ctx, "source-unavailable", ViewportId::ROOT);
+            }
+            4 => self.send_main(input, command, Key::N),
+            5 => {
+                ensure!(self.workspace.document().pages().is_empty());
+                let y = if self.compact {
+                    SCANNER_INFO_COMPACT_Y
+                } else {
+                    SCANNER_INFO_Y
+                };
+                input
+                    .events
+                    .push(egui::Event::PointerMoved(egui::pos2(SCANNER_INFO_X, y)));
+            }
+            6 => self.capture(ctx, "source-explanation", ViewportId::ROOT),
+            7 => self.send_main(input, Modifiers::NONE, Key::Escape),
+            8 => self.capture(ctx, "source-dismissed", ViewportId::ROOT),
+            9 => {
+                input.events.push(egui::Event::PointerGone);
+                ensure!(self.workspace.refresh_sources(ctx));
+                return Ok(true);
+            }
+            _ => anyhow::bail!("Unexpected source recovery step"),
+        }
+        self.source_step += 1;
+        Ok(false)
+    }
+
     pub(super) fn check_airscan(
         &mut self,
         ctx: &egui::Context,
@@ -13,25 +68,20 @@ impl Scenario {
     ) -> Result<bool> {
         match self.step {
             3 => {
-                ensure!(
-                    self.workspace.configure_feeder_series("duplex-2", 0, None),
-                    "Missing original duplex mode"
-                );
-                ensure!(
-                    self.workspace.refresh_sources(ctx),
-                    "Source refresh did not start"
-                );
+                if !self.check_missing_source(ctx, input, command)? {
+                    return Ok(false);
+                }
             }
             4 => {
+                ensure!(self.workspace.document().pages().is_empty());
+                ensure!(self.workspace.duplex_back() == scanna::DuplexBack::Rotate180);
+                ensure!(self.workspace.skips_blank_backs());
                 ensure!(
-                    !self
-                        .workspace
-                        .set_duplex_back(scanna::DuplexBack::Rotate180),
-                    "Changed resolution left a feeder selected"
+                    self.workspace.set_skip_blank_backs(true),
+                    "Feeder did not recover"
                 );
-                self.capture(ctx, "source-unavailable", ViewportId::ROOT);
             }
-            5 => self.send_main(input, command, Key::N),
+            5 => self.capture(ctx, "source-restored", ViewportId::ROOT),
             6 => ensure!(
                 self.workspace.configure_feeder_series("duplex-3", 0, None),
                 "Missing 16-bit grayscale duplex mode"
