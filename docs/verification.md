@@ -138,6 +138,94 @@ It verifies [correction, restoration and undo](#applying-and-restoring-correctio
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
 
+## Local verification for 0.2.51
+
+### Recovery from stalled local drivers
+
+The [driver checks](../crates/scanna/src/scanner/driver/tests.rs) covered two independent timeouts, reservation release in reverse order, a cooperative stop, an ignored stop and cancellation with no idle limit.
+They also covered a slow page observer and input that cannot yet produce a preview.
+An observer retained by the simulated driver could no longer deliver frames or pages after the caller returned.
+
+The [Windows callback check](../crates/scanna/src/scanner/wia/legacy/callback.rs) supplied a bitmap to the WIA 1 callback.
+The front arrived once when [IT_MSG_NEW_PAGE](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wiamindr_lh/nf-wiamindr_lh-iwiaminidrvcallback-minidrvcallback) marked the page complete.
+This exercised the callback without a physical WIA device.
+
+A local Rust test library exposed the SANE entry points on Windows and Ubuntu.
+It returned a 112 × 60 grayscale front and back, then stalled for five seconds on the next sheet.
+The direct acquisition had a one-second idle limit and two seconds to stop.
+
+| Observation | Windows x64 | Ubuntu x64 under WSL |
+| --- | ---: | ---: |
+| Time until the caller regained control | 3.033 s | 3.021 s |
+| Delivered sides in order | 2 | 2 |
+| Outstanding calls before release | 1 | 1 |
+| Outstanding calls after release | 0 | 0 |
+| Sides in a subsequent successful scan | 2 | 2 |
+
+The scanner remained reserved while its driver was active.
+The original observer received no late pages.
+A separate simulation delayed the calibration control descriptor past the deadline.
+The driver received no calibration request after that delay.
+It did receive the action when the descriptor arrived on time.
+
+The packaged console clients reported one outstanding request on standard error and exited with code 1 after the maintenance list and calibration timeouts.
+The Ubuntu console also reported the stalled SANE discovery.
+A query with the deadline disabled returned the advertised calibration action.
+
+### Scanner recovery on the desktop
+
+The [status bar checks](../apps/scanna/src/desktop/layout/chrome/tests.rs) covered the live count at 100%, 125%, 150% and 200%.
+They preserved the document result as the count changed and checked the retry link by pointer and Enter.
+
+A private Windows desktop and two private X11 layouts rendered a five-second source lookup with a one-second deadline.
+The File menu opened with Alt+F while the driver was still busy and closed with Escape.
+The notice cleared without further input once the driver returned.
+
+The first frames showed **Ready** after release while the scanner still had no sources.
+The revised bar offered **Reload scan sources** and explained F5.
+A scripted click restored the duplex source without a new device search.
+The document stayed empty.
+
+| Display | Theme | Smallest text contrast in the notice and recovery prompt | Largest difference between label centers |
+| --- | --- | ---: | ---: |
+| Windows 1220 × 780 at 100% | Dark | 9.72 to 1 | 0 points |
+| X11 880 × 580 at 100% | Light | 6.49 to 1 | 0 points |
+| X11 1220 × 780 at 150% | Dark | 9.72 to 1 | 0.34 points |
+
+The contrast measurement compared the strongest glyph pixel of each label with the status bar background.
+The center measurement used the vertical bounds of pixels above 2 to 1 contrast.
+The X11 keymap compiler reported unsupported multimedia symbols.
+The scripted shortcuts used Scanna's own event queue.
+
+### Local checks for 0.2.51
+
+| Configuration | Windows x64 | Ubuntu x64 under WSL |
+| --- | ---: | ---: |
+| Workspace with all features | 687 | 669 |
+| Console | 144 | 143 |
+| Driver checks | 1 | 10 |
+| Total | 832 | 822 |
+
+The totals count each case once per configuration.
+After the source retry change, the focused run covered three existing status checks and one new case.
+
+Formatting, strict Clippy and Rust documentation passed with [Rust 1.100.1](https://blog.rust-lang.org/releases/).
+Cross-target Clippy covered macOS ARM64.
+
+The refreshed Cargo index matched 49 stable direct packages.
+`rustls-rustcrypto` had only a prerelease.
+After updating the indirect JNI packages to 0.22.5, the resolved package and feature trees stayed identical for both configurations on Windows x64, Linux x64 and macOS ARM64 and x64.
+Cargo reported no further compatible updates.
+
+The Windows SDK unpacked the unsigned MSIX without registering it.
+Its payload matched the Windows ZIP and all 1,325 block hashes matched.
+Both ZIP clients on each system processed two captures of a 509 × 251 image with 16-bit samples.
+Each capture used a separate group and produced two rotated book halves.
+Pillow and libtiff confirmed the order, groups, dimensions and 1,022,072 samples across four identical TIFF documents.
+
+Physical scanners, printer output, native macOS, spoken feedback, live LM Studio and Wayland placement still need confirmation.
+The simulated delays do not establish the cause of the [intermittent SANE stall](#sane-recovery).
+
 ## Local verification for 0.2.50
 
 ### Jumping to a source page
@@ -2439,6 +2527,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [Open Scanline extensions](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Local printed-text recognition with bundled ONNX models | [Inference tests](../crates/scanna/tests/inference.rs) cover user-selected models and numeric samples. JPEG XL round trips through a separate decoder. The optional Tesseract interface read the sample on Ubuntu with French and English data. |
 | [pagescan acquisition](https://docs.rs/pagescan/latest/pagescan/) | Discovery, capability checks, synchronous acquisition, background task, cancellation and device reservations | [Legacy WIA](../crates/scanna/src/scanner/wia/legacy/) tests cover source capabilities, memory bitmaps, rewritten bands and cancellation. Physical drivers still need testing. |
 | [pagescan background handles](https://docs.rs/pagescan/latest/pagescan/struct.ScanHandle.html) | [ScanHandle](../crates/scanna/src/scanner/acquisition/handle.rs) shares progress, cancellation and timed waits through the end of one callback. The polling owner retains its separate stop behavior. | [Background acquisition](#background-acquisition) covers dropping every handle, concurrent waits, staged cancellation, network interruption and a virtual feeder. Native macOS event delivery still needs testing. |
+| [pagescan stalled driver calls](https://docs.rs/pagescan/latest/pagescan/) | Bound waits for WIA and SANE, count outstanding calls and keep delivered pages. | [Driver recovery](#recovery-from-stalled-local-drivers) covers simulated SANE and the Windows bitmap callback. Image Capture uses its own event loop. |
 | [pagescan streaming](https://docs.rs/pagescan/latest/pagescan/fn.scan_with_pages.html) | Deliver one-based physical pages by value on the calling thread and report the count separately. | [Streaming completed pages](#streaming-completed-pages) covers snapshot lifetime, cancellation, observer order, incomplete pairs and late crop errors. Physical driver staging still needs measurement. |
 | [pagescan output](https://docs.rs/pagescan/latest/pagescan/output/) | Ordered snapshots, folder output and multipage PDF | [Executable tests](../apps/scanna/tests/commands.rs) run the compiled binary on synthetic images. |
 
