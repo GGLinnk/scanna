@@ -165,3 +165,58 @@ fn changing_session_limits_in_a_callback_only_changes_the_next_job() {
     assert_eq!(recovered.batch.pages.len(), 2);
     assert_eq!(recovered.batch.pages[1].sheet_side(), Some(SheetSide::Back));
 }
+
+#[test]
+fn incomplete_rasters_are_rejected_by_their_decoded_layout_before_pixel_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sheet.pnm");
+    let device = Scanner::from_file(&path).unwrap();
+    let limit = limits(2);
+    for header in [
+        "P4\n1024 1025\n",
+        "P5\n1024 1025\n255\n",
+        "P5\n1024 513\n65535\n",
+        "P6\n1024 342\n255\n",
+        "P6\n1024 171\n65535\n",
+    ] {
+        std::fs::write(&path, header).unwrap();
+        let source = &scanner::sources(&device).unwrap()[0];
+        let request = source.request(&device, source.defaults(), false).unwrap();
+        let events = ScanPreview::new(|_| panic!("No decoded preview"))
+            .with_limits(limit)
+            .on_page(|_| panic!("No completed side"));
+        let error = scanner::acquire(request.clone(), Arc::default(), events.clone())
+            .err()
+            .unwrap();
+        assert_eq!(
+            error.scan_limit(),
+            Some(ScanLimitExceeded::Decoded(limit.mebibytes)),
+            "{header}"
+        );
+        // The same incomplete source fits a larger allowance and reaches the pixel reader.
+        let report = scanner::acquire(
+            request,
+            Arc::default(),
+            events.with_limits(ScanLimits::DEFAULT),
+        )
+        .unwrap();
+        assert!(report.issue.is_none() && report.batch.pages.is_empty());
+        assert_eq!(report.batch.failures.len(), 1);
+    }
+}
+
+#[test]
+fn a_rejected_sample_never_publishes_a_full_preview() {
+    let device = Scanner::sample();
+    let source = &scanner::sources(&device).unwrap()[0];
+    let request = source.request(&device, source.defaults(), false).unwrap();
+    let ceiling = limits(1);
+    let events = ScanPreview::new(|_| panic!("No rejected sample")).with_limits(ceiling);
+    let error = scanner::acquire(request, Arc::default(), events)
+        .err()
+        .unwrap();
+    assert_eq!(
+        error.scan_limit(),
+        Some(ScanLimitExceeded::Decoded(ceiling.mebibytes))
+    );
+}

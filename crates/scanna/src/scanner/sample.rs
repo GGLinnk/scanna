@@ -146,7 +146,7 @@ pub(super) fn acquire(
         if request.at_limit(preview.received(&result.batch)) || cancel.load(Ordering::Relaxed) {
             break;
         }
-        let page = capture(request, index, dpi as u32, color);
+        let page = capture(request, index, dpi as u32, color, preview);
         if result.accept_local(page, preview).is_break() {
             break;
         }
@@ -159,7 +159,18 @@ fn capture(
     index: usize,
     dpi: u32,
     color: i32,
+    preview: &ScanPreview,
 ) -> Result<Page, ScannerError> {
+    let layout = if color == RGB {
+        image::ColorType::Rgb8
+    } else {
+        image::ColorType::L8
+    };
+    // A local area selection happens after opening the whole source image.
+    preview.check_decoded(crate::document::decode::raster_bytes(
+        dimensions(dpi as i32)?,
+        layout,
+    ))?;
     let blank = request.source_id == MIXED && BLANK_SIDES.contains(&index);
     let mut image = raster((!blank).then_some(index), dpi, color)?;
     if let Some(area) = request.area {

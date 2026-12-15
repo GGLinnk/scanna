@@ -1,7 +1,7 @@
 //! Local image files act as repeatable acquisition sources for saved scan workflows.
 
 use super::{Acquisition, ScanPreview, ScanRequest, Scanner, ScannerError, Source};
-use crate::{ImportBatch, Page, ScanArea};
+use crate::{Page, ScanArea};
 use std::{
     ops::ControlFlow,
     path::{Path, PathBuf},
@@ -99,18 +99,25 @@ pub(super) fn acquire(
     let mut result = Acquisition::default();
     if !cancel.load(Ordering::Relaxed) {
         let path = path(&request.scanner_id)?;
-        if let Err(error) = ImportBatch::visit_path(&path, |page| {
-            if cancel.load(Ordering::Relaxed) {
-                return ControlFlow::Break(());
-            }
-            result.accept_local(crop(page, request.area), preview)?;
-            if request.preview || cancel.load(Ordering::Relaxed) {
-                ControlFlow::Break(())
-            } else {
-                ControlFlow::Continue(())
-            }
-        }) {
-            result.batch.failures.push((path, error));
+        let visit = crate::document::decode::visit(
+            &path,
+            |bytes| preview.check_decoded(bytes),
+            |page| {
+                if cancel.load(Ordering::Relaxed) {
+                    return ControlFlow::Break(());
+                }
+                result.accept_local(crop(page, request.area), preview)?;
+                if request.preview || cancel.load(Ordering::Relaxed) {
+                    ControlFlow::Break(())
+                } else {
+                    ControlFlow::Continue(())
+                }
+            },
+        );
+        match visit {
+            Ok(_) => {}
+            Err(ScannerError::Snapshot(error)) => result.batch.failures.push((path, error)),
+            Err(error) => result.issue = Some(error),
         }
     }
     result.finish_local(cancel.load(Ordering::Relaxed), preview)
