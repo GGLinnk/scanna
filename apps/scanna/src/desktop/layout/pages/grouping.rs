@@ -73,6 +73,7 @@ fn name_field(ui: &mut egui::Ui, target: &GroupTarget, name: &mut String) -> egu
 }
 
 fn content(workspace: &mut Workspace, ui: &mut egui::Ui, target: &mut GroupTarget) -> bool {
+    ui.spacing_mut().item_spacing.y = theme::SECTION_SPACE;
     let field = name_field(ui, target, &mut workspace.edits.group_name);
     let current = workspace.group_selection();
     let stale = current
@@ -91,7 +92,7 @@ fn content(workspace: &mut Workspace, ui: &mut egui::Ui, target: &mut GroupTarge
         ui.add(egui::Label::new(text).truncate());
     } else {
         let message = if name.is_empty() {
-            "Enter a new or existing group name."
+            "Enter a group name."
         } else if !changed {
             "These pages already belong to this group."
         } else if workspace
@@ -106,25 +107,34 @@ fn content(workspace: &mut Workspace, ui: &mut egui::Ui, target: &mut GroupTarge
         };
         ui.label(theme::muted(message));
     }
-    let mut submit = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-    if ui.ctx().memory(|memory| memory.focused().is_none()) {
+    let mut submit = field.lost_focus()
+        && !layout::popup_open(ui.ctx())
+        && ui.input(|input| input.key_pressed(egui::Key::Enter));
+    if !layout::popup_open(ui.ctx()) && ui.ctx().memory(|memory| memory.focused().is_none()) {
         field.request_focus();
     }
     let mut cancel = false;
     let mut update = false;
+    let mut picked = None;
     ui.add_space((ui.available_height() - theme::CONTROL_HEIGHT).max(0.));
     theme::action_row(ui, |ui| {
         if stale && current.is_some() && workspace.worker.is_none() {
             update = ui
                 .add(theme::quiet("Use selection").shortcut_text("Alt+U"))
                 .clicked()
-                || ui.input_mut(|input| input.consume_key(egui::Modifiers::ALT, egui::Key::U));
+                || layout::alt_shortcut(ui, egui::Key::U);
+        } else if !stale {
+            picked = layout::existing_groups::pick(ui, &workspace.document, Some(name), &field);
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             submit |= ui.add_enabled(ready, theme::primary(ui, "Group")).clicked();
             cancel = ui.add(theme::quiet("Cancel")).clicked();
         });
     });
+    if let Some(picked) = picked {
+        picked.clone_into(&mut workspace.edits.group_name);
+        return false;
+    }
     if update && let Some(next) = workspace.capture_group() {
         *target = next;
         field.request_focus();
