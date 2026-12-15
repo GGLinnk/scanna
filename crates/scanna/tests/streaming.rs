@@ -58,11 +58,17 @@ fn canceling_from_a_consumer_keeps_the_corrected_pair_and_prevents_another_sheet
     let stop = Arc::<AtomicBool>::default();
     let mut views = Vec::new();
     let append = profile.prepare_processing().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let copies = scanna::PageCopies::new(root.path(), ExportFormat::Tiff)
+        .unwrap()
+        .with_tiff_groups(true)
+        .unwrap();
+    let (preview, task) = copies.attach(&profile, ScanPreview::new(|_| {})).unwrap();
     let report = profile
         .acquire_with_pages(
             DuplexBack::Rotate180,
             stop.clone(),
-            ScanPreview::new(|_| {}),
+            preview,
             |number, page| {
                 append(page, &mut views).unwrap();
                 if number == 2 {
@@ -74,7 +80,16 @@ fn canceling_from_a_consumer_keeps_the_corrected_pair_and_prevents_another_sheet
     assert!(report.canceled && report.issue.is_none() && report.failures.is_empty());
     assert_eq!(report.delivered, 2);
     assert_eq!(views.len(), 4);
+    let read = scanna::ImportBatch::from_paths(task.finish().unwrap());
+    assert!(read.failures.is_empty());
+    assert_eq!(read.pages.len(), views.len());
     for (index, view) in views.iter().enumerate() {
+        let copy = &read.pages[index];
+        assert_eq!(copy.group(), view.group());
+        assert_eq!(copy.sheet_side(), view.sheet_side());
+        assert_eq!(copy.render().unwrap(), view.render().unwrap());
+        assert_eq!(copy.tiff_group(), None);
+        assert_eq!(view.tiff_group(), None);
         let side = if index < 2 {
             SheetSide::Front
         } else {
@@ -259,6 +274,10 @@ fn copy_errors_leave_the_first_valid_area_on_disk_and_previews_never_write() {
     profile.cleanup.pixel_crop = Some([0, 0, 500, 500]);
     assert!(scanna::PageCopies::new(root.path(), ExportFormat::Pdf).is_err());
     let copies = scanna::PageCopies::new(root.path(), ExportFormat::Png).unwrap();
+    assert!(matches!(
+        copies.clone().with_tiff_groups(true),
+        Err(scanna::DocumentError::PageGroupFormat)
+    ));
     let (preview, writer) = copies.attach(&profile, ScanPreview::new(|_| {})).unwrap();
     let capture = profile.acquire(Arc::default(), preview).unwrap();
     assert_eq!(capture.batch.pages.len(), 2);
