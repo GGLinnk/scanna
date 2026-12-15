@@ -5,6 +5,8 @@
 mod airscan;
 #[path = "verify_desktop/batch_report.rs"]
 mod batch_report;
+#[path = "verify_desktop/copy_progress.rs"]
+mod copy_progress;
 #[path = "verify_desktop/file_groups.rs"]
 mod file_groups;
 #[path = "verify_desktop/histogram.rs"]
@@ -183,6 +185,9 @@ struct Arguments {
     /// Open the six menus by keyboard and compare the Page menu after a pointer click.
     #[arg(long, conflicts_with_all = ["tiff_groups", "airscan", "scan_area", "ocr_languages", "batch_report", "save_conflict", "page_copies", "page_orientation", "histogram", "file_groups"])]
     menus: bool,
+    /// Read image copies and inspect the live report before the feeder closes.
+    #[arg(long, conflicts_with_all = ["tiff_groups", "airscan", "scan_area", "ocr_languages", "batch_report", "save_conflict", "page_copies", "page_orientation", "histogram", "file_groups", "menus"])]
+    copy_progress: bool,
     /// Use the smallest supported window.
     #[arg(long)]
     compact: bool,
@@ -232,6 +237,7 @@ struct Scenario {
     histogram: bool,
     file_groups: bool,
     menus: bool,
+    copy_gate: Option<Sender<()>>,
     airscan: bool,
     scan_area: bool,
     ocr_languages: bool,
@@ -931,7 +937,7 @@ impl Scenario {
             input.events.push(Event::ModifiersChanged(Modifiers::NONE));
             return Ok(false);
         }
-        if self.workspace.busy() {
+        if self.workspace.busy() && !self.inspecting_copies() {
             self.idle = 0;
             return Ok(false);
         }
@@ -946,6 +952,9 @@ impl Scenario {
             } else {
                 Modifiers::CTRL
             };
+        if self.copy_gate.is_some() && self.step >= 3 {
+            return self.check_copy_progress(ctx, input, command);
+        }
         if self.menus && self.step >= menus::FIRST_STEP {
             return self.check_menus(ctx, input);
         }
@@ -2638,7 +2647,12 @@ fn main() -> Result<()> {
         persist_window: false,
         ..Default::default()
     };
-    let (scanner, server) = if args.airscan {
+    let mut copy_gate = None;
+    let (scanner, server) = if args.copy_progress {
+        let (endpoint, server, release) = service::paused();
+        copy_gate = Some(release);
+        (scanna::Scanner::airscan(&endpoint)?, Some(server))
+    } else if args.airscan {
         let (endpoint, server) = service::start(Some(16), true);
         (scanna::Scanner::airscan(&endpoint)?, Some(server))
     } else if args.file_groups {
@@ -2694,6 +2708,7 @@ fn main() -> Result<()> {
                 histogram: args.histogram,
                 file_groups: args.file_groups,
                 menus: args.menus,
+                copy_gate,
                 airscan: args.airscan,
                 scan_area: args.scan_area,
                 ocr_languages: args.ocr_languages,
