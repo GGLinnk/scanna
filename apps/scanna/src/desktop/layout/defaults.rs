@@ -23,6 +23,7 @@ pub(super) const MARKER_RADIUS: f32 = 10.;
 pub(super) const HEADER_MARGIN: i8 = 7;
 pub(super) const STRIP_MARGIN: i8 = 8;
 pub(super) const STATUS_MARGIN: i8 = 4;
+pub(super) const DRIVER_STATUS_REFRESH: std::time::Duration = std::time::Duration::from_secs(1);
 pub(in crate::desktop) const READING_WINDOW: &str = "Recognized text";
 pub(super) const READING_SIZE: [f32; 2] = [580., 460.];
 pub(super) const DETAILS_TITLE: &str = "Operation details";

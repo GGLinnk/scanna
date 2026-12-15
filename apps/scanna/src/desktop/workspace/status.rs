@@ -102,6 +102,8 @@ impl Status {
             }
             ScannerError::Area => "Scan area unavailable.".to_owned(),
             ScannerError::Interrupted => "Scan interrupted.".to_owned(),
+            ScannerError::DriverBlocked { .. } => "Driver did not stop.".to_owned(),
+            ScannerError::DriverIdle => "Scanner timed out.".to_owned(),
             ScannerError::IncompleteDuplex => "Missing a side of a sheet.".to_owned(),
             ScannerError::Overrun => "Scanner exceeded the page limit.".to_owned(),
             #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -113,6 +115,12 @@ impl Status {
         status.guidance = match error {
             ScannerError::FeederEmpty => "Load the feeder and start a new scan.",
             ScannerError::Busy => "Wait for the other scan to finish and try again.",
+            ScannerError::DriverBlocked { .. } => {
+                "Save your pages. Wait for the driver to return before using this scanner."
+            }
+            ScannerError::DriverIdle => {
+                "Check the scanner and the last page before starting another scan."
+            }
             ScannerError::Network(network) if network.mode_mismatch().is_some() => {
                 "Check the received pages and choose a supported color mode."
             }

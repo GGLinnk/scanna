@@ -137,7 +137,16 @@ pub(super) fn shortcut(key: egui::Key) -> String {
 }
 
 pub(super) fn status(workspace: &mut Workspace, ui: &mut egui::Ui) {
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    let blocked = scanna::stuck_driver_threads();
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    let blocked = 0;
+    status_row(workspace, ui, blocked);
+}
+
+fn status_row(workspace: &mut Workspace, ui: &mut egui::Ui, blocked: usize) {
     ui.horizontal(|ui| {
+        driver_notice(ui, blocked);
         if let Some(worker) = &workspace.worker {
             ui.add(egui::Spinner::new().size(14.0));
             let progress = workspace
@@ -160,6 +169,20 @@ pub(super) fn status(workspace: &mut Workspace, ui: &mut egui::Ui) {
                 false,
             );
             return;
+        }
+        let lookup_failed = workspace.scanner.status.has_report()
+            && workspace.scanner.sources.is_empty()
+            && !workspace.scanner_busy()
+            && workspace.series().is_none();
+        if lookup_failed
+            && blocked == 0
+            && workspace.scanner.selected_device().is_some()
+            && ui
+                .link("Reload scan sources")
+                .on_hover_text("Check this scanner again without starting a scan.")
+                .clicked()
+        {
+            workspace.refresh_sources(ui.ctx());
         }
         if workspace.status.has_report()
             && ui
@@ -198,6 +221,12 @@ pub(super) fn status(workspace: &mut Workspace, ui: &mut egui::Ui) {
         }
         let message = if !workspace.status.text.is_empty() {
             &workspace.status.text
+        } else if blocked > 0 {
+            "Wait for the driver before retrying."
+        } else if let Some(worker) = &workspace.scanner_worker {
+            worker.label()
+        } else if lookup_failed {
+            "Press F5 to refresh all scanners."
         } else if workspace.scanner.needs_source_choice() {
             "Waiting for source selection"
         } else {
@@ -207,19 +236,42 @@ pub(super) fn status(workspace: &mut Workspace, ui: &mut egui::Ui) {
     });
 }
 
+fn driver_notice(ui: &mut egui::Ui, count: usize) {
+    if count == 0 {
+        return;
+    }
+    let scope = egui::UiBuilder::new().scope_id(egui::Id::unique("blocked-scanner-drivers"));
+    ui.scope_builder(scope, |ui| {
+        let message = Status::quantity(count, "stalled scanner request");
+        let label = ui.label(RichText::new(&message).color(theme::palette(ui.ctx()).error));
+        announce(ui, label.id, &message);
+        label.on_hover_text(
+            "Wait for the driver to return before retrying. You can still save your pages.",
+        );
+    });
+    theme::separate_sections(ui);
+    // An abandoned call cannot invoke an application callback on return.
+    ui.ctx()
+        .request_repaint_after(super::defaults::DRIVER_STATUS_REFRESH);
+}
+
+fn announce(ui: &egui::Ui, id: egui::Id, message: &str) {
+    ui.ctx().accesskit_node_builder(id, |node| {
+        node.set_role(egui::accesskit::Role::Status);
+        node.set_live(egui::accesskit::Live::Polite);
+        node.set_live_atomic();
+        node.clear_value();
+        node.set_label(message);
+    });
+}
+
 fn status_message(ui: &mut egui::Ui, message: &str, tint: egui::Color32, wrap: bool) {
     // Keep the live region stable as the spinner, error link and undo action come and go.
     let scope = egui::UiBuilder::new().scope_id(egui::Id::unique("operation-status"));
     ui.scope_builder(scope, |ui| {
         let label = egui::Label::new(RichText::new(message).color(tint));
         let response = ui.add(if wrap { label.wrap() } else { label.truncate() });
-        ui.ctx().accesskit_node_builder(response.id, |node| {
-            node.set_role(egui::accesskit::Role::Status);
-            node.set_live(egui::accesskit::Live::Polite);
-            node.set_live_atomic();
-            node.clear_value();
-            node.set_label(message);
-        });
+        announce(ui, response.id, message);
         if !wrap {
             response.on_hover_text(message);
         }
