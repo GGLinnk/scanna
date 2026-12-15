@@ -138,6 +138,143 @@ It verifies [correction, restoration and undo](#applying-and-restoring-correctio
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
 
+## Local verification for 0.2.59
+
+### Checking the next side before decoding
+
+The [reader](../crates/scanna/src/document/decode/mod.rs) asks whether the decoder's output fits before requesting the full image.
+The [TIFF reader](../crates/scanna/src/document/decode/tiff.rs) checks every directory and accounts for expanding one, two or four bits to a full grayscale byte.
+The final [delivery check](../crates/scanna/src/scanner/acquisition/preview.rs) still measures the page before any observer receives it.
+
+The [local source tests](../crates/scanna/tests/scan_limits.rs) supplied incomplete images with valid headers and 1-bit, 8-bit and 16-bit samples.
+Scanna rejected all five files because their headers declared more than 1 MiB of decoded data.
+With a larger allowance the same files reached the pixel reader and reported missing data.
+The [AirScan test](../crates/scanna/tests/waiting/documents.rs) stopped on the header of a truncated 16-bit PNG and released the scanner.
+Neither source reported a completed page or generated a preview from absent pixels.
+
+The [Windows transfer tests](../crates/scanna/src/scanner/wia/transfer/callback.rs) used a real WIA callback and synthetic files.
+A three-page TIFF supplied a single accepted side before a one-side limit stopped the transfer.
+The same result held when an exclusive lock delayed reading until after the transfer.
+Both forms of [legacy bitmap](../crates/scanna/src/scanner/wia/legacy/transfer.rs) decoded with exactly enough space and failed when the remaining space was one byte short.
+The [Image Capture band check](../crates/scanna/src/scanner/image_capture/raster.rs) compiled for macOS ARM64.
+Its native execution remains open.
+
+The guard applies to decoded page data.
+A driver can still advance a sheet or supply a preview before the final height is known.
+A codec can read compressed input or allocate internal storage before reporting its output layout.
+Neither the total process memory nor the size of an entire series is bounded by the acquisition setting.
+
+### Local file memory measurement
+
+Both packaged Linux console programs received the same 4,096 by 4,096 RGB PNG with a 1 MiB acquisition limit.
+The file occupied 230,964 bytes on disk and represented 48 MiB of decoded pixels.
+Both versions refused it, kept the existing destination and wrote no recovery file.
+
+| Version | Initial build in KiB | Final comparison in KiB |
+| --- | ---: | ---: |
+| 0.2.58 | 62,092 | 61,964 |
+| 0.2.59 | 10,368 | 9,472 |
+
+GNU time measured peak resident memory on Ubuntu under WSL.
+The second comparison used the final packages after the SANE handoff correction.
+The measured reduction of 83.3% to 84.7% applies to this rejection case.
+
+### SANE row limits and ownership
+
+The [SANE reader](../crates/scanna/src/scanner/sane/raster/transmission.rs) limits each frame to whole rows.
+Padded input uses the SANE allowance.
+All decoded channels share the remaining acquisition allowance.
+A typed [worker result](../crates/scanna/src/scanner/sane/worker/outcome.rs) preserves the cause and the completed count.
+The [parent](../crates/scanna/src/scanner/sane/worker/packets.rs) checks the transferred PNG before decoding the packet.
+
+An Ubuntu client used the [streaming API](../crates/scanna/src/scanner/acquisition/stream.rs) with a 1 MiB allowance.
+The simulated feeder supplied a 65,536-byte front and a 1,048,576-byte back of initially unknown height.
+The client changed the process settings after receiving the front.
+The active transfer kept its original limit.
+
+| Consumer | Sides delivered | Direct reads on the back | Isolated reads on the back |
+| --- | ---: | ---: | ---: |
+| Count the retained front | 1 | 16 | 16 |
+| Release the front at handoff | 2 | 17 | 17 |
+
+Both modes reported the decoded size limit in the first case.
+Both accepted the exact fit in the second case.
+
+### Confirming a SANE handoff
+
+The first Windows console package stopped after delivering the front of a duplex example with a 16-bit back.
+The driver recorded one start and two reads.
+The parent saved the front, but the report repeated the acquisition error and lost the system detail.
+The only fallible step left in the worker after publishing that front and before the next start was polling the packet path.
+The original operating system code is unknown.
+
+A controlled run held the packet open during deletion.
+The previous worker advanced as soon as the path disappeared.
+That run demonstrated the implicit signal without reproducing the system error.
+The [new worker](../crates/scanna/src/scanner/sane/worker/mod.rs) uses the control pipe.
+The [parent](../crates/scanna/src/scanner/sane/worker/job.rs) confirms acceptance after the page callback returns.
+Deleting the packet alone no longer starts the next side.
+One receipt released the back and the second completed the transfer.
+Closing the pipe at the first page kept the count at one and prevented a second start.
+
+The [worker report](../crates/scanna/src/scanner/sane/worker/outcome.rs) now carries operating system error codes across the process boundary.
+A test checked a missing file and a separate encoding error.
+After the correction both platforms ran the affected worker checks.
+Both Ubuntu configurations repeated the six SANE driver checks.
+Unchanged cases count once across the local runs.
+
+### Packaged reader checks
+
+Each Windows and Linux ZIP contained the desktop and console programs.
+Each program ran ten duplex scenarios against a simulated SANE driver.
+The driver performed no reads on the back after a one-side limit.
+The same held when the declared size of a grayscale or 16-bit RGB back exceeded the allowance.
+The unknown-height packed image stopped on the second read.
+Other cases covered row padding, separate color planes, a per-side driver limit, an exact fit and a complete 16-bit back.
+
+Pillow checked page dimensions, side labels and group names.
+libtiff compared each scan line with the expected samples.
+The readers checked 19,230,720 pixels across 112 sides in 16 complete documents, 24 recoveries and 56 individual copies.
+All four programs produced identical TIFF files for each corresponding output.
+In every recovery case, the original document and an existing recovery file kept their original contents.
+
+Both ZIPs and the unsigned MSIX passed SHA-256 checks.
+The Windows SDK extracted the MSIX and all 1,354 blocks matched.
+No package was registered.
+
+### Local checks for 0.2.59
+
+| Configuration | Windows x64 | Ubuntu x64 under WSL |
+| --- | ---: | ---: |
+| Workspace with all features | 747 | 728 |
+| Console | 153 | 152 |
+| Driver checks | 1 | 14 |
+| Total | 901 | 894 |
+
+The [driver checks](../crates/scanna/src/scanner/driver/tests.rs) initially failed in five Windows cases.
+Two failed on a lock left by an earlier assertion.
+Running the five in series still left one timed-out call active during the next count.
+The tests now wait for outstanding calls to finish before sharing the counter.
+The simulated inactivity window increased from 100 ms to one second.
+The active driver supplied input across two full periods.
+They also reject premature timeouts.
+The five-second upper bound and the application's timeouts are unchanged.
+Both platforms ran the nine driver cases again after this correction.
+The totals count each case once per configuration.
+The Windows driver check used a SANE library with an empty backend list.
+Both Ubuntu builds exercised the SANE test driver and submitted a two-page job to a stopped private CUPS queue.
+
+Formatting, strict Clippy and Rust documentation checks passed with Rust 1.100.1.
+Cross-target Clippy included Linux x64 and macOS ARM64.
+Cargo reported no dependency updates.
+All 51 direct dependencies with stable releases matched the registry.
+Only a prerelease was available for `rustls-rustcrypto`.
+
+This version changed acquisition and decoding.
+The [native window measurements from 0.2.58](#scan-limit-fields) cover the unchanged controls.
+Native macOS, physical scanners, printer output, live discovery, spoken feedback and LM Studio remain unverified.
+The [intermittent SANE stall](#sane-recovery), [graphics failure](#device-settings-and-keyboard-navigation) and [absolute window placement on Wayland](#window-placement-on-wayland) remain open.
+
 ## Local verification for 0.2.58
 
 ### Limits during acquisition
@@ -3189,8 +3326,8 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [pagescan acquisition](https://docs.rs/pagescan/latest/pagescan/) | Discovery, capability checks, synchronous acquisition, background task, cancellation and device reservations | [Legacy WIA](../crates/scanna/src/scanner/wia/legacy/) tests cover source capabilities, memory bitmaps, rewritten bands and cancellation. Physical drivers still need testing. |
 | [pagescan background handles](https://docs.rs/pagescan/latest/pagescan/struct.ScanHandle.html) | [ScanHandle](../crates/scanna/src/scanner/acquisition/handle.rs) shares progress, cancellation and timed waits through the end of one callback. The polling owner retains its separate stop behavior. | [Background acquisition](#background-acquisition) covers dropping every handle, concurrent waits, staged cancellation, network interruption and a virtual feeder. Native macOS event delivery still needs testing. |
 | [pagescan stalled driver calls](https://docs.rs/pagescan/latest/pagescan/) | Bound waits for WIA and SANE, count outstanding calls and keep delivered pages. | [Driver recovery](#recovery-from-stalled-local-drivers) covers simulated SANE and the Windows bitmap callback. [Partial SANE input](#sane-input-before-the-first-preview-row) covers slow reads, empty reads and a blocked second side. Image Capture uses its own event loop. |
-| [pagescan side count](https://docs.rs/pagescan/latest/pagescan/constant.MAXIMUM_PAGES.html) and [total size](https://docs.rs/pagescan/latest/pagescan/constant.MAXIMUM_SCAN_BYTES.html) | Limit pages and total size per acquisition. | [Acquisition checks](#limits-during-acquisition) cover retained sides after decoding. The defaults are 500 sides and 4,096 MiB. The [pagescan total](https://docs.rs/pagescan/latest/pagescan/constant.MAXIMUM_SCAN_BYTES.html) is 4,000,000,000 bytes. |
-| [pagescan size limits](https://docs.rs/pagescan/latest/pagescan/#constants) | Limit bytes and pixels per page. | [SANE size limits](#sane-size-limits-and-interrupted-transfers) cover input and unpacked samples, including padding and multiple planes. A shared limit before decoding across all sources remains open. |
+| [pagescan side count](https://docs.rs/pagescan/latest/pagescan/constant.MAXIMUM_PAGES.html) and [total size](https://docs.rs/pagescan/latest/pagescan/constant.MAXIMUM_SCAN_BYTES.html) | Limit pages and total size per acquisition. | [Acquisition checks](#limits-during-acquisition) account for completed pages and [header checks](#checking-the-next-side-before-decoding) enforce the remaining allowance. The defaults are 500 sides and 4,096 MiB. The [pagescan total](https://docs.rs/pagescan/latest/pagescan/constant.MAXIMUM_SCAN_BYTES.html) is 4,000,000,000 bytes. |
+| [pagescan size limits](https://docs.rs/pagescan/latest/pagescan/#constants) | Limit bytes and pixels per page. | [SANE size limits](#sane-size-limits-and-interrupted-transfers) cover input and unpacked samples, including padding and multiple planes. A [shared check](#checking-the-next-side-before-decoding) applies the remaining decoded allowance before expanding images. Independent pixel and byte limits per page across all sources remain open. |
 | [pagescan streaming](https://docs.rs/pagescan/latest/pagescan/fn.scan_with_pages.html) | Deliver one-based physical pages by value on the calling thread and report the count separately. | [Streaming completed pages](#streaming-completed-pages) covers snapshot lifetime, cancellation, observer order, incomplete pairs and late crop errors. Physical driver staging still needs measurement. |
 | [pagescan output](https://docs.rs/pagescan/latest/pagescan/output/) | Ordered snapshots, folder output and multipage PDF | [Executable tests](../apps/scanna/tests/commands.rs) run the compiled binary on synthetic images. |
 
