@@ -1,5 +1,6 @@
 use super::{
-    Acquisition, ImportBatch, Outcome, SaneWorker, ScanPreview, ScanRequest, ScannerError,
+    Acquisition, ImportBatch, Outcome, SanePageLimit, SaneWorker, ScanPreview, ScanRequest,
+    ScannerError,
     defaults::{FRAME, INPUT, OUTCOME, POLL, REQUEST_BYTES, STOP_GRACE},
     packets, program,
 };
@@ -14,6 +15,7 @@ use std::{
 struct Job {
     child: Child,
     directory: tempfile::TempDir,
+    limit: SanePageLimit,
 }
 
 impl Drop for Job {
@@ -32,12 +34,13 @@ impl SaneWorker {
         request: ScanRequest,
         cancel: &AtomicBool,
         preview: ScanPreview,
+        limit: SanePageLimit,
     ) -> Result<Acquisition, ScannerError> {
         let mut batch = ImportBatch::default();
         if cancel.load(Ordering::Relaxed) {
             return Ok(super::super::finish(batch, &preview, cancel, None));
         }
-        let mut job = Job::start(self, &request).map_err(ScannerError::Start)?;
+        let mut job = Job::start(self, &request, limit).map_err(ScannerError::Start)?;
         let issue = match job.receive(&mut batch, &preview, cancel, self.idle) {
             Ok(outcome) => outcome,
             Err(error) => Some(error),
@@ -47,8 +50,8 @@ impl SaneWorker {
 }
 
 impl Job {
-    fn start(worker: &SaneWorker, request: &ScanRequest) -> io::Result<Self> {
-        let mut bytes = serde_json::to_vec(request)?;
+    fn start(worker: &SaneWorker, request: &ScanRequest, limit: SanePageLimit) -> io::Result<Self> {
+        let mut bytes = serde_json::to_vec(&(request, limit))?;
         bytes.push(b'\n');
         if bytes.len() as u64 > REQUEST_BYTES {
             return Err(io::Error::new(
@@ -80,7 +83,11 @@ impl Job {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()?;
-        let mut job = Self { child, directory };
+        let mut job = Self {
+            child,
+            directory,
+            limit,
+        };
         let input = job.child.stdin.as_mut().ok_or(io::ErrorKind::BrokenPipe)?;
         input.write_all(&bytes)?;
         Ok(job)
@@ -143,7 +150,7 @@ impl Job {
                 .path()
                 .join(packets::page_name(preview.received(batch)));
             if path.try_exists().map_err(ScannerError::Start)? {
-                let (image, dpi) = packets::read_page(&path)?;
+                let (image, dpi) = packets::read_page(&path, self.limit)?;
                 preview.finish_page(|| {
                     Some(crate::scanner::acquisition::preview::sample_page(&image))
                 });
@@ -209,7 +216,11 @@ mod tests {
             .publish(&directory.path().join(OUTCOME), 1)
             .unwrap();
         let child = Command::new("/bin/sleep").arg("30").spawn().unwrap();
-        let mut job = Job { child, directory };
+        let mut job = Job {
+            child,
+            directory,
+            limit: SanePageLimit::DEFAULT,
+        };
         let mut batch = ImportBatch::default();
         let started = Instant::now();
         let result = job.receive(
@@ -247,7 +258,11 @@ mod tests {
                 .stdin(Stdio::piped())
                 .spawn()
                 .unwrap();
-            let mut job = Job { child, directory };
+            let mut job = Job {
+                child,
+                directory,
+                limit: SanePageLimit::DEFAULT,
+            };
             let mut batch = ImportBatch::default();
             let cancel = AtomicBool::new(canceled);
             let idle = if canceled { Duration::ZERO } else { POLL };

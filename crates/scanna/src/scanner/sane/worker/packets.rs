@@ -2,11 +2,11 @@
 //! A partial write stays inside the job directory until the child is reaped.
 
 use super::{
-    ScannerError,
+    SanePageLimit, ScannerError,
     defaults::{FRAME, POLL},
 };
 use crate::scanner::ScanFrame;
-use image::{DynamicImage, ImageFormat, RgbaImage, codecs::png::PngDecoder};
+use image::{DynamicImage, ImageDecoder, ImageFormat, RgbaImage, codecs::png::PngDecoder};
 use std::{
     fs::{self, File},
     io::{self, BufReader, BufWriter, Read, Write},
@@ -58,12 +58,16 @@ pub(super) fn send_page(
     .map_err(ScannerError::Start)
 }
 
-pub(super) fn read_page(path: &Path) -> Result<(DynamicImage, Option<i32>), ScannerError> {
+pub(super) fn read_page(
+    path: &Path,
+    limit: SanePageLimit,
+) -> Result<(DynamicImage, Option<i32>), ScannerError> {
     let file = File::open(path).map_err(ScannerError::Start)?;
     let mut reader = BufReader::new(file);
     let dpi = number(&mut reader).map_err(ScannerError::Start)?;
     let dpi = i32::try_from(dpi).ok().filter(|&value| value > 0);
     let decoder = PngDecoder::new(reader).map_err(|_| ScannerError::Raster)?;
+    limit.check_bytes(decoder.total_bytes())?;
     let image = DynamicImage::from_decoder(decoder).map_err(|_| ScannerError::Raster)?;
     Ok((image, dpi))
 }
@@ -155,11 +159,28 @@ mod tests {
         let path = directory.path().join(page_name(0));
         let image = DynamicImage::ImageRgb16(ImageBuffer::from_pixel(12, 9, Rgb([17, 512, 65001])));
         send_page(&path, image.clone(), Some(600)).unwrap();
-        let (decoded, dpi) = read_page(&path).unwrap();
+        let (decoded, dpi) = read_page(&path, SanePageLimit::DEFAULT).unwrap();
         assert_eq!(dpi, Some(600));
         assert_eq!(decoded, image);
         assert!(send_page(&path, DynamicImage::new_luma8(2, 2), None).is_err());
-        assert_eq!(read_page(&path).unwrap().0, image);
+        assert_eq!(read_page(&path, SanePageLimit::DEFAULT).unwrap().0, image);
+    }
+
+    #[test]
+    fn a_compact_packet_still_has_to_fit_after_decoding() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join(page_name(0));
+        let limit = SanePageLimit {
+            mebibytes: 1.try_into().unwrap(),
+        };
+        send_page(&path, DynamicImage::new_luma16(1024, 513), None).unwrap();
+        assert!(path.metadata().unwrap().len() < limit.bytes());
+        let issue = read_page(&path, limit).unwrap_err();
+        assert_eq!(issue.sane_page_limit(), Some(limit));
+        let larger = SanePageLimit {
+            mebibytes: 2.try_into().unwrap(),
+        };
+        assert_eq!(read_page(&path, larger).unwrap().0.width(), 1024);
     }
 
     #[test]
@@ -173,7 +194,7 @@ mod tests {
         assert!(error.is_err());
         assert!(directory.path().read_dir().unwrap().next().is_none());
         fs::write(&path, b"damaged").unwrap();
-        assert!(read_page(&path).is_err());
+        assert!(read_page(&path, SanePageLimit::DEFAULT).is_err());
     }
 
     #[test]

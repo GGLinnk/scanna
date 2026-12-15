@@ -3,7 +3,7 @@ mod job;
 mod outcome;
 mod packets;
 
-use super::{Acquisition, ImportBatch, ScanPreview, ScanRequest, ScannerError};
+use super::{Acquisition, ImportBatch, SanePageLimit, ScanPreview, ScanRequest, ScannerError};
 use crate::document::program;
 use defaults::{INPUT, OUTCOME, REQUEST_BYTES};
 use outcome::Outcome;
@@ -82,7 +82,7 @@ impl SaneWorker {
         if !line.ends_with('\n') {
             return Err(ScannerError::Interrupted);
         }
-        let request: ScanRequest =
+        let (request, limit): (ScanRequest, SanePageLimit) =
             serde_json::from_str(&line).map_err(|_| ScannerError::Interrupted)?;
         if !request.valid_limit() {
             return Err(ScannerError::PageLimit);
@@ -110,18 +110,20 @@ impl SaneWorker {
         // Close the device before publishing. A driver may then hang unloading its libraries.
         let api = super::Api::load();
         let result = match api {
-            Ok(ref api) => super::transfer(api, &request, &cancel, &preview, |image, dpi| {
-                let packet = PathBuf::from(packets::page_name(index));
-                packets::send_page(&packet, image, dpi)?;
-                index += 1;
-                // The parent removes a packet after accepting it, including any page callback.
-                while !cancel.load(Ordering::Relaxed)
-                    && packet.try_exists().map_err(ScannerError::Start)?
-                {
-                    std::thread::sleep(defaults::POLL);
-                }
-                Ok(())
-            }),
+            Ok(ref api) => {
+                super::transfer(api, &request, limit, &cancel, &preview, |image, dpi| {
+                    let packet = PathBuf::from(packets::page_name(index));
+                    packets::send_page(&packet, image, dpi)?;
+                    index += 1;
+                    // The parent removes a packet after accepting it, including any page callback.
+                    while !cancel.load(Ordering::Relaxed)
+                        && packet.try_exists().map_err(ScannerError::Start)?
+                    {
+                        std::thread::sleep(defaults::POLL);
+                    }
+                    Ok(())
+                })
+            }
             Err(error) => Err(error),
         };
         Outcome::from_transfer(result).publish(Path::new(OUTCOME), index)

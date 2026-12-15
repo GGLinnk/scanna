@@ -1,4 +1,4 @@
-use super::{ScannerError, packets};
+use super::{SanePageLimit, ScannerError, packets};
 use serde::{Deserialize, Serialize};
 use std::{fs::File, io, path::Path};
 
@@ -9,6 +9,7 @@ pub(super) enum Outcome {
     SourceMissing,
     Area,
     PageLimit,
+    PageSize(SanePageLimit),
     Raster,
     Driver(i32),
     Failed(String),
@@ -25,6 +26,10 @@ impl Outcome {
                 ScannerError::Area => Self::Area,
                 ScannerError::Raster => Self::Raster,
                 ScannerError::Sane { status, .. } => Self::Driver(status),
+                reason @ ScannerError::Start(_) => match reason.sane_page_limit() {
+                    Some(limit) => Self::PageSize(limit),
+                    None => Self::Failed(reason.to_string()),
+                },
                 reason => Self::Failed(reason.to_string()),
             },
         }
@@ -54,6 +59,7 @@ impl Outcome {
             Self::SourceMissing => ScannerError::SourceMissing,
             Self::Area => ScannerError::Area,
             Self::PageLimit => ScannerError::PageLimit,
+            Self::PageSize(limit) => limit.exceeded(),
             Self::Raster => ScannerError::Raster,
             Self::Driver(status) => ScannerError::Sane {
                 action: "transfer the scan",
@@ -82,6 +88,27 @@ mod tests {
         assert!(Outcome::read(&path, 3).is_err());
         std::fs::write(&path, b"[2,").unwrap();
         assert!(Outcome::read(&path, 2).is_err());
+    }
+
+    #[test]
+    fn a_page_size_failure_retains_the_original_limit_and_completed_count() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("report");
+        let limit = SanePageLimit {
+            mebibytes: 13.try_into().unwrap(),
+        };
+        Outcome::from_transfer(Ok(Some(limit.exceeded())))
+            .publish(&path, 1)
+            .unwrap();
+        assert!(matches!(
+            Outcome::read(&path, 0),
+            Err(ScannerError::Interrupted)
+        ));
+        let failure = Outcome::read(&path, 1).unwrap().unwrap();
+        assert_eq!(failure.sane_page_limit(), Some(limit));
+        assert_eq!(ScannerError::PageLimit.sane_page_limit(), None);
+        assert_eq!(ScannerError::DriverIdle.sane_page_limit(), None);
+        assert_eq!(ScannerError::Raster.sane_page_limit(), None);
     }
 
     #[test]
