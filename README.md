@@ -670,6 +670,15 @@ Load the updated profile before making changes to it.
 Use Command in place of Ctrl on macOS.
 Alt or F10 activates the menu bar.
 Use the underlined letters, arrows, Enter and Escape to navigate.
+
+Unavailable commands stay in their usual positions without a shortcut next to them.
+
+In **File**, press `Ctrl+S` to choose an export destination.
+
+Use the underlined **S** on its own to save directly to the configured profile folder.
+
+An unavailable key combination leaves the menu open.
+
 Hold Alt in a tool window to reveal the letters for its available actions.
 For example, the underlined **I** in **Image** selects the next format in **Scan with page copies**.
 An **i** beside an invalid entry reveals the explanation on hover or keyboard focus.
