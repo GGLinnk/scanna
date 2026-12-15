@@ -101,3 +101,48 @@ fn invalid_network_settings_preserve_the_output_and_never_request_a_scan() {
     assert!(String::from_utf8_lossy(&response.stderr).contains("resolution and color"));
     assert_eq!(fs::read(root.join("previous.pdf")).unwrap(), b"original");
 }
+
+#[test]
+fn airscan_timeouts_require_positive_seconds_and_flags_override_the_environment() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("previous.pdf"), b"original").unwrap();
+    for (flag, variable) in [
+        ("--airscan-header-seconds", "SCANNA_AIRSCAN_HEADER_SECONDS"),
+        ("--airscan-page-seconds", "SCANNA_AIRSCAN_PAGE_SECONDS"),
+    ] {
+        for value in ["0", "1.5", "4294967296"] {
+            let response = run(root, &["scan", flag, value, "-o", "previous.pdf"], b"");
+            assert_eq!(response.status.code(), Some(2));
+            assert!(String::from_utf8_lossy(&response.stderr).contains(flag));
+        }
+        let invalid = super::support::client()
+            .current_dir(root)
+            .env(variable, "0")
+            .args(["devices", "--airscan", "invalid"])
+            .output()
+            .unwrap();
+        assert_eq!(invalid.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&invalid.stderr).contains(flag));
+        for before in [true, false] {
+            let (endpoint, server) = service::start(None, false);
+            let mut command = super::support::client();
+            command.current_dir(root).env(variable, "0");
+            if before {
+                command.args([flag, "601"]);
+            }
+            command.args(["devices", "--airscan", &endpoint]);
+            if !before {
+                command.args([flag, "601"]);
+            }
+            let valid = command.output().unwrap();
+            assert!(
+                valid.status.success(),
+                "{}",
+                String::from_utf8_lossy(&valid.stderr)
+            );
+            server.join().unwrap();
+        }
+    }
+    assert_eq!(fs::read(root.join("previous.pdf")).unwrap(), b"original");
+}
