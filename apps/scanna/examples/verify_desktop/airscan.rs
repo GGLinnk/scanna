@@ -356,8 +356,15 @@ impl Scenario {
                     ViewportId::from_hash_of(PROFILES),
                 );
             }
-            109 => self.send_to(PROFILES, Modifiers::NONE, Key::Escape),
-            110 => {
+            109 => {
+                *self.child_key.lock().unwrap() = Some((
+                    ViewportId::from_hash_of(PROFILES),
+                    egui::Event::ModifiersChanged(Modifiers::ALT),
+                ));
+            }
+            110 => self.capture(ctx, "access-letters", ViewportId::from_hash_of(PROFILES)),
+            111 => self.send_to(PROFILES, Modifiers::NONE, Key::Escape),
+            112 => {
                 ensure!(
                     !input
                         .viewports
@@ -365,6 +372,19 @@ impl Scenario {
                     "Settings stayed open after Escape"
                 );
                 service::check(self.workspace.document().pages(), 16);
+                self.send_main(input, Modifiers::NONE, Key::F6);
+            }
+            113 => input.events.push(egui::Event::Text("5".into())),
+            114 => self.send_main(input, Modifiers::NONE, Key::Enter),
+            115 => self.send_main(input, Modifiers::NONE, Key::Tab),
+            116 => {
+                ensure!(
+                    self.workspace.document().selection() == Some(2),
+                    "Inspecting the error changed the selected page"
+                );
+                self.capture(ctx, "page-explanation", ViewportId::ROOT);
+            }
+            117 => {
                 return self.finish_captures();
             }
             _ => anyhow::bail!("Unexpected AirScan step"),

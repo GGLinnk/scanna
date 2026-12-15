@@ -75,7 +75,7 @@ fn the_profile_name_and_quality_policy_remain_readable_in_both_themes() {
                                 <= 1.
                         );
                         if quality.is_some() {
-                            let link = labels["Restore lossless"];
+                            let link = labels["Restore lossless JPEG XL"];
                             assert!(
                                 labels[mode].right() + theme::SECTION_SPACE <= link.left(),
                                 "{mode:?} at {scale}: {link:?}"
@@ -130,7 +130,7 @@ fn jpeg_xl_shortcuts_move_focus_change_quality_and_restore_only_that_format() {
     let jpeg = Some(scanna::ExportSettings::DEFAULT_JPEG_QUALITY);
     assert_eq!(view.state().export_settings().jpeg_quality, jpeg);
     assert_eq!(view.state().export_settings().jpeg_xl_quality, Some(99));
-    view.get_by_label("Restore lossless").click();
+    view.get_by_label("Restore lossless JPEG XL").click();
     view.run();
     assert_eq!(view.state().export_settings().jpeg_xl_quality, None);
     view.key_press(Key::ArrowLeft);
@@ -235,10 +235,7 @@ fn the_reader_and_language_lists_change_only_the_intended_fields() {
     view.run();
     view.get_by_role_and_label(Role::ComboBox, "Reader").click();
     view.run();
-    let shortcut = view
-        .ctx
-        .format_shortcut(&egui::KeyboardShortcut::new(Modifiers::ALT, Key::A));
-    view.get_by_label(&format!("Automatic {shortcut}")).click();
+    view.get_by_label("Automatic").click();
     view.run();
     assert_eq!(
         view.state().scanner.options.export.recognition.provider,
@@ -523,7 +520,7 @@ fn the_sane_shortcut_reaches_the_field_and_returns_to_airscan_without_an_edit() 
 
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 #[test]
-fn the_full_sane_limit_and_shortcut_are_aligned_above_inline_feedback() {
+fn the_sane_limit_stays_aligned_above_its_information_bubble() {
     for appearance in [egui::Theme::Light, egui::Theme::Dark] {
         for scale in [1., 1.25, 1.5, 2.] {
             for size in [WINDOW_SIZE, [MIN_TOOL_WIDTH, MIN_TOOL_HEIGHT]] {
@@ -538,21 +535,17 @@ fn the_full_sane_limit_and_shortcut_are_aligned_above_inline_feedback() {
                 let labels = tool_labels(&context, scale, size, &mut draw);
                 let caption = labels["SANE limit per side (MiB)"];
                 let number = labels["4294967295"];
-                let shortcut = labels[&context.format_shortcut(&egui::KeyboardShortcut::new(
-                    egui::Modifiers::ALT,
-                    egui::Key::M,
-                ))];
-                assert!(caption.right() < number.left() && number.right() < shortcut.left());
-                for rect in [caption, shortcut] {
-                    assert!((rect.center().y - number.center().y).abs() <= 1.);
-                }
+                assert!(!labels.keys().any(|label| label.starts_with("Alt+")));
+                assert!(caption.right() < number.left());
+                assert!((caption.center().y - number.center().y).abs() <= 1.);
                 draft = "0".into();
                 let invalid = tool_labels(&context, scale, size, |ui| {
                     let _ = sane::show(ui, &mut draft, scanna::SanePageLimit::DEFAULT, false);
                 });
                 assert_eq!(invalid["SANE limit per side (MiB)"], caption);
                 assert!(invalid["Revert"].top() > number.bottom());
-                let error = invalid["Use whole MiB above zero. Limit unchanged."];
+                assert!(!invalid.contains_key("Use whole MiB above zero. Limit unchanged."));
+                let error = invalid["i"];
                 let revert = invalid["Revert"];
                 assert!(error.right() < revert.left(), "{error:?} {revert:?}");
                 assert!((error.center().y - revert.center().y).abs() <= 1.);
@@ -576,12 +569,7 @@ fn the_compact_window_shows_an_invalid_limit_and_revert_on_the_first_scrolled_fr
                 tool_labels(&context, scale, size, |ui| content(&mut workspace, ui));
                 focus_device_field(&context, scale, size, &mut workspace, egui::Key::M);
                 let labels = tool_labels(&context, scale, size, |ui| content(&mut workspace, ui));
-                for key in [
-                    "SANE limit per side (MiB)",
-                    "0",
-                    "Use whole MiB above zero. Limit unchanged.",
-                    "Revert",
-                ] {
+                for key in ["SANE limit per side (MiB)", "0", "i", "Revert"] {
                     assert!(
                         labels.contains_key(key),
                         "{key} clipped at {scale} in {size:?}. Visible {labels:?}"
@@ -702,7 +690,8 @@ fn the_scan_limits_and_their_inline_error_fit_after_the_first_scroll() {
                 assert!(prompt.top() > labels["Sides"].bottom());
                 workspace.preferences.scan_limits.as_mut().unwrap().sides = "0".into();
                 let invalid = tool_labels(&context, scale, size, |ui| content(&mut workspace, ui));
-                let error = invalid["Sides must be greater than zero."];
+                assert!(!invalid.contains_key("Sides must be greater than zero."));
+                let error = invalid["i"];
                 let revert = invalid["Restore limits"];
                 assert_eq!(invalid["Sides"], labels["Sides"]);
                 assert!(error.right() < revert.left() && error.top() > invalid["Sides"].bottom());
@@ -844,10 +833,12 @@ fn page_fields_and_recovery_fit_after_scrolling_in_both_themes() {
                 let invalid = tool_labels(&context, scale, size, |ui| content(&mut workspace, ui));
                 let message = "Pixels must be greater than zero.";
                 assert!(
-                    invalid.contains_key(message) && invalid.contains_key("Restore page limits"),
+                    !invalid.contains_key(message)
+                        && invalid.contains_key("i")
+                        && invalid.contains_key("Restore page limits"),
                     "{appearance:?} {scale} {size:?} {invalid:?}"
                 );
-                let error = invalid[message];
+                let error = invalid["i"];
                 let restore = invalid["Restore page limits"];
                 assert_eq!(normal["Input bytes"], invalid["Input bytes"]);
                 assert!((normal[help].center().y - error.center().y).abs() <= 1.);
