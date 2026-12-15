@@ -56,7 +56,8 @@ pub(crate) struct ScanArgs {
     pub source: Option<String>,
     #[arg(env = "SCANNA_DPI", hide_env_values = true, long,value_parser=clap::value_parser!(i32).range(1..))]
     pub dpi: Option<i32>,
-    #[arg(env = "SCANNA_COLOR", hide_env_values = true, long,value_parser=["mono","gray","rgb"])]
+    /// Select a color mode. AirScan gray16 and rgb48 require 16 bits per channel.
+    #[arg(env = "SCANNA_COLOR", hide_env_values = true, long,value_parser=["mono","gray","rgb","gray16","rgb48"])]
     pub color: Option<String>,
     /// Number of flatbed scans. Zero continues until q or end of input.
     /// Press Enter to advance once. Use p and r to pause and resume the timer.

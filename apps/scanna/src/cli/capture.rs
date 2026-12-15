@@ -123,6 +123,8 @@ impl Capture {
         let requested_color = self.color.as_deref().map(|name| match name {
             "mono" => 0,
             "gray" => 2,
+            "gray16" => scanner::AIRSCAN_GRAY16,
+            "rgb48" => scanner::AIRSCAN_RGB48,
             _ => 3,
         });
         let dpi = self.dpi.or_else(|| saved.and_then(|r| r.resolution));
