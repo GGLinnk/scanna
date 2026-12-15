@@ -182,11 +182,15 @@ fn the_entire_size_list_and_paired_fields_fit_at_each_supported_scale() {
                     assert!(labels[left].right() < labels[right].left());
                     assert!((labels[left].center().y - labels[right].center().y).abs() <= 1.);
                 }
-                let message = labels
-                    .iter()
-                    .find(|(t, _)| t.starts_with("This area"))
-                    .unwrap()
-                    .1;
+                let message = labels["i"];
+                crate::desktop::layout::tests::check_explanation(
+                    &context,
+                    scale,
+                    size,
+                    message,
+                    "This area does not fit. Change its size, orientation or offsets.",
+                    &mut draw,
+                );
                 assert!(message.top() > labels["Portrait"].bottom());
                 assert!(message.bottom() < labels["Apply"].top());
             }

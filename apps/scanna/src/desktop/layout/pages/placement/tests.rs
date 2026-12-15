@@ -55,13 +55,20 @@ fn the_destination_and_feedback_remain_readable_in_both_themes() {
                     |ui: &mut egui::Ui| assert!(!content(&mut workspace, ui, &mut draft));
                 tool_labels(&context, scale, MOVE_SIZE, &mut draw);
                 let labels = tool_labels(&context, scale, MOVE_SIZE, &mut draw);
+                let feedback = if value.is_empty() || message.starts_with("New positions") {
+                    message
+                } else {
+                    assert!(!labels.contains_key(message));
+                    "i"
+                };
+                assert!(!labels.keys().any(|label| label.starts_with("Alt+")));
                 for name in [
                     "Destination page",
                     "Selected  1, 3",
                     "Before",
                     "After",
                     "of 5",
-                    message,
+                    feedback,
                     "Move",
                     "Cancel",
                 ] {
@@ -93,11 +100,11 @@ fn the_destination_and_feedback_remain_readable_in_both_themes() {
                 );
                 assert!(labels["After"].right() + theme::SECTION_SPACE < labels[entry].left());
                 assert!(labels[entry].right() < labels["of 5"].left());
-                assert!(labels[message].top() > labels["Before"].bottom());
-                assert!(labels[message].bottom() < labels["Move"].top());
+                assert!(labels[feedback].top() > labels["Before"].bottom());
+                assert!(labels[feedback].bottom() < labels["Move"].top());
                 assert_eq!(labels.contains_key("Use current"), changed);
                 if changed {
-                    assert!(labels["Alt+U"].right() < labels["Cancel"].left());
+                    assert!(labels["Use current"].right() < labels["Cancel"].left());
                 }
             }
         }

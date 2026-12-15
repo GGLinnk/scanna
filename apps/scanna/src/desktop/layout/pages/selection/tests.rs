@@ -33,6 +33,20 @@ fn the_page_count_and_actions_stay_aligned_during_validation() {
                     |ui: &mut egui::Ui| assert!(!content(&mut workspace, ui, &mut value));
                 tool_labels(&context, scale, SELECTION_SIZE, &mut draw);
                 let labels = tool_labels(&context, scale, SELECTION_SIZE, &mut draw);
+                let feedback = if matches!(list, "3-1" | "1,6" | "0") {
+                    assert!(!labels.contains_key(message));
+                    crate::desktop::layout::tests::check_explanation(
+                        &context,
+                        scale,
+                        SELECTION_SIZE,
+                        labels["i"],
+                        message,
+                        &mut draw,
+                    );
+                    "i"
+                } else {
+                    message
+                };
                 for name in [
                     "Page numbers",
                     "5 pages",
@@ -42,7 +56,7 @@ fn the_page_count_and_actions_stay_aligned_during_validation() {
                     "All",
                     "Fronts",
                     "Backs",
-                    message,
+                    feedback,
                 ] {
                     assert!(
                         labels.contains_key(name),
@@ -58,7 +72,7 @@ fn the_page_count_and_actions_stay_aligned_during_validation() {
                 ] {
                     assert!((labels[left].center().y - labels[right].center().y).abs() <= 1.);
                 }
-                assert!(labels[message].bottom() < labels["Select"].top());
+                assert!(labels[feedback].bottom() < labels["Select"].top());
                 assert_eq!(workspace.edits.marked, [1, 3].into());
             }
         }

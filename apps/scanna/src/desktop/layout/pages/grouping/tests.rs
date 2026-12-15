@@ -35,7 +35,14 @@ fn the_group_label_positions_and_review_action_stay_readable() {
                     |ui: &mut egui::Ui| assert!(!content(&mut workspace, ui, &mut target));
                 tool_labels(&context, scale, GROUP_SIZE, &mut draw);
                 let labels = tool_labels(&context, scale, GROUP_SIZE, &mut draw);
-                for label in ["Group name", "Pages 2, 4", message, "Cancel", "Group"] {
+                let feedback = if changed {
+                    assert!(!labels.contains_key(message));
+                    "i"
+                } else {
+                    message
+                };
+                assert!(!labels.keys().any(|label| label.starts_with("Alt+")));
+                for label in ["Group name", "Pages 2, 4", feedback, "Cancel", "Group"] {
                     assert!(
                         labels.contains_key(label),
                         "Missing {label} at {scale}. Visible labels {labels:?}"
@@ -45,22 +52,20 @@ fn the_group_label_positions_and_review_action_stay_readable() {
                     assert!((labels[left].center().y - labels[right].center().y).abs() <= 1.);
                     assert!(labels[left].right() < labels[right].left());
                 }
-                assert!(labels[message].bottom() < labels["Group"].top());
+                assert!(labels[feedback].bottom() < labels["Group"].top());
                 assert_eq!(labels.contains_key("Use selection"), changed);
                 assert_eq!(labels.contains_key("Existing groups"), !changed);
                 if !changed {
                     let pick = labels["Existing groups"];
-                    let key = labels["Alt+G"];
                     assert!((pick.center().y - labels["Group"].center().y).abs() <= 1.);
-                    assert!(pick.right() < key.left());
-                    assert!(key.right() + theme::SECTION_SPACE < labels["Cancel"].left());
+                    assert!(pick.right() + theme::SECTION_SPACE < labels["Cancel"].left());
                 }
                 if changed {
                     assert!(
                         (labels["Use selection"].center().y - labels["Group"].center().y).abs()
                             <= 1.
                     );
-                    assert!(labels["Alt+U"].right() < labels["Cancel"].left());
+                    assert!(labels["Use selection"].right() < labels["Cancel"].left());
                 }
             }
         }
