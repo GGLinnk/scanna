@@ -60,11 +60,18 @@ If the selected scanner or the one named in a profile is missing, choose another
 Scanna keeps completed pages and waits for your choice.
 Updating a loaded profile while its scanner is offline preserves its source and crop areas.
 
-If a refresh cannot restore your source or its settings, the **Source** list shows **Choose a source**.
-Scan, preview and series commands wait for your choice.
-Use **Refresh** when the original mode returns to recover its scan area, crop regions and sheet limit.
-You can still change the filing group and update your profile while waiting.
-Choosing another source starts with its defaults and clears the old framing.
+During a refresh, the last confirmed settings stay in place.
+The scanner must confirm the mode before you can preview, scan or start a series.
+Hover over the **i** beside **Scanner** or focus it with Tab to find out which setting is missing.
+Press Escape to dismiss the explanation.
+
+When the original mode returns, choose **Refresh** to recover the scan area, active crop region and sheet limit.
+The duplex choices and the other crop regions return with it.
+You can change the filing group and paper size while waiting.
+Scanna keeps these edits when the scanner responds.
+
+If other modes are available, **Source** shows **Choose a source**.
+Choosing a replacement starts with its defaults and clears the old framing.
 The saved profile changes only when you update it.
 
 HTTP prefers a reported IPv4 address, then an IPv6 address that works without an interface identifier.
@@ -2315,6 +2322,8 @@ The driver checks its own limits when it receives the request.
 Desktop hosts can open a single known scanner with [`Workspace::for_scanner`](apps/scanna/src/desktop/workspace/mod.rs).
 It loads the controls asynchronously and leaves stored preferences alone.
 Call `Workspace::refresh_sources` to query that device again without enumerating other scanners.
+The desktop keeps the previous controls visible during recovery.
+Only the sources in the new response can supply a capture request.
 Process frames while `Workspace::busy` is true.
 Desktop hosts can use `Workspace::configure_feeder_series` with an advertised feeder ID, delay and optional batch count.
 Use `Document::group_counts` for group names and sizes in order of first appearance.
