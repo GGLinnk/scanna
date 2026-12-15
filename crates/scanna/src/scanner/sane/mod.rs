@@ -1,4 +1,8 @@
 mod api;
+mod defaults;
+mod oversized;
+mod page_limit;
+pub use page_limit::SanePageLimit;
 mod options;
 pub(super) use options::maintenance;
 mod raster;
@@ -154,13 +158,14 @@ pub(super) fn acquire(
     cancel: &AtomicBool,
     preview: ScanPreview,
 ) -> Result<Acquisition, ScannerError> {
+    let limit = SanePageLimit::current();
     if let Some(worker) = worker::configured() {
-        return worker.acquire(request, cancel, preview);
+        return worker.acquire(request, cancel, preview, limit);
     }
     super::driver::acquire(reservation, cancel, preview, move |stop, events| {
         let mut batch = ImportBatch::default();
         let api = Api::load()?;
-        let issue = transfer(&api, &request, &stop, &events, |image, dpi| {
+        let issue = transfer(&api, &request, limit, &stop, &events, |image, dpi| {
             append(&mut batch, &events, image, dpi)
         })?;
         Ok(finish(batch, &events, &stop, issue))
@@ -201,6 +206,7 @@ fn finish(
 fn transfer(
     api: &Api,
     request: &ScanRequest,
+    limit: SanePageLimit,
     cancel: &AtomicBool,
     preview: &ScanPreview,
     mut deliver: impl FnMut(image::DynamicImage, Option<i32>) -> Result<(), ScannerError>,
@@ -244,7 +250,7 @@ fn transfer(
         if cancel.load(Ordering::Relaxed) {
             break None;
         }
-        match read_page(&session, cancel, preview) {
+        match read_page(&session, limit, cancel, preview) {
             Ok(Some(image)) => {
                 preview.finish_page(|| {
                     Some(crate::scanner::acquisition::preview::sample_page(&image))
@@ -280,6 +286,7 @@ fn check_frame_start(status: i32, frames: &[Frame]) -> Result<(), ScannerError> 
 
 fn read_page(
     session: &Session<'_>,
+    limit: SanePageLimit,
     cancel: &AtomicBool,
     preview: &ScanPreview,
 ) -> Result<Option<image::DynamicImage>, ScannerError> {
@@ -297,7 +304,7 @@ fn read_page(
             "read scan dimensions",
         )?;
         let last = params.last_frame != 0;
-        frames.push(Frame::begin(params, &frames)?);
+        frames.push(Frame::begin(params, &frames, limit)?);
         loop {
             if cancel.load(Ordering::Relaxed) {
                 return Ok(None);

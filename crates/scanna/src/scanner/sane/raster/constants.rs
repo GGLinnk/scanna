@@ -6,3 +6,4 @@ pub(super) const RED: i32 = 2;
 pub(super) const GREEN: i32 = 3;
 pub(super) const BLUE: i32 = 4;
 pub(super) const RGB_CHANNELS: usize = 3;
+pub(super) const GROWTH_FACTOR: usize = 2;
