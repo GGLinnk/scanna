@@ -64,7 +64,7 @@ impl Scenario {
             7 | 12 => self.send_to(NEXT_GROUP, Modifiers::NONE, Key::Enter),
             8 | 13 => self.send_main(input, Modifiers::NONE, Key::Enter),
             14 => self.send_main(input, command, Key::Enter),
-            15 | 30 => {
+            15 | 37 => {
                 ensure!(
                     self.workspace
                         .document()
@@ -74,16 +74,16 @@ impl Scenario {
                         .eq([None, Some("Travel"), Some("South")]),
                     "The group edit changed earlier pages"
                 );
-                if self.step == 30 {
+                if self.step == 37 {
                     self.workspace.set_file_directory(retry);
                 }
                 self.send_main(input, command, Key::Comma);
             }
-            16 | 31 => {
+            16 | 38 => {
                 check_center(input, PROFILES)?;
                 self.send_to(PROFILES, Modifiers::ALT, Key::O);
             }
-            17 | 32 => {
+            17 | 39 => {
                 check_center(input, OUTPUT)?;
                 self.send_to(OUTPUT, Modifiers::NONE, Key::Enter);
             }
@@ -92,10 +92,11 @@ impl Scenario {
             20 => self.enter_text(PROFILES, "{group}/Scan {counter:02}"),
             21 => self.send_to(PROFILES, Modifiers::ALT, Key::G),
             22 => self.capture(ctx, "filing", ViewportId::from_hash_of(PROFILES)),
-            23 | 33 => self.send_to(PROFILES, Modifiers::NONE, Key::Escape),
-            24 | 34 => self.send_main(input, shift, Key::F),
-            25 | 35 => {
-                if self.step == 25 {
+            23 | 40 => self.send_to(PROFILES, Modifiers::NONE, Key::Escape),
+            24 => self.capture(ctx, "before-filing", ViewportId::ROOT),
+            25 | 41 => self.send_main(input, shift, Key::F),
+            26 | 42 => {
+                if self.step == 26 {
                     self.verify_report(root, &[FIRST, SECOND])?;
                 } else {
                     self.verify_report(&retry, &[ORIGINAL, SECOND, THIRD])?;
@@ -108,21 +109,35 @@ impl Scenario {
                     fs::read(root.join("South"))? == b"blocked",
                     "The blocking file changed"
                 );
-                self.send_main(input, shift, Key::D);
-            }
-            26 | 36 => {
-                check_center(input, DETAILS)?;
                 let name = if self.step == 26 {
+                    "failed-status"
+                } else {
+                    "saved-status"
+                };
+                self.capture(ctx, name, ViewportId::ROOT);
+            }
+            27 => {
+                let indicator = egui::pos2(31., ctx.viewport_rect().bottom() - 19.);
+                input.events.push(egui::Event::PointerMoved(indicator));
+            }
+            28 => self.capture(ctx, "failure-explanation", ViewportId::ROOT),
+            29 => self.send_main(input, Modifiers::NONE, Key::Escape),
+            30 => self.capture(ctx, "failure-dismissed", ViewportId::ROOT),
+            31 => input.events.push(egui::Event::PointerGone),
+            32 | 43 => self.send_main(input, shift, Key::D),
+            33 | 44 => {
+                check_center(input, DETAILS)?;
+                let name = if self.step == 33 {
                     "partial"
                 } else {
                     "success"
                 };
                 self.capture(ctx, name, details);
             }
-            27 => self.send_to(DETAILS, Modifiers::NONE, Key::ArrowDown),
-            28 => self.capture(ctx, "selected", details),
-            29 | 37 => self.send_to(DETAILS, Modifiers::NONE, Key::Escape),
-            38 => {
+            34 => self.send_to(DETAILS, Modifiers::NONE, Key::ArrowDown),
+            35 => self.capture(ctx, "selected", details),
+            36 | 45 => self.send_to(DETAILS, Modifiers::NONE, Key::Escape),
+            46 => {
                 ensure!(
                     !input.viewports.contains_key(&details),
                     "The report stayed open"
