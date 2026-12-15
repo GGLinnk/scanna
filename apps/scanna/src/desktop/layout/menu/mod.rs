@@ -114,7 +114,8 @@ pub(in crate::desktop) fn handle_menu(w: &mut Workspace, ctx: &egui::Context) ->
         return true;
     }
     let mut command = None;
-    if (mods.alt && !mods.ctrl && !mods.command) || (menu.active() && !menu.open) {
+    let access = mods.matches_exact(Modifiers::ALT);
+    if access || (menu.active() && !menu.open && mods.is_none()) {
         menu.alt_used = true;
         if let Some(index) = MENUS.iter().position(|(_, letter, _)| *letter == key) {
             menu.show(index);
@@ -124,7 +125,14 @@ pub(in crate::desktop) fn handle_menu(w: &mut Workspace, ctx: &egui::Context) ->
         }
     }
     let was_active = menu.active();
-    if let Some(index) = menu.focus {
+    if was_active {
+        consume(ctx, key);
+    }
+    // In File, S saves to the profile while Ctrl+S asks for an export destination.
+    let navigate = mods.is_none() || access || matches!(key, Key::Escape | Key::Tab);
+    if let Some(index) = menu.focus
+        && navigate
+    {
         menu.keyboard = true;
         let entries = MENUS[index].2;
         match key {
@@ -180,7 +188,6 @@ pub(in crate::desktop) fn handle_menu(w: &mut Workspace, ctx: &egui::Context) ->
                     .map(|entry| entry.2)
             }
         }
-        consume(ctx, key);
         if matches!(
             key,
             Key::ArrowUp
@@ -196,13 +203,14 @@ pub(in crate::desktop) fn handle_menu(w: &mut Workspace, ctx: &egui::Context) ->
             select_enabled(w, matches!(key, Key::ArrowUp | Key::End));
             return true;
         }
-    } else if !crate::desktop::layout::popup_open(ctx)
-        && (!ctx.egui_wants_keyboard_input()
-            || key == Key::F6
-            || mods.command
-                && !matches!(key, Key::ArrowLeft | Key::ArrowRight)
-                && (!matches!(key, Key::A | Key::Z | Key::Home | Key::End)
-                    || !ctx.text_edit_focused()))
+    } else if was_active
+        || !crate::desktop::layout::popup_open(ctx)
+            && (!ctx.egui_wants_keyboard_input()
+                || key == Key::F6
+                || mods.command
+                    && !matches!(key, Key::ArrowLeft | Key::ArrowRight)
+                    && (!matches!(key, Key::A | Key::Z | Key::Home | Key::End)
+                        || !ctx.text_edit_focused()))
     {
         command = MENUS
             .iter()
@@ -219,7 +227,9 @@ pub(in crate::desktop) fn handle_menu(w: &mut Workspace, ctx: &egui::Context) ->
             return true;
         }
         w.menu.close();
-        consume(ctx, key);
+        if !was_active {
+            consume(ctx, key);
+        }
         action.run(w, ctx);
         return true;
     }
@@ -383,7 +393,7 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                         }
                                     }
                                     button = highlight(ui, button, w.menu.keyboard, selected);
-                                    if let Some(shortcut) = command.shortcut() {
+                                    if enabled && let Some(shortcut) = command.shortcut() {
                                         button = button.shortcut_text(
                                             ui.ctx()
                                                 .format_shortcut(&shortcut)
