@@ -138,6 +138,109 @@ It verifies [correction, restoration and undo](#applying-and-restoring-correctio
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
 
+## Local verification for 0.2.55
+
+### SANE input before the first preview row
+
+The isolated SANE process used to forward only previews and complete pages.
+A scan line arriving in small pieces could exceed the inactivity limit while bytes kept arriving.
+The [input check](../crates/scanna/src/scanner/sane/worker/packets.rs) now signals real data independently of the preview.
+The [receiver](../crates/scanna/src/scanner/sane/worker/job.rs) consumes the signal once.
+Signals contain no image data and share one pending slot in the private job directory.
+A [successful read without bytes](https://sane-project.gitlab.io/standard/api.html) leaves the inactivity clock running.
+Scanna waits one polling interval before reading again.
+
+The [Linux integration check](../apps/scanna/tests/sane.rs) uses the SANE test backend.
+Ubuntu supplied libsane 1.2.1-7build4.
+The [solid white pattern](https://gitlab.com/sane-project/backends/-/blob/1.2.1/backend/test-picture.c) uses 64 KiB buffers.
+The backend [delayed each buffer](https://manpages.debian.org/testing/libsane-common/sane-test.5.en.html) by 180 ms.
+A single RGB row, 91,999 pixels wide at 16 bits per channel, required nine buffers.
+The backend limited each read to 16 KiB.
+
+| Portable Linux console | Idle limit | Elapsed | Result |
+| --- | ---: | ---: | --- |
+| 0.2.54 | 1 s | 1.150 s | Stopped without an image |
+| 0.2.54 | 5 s | 1.673 s | Complete row |
+| 0.2.55 | 1 s | 1.673 s | Byte-identical PNG |
+
+### Slow duplex input and genuine stalls
+
+A local Rust library supplied the SANE entry points to the packaged console on both systems.
+Each side contained one 160-pixel grayscale row.
+The slow path delivered 16 fragments of ten bytes at 90 ms intervals.
+The earlier Windows executable stopped during its eleventh read.
+The earlier Linux executable stopped during its twelfth.
+Neither completed the first side.
+
+Both clients used the same one-second inactivity limit throughout.
+The second case delivered two sides normally and then returned zero bytes on each successful read.
+The last case held the second call to `sane_start` for eight seconds.
+The parent gave the private process two seconds to stop after the deadline.
+
+| Simulated feeder | Windows x64 | Ubuntu x64 under WSL | Result on each system |
+| --- | ---: | ---: | --- |
+| Slow input on both sides | 3.141 s | 3.064 s | Saved both sides in order |
+| Empty reads after both sides | 1.222 s | 1.141 s | Recovered two sides after 40 empty reads |
+| Blocked start on the second side | 3.120 s | 3.100 s | Recovered the front without another feed attempt |
+
+Both timeout cases returned status 1 and preserved the original file.
+Scanna saved the completed sides to `book.recovered-1.pdf`.
+Poppler extracted all ten images from the six PDF files.
+Pillow verified each 160-pixel row against the expected level of 70 for a front and 140 for a back.
+Pillow checked the ten TIFF copies for image values, group name and side order.
+No temporary transfer directory remained.
+
+The [suspended driver test](../apps/scanna/tests/sane.rs) checked an explicit interrupt separately.
+It returned 130 without the timeout diagnostic.
+The [intermittent SANE stall](#sane-recovery) during driver startup or shutdown remains open.
+
+### Recovery guidance
+
+The [status bar](../apps/scanna/src/desktop/workspace/status.rs) identifies a timeout and reports retained pages.
+The [interface checks](../apps/scanna/src/desktop/layout/chrome/tests.rs) covered the glass, a one-sided feeder and a two-sided feeder.
+They exercised 96 timeout layouts per system across two series states, two themes, two window sizes and four scales from 100% to 200%.
+The rendered text stayed within the clip bounds.
+The summary, recovery instructions and technical details occupied separate rows.
+
+The [live status](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html) kept the same identity and left keyboard focus in the text field.
+A click or Enter on **Details** opened the requested report with instructions to check the front and back of the last sheet.
+Neither action started a scan.
+These checks used offscreen egui frames and simulated input.
+They do not measure screen reader speech.
+
+### Portable programs
+
+Both programs in each portable ZIP scanned the same 16-bit source into two groups.
+Pillow and libtiff checked four TIFF documents and 16 page copies.
+All 2,044,144 samples matched the source after splitting and rotation.
+Corresponding output files were byte-identical across the four programs.
+
+The Windows SDK unpacked the unsigned MSIX without installing it.
+The manifest, extracted files and 1,354 block hashes matched the expected contents.
+Both ZIPs and the MSIX passed archive and SHA-256 checks.
+
+### Local checks for 0.2.55
+
+| Configuration | Windows x64 | Ubuntu x64 under WSL |
+| --- | ---: | ---: |
+| Workspace with all features | 703 | 685 |
+| Console | 147 | 146 |
+| Driver checks | 1 | 12 |
+| Total | 851 | 843 |
+
+The full runs passed 850 cases on Windows and 842 on Ubuntu.
+The final [desktop checks](../apps/scanna/src/desktop/layout/chrome/tests.rs) passed all 11 cases on each system, including one new interaction test.
+Totals count each case once per configuration.
+The unchanged [large file writer](#large-image-sets) retained its earlier results.
+
+Formatting, strict Clippy and Rust documentation checks passed with Rust 1.100.1.
+Cross-target Clippy included macOS ARM64.
+All 51 direct dependencies with stable releases matched the registry.
+Only a prerelease was available for `rustls-rustcrypto`.
+
+Native macOS, physical scanners, printer output, live discovery, spoken feedback and LM Studio remain unverified.
+[Absolute window placement on Wayland](#window-placement-on-wayland) remains open.
+
 ## Local verification for 0.2.54
 
 ### Capture groups in TIFF page copies
@@ -2827,7 +2930,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [Open Scanline extensions](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Local printed-text recognition with bundled ONNX models | [Inference tests](../crates/scanna/tests/inference.rs) cover user-selected models and numeric samples. JPEG XL round trips through a separate decoder. The optional Tesseract interface read the sample on Ubuntu with French and English data. |
 | [pagescan acquisition](https://docs.rs/pagescan/latest/pagescan/) | Discovery, capability checks, synchronous acquisition, background task, cancellation and device reservations | [Legacy WIA](../crates/scanna/src/scanner/wia/legacy/) tests cover source capabilities, memory bitmaps, rewritten bands and cancellation. Physical drivers still need testing. |
 | [pagescan background handles](https://docs.rs/pagescan/latest/pagescan/struct.ScanHandle.html) | [ScanHandle](../crates/scanna/src/scanner/acquisition/handle.rs) shares progress, cancellation and timed waits through the end of one callback. The polling owner retains its separate stop behavior. | [Background acquisition](#background-acquisition) covers dropping every handle, concurrent waits, staged cancellation, network interruption and a virtual feeder. Native macOS event delivery still needs testing. |
-| [pagescan stalled driver calls](https://docs.rs/pagescan/latest/pagescan/) | Bound waits for WIA and SANE, count outstanding calls and keep delivered pages. | [Driver recovery](#recovery-from-stalled-local-drivers) covers simulated SANE and the Windows bitmap callback. Image Capture uses its own event loop. |
+| [pagescan stalled driver calls](https://docs.rs/pagescan/latest/pagescan/) | Bound waits for WIA and SANE, count outstanding calls and keep delivered pages. | [Driver recovery](#recovery-from-stalled-local-drivers) covers simulated SANE and the Windows bitmap callback. [Partial SANE input](#sane-input-before-the-first-preview-row) covers slow reads, empty reads and a blocked second side. Image Capture uses its own event loop. |
 | [pagescan streaming](https://docs.rs/pagescan/latest/pagescan/fn.scan_with_pages.html) | Deliver one-based physical pages by value on the calling thread and report the count separately. | [Streaming completed pages](#streaming-completed-pages) covers snapshot lifetime, cancellation, observer order, incomplete pairs and late crop errors. Physical driver staging still needs measurement. |
 | [pagescan output](https://docs.rs/pagescan/latest/pagescan/output/) | Ordered snapshots, folder output and multipage PDF | [Executable tests](../apps/scanna/tests/commands.rs) run the compiled binary on synthetic images. |
 
