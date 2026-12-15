@@ -13,6 +13,7 @@ pub struct ScanSeries {
     feeder: bool,
     captures: u32,
     limit: Option<NonZeroU32>,
+    last_capture: Option<u32>,
     timer: Timer,
     identity: Arc<()>,
 }
@@ -65,6 +66,7 @@ impl ScanSeries {
             feeder: source.feeder,
             captures: 0,
             limit,
+            last_capture: None,
             timer: Timer::Idle,
             identity: Arc::default(),
         })
@@ -85,8 +87,28 @@ impl ScanSeries {
         self.limit
     }
 
+    /// Makes the active scan or batch the last transfer without canceling it.
+    ///
+    /// Call while receiving sides. Process and file a successful result as usual.
+    /// On an empty feeder poll, end the series without calling [Self::finish_capture].
+    /// On interruption, keep completed sides and follow the normal recovery path.
+    /// Repeating the request leaves the original stop point and capture limit intact.
+    pub fn finish_after_current(&mut self) {
+        self.last_capture
+            .get_or_insert_with(|| self.captures.saturating_add(1));
+        self.timer = Timer::Idle;
+    }
+
+    /// Returns whether the caller asked to finish after the active transfer.
+    ///
+    /// When true, do not start another transfer, even if the feeder was empty.
+    pub fn finish_requested(&self) -> bool {
+        self.last_capture.is_some()
+    }
+
     fn finished(&self) -> bool {
         self.limit.is_some_and(|limit| self.captures >= limit.get())
+            || self.last_capture.is_some_and(|last| self.captures >= last)
     }
 
     /// Records a completed feeder batch and returns whether another one is due.

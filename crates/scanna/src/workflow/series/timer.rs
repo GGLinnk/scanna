@@ -11,7 +11,7 @@ pub(super) enum Timer {
 impl ScanSeries {
     /// Starts the next interval after a successful transfer or an empty feeder poll.
     ///
-    /// Manual flatbed sessions stay idle.
+    /// Manual flatbed sessions and sessions with a pending finish stay idle.
     /// A single step while paused resets the delay without restarting the timer.
     pub fn schedule_next(&mut self, now: Instant) {
         let delay = if self.feeder {
@@ -19,7 +19,7 @@ impl ScanSeries {
         } else {
             Duration::from_secs(self.profile.interval_seconds.into())
         };
-        self.timer = if self.finished() || delay.is_zero() {
+        self.timer = if self.finished() || self.finish_requested() || delay.is_zero() {
             Timer::Idle
         } else if self.paused() {
             Timer::Paused(delay)
