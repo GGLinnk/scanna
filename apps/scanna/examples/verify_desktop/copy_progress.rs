@@ -7,7 +7,7 @@ use eframe::egui::{self, Key, Modifiers, ViewportId};
 const COPIES: &str = "Scan with page copies";
 const DETAILS: &str = "Operation details";
 const SIDES: usize = 4;
-const REVIEW: std::ops::RangeInclusive<usize> = 6..=19;
+const REVIEW: std::ops::RangeInclusive<usize> = 7..=22;
 
 impl Scenario {
     pub(super) fn inspecting_copies(&self) -> bool {
@@ -34,14 +34,20 @@ impl Scenario {
                     self.workspace.configure_feeder_series("duplex-2", 0, None),
                     "Missing grayscale duplex mode"
                 );
+                ensure!(
+                    self.workspace
+                        .set_duplex_back(scanna::DuplexBack::Rotate180),
+                    "Missing duplex back rotation"
+                );
                 self.send_main(input, command | Modifiers::SHIFT, Key::Y);
             }
             4 => {
                 check_center(input, COPIES)?;
                 self.send_to(COPIES, Modifiers::ALT, Key::I);
             }
-            5 => self.send_to(COPIES, command, Key::Enter),
-            6 => {
+            5 => self.send_to(COPIES, Modifiers::ALT, Key::S),
+            6 => self.send_to(COPIES, command, Key::Enter),
+            7 => {
                 ensure!(
                     self.workspace
                         .active_scan()
@@ -63,31 +69,31 @@ impl Scenario {
                 }
                 self.capture(ctx, "receiving", ViewportId::ROOT);
             }
-            7 => self.send_main(input, command, Key::Home),
-            8 => {
+            8 => self.send_main(input, command, Key::Home),
+            9 => {
                 ensure!(
                     self.workspace.reviewed_side() == scanna::PageNumber::new(1),
                     "First side missing"
                 );
                 self.capture(ctx, "first", ViewportId::ROOT);
             }
-            9 => self.send_main(input, Modifiers::NONE, Key::PageDown),
-            10 => {
+            10 => self.send_main(input, Modifiers::NONE, Key::PageDown),
+            11 => {
                 ensure!(
                     self.workspace.reviewed_side() == scanna::PageNumber::new(2),
                     "Back missing"
                 );
                 self.capture(ctx, "back", ViewportId::ROOT);
             }
-            11 => self.send_main(input, command, Key::End),
-            12 => {
+            12 => self.send_main(input, command, Key::End),
+            13 => {
                 ensure!(
                     self.workspace.reviewed_side() == scanna::PageNumber::new(SIDES),
                     "Last side missing"
                 );
                 self.send_main(input, command, Key::B);
             }
-            13 => {
+            14 => {
                 ensure!(
                     self.workspace.reviewed_side().is_none(),
                     "Expected live return"
@@ -98,23 +104,40 @@ impl Scenario {
                 );
                 self.capture(ctx, "live-return", ViewportId::ROOT);
             }
-            14 => ensure!(
+            15 => ensure!(
                 self.workspace
                     .active_scan()
                     .is_some_and(|handle| !handle.is_done()),
                 "Review ended the transfer"
             ),
-            15 => self.send_main(input, command | Modifiers::SHIFT, Key::D),
-            16 => {
+            16 => self.send_main(input, command, Key::Enter),
+            17 => {
+                ensure!(
+                    self.workspace.series().is_some_and(|session| {
+                        session.finish_requested() && session.batches() == Some(0)
+                    }),
+                    "The pending batch was dropped or counted early"
+                );
+                ensure!(
+                    self.workspace
+                        .active_scan()
+                        .is_some_and(|scan| { !scan.cancellation_requested() && !scan.is_done() }),
+                    "Finishing canceled the active transfer"
+                );
+                self.capture(ctx, "finishing", ViewportId::ROOT);
+            }
+            18 => self.send_main(input, command | Modifiers::SHIFT, Key::D),
+            19 => {
                 check_center(input, DETAILS)?;
                 self.capture(ctx, "live", details);
             }
-            17 => self.send_to(DETAILS, Modifiers::NONE, Key::End),
-            18 => self.capture(ctx, "selected", details),
-            19 => self.copy_gate.as_ref().unwrap().send(())?,
-            20 => {
+            20 => self.send_to(DETAILS, Modifiers::NONE, Key::End),
+            21 => self.capture(ctx, "selected", details),
+            22 => self.copy_gate.as_ref().unwrap().send(())?,
+            23 => {
                 ensure!(
-                    self.workspace.active_page_copies().is_none()
+                    self.workspace.series().is_none()
+                        && self.workspace.active_page_copies().is_none()
                         && self.workspace.saved_files().iter().cloned().eq(paths())
                         && self.workspace.document().pages().len() == SIDES,
                     "Saved files and received sides disagree"
@@ -123,10 +146,11 @@ impl Scenario {
                     input.viewports.contains_key(&details),
                     "The live report closed"
                 );
+                super::service::check(self.workspace.document().pages(), 8);
                 self.capture(ctx, "final", details);
             }
-            21 => self.send_to(DETAILS, Modifiers::NONE, Key::Escape),
-            22 => {
+            24 => self.send_to(DETAILS, Modifiers::NONE, Key::Escape),
+            25 => {
                 ensure!(
                     !input.viewports.contains_key(&details),
                     "The report stayed open"
