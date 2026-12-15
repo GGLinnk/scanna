@@ -63,15 +63,11 @@ impl Browser {
             }
             ui.ctx().accesskit_node_builder(location.id, |node| {
                 node.set_label("Folder path");
-                if let Some(error) = self.folder_state.issue() {
-                    node.set_invalid(egui::accesskit::Invalid::True);
-                    node.set_description(error);
-                }
             });
             if focus_address {
                 layout::focus_text(ui, location.id, 0..self.address.chars().count());
             }
-            theme::info(ui, self.folder_state.issue());
+            theme::field_issue(ui, &location, self.folder_state.issue());
             let typed = (location.has_focus() || location.lost_focus()) && *enter;
             open |= ui.add(theme::quiet("Go")).clicked() || typed;
             open |= ui.add(theme::quiet("Refresh")).clicked();

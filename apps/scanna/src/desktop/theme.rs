@@ -3,7 +3,7 @@ mod defaults;
 mod feedback;
 pub(super) use access::{caption, cue, heading, mnemonic};
 mod primary;
-pub(super) use feedback::{dismiss_info, feedback, info};
+pub(super) use feedback::{dismiss_info, feedback, field_issue, info};
 pub(super) use primary::{primary, primary_cue};
 mod icon;
 mod spacing;

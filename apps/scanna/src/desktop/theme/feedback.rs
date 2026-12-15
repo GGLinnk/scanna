@@ -121,6 +121,12 @@ pub(in crate::desktop) fn info(ui: &mut Ui, message: Option<&str>) -> egui::Resp
                 });
             })
     {
+        // The target already announces the correction. Its visual tooltip and text
+        // must not inherit that live region and repeat it when focus arrives.
+        ui.ctx()
+            .accesskit_node_builder(shown.response.layer_id.id, |node| {
+                node.set_live(egui::accesskit::Live::Off);
+            });
         let explanation = Explanation {
             target: response.id,
             content,
@@ -132,6 +138,23 @@ pub(in crate::desktop) fn info(ui: &mut Ui, message: Option<&str>) -> egui::Resp
         });
     }
     response
+}
+
+/// Attach the correction to the field and reserve a separate focusable information target.
+pub(in crate::desktop) fn field_issue(ui: &mut Ui, field: &egui::Response, message: Option<&str>) {
+    let target = info(ui, message);
+    if let Some(message) = message {
+        ui.ctx().accesskit_node_builder(field.id, |node| {
+            node.set_invalid(egui::accesskit::Invalid::True);
+            node.set_description(message);
+        });
+        // Focused fields announce description changes and focused targets announce their label.
+        if field.has_focus() || target.has_focus() {
+            ui.ctx().accesskit_node_builder(target.id, |node| {
+                node.set_live(egui::accesskit::Live::Off);
+            });
+        }
+    }
 }
 
 /// Give explanatory text one line. Keep the full diagnostic available by pointer and keyboard.
