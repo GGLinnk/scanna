@@ -2,6 +2,45 @@ use super::*;
 use crate::desktop::theme;
 use egui_kittest::{Harness, kittest::Queryable};
 
+#[test]
+fn a_focused_field_and_its_tooltip_do_not_repeat_the_same_live_message() {
+    use egui::accesskit::{Invalid, Live, Role};
+    use egui_kittest::kittest::NodeT;
+
+    const ISSUE: &str = "Use 1 to 12 digits for the counter.";
+    let mut view = Harness::builder()
+        .with_size([420., 220.])
+        .with_context_setup(theme::configure)
+        .build_ui_state(
+            |ui, value: &mut String| {
+                let label = ui.label("Filename template");
+                let field = ui.text_edit_singleline(value).labelled_by(label.id);
+                field_issue(ui, &field, Some(ISSUE));
+            },
+            String::from("{counter:13}"),
+        );
+    view.run();
+    let field = view.get_by_role_and_label(Role::TextInput, "Filename template");
+    assert_eq!(field.accesskit_node().data().invalid(), Some(Invalid::True));
+    assert_eq!(field.accesskit_node().data().description(), Some(ISSUE));
+    assert_eq!(
+        view.get_by_role_and_label(Role::Button, ISSUE)
+            .accesskit_node()
+            .data()
+            .live(),
+        Some(Live::Polite)
+    );
+    field.focus();
+    view.run();
+    let target = view.get_by_role_and_label(Role::Button, ISSUE);
+    assert_eq!(target.accesskit_node().data().live(), Some(Live::Off));
+    target.focus();
+    view.run_steps(4);
+    assert!(view.get_by_role_and_label(Role::Button, ISSUE).is_focused());
+    let bubble = view.get_by_role_and_label(Role::Tooltip, ISSUE);
+    assert_eq!(bubble.accesskit_node().data().live(), Some(Live::Off));
+}
+
 fn painted(frame: &egui::FullOutput, text: &str) -> Option<egui::Rect> {
     frame
         .shapes
