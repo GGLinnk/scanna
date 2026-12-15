@@ -7,7 +7,7 @@ use eframe::egui::{self, Key, Modifiers, ViewportId};
 const COPIES: &str = "Scan with page copies";
 const DETAILS: &str = "Operation details";
 const SIDES: usize = 4;
-const REVIEW: std::ops::RangeInclusive<usize> = 6..=11;
+const REVIEW: std::ops::RangeInclusive<usize> = 6..=19;
 
 impl Scenario {
     pub(super) fn inspecting_copies(&self) -> bool {
@@ -63,15 +63,56 @@ impl Scenario {
                 }
                 self.capture(ctx, "receiving", ViewportId::ROOT);
             }
-            7 => self.send_main(input, command | Modifiers::SHIFT, Key::D),
+            7 => self.send_main(input, command, Key::Home),
             8 => {
+                ensure!(
+                    self.workspace.reviewed_side() == scanna::PageNumber::new(1),
+                    "First side missing"
+                );
+                self.capture(ctx, "first", ViewportId::ROOT);
+            }
+            9 => self.send_main(input, Modifiers::NONE, Key::PageDown),
+            10 => {
+                ensure!(
+                    self.workspace.reviewed_side() == scanna::PageNumber::new(2),
+                    "Back missing"
+                );
+                self.capture(ctx, "back", ViewportId::ROOT);
+            }
+            11 => self.send_main(input, command, Key::End),
+            12 => {
+                ensure!(
+                    self.workspace.reviewed_side() == scanna::PageNumber::new(SIDES),
+                    "Last side missing"
+                );
+                self.send_main(input, command, Key::B);
+            }
+            13 => {
+                ensure!(
+                    self.workspace.reviewed_side().is_none(),
+                    "Expected live return"
+                );
+                ensure!(
+                    self.workspace.document().pages().is_empty(),
+                    "Review inserted pending pages"
+                );
+                self.capture(ctx, "live-return", ViewportId::ROOT);
+            }
+            14 => ensure!(
+                self.workspace
+                    .active_scan()
+                    .is_some_and(|handle| !handle.is_done()),
+                "Review ended the transfer"
+            ),
+            15 => self.send_main(input, command | Modifiers::SHIFT, Key::D),
+            16 => {
                 check_center(input, DETAILS)?;
                 self.capture(ctx, "live", details);
             }
-            9 => self.send_to(DETAILS, Modifiers::NONE, Key::End),
-            10 => self.capture(ctx, "selected", details),
-            11 => self.copy_gate.as_ref().unwrap().send(())?,
-            12 => {
+            17 => self.send_to(DETAILS, Modifiers::NONE, Key::End),
+            18 => self.capture(ctx, "selected", details),
+            19 => self.copy_gate.as_ref().unwrap().send(())?,
+            20 => {
                 ensure!(
                     self.workspace.active_page_copies().is_none()
                         && self.workspace.saved_files().iter().cloned().eq(paths())
@@ -84,8 +125,8 @@ impl Scenario {
                 );
                 self.capture(ctx, "final", details);
             }
-            13 => self.send_to(DETAILS, Modifiers::NONE, Key::Escape),
-            14 => {
+            21 => self.send_to(DETAILS, Modifiers::NONE, Key::Escape),
+            22 => {
                 ensure!(
                     !input.viewports.contains_key(&details),
                     "The report stayed open"

@@ -32,6 +32,35 @@ fn page_harness() -> Harness<'static, Workspace> {
 }
 
 #[test]
+fn tab_visits_the_error_before_leaving_the_page_number() {
+    let mut view = page_harness();
+    view.key_press(Key::F6);
+    view.run();
+    view.event(egui::Event::Text("6".into()));
+    view.key_press(Key::Enter);
+    view.run();
+    let issue = "Enter a page number from 1 to 5.";
+    let original = view.get_by_label("2 selected").rect();
+    view.key_press(Key::Tab);
+    view.run_steps(4);
+    assert!(view.query_all_by_label(issue).any(|node| node.is_focused()));
+    assert_eq!(
+        view.get_by_label("Page number").value().as_deref(),
+        Some("6")
+    );
+    assert_eq!(view.get_by_label("2 selected").rect(), original);
+    view.key_press(Key::Tab);
+    view.run_steps(4);
+    assert!(view.get_by_label("2 selected").is_focused());
+    assert_eq!(
+        view.get_by_label("Page number").value().as_deref(),
+        Some("1")
+    );
+    assert!(view.query_by_label(issue).is_none());
+    assert_eq!(view.state().indices(), [0, 2]);
+}
+
+#[test]
 fn the_number_field_commits_only_valid_source_pages() {
     let mut view = page_harness();
     let command = Modifiers::COMMAND | Modifiers::CTRL;
