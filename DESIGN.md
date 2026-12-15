@@ -77,6 +77,19 @@ Use one physical pixel for an inset separator between distinct command groups.
 
 Keep horizontal rules out of reading lines, images and adjacent panes.
 
+## Export quality
+
+Group [compression settings](apps/scanna/src/desktop/layout/tools/profiles/quality.rs) under **Quality** beside **Output**.
+Keep all five tabs on one line at the minimum window width.
+Use the control outline color for each four-point slider track.
+Check [non-text contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) against adjacent surfaces in both themes.
+Keep the [slider and number](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/slider) together.
+Align both formats on the same caption and value columns.
+Give each slider a [visible name](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html) that also identifies it to assistive technology.
+Show whether the current JPEG XL level discards detail and offer a direct return to 100.
+Explain the 8-bit conversion next to the JPEG setting.
+Keep the format shortcuts visible and return focus to the control after a keyboard change.
+
 ## Text recognition
 
 Use one [reader list](apps/scanna/src/desktop/layout/tools/profiles/recognition.rs) for the six mutually exclusive options.

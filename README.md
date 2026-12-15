@@ -792,6 +792,8 @@ A configured external program can still open its own windows.
 | `scanna read book.tiff --select-pages 1,3 --book-spread --page-region 1=0,0,1,1 --rotate 90 --json` | Read the cover and both sides of the third scan after a clockwise quarter turn. |
 | `scanna read label.png --engine block` | Read a label in separated 5 by 7 capitals and digits. |
 | `scanna read scan.png --engine auto --lang fr-FR` | Try a system language before falling back to bundled models. |
+| `scanna convert scan.png --quality 82 -o copy.jxl` | Save a lossy JPEG XL copy. |
+| `scanna convert scan.png --jxl-quality auto -o archive.jxl` | Keep all samples regardless of the saved quality. |
 | `scanna convert scan.png --ocr --ocr-engine auto --ocr-lang fr-FR --quality 90 -o book.pdf` | Recompress a searchable document at the selected JPEG quality. |
 | `scanna convert pages.tiff --profile Book --quality auto -o copy.pdf` | Restore per-page compression without changing the saved profile. |
 | `scanna convert paper.png --tone document --quality auto -o ink.pdf` | Convert the scan to black and white and store one bit per pixel. |
@@ -1260,7 +1262,7 @@ The environment variable is `SCANNA_PRINT_PREVIEW`.
 Scanna refuses an existing path before acquisition and checks again when writing.
 Use `--password-stdin` to protect the PDF.
 The preview contains images only and skips profile automation, companion files and forced JPEG recompression.
-Omit `--print-to`, `--after-save`, `--ocr`, `--ocr-edits` and `--quality`.
+Omit `--print-to`, `--after-save`, `--ocr`, `--ocr-edits`, `--quality` and `--jxl-quality`.
 
 Use the exact queue name from `scanna printers`.
 Use `scanna printers --status` to print the name, status and job count in tab-separated columns.
@@ -1816,9 +1818,39 @@ scanna convert book.tiff --book-spread --rotate 90 --ocr-edits edits.jsonl -o ch
 Set `SCANNA_READ_REVIEW=true` or `SCANNA_OCR_EDITS=edits.jsonl` for the corresponding option.
 Use `read --json` separately to inspect the word coordinates.
 
+### JPEG XL quality
+
+Open **Profiles and devices > Quality** to set compression for each format.
+JPEG XL starts at 100 and keeps every rendered 8-bit or 16-bit sample.
+Choosing a lower level discards grayscale or color detail.
+All levels keep the original bit depth and transparency.
+A lower setting can reduce the file size, depending on the page.
+
+| Shortcut in Profiles and devices | Action |
+| --- | --- |
+| `Alt+Q` | Focus the JPEG XL quality slider. |
+| Left or Right | Change the focused slider by one level. |
+| `Alt+X` | Restore lossless JPEG XL and return to the slider. |
+| `Alt+J` | Toggle JPEG recompression for PDF and JPEG only. |
+
+Save the profile to reuse both settings.
+A profile with only a JPEG setting still produces lossless JPEG XL.
+
+| Option for `scan` or `convert` | Effect on this job |
+| --- | --- |
+| `--quality auto` | Use automatic PDF and JPEG compression and lossless JPEG XL. |
+| `--quality 1` through `--quality 100` | Apply one quality level to PDF, JPEG and JPEG XL, including additional copies. |
+| `--jxl-quality auto` or `--jxl-quality 100` | Keep JPEG XL lossless even when the job forces JPEG compression. |
+| `--jxl-quality 1` through `--jxl-quality 99` | Set only JPEG XL, overriding the shared level. |
+
+The environment variables are `SCANNA_QUALITY` and `SCANNA_JXL_QUALITY`.
+An explicit flag overrides its matching variable.
+The JPEG XL option takes precedence over the shared level.
+In Rust, leave [`ExportSettings::jpeg_xl_quality`](crates/scanna/src/document/export/settings.rs) unset for lossless output.
+
 ### PDF and JPEG quality
 
-Open **Profiles and devices > Recognition** and leave **Recompress every page as lossy JPEG** clear for automatic compression.
+Open **Profiles and devices > Quality** and leave **Recompress every page as lossy JPEG** clear for automatic compression.
 Use `Alt+J` in that panel to toggle recompression.
 Use `--quality auto` with `scan` or `convert` to override a saved quality for one job.
 Library callers can leave [`ExportSettings::jpeg_quality`](crates/scanna/src/document/export/settings.rs) unset.
@@ -1837,12 +1869,12 @@ The same rules apply to searchable and protected PDFs.
 PDF output composites transparency over white.
 The encoder can preserve only the precision left by earlier edits.
 Geometry, color adjustments, scanner corrections and restoration filters retain 16-bit channels from high-depth input.
-PNG, TIFF and automatic PDF export can store these samples.
+PNG, TIFF, lossless JPEG XL and automatic PDF export can store these samples.
 **Paper** deliberately reduces the image to black and white.
 
 Enable recompression or set `--quality` from 1 through 100 to force lossy 8-bit JPEG across every PDF page and JPEG export.
 Even 100 can change the pixels.
-For lossless 8-bit color, use PNG or TIFF.
+For lossless 8-bit color, use PNG, TIFF or JPEG XL at 100.
 
 ### Block labels
 
