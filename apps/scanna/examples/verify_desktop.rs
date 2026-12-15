@@ -9,6 +9,8 @@ mod batch_report;
 mod copy_progress;
 #[path = "verify_desktop/file_groups.rs"]
 mod file_groups;
+#[path = "verify_desktop/filing.rs"]
+mod filing;
 #[path = "verify_desktop/histogram.rs"]
 mod histogram;
 #[cfg(target_os = "linux")]
@@ -188,6 +190,9 @@ struct Arguments {
     /// Read image copies and inspect the live report before the feeder closes.
     #[arg(long, conflicts_with_all = ["tiff_groups", "airscan", "scan_area", "ocr_languages", "batch_report", "save_conflict", "page_copies", "page_orientation", "histogram", "file_groups", "menus"])]
     copy_progress: bool,
+    /// Edit a filename and resolve independent folder and template warnings.
+    #[arg(long, conflicts_with_all = ["tiff_groups", "airscan", "scan_area", "ocr_languages", "batch_report", "save_conflict", "page_copies", "page_orientation", "histogram", "file_groups", "menus", "copy_progress"])]
+    filing: bool,
     /// Use the smallest supported window.
     #[arg(long)]
     compact: bool,
@@ -242,6 +247,7 @@ struct Scenario {
     airscan: bool,
     scan_area: bool,
     ocr_languages: bool,
+    filing: bool,
     child_key: ChildKey,
     idle: usize,
     released: Option<Key>,
@@ -964,6 +970,9 @@ impl Scenario {
         }
         if self.page_copies && self.step >= 3 {
             return self.check_page_copies(ctx, input, command);
+        }
+        if self.filing && self.step >= 3 {
+            return self.check_filing(ctx, input, command);
         }
         if self.ocr_languages && self.step >= 3 {
             return self.check_languages(ctx, input, command);
@@ -2714,6 +2723,7 @@ fn main() -> Result<()> {
                 airscan: args.airscan,
                 scan_area: args.scan_area,
                 ocr_languages: args.ocr_languages,
+                filing: args.filing,
                 idle: 0,
                 released: None,
                 captures: Vec::new(),
