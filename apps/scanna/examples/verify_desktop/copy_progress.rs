@@ -7,7 +7,7 @@ use eframe::egui::{self, Key, Modifiers, ViewportId};
 const COPIES: &str = "Scan with page copies";
 const DETAILS: &str = "Operation details";
 const SIDES: usize = 4;
-const REVIEW: std::ops::RangeInclusive<usize> = 7..=22;
+const REVIEW: std::ops::RangeInclusive<usize> = 7..=30;
 
 impl Scenario {
     pub(super) fn inspecting_copies(&self) -> bool {
@@ -110,8 +110,28 @@ impl Scenario {
                     .is_some_and(|handle| !handle.is_done()),
                 "Review ended the transfer"
             ),
-            16 => self.send_main(input, command, Key::Enter),
-            17 => {
+            16 => self.send_main(input, Modifiers::NONE, Key::F6),
+            17 => input
+                .events
+                .push(egui::Event::Text((SIDES + 1).to_string())),
+            18 => self.send_main(input, Modifiers::NONE, Key::Enter),
+            19 => self.send_main(input, Modifiers::NONE, Key::Tab),
+            20 => self.capture(ctx, "side-explanation", ViewportId::ROOT),
+            21 => self.send_main(input, Modifiers::NONE, Key::Escape),
+            22 => {
+                ensure!(
+                    self.workspace.active_scan().is_some_and(|handle| !handle.cancellation_requested() && !handle.is_done()),
+                    "Dismissing the explanation interrupted the scan"
+                );
+                ensure!(
+                    self.workspace.reviewed_side().is_none(),
+                    "The invalid side changed the live preview"
+                );
+                self.capture(ctx, "side-dismissed", ViewportId::ROOT);
+            }
+            23 => self.send_main(input, Modifiers::NONE, Key::Tab),
+            24 => self.send_main(input, command, Key::Enter),
+            25 => {
                 ensure!(
                     self.workspace.series().is_some_and(|session| {
                         session.finish_requested() && session.batches() == Some(0)
@@ -126,15 +146,15 @@ impl Scenario {
                 );
                 self.capture(ctx, "finishing", ViewportId::ROOT);
             }
-            18 => self.send_main(input, command | Modifiers::SHIFT, Key::D),
-            19 => {
+            26 => self.send_main(input, command | Modifiers::SHIFT, Key::D),
+            27 => {
                 check_center(input, DETAILS)?;
                 self.capture(ctx, "live", details);
             }
-            20 => self.send_to(DETAILS, Modifiers::NONE, Key::End),
-            21 => self.capture(ctx, "selected", details),
-            22 => self.copy_gate.as_ref().unwrap().send(())?,
-            23 => {
+            28 => self.send_to(DETAILS, Modifiers::NONE, Key::End),
+            29 => self.capture(ctx, "selected", details),
+            30 => self.copy_gate.as_ref().unwrap().send(())?,
+            31 => {
                 ensure!(
                     self.workspace.series().is_none()
                         && self.workspace.active_page_copies().is_none()
@@ -149,8 +169,8 @@ impl Scenario {
                 super::service::check(self.workspace.document().pages(), 8);
                 self.capture(ctx, "final", details);
             }
-            24 => self.send_to(DETAILS, Modifiers::NONE, Key::Escape),
-            25 => {
+            32 => self.send_to(DETAILS, Modifiers::NONE, Key::Escape),
+            33 => {
                 ensure!(
                     !input.viewports.contains_key(&details),
                     "The report stayed open"
