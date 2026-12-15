@@ -224,7 +224,7 @@ Use `scanna-cli.exe --headless ocr-languages` from the installed alias to check 
 
 ## First document
 
-1. Choose **Scan > Use sample scanner**.
+1. Choose **Tools > Use sample scanner**.
 2. Select **Flatbed** and start **Scan series**.
 3. Press **Enter** for each additional page.
 4. Choose **Finish series**.
@@ -252,7 +252,7 @@ Use **Areas** to set multiple regions in reading order.
 **Frame book spread** divides the preview into left and right halves.
 Only pixels outside all numbered areas are shaded.
 Click another frame or its number to edit it without changing the order or zoom.
-Choose **Page > Next area** to cycle through the frames with the keyboard.
+Choose **Tools > Next area** to cycle through the frames with the keyboard.
 
 On the scanner bed, set up the areas before starting a series.
 Changing paper size keeps the numbered areas.
@@ -362,7 +362,13 @@ A series uses the delay and limits on the main screen.
 Scanna creates a numbered folder such as `Scan 0001` when the first image is ready.
 Each processed area gets a file such as `Page 0001.png`.
 The numbers continue across feeder batches in the same session.
-Press `Ctrl+Shift+D` to review the saved paths while this is the latest file operation.
+During capture, the status bar counts physical sides and saved images separately.
+For example, one book spread can produce two images.
+Select **View copies** or press `Ctrl+Shift+D` to see each file as it becomes available.
+Use the arrow keys, Home or End to select a file.
+Press `Alt+P` to copy its path or `Alt+C` to copy all listed paths when there are several.
+The window keeps your selection as the series grows.
+After capture, press `Ctrl+Shift+D` to reopen the latest report.
 If a copy fails, the desktop stops automatic advancement and keeps the captured pages open.
 Review those pages before exporting the document.
 
@@ -391,7 +397,7 @@ A square keeps its direction.
 Use a relative turn to rotate a square or correct upside-down text.
 
 On a page with several areas, the active area determines the direction of the whole page.
-Choose **Page > Split into pages** first to set the direction of each area independently.
+Choose **Tools > Split into pages** first to set the direction of each area independently.
 
 ### Rotate individual pages
 
@@ -617,9 +623,9 @@ Use Command in place of Ctrl on macOS.
 Alt or F10 activates the menu bar.
 Use the underlined letters, arrows, Enter and Escape to navigate.
 Press the up arrow on a closed menu to reach its last available command.
-Use **Page** to rotate, split, move or replace a page.
-Use **Tools** for adjustments, curves, the histogram, text recognition and analysis.
-The previous **Page** mnemonics for these tools still work.
+Use **Page** to rotate, move or replace a page.
+Use **Tools** for image adjustments, page areas, analysis and virtual scanners.
+The previous **Page** keys for image tools and **Scan** keys for virtual scanners still work.
 
 | Keys | Action |
 | --- | --- |
@@ -666,9 +672,10 @@ The previous **Page** mnemonics for these tools still work.
 | `Ctrl+2` or `Alt+P`, then `O` | Rotate the marked pages or the current page by 180 degrees. |
 | `Ctrl+U` or `Alt+P`, then `K` | Turn marked backs by 180 degrees. |
 | `Ctrl+Shift+R` | Rotate left. |
-| `Ctrl+Shift+B` or `Alt+P`, then `B` | Frame a book spread on the current page or scanner bed. |
-| `Alt+P`, then `N` | Select the next numbered area. |
-| `Ctrl+Shift+X` or `Alt+P`, then `G` | Split the current document page into the numbered areas. |
+| `Alt+T`, then `I` or `U` | Choose an image as a scanner or use the sample scanner. |
+| `Ctrl+Shift+B` or `Alt+T`, then `B` | Frame a book spread on the current page or scanner bed. |
+| `Alt+T`, then `N` | Select the next numbered area. |
+| `Ctrl+Shift+X` or `Alt+T`, then `G` | Split the current document page into the numbered areas. |
 | `Ctrl+I` or `Alt+P`, then `I` | Insert a scan after the current page. |
 | `Ctrl+Shift+K` or `Alt+P`, then `S` | Rescan the current page using the active area. |
 | `Ctrl+Left`, `Ctrl+Right` | Move each selected run or the current page one position. |
@@ -785,7 +792,7 @@ A configured external program can still open its own windows.
 | `scanna scan --device sample --source duplex --pages 2 -o pair.pdf` | Acquire both sides of one sheet. |
 | `scanna scan --device sample --source duplex --pages 2 --progress --book-spread -o views.pdf` | Report two sides and export four pages. |
 | `scanna scan --device sample --series 2 --book-spread -o book.pdf` | Capture two spreads as four pages. Press Enter for the second spread. |
-| `scanna scan --device sample --series 2 --book-spread --page-folder . --page-format tiff -o book.pdf` | Save two TIFF images per spread in a numbered folder and finish with one four-page PDF. |
+| `scanna scan --device sample --series 2 --book-spread --page-folder . --page-format tiff --progress -o book.pdf` | Report two TIFF files per spread as each one is saved and finish with a four-page PDF. |
 | `scanna scan --device sample --series 0 --page-folder . --page-format tiff --keep-page-groups --group Orders -o desk.tiff` | Save named copies as you scan. Type `q` and press Enter to finish a TIFF without names. |
 | `scanna convert spread.tiff --book-spread --rotate 270 -o halves.tiff` | Turn each half left and keep both pages in reading order. |
 | `scanna scan --device sample --source duplex --batches 2 --folder scans` | Save two four-page sample documents. |
@@ -828,7 +835,7 @@ A configured external program can still open its own windows.
 | `scanna convert page.png --print-to Office` | Submit a job to the named queue. |
 | `scanna scan --profile Book --print-to Office --copies 2 --orientation landscape` | Print two copies of the scan in landscape orientation. |
 
-**Scan > Use image as scanner** sets a repeatable source for preview, scan and series operations.
+**Tools > Use image as scanner** sets a repeatable source for preview, scan and series operations.
 Each acquisition reads the current contents of the selected file.
 A TIFF preview stops after the first page.
 A full scan reads one page at a time in file order.
@@ -1112,7 +1119,9 @@ For example, the first message from the sample scanner reads `Received side 1 (1
 The dimensions include the scanner's physical bounds and precede software cropping.
 The count starts at one and continues across flatbed scans and feeder batches in the same command.
 An empty feeder check adds no side.
-These messages contain no filenames and leave standard output unchanged.
+Side counts omit source filenames and leave standard output unchanged.
+If you also request page copies, the diagnostic stream includes their output paths.
+Keep the log private if the folder names are sensitive.
 Read both streams when redirecting output.
 Closing the diagnostic pipe leaves capture and recovery active.
 Check the exit status and the saved document to confirm the export.
@@ -1128,7 +1137,11 @@ The directory and the numbered session folder must be real directories.
 
 The copies reflect the scan regions, cleanup and `--rotate`.
 Later changes and the final `--groups` list leave these files untouched.
-Each transfer reports its saved paths on standard error before the next manual prompt.
+With `--progress`, each saved copy produces one line beginning with `Page copy saved at` on standard error.
+Scanna prints the actual path, including any number added to avoid an existing file.
+You can open the image as soon as the line appears, even while the feeder is running.
+Without `--progress`, the paths appear at the end of each transfer.
+Both modes report saved paths before the next manual prompt.
 Use `--also` for additional formats of the finished groups.
 Scanna rejects `--page-folder` with `--password-stdin` or `--password-file`.
 Unset all three variables to turn inherited copies off.
@@ -1762,7 +1775,7 @@ The sample scanner simulates both operations without touching a device.
 
 Choose **Tools > Histogram** or press `Ctrl+T` on a document page.
 
-Keep the histogram open while selecting another page or using **Page > Next area**.
+Keep the histogram open while selecting another page or using **Tools > Next area**.
 
 The window measures the current crop at its original depth once you release the crop handles.
 
@@ -2141,10 +2154,18 @@ Use `with_turn` for a manual rotation after cropping.
 Call `PageCopies::with_tiff_groups(true)` to record capture groups in TIFF copies for this session.
 The method rejects other formats when enabled.
 It leaves the document's own disclosure setting unchanged.
+Use `PageCopies::on_saved` before attaching the request to receive each committed path in write order.
+The callback runs on the writer thread.
+Send a copy of the path to your event loop and return promptly.
+In builds that unwind on panic, the task reports `DocumentError::PageCopyObserver` if the callback panics.
+The list of committed paths includes the image that triggered the callback.
 Pass the preview returned by `PageCopies::attach` to each acquisition.
 The writer processes one side at a time and queues at most one more.
 Call [`PageCopyTask::finish`](crates/scanna/src/workflow/copies/task.rs) off the interface thread after each transfer, including cancellation.
 Use the returned paths or `BatchFailure::committed` to identify completed files in that transfer.
+In the [desktop workspace](apps/scanna/src/desktop/workspace/page_copies.rs), `Workspace::active_page_copies` returns the paths collected so far during a transfer with copies.
+An empty slice means that the first image is pending.
+Use `Workspace::saved_files` for the latest completed file report.
 Use `ScanSeries::group` to inspect the group for the next acquisition.
 Pass `GroupName::new("Receipts")` or `None` to `ScanSeries::set_group` between captures.
 Passing `None` clears the group even when the file contains one.
