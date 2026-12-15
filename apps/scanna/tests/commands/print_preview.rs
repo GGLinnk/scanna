@@ -64,6 +64,7 @@ fn preview_refuses_conflicts_and_existing_files_before_scanning() {
         &["--ocr"],
         &["--after-save", "missing"],
         &["--quality", "42"],
+        &["--jxl-quality", "42"],
     ] {
         let args = [
             &[

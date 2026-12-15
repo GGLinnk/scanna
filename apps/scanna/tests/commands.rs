@@ -14,6 +14,8 @@ mod duplex_back;
 mod group_selection;
 #[path = "commands/histogram.rs"]
 mod histogram;
+#[path = "commands/jpeg_xl.rs"]
+mod jpeg_xl;
 #[path = "commands/ocr_languages.rs"]
 mod ocr_languages;
 #[path = "commands/page_copies.rs"]
