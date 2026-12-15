@@ -161,20 +161,7 @@ impl Workspace {
             focus(ctx, pending.mode.title());
             return;
         }
-        let folder = self
-            .last_folder
-            .clone()
-            .or_else(|| {
-                let places = directories::UserDirs::new()?;
-                Some(
-                    places
-                        .document_dir()
-                        .unwrap_or(places.home_dir())
-                        .to_owned(),
-                )
-            })
-            .unwrap_or_else(|| ".".into());
-        let browser = Browser::new(folder, &mode, ctx);
+        let browser = Browser::new(self.last_folder.clone(), &mode, ctx);
         self.files.push(FilePicker {
             mode,
             owner,

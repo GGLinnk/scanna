@@ -5,7 +5,10 @@ use eframe::egui;
 use std::{
     fs, io,
     path::{Component, Path, PathBuf},
-    sync::mpsc::{self, Receiver},
+    sync::{
+        Arc, OnceLock,
+        mpsc::{self, Receiver},
+    },
 };
 
 pub(super) struct Entry {
@@ -66,7 +69,8 @@ impl Entry {
     }
 }
 
-pub(super) type Request = Receiver<io::Result<(PathBuf, Vec<Entry>)>>;
+pub(super) type Request = Receiver<(PathBuf, io::Result<Vec<Entry>>)>;
+pub(super) type Places = Arc<OnceLock<Option<directories::UserDirs>>>;
 
 /// Keep typed file names within the directory displayed to the user.
 pub(super) fn simple_name(name: &str) -> bool {
@@ -78,11 +82,25 @@ pub(super) fn simple_name(name: &str) -> bool {
         && !name.ends_with(['.', ' '])
 }
 
-pub(super) fn read(path: PathBuf, create: bool, ctx: egui::Context) -> io::Result<Request> {
+pub(super) fn read(
+    path: Option<PathBuf>,
+    create: bool,
+    places: &Places,
+    ctx: &egui::Context,
+) -> io::Result<Request> {
     let (sender, receiver) = mpsc::channel();
+    let places = Arc::clone(places);
+    let ctx = ctx.clone();
     std::thread::Builder::new()
         .name("scanna-directory".into())
         .spawn(move || {
+            // Resolving user folders may read the host configuration or contact the file system.
+            let user = places.get_or_init(directories::UserDirs::new);
+            let path = path.unwrap_or_else(|| {
+                user.as_ref()
+                    .map(|dirs| dirs.document_dir().unwrap_or(dirs.home_dir()).to_owned())
+                    .unwrap_or_else(|| ".".into())
+            });
             let result = (|| {
                 if create {
                     fs::create_dir(&path)?;
@@ -94,9 +112,9 @@ pub(super) fn read(path: PathBuf, create: bool, ctx: egui::Context) -> io::Resul
                     }
                 }
                 rows.sort_by_cached_key(|e| (!e.directory, e.name.to_lowercase()));
-                Ok((path, rows))
+                Ok(rows)
             })();
-            if sender.send(result).is_ok() {
+            if sender.send((path, result)).is_ok() {
                 ctx.request_repaint_of(egui::ViewportId::ROOT);
             }
         })?;
@@ -123,11 +141,19 @@ mod tests {
             fs::write(root.path().join(name), []).unwrap();
         }
         fs::create_dir(root.path().join("folder")).unwrap();
-        let (_, rows) = read(root.path().to_owned(), false, egui::Context::default())
-            .unwrap()
-            .recv()
-            .unwrap()
-            .unwrap();
+        let places = Places::default();
+        let (directory, rows) = read(
+            Some(root.path().to_owned()),
+            false,
+            &places,
+            &egui::Context::default(),
+        )
+        .unwrap()
+        .recv()
+        .unwrap();
+        assert_eq!(directory, root.path());
+        assert!(places.get().is_some());
+        let rows = rows.unwrap();
         assert_eq!(rows.len(), 4);
         let count = |mode: FileMode, term, hidden| {
             rows.iter()

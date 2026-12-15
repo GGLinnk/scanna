@@ -15,7 +15,7 @@ fn export() -> (Workspace, FileMode, Browser) {
     workspace.document.append(vec![page.clone()]);
     let mode = FileMode::Export(ExportFormat::Tiff, vec![page], None, Default::default());
     let browser = Browser {
-        ready: true,
+        folder_state: super::FolderState::Ready,
         directory: "folder".into(),
         name: "scan.tiff".into(),
         ..Default::default()

@@ -3,31 +3,34 @@
 mod conflict;
 #[cfg(test)]
 mod copy_tests;
+mod folder;
 #[cfg(test)]
 mod group_tests;
 mod view;
 
 use super::{
     FileMode,
-    listing::{self, Entry, Request},
+    listing::{self, Entry},
 };
 use conflict::Conflict;
 use eframe::egui;
+use folder::FolderState;
 use scanna::{ExportFormat, ExportTarget};
-use std::{collections::BTreeSet, path::PathBuf, sync::mpsc::TryRecvError};
+use std::{collections::BTreeSet, path::PathBuf};
 
 pub(super) type Selection = (Vec<PathBuf>, Option<ExportTarget>);
 
 #[derive(Default)]
 pub(super) struct Browser {
     directory: PathBuf,
+    places: listing::Places,
     address: String,
     entries: Vec<Entry>,
     visible: Vec<usize>,
     selection: BTreeSet<usize>,
     anchor: Option<usize>,
     current: Option<usize>,
-    pending: Option<Request>,
+    folder_state: FolderState,
     search: String,
     hidden: bool,
     keep_groups: bool,
@@ -35,12 +38,11 @@ pub(super) struct Browser {
     creating: Option<String>,
     conflict: Option<Conflict>,
     message: String,
-    ready: bool,
     pub(super) cancelled: bool,
 }
 
 impl Browser {
-    pub(super) fn new(directory: PathBuf, mode: &FileMode, ctx: &egui::Context) -> Self {
+    pub(super) fn new(directory: Option<PathBuf>, mode: &FileMode, ctx: &egui::Context) -> Self {
         let mut browser = Self::default();
         if let FileMode::Export(format, _, password, _) = mode {
             let base = if password.is_some() {
@@ -52,44 +54,12 @@ impl Browser {
             };
             browser.name = format!("{base}.{}", format.extension());
         }
-        browser.load(directory, false, ctx);
+        if let Some(directory) = directory {
+            browser.load(directory, ctx);
+        } else {
+            browser.request_folder(None, ctx);
+        }
         browser
-    }
-
-    fn load(&mut self, directory: PathBuf, create: bool, ctx: &egui::Context) {
-        self.message.clear();
-        self.conflict = None;
-        self.creating = None;
-        self.address = directory.display().to_string();
-        self.pending = match listing::read(directory, create, ctx.clone()) {
-            Ok(request) => Some(request),
-            Err(error) => {
-                self.message = error.to_string();
-                None
-            }
-        };
-    }
-
-    fn poll(&mut self, mode: &FileMode) {
-        let Some(request) = &self.pending else {
-            return;
-        };
-        match request.try_recv() {
-            Ok(Ok((path, rows))) => {
-                self.directory = path;
-                self.entries = rows;
-                self.search.clear();
-                self.filter(mode);
-                self.ready = true;
-            }
-            Err(TryRecvError::Empty) => return,
-            Err(TryRecvError::Disconnected) => self.message = "The folder reader stopped.".into(),
-            Ok(Err(error)) => self.message = error.to_string(),
-        }
-        if self.ready {
-            self.address = self.directory.display().to_string();
-        }
-        self.pending = None;
     }
 
     fn filter(&mut self, mode: &FileMode) {
@@ -101,6 +71,10 @@ impl Browser {
             .filter(|(_, entry)| entry.matches(mode, &search, self.hidden))
             .map(|(index, _)| index)
             .collect();
+        self.clear_selection();
+    }
+
+    fn clear_selection(&mut self) {
         self.selection.clear();
         self.current = None;
         self.anchor = None;
@@ -180,7 +154,7 @@ impl Browser {
     }
 
     fn can_submit(&self, mode: &FileMode) -> bool {
-        if !self.ready || self.pending.is_some() {
+        if !self.folder_state.ready() {
             return false;
         }
         if let Some(name) = &self.creating {
@@ -201,12 +175,12 @@ impl Browser {
     }
 
     fn submit(&mut self, mode: &FileMode, ctx: &egui::Context) -> Option<Selection> {
-        if self.pending.is_some() || !self.ready {
+        if !self.folder_state.ready() {
             return None;
         }
         if let Some(name) = &self.creating {
             if listing::simple_name(name) {
-                self.load(self.directory.join(name), true, ctx);
+                self.create_folder(self.directory.join(name), ctx);
             } else {
                 self.message = "Enter a single folder name.".into();
             }
@@ -225,7 +199,7 @@ impl Browser {
                     | FileMode::Export(..)
             )
         {
-            self.load(folder, false, ctx);
+            self.load(folder, ctx);
             return None;
         }
         match mode {
@@ -265,7 +239,7 @@ mod tests {
     #[test]
     fn opening_requires_a_current_choice_and_filtering_clears_the_action() {
         let mut browser = Browser {
-            ready: true,
+            folder_state: FolderState::Ready,
             ..Default::default()
         };
         browser.entries.push(Entry {

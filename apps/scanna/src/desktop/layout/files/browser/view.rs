@@ -1,22 +1,26 @@
 use super::super::{Workspace, copies, review::Review};
-use super::{Browser, Conflict, FileMode, Selection};
+use super::{Browser, Conflict, FileMode, FolderState, Selection};
 use crate::desktop::{layout, theme};
 use eframe::egui::{self, Key, Modifiers, RichText};
-use std::path::PathBuf;
 
 impl Browser {
     fn navigation(&mut self, ui: &mut egui::Ui, mode: &FileMode, enter: &mut bool) {
-        let shortcut = |mods, key| ui.ctx().input_mut(|i| i.consume_key(mods, key));
-        let focus_address = shortcut(Modifiers::COMMAND, Key::L);
+        let available = ui.is_enabled() && !layout::popup_open(ui.ctx());
+        let shortcut = |mods, key| available && ui.ctx().input_mut(|i| i.consume_key(mods, key));
+        let focus_address =
+            shortcut(Modifiers::COMMAND, Key::L) || shortcut(Modifiers::ALT, Key::D);
         let focus_search = shortcut(Modifiers::COMMAND, Key::F);
         let up = shortcut(Modifiers::ALT, Key::ArrowUp);
-        if shortcut(Modifiers::NONE, Key::F5) && self.ready {
-            self.load(self.directory.clone(), false, ui.ctx());
-        }
+        let mut open = shortcut(Modifiers::NONE, Key::F5);
+        let create = shortcut(Modifiers::COMMAND | Modifiers::SHIFT, Key::N);
         let mut next = None;
         ui.horizontal(|ui| {
-            if let Some(places) = directories::UserDirs::new() {
+            let places = self.places.get().and_then(Option::as_ref);
+            ui.add_enabled_ui(places.is_some(), |ui| {
                 ui.menu_button("Places", |ui| {
+                    let Some(places) = places else {
+                        return;
+                    };
                     theme::menu_list(ui);
                     for (label, path) in [
                         ("Home", Some(places.home_dir())),
@@ -33,41 +37,51 @@ impl Browser {
                         }
                     }
                 });
-            }
+            });
+            let address = self.requested_directory();
+            let parent = address.as_deref().and_then(std::path::Path::parent);
             if (ui
-                .add(theme::quiet("↑"))
+                .add_enabled(parent.is_some(), theme::quiet("↑"))
                 .on_hover_text("Parent folder")
                 .clicked()
                 || up)
-                && let Some(path) = self.directory.parent()
+                && let Some(path) = parent
             {
                 next = Some(path.to_owned());
             }
-            let navigation = theme::button_width(ui, "Go") + theme::button_width(ui, "Refresh");
+            let navigation = theme::button_width(ui, "Go")
+                + theme::button_width(ui, "Refresh")
+                + theme::FIELD_HEIGHT
+                + ui.spacing().item_spacing.x;
             let location = ui.add(
                 theme::field(&mut self.address)
                     .desired_width((ui.available_width() - navigation).max(theme::FIELD_HEIGHT))
                     .hint_text("Folder path"),
             );
+            if location.changed() {
+                self.edit_address();
+            }
+            ui.ctx().accesskit_node_builder(location.id, |node| {
+                node.set_label("Folder path");
+                if let Some(error) = self.folder_state.issue() {
+                    node.set_invalid(egui::accesskit::Invalid::True);
+                    node.set_description(error);
+                }
+            });
             if focus_address {
-                location.request_focus();
+                layout::focus_text(ui, location.id, 0..self.address.chars().count());
             }
+            theme::info(ui, self.folder_state.issue());
             let typed = (location.has_focus() || location.lost_focus()) && *enter;
-            if ui.add(theme::quiet("Go")).clicked() || typed {
-                *enter = false;
-                let path = PathBuf::from(self.address.trim());
-                next = Some(if path.is_absolute() {
-                    path
-                } else {
-                    self.directory.join(path)
-                });
-            }
-            if ui.add(theme::quiet("Refresh")).clicked() {
-                next = Some(self.directory.clone());
-            }
+            open |= ui.add(theme::quiet("Go")).clicked() || typed;
+            open |= ui.add(theme::quiet("Refresh")).clicked();
         });
         if let Some(next) = next {
-            self.load(next, false, ui.ctx());
+            *enter = false;
+            self.load(next, ui.ctx());
+        } else if open {
+            *enter = false;
+            self.open_directory(self.requested_directory(), ui.ctx());
         }
         ui.add_space(theme::ITEM_SPACE);
         ui.horizontal(|ui| {
@@ -76,24 +90,33 @@ impl Browser {
                 + ui.spacing().icon_width
                 + ui.spacing().icon_spacing
                 + ui.spacing().item_spacing.x;
-            let search = ui.add(
+            let search = ui.add_enabled(
+                self.folder_state.ready(),
                 theme::field(&mut self.search)
                     .desired_width((ui.available_width() - filters).max(theme::FIELD_HEIGHT))
                     .hint_text("Filter by name"),
             );
-            if focus_search {
+            if focus_search && self.folder_state.ready() {
                 search.request_focus();
             }
-            let hidden = ui.checkbox(&mut self.hidden, "Show hidden").changed();
+            let hidden = ui
+                .add_enabled(
+                    self.folder_state.ready(),
+                    egui::Checkbox::new(&mut self.hidden, "Show hidden"),
+                )
+                .changed();
             if hidden || search.changed() {
                 self.filter(mode);
             }
+            let can_create = self.folder_state.ready() && self.creating.is_none();
             if ui
-                .add_enabled(self.ready, theme::quiet("New folder"))
+                .add_enabled(can_create, theme::quiet("New folder"))
                 .clicked()
+                || (can_create && create)
             {
                 self.creating = Some(String::new());
-                self.conflict = None;
+                self.clear_selection();
+                *enter = false;
                 self.message.clear();
             }
         });
@@ -103,7 +126,11 @@ impl Browser {
         let mut open = None;
         let mut scroll = false;
         let mods = ui.input(|i| i.modifiers);
-        if !ui.ctx().egui_wants_keyboard_input() && !self.visible.is_empty() {
+        if self.folder_state.ready()
+            && self.creating.is_none()
+            && !ui.ctx().egui_wants_keyboard_input()
+            && !self.visible.is_empty()
+        {
             if matches!(mode, FileMode::Import)
                 && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::A))
             {
@@ -145,18 +172,35 @@ impl Browser {
                 ui.spacing().item_spacing.y,
             ));
         }
-        if self.pending.is_some() || self.visible.is_empty() {
+        if !self.folder_state.ready() || self.visible.is_empty() {
             ui.allocate_ui(egui::vec2(ui.available_width(), height), |ui| {
                 ui.set_min_height(height);
-                if self.pending.is_some() {
-                    ui.spinner();
-                } else {
-                    ui.label(theme::muted("No matching items"));
+                match self.folder_state {
+                    FolderState::Opening(_) | FolderState::Creating(_) => {
+                        ui.spinner();
+                    }
+                    FolderState::Editing => {
+                        ui.label(theme::muted("Press Enter or choose Go to open the folder."));
+                    }
+                    FolderState::Unavailable(_) => {
+                        ui.label(theme::muted("Check the path or choose another folder."));
+                    }
+                    FolderState::Ready => {
+                        let hint = if self.search.trim().is_empty() {
+                            "No visible items in this folder."
+                        } else {
+                            "No matching items."
+                        };
+                        ui.label(theme::muted(hint));
+                    }
                 }
             });
             return;
         }
         area.show_rows(ui, row_height, self.visible.len(), |ui, range| {
+            if self.creating.is_some() {
+                ui.disable();
+            }
             for row in range {
                 let index = self.visible[row];
                 let entry = &self.entries[index];
@@ -190,7 +234,7 @@ impl Browser {
             }
         });
         if let Some(folder) = open {
-            self.load(folder, false, ui.ctx());
+            self.load(folder, ui.ctx());
         }
     }
 
@@ -201,7 +245,9 @@ impl Browser {
         active: bool,
         workspace: &Workspace,
     ) -> Option<Selection> {
+        let was_creating = matches!(self.folder_state, FolderState::Creating(_));
         self.poll(mode);
+        let focus_new_folder = self.creating.is_none() || was_creating;
         let review = mode.review(workspace);
         if review != Review::Current {
             self.keep_groups = false;
@@ -211,8 +257,9 @@ impl Browser {
             self.conflict = None;
             self.message.clear();
         }
-        let mut enter = ui.input(|i| i.key_pressed(Key::Enter));
-        self.navigation(ui, mode, &mut enter);
+        let mut enter = !layout::popup_open(ui.ctx()) && ui.input(|i| i.key_pressed(Key::Enter));
+        let creating = matches!(self.folder_state, FolderState::Creating(_));
+        ui.add_enabled_ui(!creating, |ui| self.navigation(ui, mode, &mut enter));
         theme::separate_sections(ui);
         let groups =
             self.creating.is_none() && review == Review::Current && mode.tiff_pages().is_some();
@@ -233,8 +280,30 @@ impl Browser {
         if let Some(name) = &mut self.creating {
             ui.horizontal(|ui| {
                 let label = ui.label("New folder");
-                ui.add(theme::field(name).desired_width(f32::INFINITY))
+                let editor = ui
+                    .add_enabled(
+                        !creating,
+                        theme::field(name).desired_width(
+                            (ui.available_width()
+                                - theme::FIELD_HEIGHT
+                                - ui.spacing().item_spacing.x)
+                                .max(theme::FIELD_HEIGHT),
+                        ),
+                    )
                     .labelled_by(label.id);
+                if focus_new_folder && !creating {
+                    layout::focus_text(ui, editor.id, 0..name.chars().count());
+                }
+                if editor.changed() {
+                    self.message.clear();
+                }
+                let invalid = !name.is_empty() && !super::listing::simple_name(name);
+                let error = if invalid {
+                    Some("Enter a folder name without a path.")
+                } else {
+                    (!self.message.is_empty()).then_some(self.message.as_str())
+                };
+                theme::info(ui, error);
             });
         } else {
             match mode {
@@ -293,11 +362,18 @@ impl Browser {
                     )));
                 }
                 FileMode::Folder | FileMode::Copies(_) | FileMode::Batch(..) => {
-                    let path = self.folder().unwrap_or_else(|| self.directory.clone());
+                    let folder = if self.folder_state.ready() {
+                        self.folder()
+                            .as_ref()
+                            .unwrap_or(&self.directory)
+                            .display()
+                            .to_string()
+                    } else {
+                        "No folder selected".to_owned()
+                    };
                     if let FileMode::Copies(draft) = mode {
                         ui.horizontal(|ui| {
                             ui.label("Folder");
-                            let folder = path.display().to_string();
                             ui.add(egui::Label::new(theme::muted(&folder)).truncate())
                                 .on_hover_text(folder);
                         });
@@ -309,9 +385,7 @@ impl Browser {
                         let changed = draft.show(ui, review == Review::Current);
                         enter = confirm && !changed && !layout::popup_open(ui.ctx());
                     } else {
-                        ui.add(
-                            egui::Label::new(theme::muted(path.display().to_string())).truncate(),
-                        );
+                        ui.add(egui::Label::new(theme::muted(folder)).truncate());
                     }
                 }
             }
@@ -398,7 +472,7 @@ impl Browser {
                 } else if ui.add_enabled(enabled, theme::primary(ui, label)).clicked() {
                     enter = true;
                 }
-                if ui.add(theme::quiet("Cancel")).clicked() {
+                if ui.add_enabled(!creating, theme::quiet("Cancel")).clicked() {
                     if self.creating.take().is_none() && self.conflict.take().is_none() {
                         self.cancelled = true;
                     }
@@ -415,8 +489,10 @@ impl Browser {
                         Some("Multiple images need a folder. Cancel and reopen Export.")
                     }
                 };
-                let issue = guidance
-                    .or_else(|| (!self.message.is_empty()).then_some(self.message.as_str()));
+                let issue = guidance.or_else(|| {
+                    (self.creating.is_none() && !self.message.is_empty())
+                        .then_some(self.message.as_str())
+                });
                 theme::info(ui, issue);
             },
         );

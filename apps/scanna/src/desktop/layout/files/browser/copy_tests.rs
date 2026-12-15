@@ -3,7 +3,10 @@
 use super::{super::copies::CopyDraft, Browser, FileMode};
 use crate::desktop::{Workspace, layout::tests::tool_labels, theme};
 use eframe::egui::{self, Key, Modifiers};
-use egui_kittest::{Harness, kittest::Queryable};
+use egui_kittest::{
+    Harness,
+    kittest::{NodeT, Queryable},
+};
 use scanna::ExportFormat;
 
 const OPTION: &str = "Include group names";
@@ -26,11 +29,46 @@ fn session(feeder: bool) -> (Workspace, FileMode, Browser) {
     }
     let mode = FileMode::Copies(Box::new(CopyDraft::new(&workspace)));
     let browser = Browser {
-        ready: true,
+        folder_state: super::FolderState::Ready,
         directory: "Receipts".into(),
         ..Default::default()
     };
     (workspace, mode, browser)
+}
+
+#[test]
+fn an_unconfirmed_copy_directory_prevents_a_scan() {
+    let (workspace, mode, browser) = session(false);
+    let mut view = Harness::builder()
+        .with_size([728., 424.])
+        .with_context_setup(theme::configure)
+        .build_ui_state(
+            |ui, (workspace, mode, browser)| {
+                assert!(browser.show(ui, mode, true, workspace).is_none());
+            },
+            (workspace, mode, browser),
+        );
+    view.run();
+    view.key_press_modifiers(Modifiers::COMMAND, Key::L);
+    view.run();
+    view.get_by_label("Folder path").type_text("Missing");
+    view.run();
+    assert!(view.get_by_label("Scan now").accesskit_node().is_disabled());
+    view.state_mut().2.folder_state =
+        super::FolderState::Unavailable("Could not open this folder.".into());
+    // Move out of the path field, where Enter retries navigation.
+    view.get_by_label("Scan series").click();
+    view.run();
+    assert!(
+        view.get_by_label("Start series")
+            .accesskit_node()
+            .is_disabled()
+    );
+    view.key_press_modifiers(Modifiers::COMMAND, Key::Enter);
+    view.run();
+    assert!(view.state().2.folder_state.issue().is_some());
+    assert!(view.state().0.active_scan().is_none());
+    assert_eq!(view.state().2.address, "Missing");
 }
 
 #[test]
