@@ -232,7 +232,7 @@ impl Scenario {
                 );
                 self.capture(ctx, "sane-invalid", ViewportId::from_hash_of(PROFILES));
             }
-            65 | 70 | 74 | 78 | 87 | 90 | 101 | 104 => self.send_to(PROFILES, command, Key::A),
+            65 | 70 | 74 | 78 | 87 | 90 | 106 | 109 => self.send_to(PROFILES, command, Key::A),
             66 => self.enter_text(PROFILES, "768"),
             68 => {
                 check_center(input, PROFILES)?;
@@ -248,7 +248,7 @@ impl Scenario {
                 self.capture(ctx, "sane-applied", ViewportId::from_hash_of(PROFILES));
             }
             71 => self.enter_text(PROFILES, "0"),
-            72 | 76 | 80 | 92 | 106 => self.send_to(PROFILES, Modifiers::ALT, Key::Q),
+            72 | 76 | 80 | 92 | 111 => self.send_to(PROFILES, Modifiers::ALT, Key::Q),
             73 => {
                 ensure!(
                     scanna::SanePageLimit::current().mebibytes.get() == 768,
@@ -313,7 +313,7 @@ impl Scenario {
                     ViewportId::from_hash_of(PROFILES),
                 );
             }
-            95 | 100 => self.send_to(PROFILES, Modifiers::ALT, Key::U),
+            95 | 105 => self.send_to(PROFILES, Modifiers::ALT, Key::U),
             96 => {
                 check_center(input, PROFILES)?;
                 self.capture(ctx, "page-limits", ViewportId::from_hash_of(PROFILES));
@@ -332,10 +332,35 @@ impl Scenario {
                     ViewportId::from_hash_of(PROFILES),
                 );
             }
-            102 => self.enter_text(PROFILES, "64000000"),
-            103 => self.send_to(PROFILES, Modifiers::NONE, Key::Tab),
-            105 => self.enter_text(PROFILES, "12000000"),
-            107 => {
+            100 => {
+                let id = ViewportId::from_hash_of(PROFILES);
+                let height = input
+                    .viewports
+                    .get(&id)
+                    .and_then(|view| view.inner_rect)
+                    .ok_or_else(|| anyhow::anyhow!("Profile window has no bounds"))?
+                    .height();
+                let point = egui::pos2(31., height - 72.);
+                *self.child_key.lock().unwrap() = Some((id, egui::Event::PointerMoved(point)));
+            }
+            101 => self.capture(ctx, "limit-explanation", ViewportId::from_hash_of(PROFILES)),
+            102 => self.send_to(PROFILES, Modifiers::NONE, Key::Escape),
+            103 => {
+                check_center(input, PROFILES)?;
+                ensure!(
+                    scanna::PageLimits::current() == scanna::PageLimits::DEFAULT,
+                    "Dismissal applied an invalid value"
+                );
+                self.capture(ctx, "limit-dismissed", ViewportId::from_hash_of(PROFILES));
+            }
+            104 => {
+                *self.child_key.lock().unwrap() =
+                    Some((ViewportId::from_hash_of(PROFILES), egui::Event::PointerGone));
+            }
+            107 => self.enter_text(PROFILES, "64000000"),
+            108 => self.send_to(PROFILES, Modifiers::NONE, Key::Tab),
+            110 => self.enter_text(PROFILES, "12000000"),
+            112 => {
                 let active = scanna::PageLimits::current();
                 ensure!(
                     (active.bytes.get(), active.pixels.get()) == (64_000_000, 12_000_000),
@@ -348,7 +373,7 @@ impl Scenario {
                 );
                 self.send_to(PROFILES, Modifiers::ALT, Key::U);
             }
-            108 => {
+            113 => {
                 check_center(input, PROFILES)?;
                 self.capture(
                     ctx,
@@ -356,15 +381,15 @@ impl Scenario {
                     ViewportId::from_hash_of(PROFILES),
                 );
             }
-            109 => {
+            114 => {
                 *self.child_key.lock().unwrap() = Some((
                     ViewportId::from_hash_of(PROFILES),
                     egui::Event::ModifiersChanged(Modifiers::ALT),
                 ));
             }
-            110 => self.capture(ctx, "access-letters", ViewportId::from_hash_of(PROFILES)),
-            111 => self.send_to(PROFILES, Modifiers::NONE, Key::Escape),
-            112 => {
+            115 => self.capture(ctx, "access-letters", ViewportId::from_hash_of(PROFILES)),
+            116 => self.send_to(PROFILES, Modifiers::NONE, Key::Escape),
+            117 => {
                 ensure!(
                     !input
                         .viewports
@@ -374,17 +399,17 @@ impl Scenario {
                 service::check(self.workspace.document().pages(), 16);
                 self.send_main(input, Modifiers::NONE, Key::F6);
             }
-            113 => input.events.push(egui::Event::Text("5".into())),
-            114 => self.send_main(input, Modifiers::NONE, Key::Enter),
-            115 => self.send_main(input, Modifiers::NONE, Key::Tab),
-            116 => {
+            118 => input.events.push(egui::Event::Text("5".into())),
+            119 => self.send_main(input, Modifiers::NONE, Key::Enter),
+            120 => self.send_main(input, Modifiers::NONE, Key::Tab),
+            121 => {
                 ensure!(
                     self.workspace.document().selection() == Some(2),
                     "Inspecting the error changed the selected page"
                 );
                 self.capture(ctx, "page-explanation", ViewportId::ROOT);
             }
-            117 => {
+            122 => {
                 return self.finish_captures();
             }
             _ => anyhow::bail!("Unexpected AirScan step"),
