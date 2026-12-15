@@ -15,14 +15,17 @@ use crate::document::{DocumentError, Page};
 pub(super) fn visit<B, E: From<DocumentError>>(
     mut decoder: Decoder<impl Read + Seek>,
     name: &str,
-    check: impl Fn(u64) -> Result<(), E>,
+    check: impl Fn(super::ImageSize) -> Result<(), E>,
     mut visit: impl FnMut(Page) -> ControlFlow<B>,
 ) -> Result<ControlFlow<B>, E> {
     let mut number = 1;
     loop {
         let (width, height) = decoder.dimensions().map_err(DocumentError::from)?;
         let color = decoder.colortype().map_err(DocumentError::from)?;
-        check(decoded_bytes(width, height, color)?)?;
+        check(super::ImageSize::Decoded {
+            dimensions: [width, height],
+            bytes: decoded_bytes(width, height, color)?,
+        })?;
         let orientation = decoder
             .find_tag_unsigned::<u8>(Tag::Orientation)
             .map_err(DocumentError::from)?;
