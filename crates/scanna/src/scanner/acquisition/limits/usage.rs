@@ -1,17 +1,19 @@
-use super::{ScanLimitExceeded, ScanLimits};
+use super::{PageLimits, ScanLimitExceeded, ScanLimits};
 
 #[derive(Clone, Copy)]
 pub(in crate::scanner) struct Usage {
     limits: ScanLimits,
+    pub(in crate::scanner) page: PageLimits,
     sides: u32,
     retained: u64,
     collect: bool,
 }
 
 impl Usage {
-    pub(in crate::scanner) fn new(limits: ScanLimits, collect: bool) -> Self {
+    pub(in crate::scanner) fn new(limits: ScanLimits, page: PageLimits, collect: bool) -> Self {
         Self {
             limits,
+            page,
             sides: 0,
             retained: 0,
             collect,
@@ -19,8 +21,8 @@ impl Usage {
     }
 
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-    pub(in crate::scanner) fn policy(self) -> (ScanLimits, bool) {
-        (self.limits, self.collect)
+    pub(in crate::scanner) fn policy(self) -> (ScanLimits, PageLimits, bool) {
+        (self.limits, self.page, self.collect)
     }
 
     pub(in crate::scanner) fn remaining(self) -> Result<u64, ScanLimitExceeded> {

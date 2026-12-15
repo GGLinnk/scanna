@@ -1,6 +1,6 @@
 //! Share accepted usage with a driver without giving it any consumer callbacks.
 
-use super::{ScanLimitExceeded, ScanLimits, Usage};
+use super::{PageLimits, ScanLimitExceeded, ScanLimits, Usage};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 #[derive(Clone)]
@@ -10,9 +10,9 @@ pub(in crate::scanner) struct Tracking {
 }
 
 impl Tracking {
-    pub(in crate::scanner) fn new(limits: ScanLimits, collect: bool) -> Self {
+    pub(in crate::scanner) fn new(limits: ScanLimits, page: PageLimits, collect: bool) -> Self {
         Self {
-            usage: Arc::new(Mutex::new(Usage::new(limits, collect))),
+            usage: Arc::new(Mutex::new(Usage::new(limits, page, collect))),
             relay: false,
         }
     }

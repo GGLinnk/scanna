@@ -7,7 +7,7 @@ use std::{
 };
 
 use super::{
-    ScanLimits, ScannerError,
+    PageLimits, ScanLimits, ScannerError,
     limits::{Tracking, Usage},
 };
 use crate::{ImportBatch, Page};
@@ -36,6 +36,7 @@ pub struct ScanPreview {
     page: Option<PageCallback>,
     delivery: Option<Arc<Delivery>>,
     limits: Option<ScanLimits>,
+    page_limits: Option<PageLimits>,
     count_streamed: bool,
     pub(in crate::scanner) tracking: Option<Tracking>,
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -54,6 +55,7 @@ impl ScanPreview {
             page: None,
             delivery: None,
             limits: None,
+            page_limits: None,
             count_streamed: false,
             tracking: None,
             #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -71,6 +73,15 @@ impl ScanPreview {
         self
     }
 
+    /// Overrides [PageLimits::current] for each source stream in this request.
+    ///
+    /// The override remains independent of [Self::with_limits] and other acquisitions.
+    #[must_use]
+    pub fn with_page_limits(mut self, limits: PageLimits) -> Self {
+        self.page_limits = Some(limits);
+        self
+    }
+
     /// Counts all streamed pages together when the consumer keeps them for export.
     ///
     /// By default [crate::scanner::acquire_with_pages] releases each page's decoded
@@ -85,11 +96,39 @@ impl ScanPreview {
     pub(in crate::scanner) fn begin_transfer(&mut self) {
         let limits = self.limits.unwrap_or_else(ScanLimits::current);
         let collect = self.delivery.is_none() || self.count_streamed;
-        self.tracking = Some(Tracking::new(limits, collect));
+        let page = self.page_limits.unwrap_or_else(PageLimits::current);
+        self.tracking = Some(Tracking::new(limits, page, collect));
     }
 
     pub(in crate::scanner) fn usage(&self) -> Option<Usage> {
         self.tracking.as_ref().map(Tracking::snapshot)
+    }
+
+    pub(in crate::scanner) fn page_limits(&self) -> PageLimits {
+        self.usage()
+            .map(|usage| usage.page)
+            .or(self.page_limits)
+            .unwrap_or_else(PageLimits::current)
+    }
+
+    pub(in crate::scanner) fn check_size(
+        &self,
+        size: crate::document::decode::ImageSize,
+    ) -> Result<(), ScannerError> {
+        use crate::document::decode::ImageSize;
+        match size {
+            ImageSize::Input(bytes) => self.page_limits().check_input(bytes).map_err(Into::into),
+            ImageSize::Decoded { dimensions, bytes } => self.check_raster(dimensions, bytes),
+        }
+    }
+
+    pub(in crate::scanner) fn check_raster(
+        &self,
+        dimensions: [u32; 2],
+        bytes: u64,
+    ) -> Result<(), ScannerError> {
+        self.page_limits().check_pixels(dimensions)?;
+        self.check_decoded(bytes)
     }
 
     pub(in crate::scanner) fn check_decoded(&self, bytes: u64) -> Result<(), ScannerError> {
@@ -171,6 +210,8 @@ impl ScanPreview {
         face: usize,
         ready: impl FnOnce(&Page),
     ) -> Result<(), ScannerError> {
+        self.page_limits()
+            .check_pixels(page.uncropped_dimensions())?;
         self.record_decoded(page.decoded_bytes())?;
         self.completed(face, &mut page);
         ready(&page);
