@@ -12,6 +12,11 @@ use url::Url;
 pub(super) const PREFIX: &str = "file:";
 
 impl Scanner {
+    /// Returns whether this scanner reads a local image or multipage document.
+    pub fn is_file(&self) -> bool {
+        self.id.starts_with(PREFIX)
+    }
+
     /// Creates a local image source without opening or reading the file.
     ///
     /// The scanner rereads the image for each capture and preserves all pages of a TIFF.
