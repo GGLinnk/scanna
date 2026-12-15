@@ -59,6 +59,44 @@ fn the_explanation_is_reachable_without_moving_or_covering_the_next_field() {
 }
 
 #[test]
+fn menu_access_letters_leave_every_glyph_in_place() {
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            let ctx = egui::Context::default();
+            theme::configure(&ctx);
+            ctx.set_theme(appearance);
+            let mut input = egui::RawInput::default();
+            input
+                .viewports
+                .get_mut(&egui::ViewportId::ROOT)
+                .unwrap()
+                .native_pixels_per_point = Some(scale);
+            let frame = ctx.run_ui(input, |ui| {
+                for (title, key) in [
+                    ("Rotate right", egui::Key::R),
+                    ("Rotate 180°", egui::Key::O),
+                    ("Move earlier", egui::Key::E),
+                    ("Move pages…", egui::Key::P),
+                    ("Rescan page", egui::Key::S),
+                ] {
+                    let positions = |visible| {
+                        let job = theme::mnemonic(ui, title, key, visible);
+                        let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+                        galley.rows[0]
+                            .glyphs
+                            .iter()
+                            .map(|glyph| glyph.pos)
+                            .collect::<Vec<_>>()
+                    };
+                    assert_eq!(positions(false), positions(true), "{title} at {scale}");
+                }
+            });
+            frame.drop_without_applying_deltas();
+        }
+    }
+}
+
+#[test]
 fn alt_changes_only_the_underline_of_the_assigned_letter() {
     for appearance in [egui::Theme::Light, egui::Theme::Dark] {
         let ctx = egui::Context::default();
