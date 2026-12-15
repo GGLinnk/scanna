@@ -719,6 +719,10 @@ impl Options {
             profile.output.template.clone_from(template);
         }
         self.model.configure(&mut profile, self.name.is_some());
+        profile
+            .output
+            .validate_template()
+            .context("Invalid filename template")?;
         if !self.groups.is_empty()
             && self.folder.is_none()
             && !(self.output.is_some() && self.keep_tiff_groups)
