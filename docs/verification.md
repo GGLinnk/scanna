@@ -1598,6 +1598,15 @@ The deferred pair must follow the first pair without a second copy in the result
 The [SANE worker](../crates/scanna/src/scanner/sane/worker/mod.rs) waits for the parent to remove each confirmed packet before requesting another page.
 These checks do not establish physical driver buffering limits.
 
+The [TIFF reader](../crates/scanna/src/document/decode/tiff.rs) delivers a page before decoding the next image.
+The [page snapshot](../crates/scanna/src/document/page.rs) stores the full source in a temporary file and keeps an RGBA preview in memory.
+Views of the same source share its preview.
+At the [960-pixel edge limit](../crates/scanna/src/document/page/defaults.rs), a square preview needs 3,686,400 bytes for its pixels.
+Keeping 100 distinct previews at that size requires about 352 MiB for pixels alone.
+This is a storage calculation, independent of the additional memory a driver or decoder may use.
+A streaming caller can release each page in the callback.
+The [background handle](../crates/scanna/src/scanner/acquisition/handle.rs) retains the completed snapshots for the final report.
+
 | Transfer path | Windows x64 | Ubuntu x64 under WSL | macOS ARM64 |
 | --- | --- | --- | --- |
 | Sample source and TIFF | Local tests | Local tests | Cross-target lint |
