@@ -442,9 +442,28 @@ Reserve the same row before, during and after a validation error.
 Keep the field and the next action in place when the explanation changes.
 Reveal the explanation on [hover or keyboard focus](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html).
 Let the pointer enter the bubble and expose the message to assistive technology without taking focus.
+
+Use [Escape to dismiss an explanation](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/) in the window where it appears.
+
+Keep focus on the original control and preserve the draft.
+
+Let an open menu or list handle Escape before the explanation or window.
+
+Keep the bubble hidden until the user returns to the target, activates it again or the message changes.
+
 Keep longer diagnostic reports selectable in an independent window.
 
 Show progress while a scan or preview is pending.
+
+Keep one 30 point slot at the left of the [status bar](https://learn.microsoft.com/en-us/windows/win32/uxguide/ctrl-status-bars) for the spinner, success mark or information target.
+
+Start the status text at the same position in every state.
+
+Show the result once in the bar and use the bubble for the recovery step.
+
+Anchor **View copies**, **Saved files** and **Details** at the right edge.
+
+Place undo and scanner recovery to their left and keep Tab order consistent with reading order.
 
 Keep stalled scanner requests separate from the current operation in the status bar.
 Use a text count, the error color and a section gap.
