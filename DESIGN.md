@@ -89,6 +89,13 @@ Let the open list handle Escape before the surrounding tool window or a document
 
 ## Scanner controls
 
+Keep resolution and color in the existing [drop-down lists](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/combo-box).
+Show **Gray 16-bit** or **RGB 16-bit** in narrow fields and retain the depth beside **Backs 180°** during capture.
+Reserve at least 115 points for the paired color field without moving the resolution field when the selection changes.
+Distinguish **B&W dither** from **Color dither** even when the device offers both.
+Keep the full color name in the list and on hover.
+When one AirScan source offers many depths at the same resolution, show the mode count in the source field and the exact choices under **Color mode**.
+
 Show **Skip blank backs** opposite **Source** only for a duplex feeder.
 Reserve 24 points for this row below 720 points of window height and 30 otherwise.
 Keep the full outline of every feeder field visible above the fixed capture actions.
