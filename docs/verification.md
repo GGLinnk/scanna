@@ -42,7 +42,7 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --histogram target/histogram` | Check two crops, exact levels, shortcuts and centering on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --page-orientation target/orientation` | Check a mixed series, both target directions, undo and PDF output on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --page-copies target/copies` | Verify saved images at each manual pause on a private display. |
-| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --copy-progress target/live-copies` | Inspect four saved TIFFs while a loopback feeder waits for release. |
+| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --copy-progress target/live-copies` | Inspect front, back and live views alongside four saved TIFFs while a loopback feeder waits for release. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --menus target/menus` | Visit the six menus by keyboard and open Page with the pointer. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --ocr-languages target/recognition` | Check the reader menu, Escape and the language field on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --scan-area target/area` | Check the scan area window, a two-page series and a third scan to the bottom edge on a private display. |
@@ -139,6 +139,113 @@ The script opens the two text export destinations with `Alt+F` followed by `B` o
 It verifies [correction, restoration and undo](#applying-and-restoring-corrections) before the final crop undo.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
+
+## Local verification for 0.2.62
+
+### Inspecting sides during capture
+
+The [library test](../crates/scanna/tests/streaming.rs) kept side one selected during a six-side transfer.
+
+The [desktop test](../apps/scanna/src/desktop/worker/tests.rs) selected a tile, opened an older side by number, zoomed in and checked that a new arrival left the displayed texture intact.
+
+The cache holds at most four tiles.
+
+Every completed side remains available by number until the transfer ends.
+
+The [console test](../apps/scanna/tests/commands/page_copies.rs) received four physical sides and eight crop files before it released a loopback feeder.
+
+The optional `--side-details` output identifies the recorded face and bit depth independently of the copy paths.
+
+The [native scenario](../apps/scanna/examples/verify_desktop/copy_progress.rs) opened the first front, moved to its back, selected the last side and returned to the live scanner.
+
+The document stayed empty during inspection and received all four pages after the transfer.
+
+### Stable feedback and access letters
+
+The [feedback tests](../apps/scanna/src/desktop/theme/feedback/tests.rs) compared the field below an error before, during and after validation.
+
+They moved the pointer from the information target into the message, left the message and opened it again with keyboard focus.
+
+The same target worked in light and dark at 100%, 125%, 150% and 200%.
+
+The [scanner layout test](../apps/scanna/src/desktop/layout/tests.rs) checked eight positions after a discovery failure.
+
+The first compact layout reserved a separate row for the scanner error.
+
+At 580 points high the last settings extended beyond the visible area.
+
+Moving the information target into the scanner heading kept the controls in place.
+
+The [access key check](../apps/scanna/src/desktop/theme/feedback/tests.rs) compared the letter and control bounds before, during and after Alt.
+
+The first 880 by 580 capture exposed a collision between the last two side numbers and **Live preview**.
+
+The [strip](../apps/scanna/src/desktop/layout/pages/incoming.rs) now reserves that action before dividing the remaining space among the four positions.
+
+The first keyboard capture showed that Tab dismissed an invalid page number before it could focus the explanation.
+
+The [regression test](../apps/scanna/src/desktop/layout/menu/interaction.rs) now tabs from the invalid field to the explanation and then to the group control.
+
+The first Tab keeps the invalid draft and the second restores the original page number.
+
+Neither step changes the selection.
+
+The [native device checks](../apps/scanna/examples/verify_desktop/airscan.rs) entered 5 on page 3 of a four-page document.
+
+The information target revealed the valid range while page 3 stayed selected.
+
+The compact capture kept the fourth side clear of **Live preview**.
+
+The 150% capture showed the four available access letters in the visible device settings.
+
+Only four thin underline regions changed in that pair of images.
+
+The checks compared AirScan response time, SANE memory, scan totals, page limits and the page number with and without an error.
+
+The positions of the following controls stayed fixed.
+
+### Local results for side inspection
+
+The native scenarios ran on a private Windows desktop at 1220 by 780 and isolated X displays under Ubuntu at 880 by 580 and 1830 by 1170 pixels.
+
+All 27 center comparisons were within half a pixel of the parent center.
+
+The Windows and Ubuntu checks combined the initial suites with corrected groups and three final interaction checks.
+
+Each result counts once per configuration.
+
+| Host | Workspace | Console only | Driver checks | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Windows x64 | 774 | 155 | 1 | 930 |
+| Ubuntu x64 under WSL | 753 | 154 | 14 | 921 |
+
+The Windows SANE check enumerated twice with an empty backend list.
+
+The Linux checks exercised the SANE test driver and an isolated CUPS queue in both builds.
+
+Formatting, strict Clippy and the public and private documentation passed on both hosts.
+
+Clippy also checked macOS ARM64.
+
+The two packaged applications and their two console companions each completed ten simulated duplex jobs.
+
+Six intentional stops per program recovered the first side without replacing the existing document or recovery file.
+
+Packed, planar color and 16-bit cases used the extended side reports.
+
+Pillow and libtiff checked the order, group, depth and pixels across 112 sides including 56 copies.
+
+All four programs agreed on the 19,230,720 pixels.
+
+The Windows SDK unpacked the unsigned MSIX and the check verified 1,357 SHA-256 blocks across eleven entries.
+
+The test left the package unregistered.
+
+Ubuntu verified the SHA-256 checksums of both ZIP files and the MSIX.
+
+This release still needs native macOS execution, a physical duplex feeder and printer, network device discovery, spoken feedback and Wayland placement checks.
+
+Live LM Studio, an intermittent SANE stall and the earlier graphics failure also remain open.
 
 ## Local verification for 0.2.61
 
@@ -3608,7 +3715,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 
 | Reference | Scanna behavior | Verification or gap |
 | --- | --- | --- |
-| [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) cover order and polling. [File groups](#file-groups-during-a-series) and [group changes](#changing-the-next-group) cover future scans. [Duplex groups](#duplex-groups) verify face order after blank removal. [Back rotation](#turning-duplex-backs) covers separate feeder batches and marked pages. [Blank backs](#skipping-blank-backs) checks filtering and review while preserving fronts. [Recorded sides](#recorded-sheet-sides) covers edited stacks and repeated TIFF filtering. [Interruption checks](#interrupted-scan-feedback) verify the last received regions. |
+| [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) cover order and polling. [Inspection during capture](#inspecting-sides-during-capture) covers physical sides while the transfer is open. [File groups](#file-groups-during-a-series) and [group changes](#changing-the-next-group) cover future scans. [Duplex groups](#duplex-groups) verify face order after blank removal. [Back rotation](#turning-duplex-backs) covers separate feeder batches and marked pages. [Blank backs](#skipping-blank-backs) checks filtering and review while preserving fronts. [Recorded sides](#recorded-sheet-sides) covers edited stacks and repeated TIFF filtering. [Interruption checks](#interrupted-scan-feedback) verify the last received regions. |
 | [ScanPro editing](https://github.com/mica-alex/ScanPro#scanpro) | Insert, rescan, rotate, group, rearrange, remove, undo and redo | [Book spreads](#book-spreads-and-numbered-crops), [scan placement](#scan-insertion-and-replacement) and [selection moves](#moving-pages) exercise edits and retained pages. [Group assignments](#reusing-groups-on-selected-pages) cover reusing a name without retyping it. |
 | [ScanPro orientation](https://github.com/mica-alex/ScanPro#scanpro) | Combine portrait and landscape pages and respect manual corrections during automatic orientation | [Target directions](#choosing-portrait-or-landscape) cover one-click changes and reversible orientation. [Mixed orientation checks](#manual-turns-on-mixed-pages) cover rotation, crop order, accessible captions and independent checks of searchable PDF output. |
 | [ScanPro output](https://github.com/mica-alex/ScanPro#scanpro) | Direct and automatic filing, filename preview, formatted dates, group limits and extra formats | [Workflow tests](../crates/scanna/tests/workflow.rs) check traversal, collisions, grouping, date extraction and preview accuracy. [Command tests](../apps/scanna/tests/commands.rs) verify refusal to overwrite before acquisition. [Grouped export reports](#grouped-export-reports) cover filenames after a collision. |
