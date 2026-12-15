@@ -77,13 +77,8 @@ fn navigation(ui: &mut egui::Ui, reading: &mut Reading) {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if count > 1 {
                 for (step, key, label, hint) in [
-                    (1, Key::ArrowRight, "Next", "Next output page (Alt+Right)"),
-                    (
-                        -1,
-                        Key::ArrowLeft,
-                        "Previous",
-                        "Previous output page (Alt+Left)",
-                    ),
+                    (1, Key::ArrowRight, "Next", "Next output page"),
+                    (-1, Key::ArrowLeft, "Previous", "Previous output page"),
                 ] {
                     if ui
                         .add_enabled(reading.can_step(step), theme::quiet(label))
@@ -117,18 +112,18 @@ fn feedback(reading: &Reading, source: Source) -> &str {
             "Pages or settings changed. Edits are for copying only."
         }
         ReadingState::Ready if source == Source::Changed => {
-            "Pages or settings changed. Press Alt+U to read again."
+            "Pages or settings changed. Update the reading."
         }
         ReadingState::Ready if reading.edited() => reading
             .message()
-            .unwrap_or("Edit spelling or spacing. Apply to exports with Alt+A."),
+            .unwrap_or("Edit spelling or spacing, then apply edits to exports."),
         ReadingState::Ready if reading.applied() => {
             "Edits applied. Export as text or searchable PDF."
         }
         ReadingState::Ready if reading.text[reading.index].trim().is_empty() => {
             "No text detected on this page."
         }
-        ReadingState::Ready => "Select a passage to copy it. Press Alt+E to edit.",
+        ReadingState::Ready => "Select text to copy, or edit it directly.",
     }
 }
 
@@ -180,28 +175,20 @@ fn editor(ui: &mut egui::Ui, reading: &mut Reading, source: Source) {
         .horizontal(|ui| {
             ui.set_height(theme::FIELD_HEIGHT);
             let hint = feedback(reading, source);
-            let issue = source == Source::Current && reading.message().is_some();
-            let label = if issue {
-                egui::RichText::new(hint).color(theme::palette(ui.ctx()).error)
-            } else {
-                theme::muted(hint)
-            };
-            let text = egui::Label::new(label).truncate();
-            if issue && reading.can_reset_line() {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let issue = reading.state == ReadingState::Failed
+                || (source == Source::Current && reading.message().is_some());
+            if issue {
+                theme::info(ui, Some(hint));
+                if reading.can_reset_line() {
                     let link = ui
-                        .link("Reset line")
-                        .on_hover_text("Restore just this line to its last reading (Alt+L)");
-                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        ui.add(text).on_hover_text(hint);
-                    });
-                    link.clicked() || shortcut(ui, Key::L)
-                })
-                .inner
+                        .link(theme::caption(ui, "Reset line", Key::L))
+                        .on_hover_text("Restore just this line to its last reading.");
+                    return link.clicked() || shortcut(ui, Key::L);
+                }
             } else {
-                ui.add(text).on_hover_text(hint);
-                false
+                ui.add(egui::Label::new(theme::muted(hint)).truncate());
             }
+            false
         })
         .inner;
     if reset && let Some(end) = reading.reset_line() {
@@ -221,15 +208,18 @@ fn content(ui: &mut egui::Ui, reading: &mut Reading, source: Source, idle: bool)
         ui.set_height(theme::CONTROL_HEIGHT);
         if reading.state == ReadingState::Confirm {
             if ui
-                .add(theme::primary(ui, "Keep edits"))
-                .on_hover_text("Keep edits (Alt+K)")
+                .add(theme::primary_cue(ui, "Keep edits", Key::K))
+                .on_hover_text("Keep edits")
                 .clicked()
                 || shortcut(ui, Key::K)
             {
                 reading.state = ReadingState::Ready;
             } else if ui
-                .add_enabled(enabled, theme::quiet("Replace edits"))
-                .on_hover_text("Replace edits after a successful read (Alt+R)")
+                .add_enabled(
+                    enabled,
+                    theme::quiet(theme::cue(ui, "Replace edits", Key::R)),
+                )
+                .on_hover_text("Replace edits after a successful read")
                 .clicked()
                 || (enabled && shortcut(ui, Key::R))
             {
@@ -243,8 +233,8 @@ fn content(ui: &mut egui::Ui, reading: &mut Reading, source: Source, idle: bool)
             "Copy all"
         };
         if ui
-            .add(theme::primary(ui, label))
-            .on_hover_text("Copy all pages (Alt+C)")
+            .add(theme::primary_cue(ui, label, Key::C))
+            .on_hover_text("Copy all pages")
             .clicked()
             || shortcut(ui, Key::C)
         {
@@ -252,32 +242,44 @@ fn content(ui: &mut egui::Ui, reading: &mut Reading, source: Source, idle: bool)
         }
         if reading.text.len() > 1
             && (ui
-                .add(theme::quiet("Copy page"))
-                .on_hover_text("Copy this page (Alt+P)")
+                .add(theme::quiet(theme::cue(ui, "Copy page", Key::P)))
+                .on_hover_text("Copy this page")
                 .clicked()
                 || shortcut(ui, Key::P))
         {
             ui.ctx().copy_text(reading.text[reading.index].clone());
         }
-        if source == Source::Current && reading.edited() && (ui
-            .add_enabled(enabled, theme::quiet("Apply edits"))
-            .on_hover_text("Apply all edited pages to text and searchable PDF exports (Alt+A)")
-            .clicked()
-            || (enabled && shortcut(ui, Key::A))) {
+        if source == Source::Current
+            && reading.edited()
+            && (ui
+                .add_enabled(enabled, theme::quiet(theme::cue(ui, "Apply edits", Key::A)))
+                .on_hover_text("Apply all edited pages to text and searchable PDF exports")
+                .clicked()
+                || (enabled && shortcut(ui, Key::A)))
+        {
             action = Action::Apply;
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if source == Source::Current && !reading.edited() && reading.applied() {
-                if ui.add_enabled(enabled, theme::quiet("Restore OCR"))
-                    .on_hover_text("Read the selection without applied corrections (Alt+O). Undo in the main window.")
-                    .clicked() || (enabled && shortcut(ui, Key::O)) {
+                if ui
+                    .add_enabled(enabled, theme::quiet(theme::cue(ui, "Restore OCR", Key::O)))
+                    .on_hover_text(
+                        "Read the selection without applied corrections. Undo in the main window.",
+                    )
+                    .clicked()
+                    || (enabled && shortcut(ui, Key::O))
+                {
                     action = Action::Restore;
                 }
             } else if ui
-                .add_enabled(enabled, theme::quiet("Read again"))
-                .on_hover_text("Read the current pages (Alt+U)")
+                .add_enabled(
+                    enabled,
+                    theme::quiet(theme::cue(ui, "Update reading", Key::U)),
+                )
+                .on_hover_text("Read the current pages")
                 .clicked()
-                || (enabled && shortcut(ui, Key::U)) {
+                || (enabled && shortcut(ui, Key::U))
+            {
                 action = Action::Refresh;
             }
         });

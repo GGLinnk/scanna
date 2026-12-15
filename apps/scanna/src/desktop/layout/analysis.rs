@@ -92,9 +92,13 @@ pub(super) fn draw(w: &mut Workspace, parent: &egui::Ui) {
             ui.horizontal(|ui| {
                 let shortcut = matches!(target, ModelFile::Image);
                 if ui
-                    .add(theme::quiet(title))
+                    .add(if shortcut {
+                        theme::quiet(theme::cue(ui, title, egui::Key::O))
+                    } else {
+                        theme::quiet(title)
+                    })
                     .on_hover_text(if shortcut {
-                        "Open model (Alt+O)"
+                        "Open model"
                     } else {
                         "Choose a model file"
                     })
@@ -199,10 +203,11 @@ pub(super) fn draw(w: &mut Workspace, parent: &egui::Ui) {
                 let enabled =
                     !w.scanner_busy() && w.scanner.series_pages().is_none() && w.worker.is_none();
                 let install = ui
-                    .add_enabled(enabled, theme::quiet("Install and use pair"))
-                    .on_hover_text(
-                        "Verify these models and use them for capture and export (Alt+I)",
+                    .add_enabled(
+                        enabled,
+                        theme::quiet(theme::cue(ui, "Install and use pair", egui::Key::I)),
                     )
+                    .on_hover_text("Verify these models and use them for capture and export")
                     .clicked()
                     || ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::I));
                 if enabled && install {

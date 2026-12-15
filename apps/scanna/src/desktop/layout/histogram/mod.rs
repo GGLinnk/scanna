@@ -97,9 +97,11 @@ impl HistogramWindow {
         match &self.shown {
             Some((_, Ok(image))) => self.controls.draw(ui, image),
             Some((_, Err(message))) => {
-                ui.colored_label(theme::palette(ui.ctx()).error, "Cannot read this crop.");
-                ui.label(message);
-                if ui.add(theme::quiet("Retry")).clicked() || super::alt_shortcut(ui, egui::Key::R)
+                theme::feedback(ui, "", Some(&format!("Cannot read this crop. {message}")));
+                if ui
+                    .add(theme::quiet(theme::cue(ui, "Retry", egui::Key::R)))
+                    .clicked()
+                    || super::alt_shortcut(ui, egui::Key::R)
                 {
                     self.shown = None;
                     ui.ctx().request_repaint();

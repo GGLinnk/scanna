@@ -133,7 +133,7 @@ pub(super) fn draw(
     let selected = *level / (samples.bins().len() / samples.columns().len());
     bars(ui, plot, samples.columns(), selected, logarithmic);
     response.on_hover_cursor(egui::CursorIcon::Crosshair)
-        .on_hover_text("Click or drag to inspect a column. Use Alt+V and the arrow keys to inspect individual levels.");
+        .on_hover_text("Click or drag to inspect a column. Use the Level field or arrow keys to inspect individual levels.");
 }
 
 fn bars(ui: &Ui, plot: Rect, counts: &[usize], selected: usize, logarithmic: bool) {

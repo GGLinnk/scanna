@@ -32,12 +32,11 @@ impl Controls {
                 if shortcut {
                     self.channel = channel;
                 }
-                let response =
-                    ui.radio_value(&mut self.channel, channel, channel.label())
-                        .on_hover_text(ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(
-                            egui::Modifiers::ALT,
-                            key,
-                        )));
+                let response = ui.radio_value(
+                    &mut self.channel,
+                    channel,
+                    theme::cue(ui, channel.label(), key),
+                );
                 if shortcut {
                     response.request_focus();
                 }
@@ -50,8 +49,10 @@ impl Controls {
                 if layout::alt_shortcut(ui, Key::S) {
                     self.logarithmic = !self.logarithmic;
                 }
-                ui.checkbox(&mut self.logarithmic, "Log scale")
-                    .on_hover_text("Show small counts beside large peaks. The pixel counts stay exact. (Alt+S)");
+                ui.checkbox(&mut self.logarithmic, theme::cue(ui, "Log scale", Key::S))
+                    .on_hover_text(
+                        "Show small counts beside large peaks. The pixel counts stay exact.",
+                    );
             });
         });
     }
@@ -112,13 +113,13 @@ fn axis(ui: &mut Ui, samples: &ChannelHistogram, level: usize) {
 
 fn readout(ui: &mut Ui, samples: &ChannelHistogram, level: &mut usize, pixels: usize) {
     theme::action_row(ui, |ui| {
-        let prompt = ui.label(theme::emphasis("Level"));
+        let prompt = ui.label(theme::heading(ui, "Level", Key::V));
         ui.add_sized(
             [LEVEL_WIDTH, theme::FIELD_HEIGHT],
             egui::DragValue::new(level).range(0..=samples.bins().len() - 1),
         )
         .labelled_by(prompt.id)
-        .on_hover_text("Type an exact value or use the arrows on the chart. (Alt+V)");
+        .on_hover_text("Type an exact value or use the arrows on the chart.");
         let count = samples.bins()[*level];
         let percentage = count as f64 * PERCENT / pixels as f64;
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
