@@ -104,6 +104,168 @@ fn recovering_a_duplex_feeder_keeps_the_scanner_controls_in_place() {
 }
 
 #[test]
+fn retrying_a_flatbed_keeps_the_active_crop_and_later_paper_and_group_edits() {
+    let mut workspace = super::flatbed();
+    let regions = scanna::Page::BOOK_SPREAD.to_vec();
+    let sources = workspace.scanner.sources.clone();
+    workspace.set_areas(true, regions.clone(), 1);
+    workspace.scanner.capture_limit = 3;
+    workspace.scanner.options.interval_seconds = 12;
+    let request = workspace.scanner.request(false).unwrap();
+
+    workspace.remember_source();
+    workspace.scanner.unload_sources();
+    workspace.found_sources(Err(ScannerError::SaneQueryTimeout {
+        action: "read the scan sources",
+    }));
+    assert!(workspace.scanner.request(false).is_none());
+    assert!(workspace.scanner.request(true).is_none());
+    assert!(!workspace.scanner.begin_series());
+    workspace.set_paper_format(scanna::PaperFormat::A5);
+    workspace.scanner.options.group = "February".into();
+    workspace.remember_source();
+    workspace.scanner.unload_sources();
+    workspace.found_sources(Ok(Vec::new()));
+    assert!(workspace.scanner.source_pending());
+    workspace.found_sources(Ok(sources));
+
+    assert!(!workspace.scanner.source_pending());
+    assert_eq!(workspace.scanner.request(false), Some(request));
+    assert_eq!(workspace.scanner.region, 1);
+    assert_eq!(workspace.scanner.crop, regions[1]);
+    assert_eq!(workspace.scanner.options.regions, regions);
+    assert_eq!(workspace.paper_format(), scanna::PaperFormat::A5);
+    assert!(workspace.scanner.begin_series());
+    let session = workspace.series().unwrap();
+    assert_eq!(session.profile().group, "February");
+    assert_eq!(session.profile().interval_seconds, 12);
+    assert_eq!(session.profile().paper, scanna::PaperFormat::A5);
+    assert_eq!(session.profile().regions, regions);
+}
+
+#[test]
+fn a_missing_duplex_mode_keeps_the_group_and_actions_fixed_until_an_explicit_choice() {
+    for size in [MIN_WINDOW_SIZE, WINDOW_SIZE] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            let device = Scanner::sample();
+            let sources = scanna::scanner::sources(&device).unwrap();
+            let flatbed = sources
+                .iter()
+                .find(|source| !source.feeder)
+                .unwrap()
+                .clone();
+            let mut workspace = Workspace::empty();
+            workspace.receive_test_scan(&egui::Context::default());
+            workspace.scanner.select_device(device);
+            workspace.found_sources(Ok(sources));
+            assert!(workspace.configure_feeder_series("duplex", 2, None));
+            assert!(workspace.set_skip_blank_backs(true));
+            assert!(workspace.set_duplex_back(scanna::DuplexBack::Rotate180));
+            workspace.scanner.page_limit = 6;
+            let mut view = Harness::builder()
+                .with_size(size)
+                .with_pixels_per_point(scale)
+                .with_context_setup(theme::configure)
+                .build_ui_state(
+                    |ui, workspace| {
+                        layout::handle_menu(workspace, ui.ctx());
+                        layout::draw(workspace, ui);
+                    },
+                    workspace,
+                );
+            view.run();
+            let positions = |view: &Harness<Workspace>| {
+                [
+                    view.get_by_role_and_label(Role::ComboBox, "Scanner").rect(),
+                    view.get_by_role_and_label(Role::ComboBox, "Source").rect(),
+                    view.get_by_label("Group").rect(),
+                    view.get_by_label("Turn backs").rect(),
+                    view.get_by_label("Skip blank backs").rect(),
+                    view.get_by_role_and_label(Role::Button, "Repeat").rect(),
+                ]
+            };
+            let confirmed = positions(&view);
+            view.state_mut().remember_source();
+            view.state_mut().scanner.unload_sources();
+            view.state_mut()
+                .found_sources(Err(ScannerError::SaneQueryTimeout {
+                    action: "read the scan sources",
+                }));
+            view.run();
+            assert_eq!(confirmed, positions(&view));
+            view.state_mut().found_sources(Ok(vec![flatbed]));
+            view.run();
+            assert_eq!(confirmed, positions(&view));
+            for control in ["Repeat", "Turn backs", "Skip blank backs"] {
+                assert!(
+                    view.get_by_label(control).accesskit_node().is_disabled(),
+                    "{control}"
+                );
+            }
+            assert!(view.state().scanner.request(false).is_none());
+            assert!(view.state().scanner.request(true).is_none());
+            assert!(!view.state_mut().scanner.begin_feeder());
+            assert!(!view.state_mut().scanner.begin_series());
+            let message = view.state().scanner.status.text.clone();
+            assert!(message.contains("Saved source unavailable"));
+            view.get_by_role_and_label(Role::Button, &message).focus();
+            view.step();
+            view.key_press(Key::Escape);
+            view.step();
+            assert_eq!(confirmed, positions(&view));
+            assert!(
+                view.get_by_role_and_label(Role::Button, &message)
+                    .is_focused()
+            );
+            view.get_by_label("Group").click();
+            view.run();
+            view.get_by_label("Group").type_text("Archive");
+            view.run();
+            assert_eq!(view.state().scanner.options.group, "Archive");
+            view.get_by_role_and_label(Role::ComboBox, "Source").click();
+            view.run();
+            view.get_by_label("Flatbed").click();
+            view.run();
+            let scanner = &view.state().scanner;
+            assert!(!scanner.source_pending());
+            assert!(scanner.can_start_series());
+            assert_eq!(scanner.page_limit, 0);
+            assert!(!view.state().skips_blank_backs());
+            assert_eq!(view.state().duplex_back(), scanna::DuplexBack::AsScanned);
+            assert_eq!(scanner.options.group, "Archive");
+            assert_eq!(view.state().document().pages().len(), 1);
+            assert!(!view.state().busy());
+        }
+    }
+}
+
+#[test]
+fn deleting_the_active_profile_during_a_retry_does_not_authorize_another_mode() {
+    let mut workspace = super::flatbed();
+    let directory = tempfile::tempdir().unwrap();
+    workspace.preferences.config = Some(directory.path().join("profiles.json"));
+    workspace.preferences.name = "Invoices".into();
+    workspace.save_profile();
+    assert_eq!(
+        workspace.preferences.store.active.as_deref(),
+        Some("Invoices")
+    );
+    let original = workspace.scanner.sources.clone();
+    workspace.remember_source();
+    workspace.scanner.unload_sources();
+    workspace.delete_profile("Invoices");
+    assert!(workspace.preferences.store.profiles.is_empty());
+    let mut replacement = original[0].clone();
+    replacement.id = "different".into();
+    workspace.found_sources(Ok(vec![replacement]));
+    assert!(workspace.scanner.needs_source_choice());
+    assert!(workspace.scanner.request(false).is_none());
+    workspace.found_sources(Ok(original));
+    assert!(workspace.scanner.request(false).is_some());
+    assert!(workspace.preferences.store.profiles.is_empty());
+}
+
+#[test]
 fn discovery_timeouts_point_to_refresh_without_offering_a_source_retry() {
     let mut workspace = Workspace::empty();
     workspace.found_scanners(
