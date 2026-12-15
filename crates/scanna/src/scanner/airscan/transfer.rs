@@ -198,7 +198,10 @@ pub(in crate::scanner) fn acquire(
                     page.set_dpi(Some([dpi as f32; 2]));
                 }
                 preview.update(|| Some((page.preview(), page.dimensions())));
-                preview.accept(&mut result.batch, page);
+                if let Err(error) = preview.accept(&mut result.batch, page) {
+                    result.issue = Some(error);
+                    return ControlFlow::Break(Ok(()));
+                }
                 // Keep the received face even if the scanner silently changed its mode.
                 if precision.is_err()
                     || !input.source.feeder
@@ -219,7 +222,9 @@ pub(in crate::scanner) fn acquire(
         Ok(())
     });
     result.canceled = cancel.load(Ordering::Relaxed);
-    result.issue = transfer.err().map(ScannerError::from);
+    if result.issue.is_none() {
+        result.issue = transfer.err().map(ScannerError::from);
+    }
     if !result.canceled && result.issue.is_none() && preview.received(&result.batch) == 0 {
         result.issue = Some(if input.source.feeder {
             ScannerError::FeederEmpty

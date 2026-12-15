@@ -121,3 +121,27 @@ fn cancellation_takes_effect_inside_a_single_feeder_response() {
     assert_eq!(report.batch.pages.len(), 1);
     assert!(report.canceled && report.issue.is_none());
 }
+
+#[test]
+fn the_scan_limit_applies_within_a_multipage_response_and_releases_the_feeder() {
+    let (mut request, server) = serve_document(packet(4), release);
+    request.page_limit = None;
+    let ceiling = scanna::ScanLimits {
+        sides: 2.try_into().unwrap(),
+        ..Default::default()
+    };
+    let events = ScanPreview::new(|_| {}).with_limits(ceiling);
+    let mut order = Vec::new();
+    let report = scanner::acquire_with_pages(request, Arc::default(), events, |_, page| {
+        order.push(page.sheet_side().unwrap());
+    })
+    .unwrap();
+    server.join().unwrap();
+    assert_eq!(order, [SheetSide::Front, SheetSide::Back]);
+    assert_eq!(report.delivered, 2);
+    assert!(!report.canceled && report.failures.is_empty());
+    assert_eq!(
+        report.issue.unwrap().scan_limit(),
+        Some(scanna::ScanLimitExceeded::Sides(ceiling.sides))
+    );
+}
