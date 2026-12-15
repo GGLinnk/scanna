@@ -308,6 +308,185 @@ fn portable_profiles_explain_fallback_and_keep_manual_tags_until_the_reader_chan
 }
 
 #[test]
+fn filename_fields_replace_the_selection_and_return_to_the_unicode_cursor() {
+    use egui::{Key, Modifiers};
+    use egui_kittest::kittest::{NodeT, Queryable};
+
+    for keyboard in [true, false] {
+        let mut view = reader_profile(scanna::SystemOcr::ManualLanguage);
+        view.state_mut().scanner.options.output.template = "Été/Noël ç!".into();
+        view.run();
+        view.key_press_modifiers(Modifiers::ALT, Key::N);
+        view.run();
+        view.key_press(Key::End);
+        view.run();
+        view.key_press(Key::ArrowLeft);
+        view.run();
+        view.key_press_modifiers(Modifiers::SHIFT, Key::ArrowLeft);
+        view.run();
+        if keyboard {
+            view.key_press_modifiers(Modifiers::ALT, Key::F);
+        } else {
+            view.get_by_label("Insert field").click();
+        }
+        view.run();
+        let trigger = view.get_by_label("Insert field");
+        assert_eq!(
+            trigger.accesskit_node().data().keyboard_shortcut(),
+            Some("Alt+F")
+        );
+        assert_eq!(trigger.accesskit_node().data().is_expanded(), Some(true));
+        let first = view.get_by_label("Group name");
+        assert_eq!(first.accesskit_node().data().description(), Some("{group}"));
+        if keyboard {
+            assert!(first.is_focused());
+            view.key_press(Key::ArrowDown);
+            view.run();
+            assert!(view.get_by_label("File counter").is_focused());
+            view.key_press(Key::Enter);
+        } else {
+            view.get_by_label("File counter").click();
+        }
+        view.run();
+        assert_eq!(
+            view.state().scanner.options.output.template,
+            "Été/Noël {counter}!"
+        );
+        view.event(egui::Event::Text("é".into()));
+        view.run();
+        assert_eq!(
+            view.state().scanner.options.output.template,
+            "Été/Noël {counter}é!"
+        );
+        view.key_press_modifiers(Modifiers::ALT, Key::F);
+        view.run();
+        view.key_press(Key::Escape);
+        view.run();
+        assert!(view.query_by_label("File counter").is_none());
+        view.event(egui::Event::Text("s".into()));
+        view.run();
+        assert_eq!(
+            view.state().scanner.options.output.template,
+            "Été/Noël {counter}és!"
+        );
+    }
+}
+
+#[test]
+fn output_issues_have_independent_targets_and_leave_the_example_in_place() {
+    use egui::accesskit::Role;
+    use egui_kittest::{Harness, kittest::Queryable};
+
+    let folder = "Choose a folder for automatic output.";
+    let counter = "Use 1 to 12 digits for the counter.";
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            for size in [WINDOW_SIZE, [MIN_TOOL_WIDTH, 580.]] {
+                let margin = 2. * f32::from(theme::PADDING);
+                let mut workspace = Workspace::empty();
+                workspace.scanner.options.output.template = "Scan {counter:02}".into();
+                let mut view = Harness::builder()
+                    .with_size([
+                        size[0] - margin,
+                        size[1] - margin - crate::desktop::layout::TITLE_HEIGHT,
+                    ])
+                    .with_pixels_per_point(scale)
+                    .with_context_setup(move |ctx| {
+                        ctx.set_theme(appearance);
+                        theme::configure(ctx);
+                    })
+                    .build_ui_state(|ui, state| content(state, ui), workspace);
+                view.run();
+                let controls = |view: &Harness<Workspace>| {
+                    [
+                        "Choose folder",
+                        "Insert field",
+                        "Filename template",
+                        "Separate document for each group",
+                        "Pages per file",
+                    ]
+                    .map(|label| view.get_by_label(label).rect())
+                };
+                let before = controls(&view);
+                let preview = view.get_by_label("Example   Scan 01.pdf").rect();
+                view.get_by_label("Save after a scan or at the end of a series")
+                    .click();
+                view.run();
+                assert_eq!(controls(&view), before);
+                assert_eq!(view.get_by_label("Example   Scan 01.pdf").rect(), preview);
+                let target = view.get_by_role_and_label(Role::Button, folder).rect();
+                view.state_mut().scanner.options.output.template = "Scan {counter:13}".into();
+                view.run();
+                assert_eq!(controls(&view), before);
+                assert_eq!(
+                    view.get_by_label("Example   Unavailable").rect().min,
+                    preview.min
+                );
+                assert_eq!(
+                    view.get_by_role_and_label(Role::Button, folder).rect(),
+                    target
+                );
+                let issue = view.get_by_role_and_label(Role::Button, counter);
+                assert!((target.center().x - issue.rect().center().x).abs() <= 1.);
+                assert!(target.bottom() < issue.rect().top());
+                issue.focus();
+                view.step();
+                assert!(
+                    view.get_by_role_and_label(Role::Button, counter)
+                        .is_focused()
+                );
+                view.state_mut().scanner.options.output.template = "Scan {counter:02}".into();
+                view.run();
+                assert!(view.query_by_label(counter).is_none());
+                assert_eq!(
+                    view.get_by_role_and_label(Role::Button, folder).rect(),
+                    target
+                );
+                assert_eq!(view.get_by_label("Example   Scan 01.pdf").rect(), preview);
+                view.state_mut().scanner.options.output.automatic = false;
+                view.run();
+                assert!(view.query_by_label(folder).is_none());
+                assert_eq!(controls(&view), before);
+            }
+        }
+    }
+}
+
+#[test]
+fn invalid_output_blocks_profile_changes_and_both_capture_paths() {
+    let mut workspace = Workspace::empty();
+    let ctx = egui::Context::default();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("profiles.json");
+    workspace.preferences.config = Some(path.clone());
+    workspace.preferences.name = "Receipts".into();
+    workspace.scanner.options.output.template = "{bad}".into();
+    workspace.save_profile();
+    assert!(workspace.preferences.message().contains("{bad}"));
+    workspace.start_series(&ctx);
+    assert!(workspace.status.details[0].contains("{bad}"));
+    assert!(workspace.scanner.series_pages().is_none());
+    workspace.run_scan(false, &ctx);
+    assert!(workspace.status.details[0].contains("{bad}"));
+    assert!(workspace.worker.is_none());
+    workspace.scanner.options.output.template = "{group}".into();
+    workspace.scanner.options.output.automatic = true;
+    workspace.save_profile();
+    assert!(workspace.preferences.message().contains("folder"));
+    workspace.run_scan(false, &ctx);
+    assert!(workspace.status.details[0].contains("folder"));
+    assert!(workspace.worker.is_none());
+    assert!(!path.exists());
+    workspace.scanner.options.output.directory = dir.path().to_owned();
+    workspace.save_profile();
+    let stored = scanna::ProfileStore::load(&path).unwrap();
+    assert_eq!(
+        stored.profiles["Receipts"].output,
+        workspace.scanner.options.output
+    );
+}
+
+#[test]
 fn grouping_and_naming_are_available_before_expanding_advanced_output() {
     use egui::{Key, Modifiers};
     use egui_kittest::kittest::Queryable;
