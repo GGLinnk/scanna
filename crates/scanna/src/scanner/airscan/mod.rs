@@ -5,6 +5,8 @@ mod error;
 mod retry;
 mod transfer;
 mod trust;
+#[cfg(windows)]
+mod windows;
 
 use super::{Scanner, ScannerError, Source};
 use defaults::{CONNECT_TIMEOUT, MAX_XML_BYTES, REQUEST_TIMEOUT};
@@ -54,15 +56,19 @@ fn agent(base: &str) -> Result<ureq::Agent, NetworkError> {
     if let Some(authority) = trust::authority(base)? {
         tls = tls.root_certs(ureq::tls::RootCerts::from([authority]));
     }
-    Ok(ureq::Agent::config_builder()
+    let config = ureq::Agent::config_builder()
         .tls_config(tls.build())
         .proxy(None)
         .max_redirects(0)
         .http_status_as_error(false)
         .timeout_connect(Some(CONNECT_TIMEOUT))
         .timeout_global(Some(REQUEST_TIMEOUT))
-        .build()
-        .into())
+        .build();
+    #[cfg(windows)]
+    let client = windows::agent(config);
+    #[cfg(not(windows))]
+    let client = ureq::Agent::new_with_config(config);
+    Ok(client)
 }
 
 fn capabilities(

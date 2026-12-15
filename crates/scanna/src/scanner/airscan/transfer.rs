@@ -47,8 +47,7 @@ fn release(client: &ureq::Agent, job: &str) -> Result<(), NetworkError> {
     }
 }
 
-// One worker owns DELETE. Cancellation can then reach the scanner while a
-// NextDocument request is still blocked waiting for the device to send data.
+// One worker owns DELETE even when NextDocument is blocked.
 fn with_job(
     client: &ureq::Agent,
     job: &str,
@@ -66,7 +65,15 @@ fn with_job(
                         Err(mpsc::RecvTimeoutError::Timeout)
                     )
                 {}
-                release(client, job)
+                if cancel.load(Ordering::Relaxed) {
+                    // A device may accept DELETE but leave NextDocument open.
+                    // Reuse the job's TLS policy in a fresh pool.
+                    let cleanup = ureq::Agent::new_with_config(client.config().clone());
+                    client.clone().shutdown();
+                    release(&cleanup, job)
+                } else {
+                    release(client, job)
+                }
             });
         let Ok(worker) = worker else {
             release(client, job)?;
