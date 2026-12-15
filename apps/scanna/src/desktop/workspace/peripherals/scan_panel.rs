@@ -8,11 +8,12 @@ use crate::{
     scanner::{ScanRequest, Scanner, Source},
 };
 
+use super::GroupDraft;
 use scanna::{ScanProfile, ScanSeries};
 
 pub(in crate::desktop) struct ScanPanel {
     pub(in crate::desktop::workspace) series: Option<ScanSeries>,
-    pub(in crate::desktop) group_draft: Option<String>,
+    pub(in crate::desktop) group_draft: Option<GroupDraft>,
     pub(in crate::desktop) options: ScanProfile,
     pub(in crate::desktop::workspace) copies: Option<super::super::page_copies::CopySession>,
     pub(in crate::desktop) region: usize,
@@ -151,17 +152,22 @@ impl ScanPanel {
         self.series.as_ref().is_some_and(ScanSeries::paused)
     }
 
+    pub(in crate::desktop) fn file_source(&self) -> bool {
+        self.selected_device().is_some_and(Scanner::is_file)
+    }
+
     pub(in crate::desktop) fn begin_group_edit(&mut self) {
+        let file = self.file_source();
         if let Some(session) = &mut self.series {
             session.pause(Instant::now());
             self.group_draft
-                .get_or_insert_with(|| session.profile().group.clone());
+                .get_or_insert_with(|| GroupDraft::new(session.profile(), file));
         }
     }
 
-    pub(in crate::desktop) fn apply_group_edit(&mut self, name: &str) {
+    pub(in crate::desktop) fn apply_group_edit(&mut self, draft: &GroupDraft) {
         if let Some(session) = &mut self.series {
-            session.set_group(scanna::GroupName::new(name));
+            session.set_capture_group(draft.choice());
         }
     }
 

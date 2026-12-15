@@ -56,7 +56,11 @@ pub(super) fn summary(workspace: &Workspace, ui: &mut egui::Ui, session: &ScanSe
             .inner
         })
         .inner;
-    let group = session.group().map_or("Ungrouped", |name| name.as_str());
+    let group = match profile.capture_group() {
+        scanna::CaptureGroup::Named(name) => name.as_str(),
+        scanna::CaptureGroup::FromSource if scanner.file_source() => "From file",
+        _ => "Ungrouped",
+    };
     ui.add(egui::Label::new(group).truncate())
         .on_hover_text(group);
     theme::separate_sections(ui);

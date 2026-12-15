@@ -85,6 +85,11 @@ pub(super) fn control(workspace: &mut Workspace, ui: &mut egui::Ui) {
             format!("{name}…")
         };
         (value, hint)
+    } else if workspace.scanner.file_source() {
+        (
+            "Full page…".to_owned(),
+            "Use the whole page or set the same area for each page in the file.".to_owned(),
+        )
     } else {
         (
             "Full bed…".to_owned(),

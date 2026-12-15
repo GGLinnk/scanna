@@ -116,18 +116,26 @@ fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
         .labelled_by(group.id);
     };
     if scanner.can_start_series() {
+        let file = scanner.file_source();
         let tall = ui.ctx().viewport_rect().height() >= ROOMY_HEIGHT;
-        if tall {
-            group_editor(ui, &mut scanner.options.group);
-            theme::separate_groups(ui);
-            ui.label(theme::emphasis("Series settings").heading());
+        let separate_group = file || tall;
+        if separate_group {
+            if file {
+                next_group::file_group(ui, &mut scanner.options);
+            } else {
+                group_editor(ui, &mut scanner.options.group);
+            }
+            if tall {
+                theme::separate_groups(ui);
+                ui.label(theme::emphasis("Series settings").heading());
+            }
             ui.add_space(theme::SECTION_SPACE);
         }
         let gap = ui.spacing().item_spacing.x;
         let width = (ui.available_width() - 2. * gap - SERIES_TIME_WIDTH - CAPTURE_LIMIT_WIDTH)
             .max(MINIMUM_GROUP_WIDTH);
         ui.horizontal_top(|ui| {
-            if !tall {
+            if !separate_group {
                 ui.vertical(|ui| {
                     ui.set_width(width);
                     group_editor(ui, &mut scanner.options.group);
@@ -135,7 +143,7 @@ fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
             }
             let column_width = (ui.available_width() - gap) / 2.;
             ui.vertical(|ui| {
-                let width = if tall { column_width } else { SERIES_TIME_WIDTH };
+                let width = if separate_group { column_width } else { SERIES_TIME_WIDTH };
                 ui.set_width(width);
                 let label = ui.label(theme::emphasis("Delay"));
                 ui.add_sized(
@@ -156,7 +164,7 @@ fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
                 );
             });
             ui.vertical(|ui| {
-                let width = if tall { column_width } else { CAPTURE_LIMIT_WIDTH };
+                let width = if separate_group { column_width } else { CAPTURE_LIMIT_WIDTH };
                 ui.set_width(width);
                 let label = ui.label(theme::emphasis("Scans"));
                 ui.add_sized(
@@ -339,6 +347,15 @@ fn source_label(workspace: &mut Workspace, ui: &mut egui::Ui) -> egui::Response 
 }
 
 fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
+    let scanner = &workspace.scanner;
+    if scanner.file_source()
+        && let Some(source) = scanner.sources.get(scanner.source)
+    {
+        ui.label(theme::muted(&source.label));
+        theme::separate_sections(ui);
+        area::control(workspace, ui);
+        return;
+    }
     let label = source_label(workspace, ui);
     let mut selected = workspace.scanner.source;
     let source = workspace.scanner.sources.get(selected);

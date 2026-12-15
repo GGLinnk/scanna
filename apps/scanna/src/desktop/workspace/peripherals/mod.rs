@@ -1,3 +1,5 @@
+mod group_draft;
+pub(in crate::desktop) use group_draft::GroupDraft;
 mod print_panel;
 mod print_scope;
 mod print_viewer;

@@ -12,6 +12,7 @@ pub(super) const BUSY_INDICATOR: f32 = 14.;
 pub(super) const EXISTING_GROUP_ROWS: f32 = 3.;
 pub(super) const NEXT_GROUP_WINDOW: &str = "Group for next scans";
 pub(super) const NEXT_GROUP_SIZE: [f32; 2] = [464., 224.];
+pub(super) const FILE_GROUP_SIZE: [f32; 2] = [NEXT_GROUP_SIZE[0], 264.];
 
 pub(super) const AREA_WINDOW: &str = "Scan area";
 pub(super) const AREA_SIZE: [f32; 2] = [500., 430.];

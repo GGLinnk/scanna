@@ -173,7 +173,11 @@ fn an_empty_feeder_and_an_interruption_preserve_the_next_group_and_earlier_pages
     assert!(!w.configure_feeder_series(&id, 1, None));
     w.finished_scan(false, Ok(scan_result(80, 60)), &ctx);
     w.scanner.begin_group_edit();
-    w.scanner.apply_group_edit("Appendix");
+    w.scanner
+        .apply_group_edit(&crate::desktop::workspace::GroupDraft {
+            name: "Appendix".into(),
+            ..Default::default()
+        });
     w.scanner.group_draft = None;
     w.finished_scan(false, Err(ScannerError::FeederEmpty), &ctx);
     assert_eq!(w.scanner.feeder_batches(), Some(1));
@@ -207,7 +211,11 @@ fn a_group_change_files_every_spread_in_its_original_capture_order() {
     w.scanner.options.format = ExportFormat::Tiff;
     assert!(w.scanner.begin_series());
     for (width, group) in [(80, "Book"), (90, "Appendix"), (100, "Book")] {
-        w.scanner.apply_group_edit(group);
+        w.scanner
+            .apply_group_edit(&crate::desktop::workspace::GroupDraft {
+                name: group.into(),
+                ..Default::default()
+            });
         w.finished_scan(false, Ok(scan_result(width, 60)), &ctx);
     }
     w.end_series(&ctx);
