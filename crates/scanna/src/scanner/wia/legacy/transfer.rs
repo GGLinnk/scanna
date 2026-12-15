@@ -76,6 +76,19 @@ fn decode(data: &[u8], index: usize) -> Result<Page, DocumentError> {
     Page::from_image(pixels, name)
 }
 
+pub(super) fn append(
+    bytes: &[u8],
+    dpi: Option<i32>,
+    preview: &ScanPreview,
+    batch: &mut ImportBatch,
+) -> Result<(), DocumentError> {
+    let mut page = decode(bytes, preview.received(batch) + 1)?;
+    page.set_dpi(dpi.map(|value| [value as f32; 2]));
+    preview.finish_page(|| Some((page.preview(), page.dimensions())));
+    preview.accept(batch, page);
+    Ok(())
+}
+
 pub(in crate::scanner::wia) fn acquire(
     request: ScanRequest,
     cancel: Arc<AtomicBool>,
@@ -119,6 +132,8 @@ pub(in crate::scanner::wia) fn acquire(
             bands: bands.clone(),
             cancel: cancel.clone(),
             buffer_size,
+            preview: preview.clone(),
+            dpi: request.resolution,
         }
         .into();
         let mut info = WIA_DATA_TRANSFER_INFO {
@@ -132,27 +147,24 @@ pub(in crate::scanner::wia) fn acquire(
             || result
                 .as_ref()
                 .is_err_and(|e| e.code() == ERROR_CANCELLED.to_hresult());
-        let faces = {
+        let (faces, published) = {
             let mut bands = bands
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some(error) = bands.issue.take() {
+                issue = Some(error.into());
+                break 'sheets;
+            }
             if result.is_ok() && !canceled {
                 bands.complete();
             }
-            std::mem::take(&mut bands.finished)
+            (std::mem::take(&mut bands.finished), bands.published)
         };
-        let received = faces.len();
+        let received = faces.len() + published;
         for bytes in faces {
-            match decode(&bytes, preview.received(&batch) + 1) {
-                Ok(mut page) => {
-                    page.set_dpi(request.resolution.map(|dpi| [dpi as f32; 2]));
-                    preview.finish_page(|| Some((page.preview(), page.dimensions())));
-                    preview.accept(&mut batch, page);
-                }
-                Err(error) => {
-                    issue = Some(error.into());
-                    break 'sheets;
-                }
+            if let Err(error) = append(&bytes, request.resolution, &preview, &mut batch) {
+                issue = Some(error.into());
+                break 'sheets;
             }
         }
         canceled |= cancel.load(Ordering::Relaxed);

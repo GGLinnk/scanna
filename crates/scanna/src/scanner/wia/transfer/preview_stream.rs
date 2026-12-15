@@ -56,7 +56,11 @@ impl ISequentialStream_Impl for PreviewStream_Impl {
         if !written.is_null() {
             unsafe { written.write(accepted) };
         }
-        if positioned && status.is_ok() && accepted > 0 {
+        if status.is_ok() && accepted > 0 {
+            if !positioned {
+                self.preview.note_input();
+                return status;
+            }
             let mut raster = self
                 .raster
                 .lock()

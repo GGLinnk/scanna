@@ -1,4 +1,4 @@
-use super::defaults::MAX_PAGE_BYTES;
+use super::defaults::{MAX_PAGE_BYTES, SIDES_PER_SHEET};
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
@@ -17,6 +17,8 @@ use windows::{
 #[derive(Default)]
 pub(super) struct Bands {
     pub(super) finished: Vec<Vec<u8>>,
+    pub(super) published: usize,
+    pub(super) issue: Option<crate::DocumentError>,
     current: Vec<u8>,
 }
 
@@ -26,7 +28,7 @@ impl Bands {
             .checked_add(data.len())
             .filter(|n| *n <= MAX_PAGE_BYTES)
             .ok_or(E_INVALIDARG)?;
-        if offset > self.current.len() || self.finished.len() >= 2 {
+        if offset > self.current.len() || self.finished.len() + self.published >= SIDES_PER_SHEET {
             return Err(E_INVALIDARG.into());
         }
         if end > self.current.len() {
@@ -51,6 +53,8 @@ pub(super) struct Callback {
     pub(super) bands: Arc<Mutex<Bands>>,
     pub(super) cancel: Arc<AtomicBool>,
     pub(super) buffer_size: u32,
+    pub(super) preview: crate::ScanPreview,
+    pub(super) dpi: Option<i32>,
 }
 
 impl IWiaDataCallback_Impl for Callback_Impl {
@@ -69,7 +73,33 @@ impl IWiaDataCallback_Impl for Callback_Impl {
             .bands
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if message as u32 == IT_MSG_NEW_PAGE {
+        if bands.issue.is_some() {
+            return Err(E_ABORT.into());
+        }
+        if message as u32 == IT_MSG_NEW_PAGE && !bands.current.is_empty() {
+            if self.preview.delivers_pages() {
+                // Count this face against the sheet limit before releasing its bytes.
+                let bytes = std::mem::take(&mut bands.current);
+                bands.published += 1;
+                drop(bands);
+                if let Err(error) = super::transfer::append(
+                    &bytes,
+                    self.dpi,
+                    &self.preview,
+                    &mut crate::ImportBatch::default(),
+                ) {
+                    self.bands
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .issue = Some(error);
+                    return Err(E_ABORT.into());
+                }
+                return if self.cancel.load(Ordering::Acquire) {
+                    Err(E_ABORT.into())
+                } else {
+                    Ok(())
+                };
+            }
             bands.complete();
         }
         if self.cancel.load(Ordering::Relaxed) {
@@ -82,6 +112,7 @@ impl IWiaDataCallback_Impl for Callback_Impl {
             // WIA owns this band until the callback returns. Copy only its advertised bytes.
             let data = unsafe { std::slice::from_raw_parts(buffer, length as usize) };
             bands.write(offset as usize, data)?;
+            self.preview.note_input();
         }
         Ok(())
     }
@@ -91,6 +122,62 @@ impl IWiaDataCallback_Impl for Callback_Impl {
 mod tests {
     use super::*;
     #[test]
+    fn a_completed_front_is_available_before_the_next_legacy_band() {
+        let bands = Arc::new(Mutex::new(Bands::default()));
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(48, 24)
+            .write_to(&mut bytes, image::ImageFormat::Bmp)
+            .unwrap();
+        let mut bitmap = bytes.into_inner();
+        let (output, pages) = std::sync::mpsc::channel();
+        let preview = crate::ScanPreview::new(|_| {}).into_pages(Arc::default(), move |page| {
+            output.send(page).unwrap();
+        });
+        let callback: IWiaDataCallback = Callback {
+            bands: bands.clone(),
+            cancel: Arc::default(),
+            buffer_size: bitmap.len() as u32,
+            preview,
+            dpi: Some(300),
+        }
+        .into();
+        // Both callbacks borrow the buffer only for the duration of the call.
+        unsafe {
+            callback
+                .BandedDataCallback(
+                    IT_MSG_DATA as i32,
+                    0,
+                    0,
+                    0,
+                    bitmap.len() as i32,
+                    0,
+                    0,
+                    bitmap.as_mut_ptr(),
+                )
+                .unwrap();
+            assert!(pages.try_recv().is_err());
+            callback
+                .BandedDataCallback(
+                    IT_MSG_NEW_PAGE as i32,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    std::ptr::null_mut(),
+                )
+                .unwrap();
+        }
+        let page = pages.try_recv().unwrap();
+        assert_eq!(page.dimensions(), [48, 24]);
+        assert_eq!(page.dpi(), Some([300., 300.]));
+        let bands = bands.lock().unwrap();
+        assert_eq!(bands.published, 1);
+        assert!(bands.finished.is_empty() && bands.current.is_empty());
+    }
+
+    #[test]
     fn legacy_bands_allow_header_updates_and_keep_only_completed_faces_on_cancel() {
         let bands = Arc::new(Mutex::new(Bands::default()));
         let cancel = Arc::new(AtomicBool::new(false));
@@ -98,6 +185,8 @@ mod tests {
             bands: bands.clone(),
             cancel: cancel.clone(),
             buffer_size: 64,
+            preview: crate::ScanPreview::new(|_| {}),
+            dpi: None,
         }
         .into();
         let send = |kind: u32, offset: i32, data: &mut [u8]| {
