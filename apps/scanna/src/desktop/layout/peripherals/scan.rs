@@ -534,7 +534,8 @@ fn number(
         &Values::Range { min, max, step } => {
             ui.horizontal(|ui| {
                 ui.spacing_mut().slider_width = (ui.available_width() - 70.0).max(64.0);
-                ui.add(
+                theme::slider(
+                    ui,
                     egui::Slider::new(value, min..=max)
                         .step_by(f64::from(step.max(1)))
                         .custom_formatter(|number, _| label(number as i32)),

@@ -45,6 +45,7 @@ pub(in crate::desktop) const CLOSE_INK: Color32 = Color32::WHITE;
 pub(super) const RADIUS: u8 = 6;
 pub(in crate::desktop) const MENU_LIST_WIDTH: f32 = 228.;
 pub(in crate::desktop) const ACTION_PADDING: f32 = 4.0;
+pub(super) const SLIDER_RAIL_HEIGHT: f32 = 4.;
 pub(super) const INDICATOR_WEIGHT: f32 = 2.0;
 pub(super) const CAPTION: f32 = 14.0;
 pub(super) const READING: f32 = 15.0;

@@ -125,6 +125,21 @@ pub(super) fn button_width(ui: &egui::Ui, label: &str) -> f32 {
     label_width(ui, label) + ui.spacing().button_padding.x * 2. + ui.spacing().item_spacing.x
 }
 
+/// Give the rail a control outline color without darkening adjacent fields.
+pub(super) fn slider(ui: &mut egui::Ui, control: egui::Slider<'_>) -> egui::Response {
+    ui.scope(|ui| {
+        let colors = palette(ui.ctx());
+        ui.spacing_mut().slider_rail_height = SLIDER_RAIL_HEIGHT;
+        let widgets = &mut ui.visuals_mut().widgets;
+        widgets.inactive.bg_fill = colors.border;
+        widgets.inactive.fg_stroke = Stroke::new(INDICATOR_WEIGHT, colors.text);
+        widgets.active.bg_fill = colors.panel;
+        widgets.active.fg_stroke = Stroke::new(INDICATOR_WEIGHT, colors.accent);
+        ui.add(control)
+    })
+    .inner
+}
+
 pub(super) fn field(value: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
     egui::TextEdit::singleline(value).align(egui::Align2::LEFT_CENTER)
 }

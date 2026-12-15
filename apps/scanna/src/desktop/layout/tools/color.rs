@@ -11,9 +11,12 @@ pub(super) fn slider(ui: &mut Ui, label: &str, value: &mut i16, bound: i16, suff
         let reserve = NUMBER_WIDTH + ui.spacing().item_spacing.x;
         ui.spacing_mut().slider_width = (ui.available_width() - reserve).max(1.);
         let range = -bound..=bound;
-        ui.add(egui::Slider::new(value, range.clone()).show_value(false))
-            .labelled_by(caption.id)
-            .on_hover_text(format!("{}{} to {bound}{suffix}", -bound, suffix));
+        theme::slider(
+            ui,
+            egui::Slider::new(value, range.clone()).show_value(false),
+        )
+        .labelled_by(caption.id)
+        .on_hover_text(format!("{}{} to {bound}{suffix}", -bound, suffix));
         ui.add_sized(
             [NUMBER_WIDTH, theme::FIELD_HEIGHT],
             DragValue::new(value).range(range).suffix(suffix),
@@ -76,8 +79,7 @@ pub(super) fn controls(ui: &mut Ui, cleanup: &mut Cleanup, focus_curve: &mut boo
         let mut sharpness = cleanup.sharpness.unwrap_or(1);
         let caption = ui.label(theme::muted("Sharpening strength"));
         ui.spacing_mut().slider_width = ui.available_width() - NUMBER_WIDTH;
-        if ui
-            .add(egui::Slider::new(&mut sharpness, 1..=5))
+        if theme::slider(ui, egui::Slider::new(&mut sharpness, 1..=5))
             .labelled_by(caption.id)
             .changed()
         {
