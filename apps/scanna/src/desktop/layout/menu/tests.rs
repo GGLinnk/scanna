@@ -227,6 +227,51 @@ fn keyboard_navigation_skips_unavailable_commands() {
 }
 
 #[test]
+fn export_shortcuts_keep_their_destination_when_the_menu_has_focus() {
+    let folder = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    for modifier in [Modifiers::CTRL, Modifiers::MAC_CMD] {
+        let shortcut = modifier | Modifiers::COMMAND;
+        for key in [Key::F10, Key::F] {
+            let mut workspace = Workspace::empty();
+            workspace.receive_test_scan(&ctx);
+            workspace.last_folder = Some(folder.path().to_owned());
+            workspace.scanner.options.output.directory = folder.path().to_owned();
+            assert!(SaveToProfile.enabled(&workspace));
+            if key == Key::F10 {
+                send(&mut workspace, &ctx, Modifiers::NONE, Some(key));
+                assert!(workspace.menu.active() && !workspace.menu.open);
+            } else {
+                send(&mut workspace, &ctx, Modifiers::ALT, Some(key));
+                assert!(workspace.menu.open);
+            }
+            send(&mut workspace, &ctx, shortcut, Some(Key::S));
+            assert!(!workspace.menu.active());
+            assert!(workspace.worker.is_none());
+            assert_eq!(workspace.files.len(), 1);
+            assert!(folder.path().read_dir().unwrap().next().is_none());
+        }
+    }
+}
+
+#[test]
+fn unavailable_and_unassigned_chords_leave_the_current_menu_intact() {
+    let ctx = egui::Context::default();
+    let mut workspace = Workspace::empty();
+    send(&mut workspace, &ctx, Modifiers::ALT, Some(Key::F));
+    let before = (workspace.menu.focus, workspace.menu.row);
+    let command = Modifiers::COMMAND | Modifiers::CTRL;
+    // R alone opens preferences. Ctrl+R cannot rotate an empty document.
+    for modifiers in [command, command | Modifiers::ALT] {
+        send(&mut workspace, &ctx, modifiers, Some(Key::R));
+        assert!(workspace.menu.open && !workspace.preferences.visible);
+        assert_eq!((workspace.menu.focus, workspace.menu.row), before);
+    }
+    send(&mut workspace, &ctx, Modifiers::NONE, Some(Key::R));
+    assert!(workspace.preferences.visible && !workspace.menu.active());
+}
+
+#[test]
 fn save_to_profile_uses_the_marked_pages_and_never_opens_a_picker() {
     use crate::desktop::worker::Outcome;
     use std::time::{Duration, Instant};
@@ -1012,7 +1057,17 @@ fn check_menu_layout(size: [f32; 2]) {
                         "{name} at {scale}: {label}"
                     );
                     if let Some(keys) = action.shortcut() {
-                        let shortcut = bounds(&ctx.format_shortcut(&keys).replace("Comma", ","));
+                        let hint = ctx.format_shortcut(&keys).replace("Comma", ",");
+                        if !action.enabled(&workspace) {
+                            assert!(
+                                !frame.shapes.iter().any(|item| matches!(
+                                    &item.shape, Shape::Text(text) if text.galley.text() == hint
+                                )),
+                                "{name} at {scale}: unavailable {label} shows {hint}"
+                            );
+                            continue;
+                        }
+                        let shortcut = bounds(&hint);
                         assert!(
                             shortcut.left() - item.right() >= MENU_ACCELERATOR_GAP - 1.,
                             "{name} at {scale}: {label} {item:?} {shortcut:?}"
