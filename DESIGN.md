@@ -96,6 +96,16 @@ Distinguish **B&W dither** from **Color dither** even when the device offers bot
 Keep the full color name in the list and on hover.
 When one AirScan source offers many depths at the same resolution, show the mode count in the source field and the exact choices under **Color mode**.
 
+When the saved mode disappears, keep the [source list](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/combo-box) unselected.
+Show **Choose a source** and leave every available option selectable.
+[Explain how to recover](https://www.w3.org/WAI/WCAG22/Understanding/error-suggestion.html) beside the scanner.
+Include the previous color and resolution when available.
+Use **Waiting for source selection** in the status bar when no document result takes precedence.
+Keep **Refresh** and the filing group available.
+Hide settings that belong to a different source.
+Disable capture, preview and series commands, including their keyboard shortcuts.
+Choosing a source restores its controls without starting a scan.
+
 Show **Skip blank backs** opposite **Source** only for a duplex feeder.
 Reserve 24 points for this row below 720 points of window height and 30 otherwise.
 Keep the full outline of every feeder field visible above the fixed capture actions.
