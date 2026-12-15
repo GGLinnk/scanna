@@ -9,6 +9,8 @@ use super::Workspace;
 
 mod airscan;
 mod areas;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod lookup;
 mod placement;
 mod series;
 
