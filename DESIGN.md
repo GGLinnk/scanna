@@ -343,6 +343,17 @@ Keep font, spacing and hit areas stable when the underline changes.
 
 Keep the same text sections with and without Alt so shaping preserves each letter position.
 Reserve shortcut columns for command menus.
+
+Measure the full column before checking which commands are available.
+
+Show [keyboard accelerators](https://learn.microsoft.com/en-us/windows/apps/develop/input/keyboard-accelerators) beside available commands only.
+
+Keep every label and group heading in place when the set of available commands changes.
+
+Resolve Ctrl, Command and Shift combinations independently of access letters while a menu has focus.
+
+Keep Escape local to the menu.
+
 Expose each letter on the control it operates and omit permanent Alt badges.
 Leave the underlines out when opening a menu with the pointer.
 
