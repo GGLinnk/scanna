@@ -78,8 +78,11 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
             response.on_hover_text(&description);
         }
         Some(Err(error)) => {
-            message(ui, canvas, "Preview unavailable", colors.error);
-            response.on_hover_text(error);
+            let rect =
+                Rect::from_center_size(canvas.center(), egui::Vec2::splat(theme::FIELD_HEIGHT));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                theme::info(ui, Some(&format!("Preview unavailable. {error}")));
+            });
         }
         None => {
             ui.place(
@@ -154,13 +157,13 @@ fn navigation(ui: &mut egui::Ui, position: &mut usize, count: usize) {
             return;
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if arrow(ui, "→", "Next output page  ·  Alt+Right", *position < last) {
+            if arrow(ui, "→", "Next output page", *position < last) {
                 *position += 1;
             }
             let width = theme::label_width(ui, &format!("{count} of {count}"));
             let (number, _) =
                 ui.allocate_exact_size(vec2(width, theme::FIELD_HEIGHT), Sense::hover());
-            if arrow(ui, "←", "Previous output page  ·  Alt+Left", *position > 0) {
+            if arrow(ui, "←", "Previous output page", *position > 0) {
                 *position -= 1;
             }
             ui.place(

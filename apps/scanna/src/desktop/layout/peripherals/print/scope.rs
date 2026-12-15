@@ -30,25 +30,33 @@ pub(super) fn draw(
         if wide {
             ui.add_space(theme::ITEM_SPACE);
         }
-        ui.selectable_value(scope, PrintScope::All, format!("All ({count})"))
-            .on_hover_text("Print all pages  ·  Alt+A");
+        ui.selectable_value(
+            scope,
+            PrintScope::All,
+            theme::cue(ui, &format!("All ({count})"), Key::A),
+        )
+        .on_hover_text("Print all pages");
         ui.add_enabled_ui(marked > 0, |ui| {
             ui.selectable_value(
                 scope,
                 PrintScope::Selection,
-                format!("Selection ({marked})"),
+                theme::cue(ui, &format!("Selection ({marked})"), Key::S),
             )
-            .on_hover_text("Print marked pages  ·  Alt+S");
+            .on_hover_text("Print marked pages");
         })
         .response
         .on_disabled_hover_text("Mark pages in the main window.");
-        ui.selectable_value(scope, PrintScope::Current, "Current page")
-            .on_hover_text("Print the current page  ·  Alt+C");
-        ui.selectable_value(scope, PrintScope::Range, "Range")
-            .on_hover_text("Enter a page list  ·  Alt+R");
+        ui.selectable_value(
+            scope,
+            PrintScope::Current,
+            theme::cue(ui, "Current page", Key::C),
+        )
+        .on_hover_text("Print the current page");
+        ui.selectable_value(scope, PrintScope::Range, theme::cue(ui, "Range", Key::R))
+            .on_hover_text("Enter a page list");
         ui.add_enabled_ui(!groups.is_empty(), |ui| {
-            ui.selectable_value(scope, PrintScope::Group, "Group")
-                .on_hover_text("Choose a group  ·  Alt+G");
+            ui.selectable_value(scope, PrintScope::Group, theme::cue(ui, "Group", Key::G))
+                .on_hover_text("Choose a group");
         })
         .response
         .on_disabled_hover_text("Group pages in the main window first.");
@@ -101,21 +109,24 @@ pub(super) fn draw(
         }
         _ => {}
     }
-    match workspace.printer.scope.review(workspace) {
-        Ok(count) => count,
-        Err(message) => {
-            if workspace.printer.scope == PrintScope::Range
-                && workspace.printer.range.trim().is_empty()
-            {
-                ui.label(theme::muted(
-                    "Separate page numbers and ranges with commas.",
-                ));
-            } else {
-                ui.colored_label(theme::palette(ui.ctx()).error, message);
-            }
-            0
-        }
+    let review = workspace.printer.scope.review(workspace);
+    if matches!(
+        workspace.printer.scope,
+        PrintScope::Range | PrintScope::Group
+    ) {
+        let empty = workspace.printer.scope == PrintScope::Range
+            && workspace.printer.range.trim().is_empty();
+        let hint = if empty {
+            "Separate page numbers and ranges with commas."
+        } else {
+            ""
+        };
+        let message = review.as_ref().err().filter(|_| !empty).map(String::as_str);
+        theme::feedback(ui, hint, message);
+    } else if let Err(message) = &review {
+        theme::feedback(ui, "", Some(message));
     }
+    review.unwrap_or_default()
 }
 
 fn group_field(

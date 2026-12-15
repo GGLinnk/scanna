@@ -15,28 +15,18 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui) {
     }
 }
 
-fn status(workspace: &Workspace, ui: &mut egui::Ui) {
-    if let Some(worker) = &workspace.worker {
-        ui.horizontal(|ui| {
+fn status(workspace: &mut Workspace, ui: &mut egui::Ui) {
+    theme::action_row(ui, |ui| {
+        if let Some(worker) = &workspace.worker {
             ui.spinner();
-            ui.label(worker.label());
-        });
-    } else if !workspace.status.text.is_empty() {
-        ui.label(&workspace.status.text);
-        if !workspace.status.details.is_empty() {
-            egui::CollapsingHeader::new("Details").show(ui, |ui| {
-                egui::ScrollArea::vertical()
-                    .max_height(100.0)
-                    .show(ui, |ui| {
-                        for detail in &workspace.status.details {
-                            ui.add(
-                                egui::Label::new(theme::muted(detail))
-                                    .selectable(true)
-                                    .wrap(),
-                            );
-                        }
-                    });
-            });
+            ui.add(egui::Label::new(worker.label()).truncate());
+        } else if !workspace.status.details.is_empty() {
+            theme::info(ui, Some(&workspace.status.text));
+            if ui.link("Details").clicked() {
+                super::chrome::open_details(workspace, ui.ctx());
+            }
+        } else {
+            ui.add(egui::Label::new(&workspace.status.text).truncate());
         }
-    }
+    });
 }

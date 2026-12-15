@@ -108,8 +108,8 @@ fn content(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         let link = if wide { "Enlarge preview" } else { "Preview" };
         if !expanded
             && ui
-                .link(link)
-                .on_hover_text("Switch between settings and preview  ·  Alt+V")
+                .link(theme::caption(ui, link, egui::Key::V))
+                .on_hover_text("Switch between settings and preview")
                 .clicked()
         {
             workspace.printer.viewer.preview_only = true;
@@ -187,17 +187,23 @@ fn settings(
             Some(jobs) => format!("{condition}  ·  {jobs} jobs"),
         };
         if queue.state.rejects_jobs() {
-            ui.colored_label(theme::palette(ui.ctx()).error, summary);
+            theme::feedback(ui, "", Some(&summary));
         } else if queue.state.delayed() {
-            ui.label(theme::emphasis(summary));
-            ui.label(theme::muted("The job may wait in the queue."));
+            theme::feedback(
+                ui,
+                &format!("{summary}  ·  The job may wait in the queue."),
+                None,
+            );
         } else {
-            ui.label(theme::muted(summary));
+            theme::feedback(ui, &summary, None);
         }
-    } else if workspace.printer.selection.is_some() && !workspace.printer.devices.is_empty() {
-        ui.colored_label(
-            theme::palette(ui.ctx()).error,
-            "The previous printer is unavailable. Choose a printer.",
+    } else {
+        let missing =
+            workspace.printer.selection.is_some() && !workspace.printer.devices.is_empty();
+        theme::feedback(
+            ui,
+            "",
+            missing.then_some("The previous printer is unavailable. Choose a printer."),
         );
     }
     ui.add_space(gap);
