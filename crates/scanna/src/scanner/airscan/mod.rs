@@ -11,7 +11,7 @@ use defaults::{CONNECT_TIMEOUT, MAX_XML_BYTES, REQUEST_TIMEOUT};
 use url::Url;
 
 pub use discovery::discover_airscan;
-pub use error::NetworkError;
+pub use error::{AirScanModeMismatch, NetworkError};
 pub(super) use transfer::acquire;
 
 pub(super) const PREFIX: &str = "escl+";

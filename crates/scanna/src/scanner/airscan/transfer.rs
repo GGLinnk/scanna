@@ -3,7 +3,8 @@ use super::{
     defaults::{CANCEL_POLL, MAX_PAGE_BYTES},
     retry::PageWait,
 };
-use crate::{Acquisition, ImportBatch, ScanPreview, ScanRequest, ScannerError};
+use crate::scanner::{AIRSCAN_GRAY16, AIRSCAN_RGB48, AirScanModeMismatch};
+use crate::{Acquisition, ImportBatch, Page, ScanPreview, ScanRequest, ScannerError};
 use std::ops::ControlFlow;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -83,6 +84,24 @@ fn with_job(
     })
 }
 
+fn check_precision(code: Option<i32>, page: &Page, number: usize) -> Result<(), NetworkError> {
+    let Some(mode @ (AIRSCAN_RGB48 | AIRSCAN_GRAY16)) = code else {
+        return Ok(());
+    };
+    if u32::from(page.bits_per_channel()) == u16::BITS
+        && page.has_color_channels() == (mode == AIRSCAN_RGB48)
+    {
+        return Ok(());
+    }
+    Err(AirScanModeMismatch {
+        page: number,
+        requested_mode: mode,
+        bits_per_channel: page.bits_per_channel(),
+        has_color_channels: page.has_color_channels(),
+    }
+    .into())
+}
+
 pub(in crate::scanner) fn acquire(
     base: &str,
     request: &ScanRequest,
@@ -111,6 +130,7 @@ pub(in crate::scanner) fn acquire(
         .ok_or(ScannerError::SourceMissing)?;
     request.verify_feed(input.source.feeder, input.source.duplex)?;
     let settings = input.settings(request)?;
+    let color = input.color(request);
     if cancel.load(Ordering::Relaxed) {
         result.canceled = true;
         return Ok(result);
@@ -159,22 +179,27 @@ pub(in crate::scanner) fn acquire(
                 .limit(MAX_PAGE_BYTES)
                 .read_to_vec()?;
             let outcome = ImportBatch::visit_encoded(&bytes, "Scan", |mut page| {
-                page.begin_capture(preview.received(&result.batch) + 1);
+                let number = preview.received(&result.batch) + 1;
+                let precision = check_precision(color, &page, number);
+                page.begin_capture(number);
                 if let Some(dpi) = request.resolution {
                     page.set_dpi(Some([dpi as f32; 2]));
                 }
                 preview.update(|| Some((page.preview(), page.dimensions())));
                 preview.accept(&mut result.batch, page);
-                if !input.source.feeder
+                // Keep the received face even if the scanner silently changed its mode.
+                if precision.is_err()
+                    || !input.source.feeder
                     || request.at_limit(preview.received(&result.batch))
                     || cancel.load(Ordering::Relaxed)
                 {
-                    ControlFlow::Break(())
+                    ControlFlow::Break(precision)
                 } else {
                     ControlFlow::Continue(())
                 }
             })?;
-            if outcome.is_break() {
+            if let ControlFlow::Break(precision) = outcome {
+                precision?;
                 break;
             }
             wait = PageWait::new();
@@ -196,6 +221,32 @@ pub(in crate::scanner) fn acquire(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn requested_precision_checks_the_decoded_channels_and_depth() {
+        use image::DynamicImage;
+        let gray = Page::from_image(DynamicImage::new_luma16(2, 1), "Gray".into()).unwrap();
+        let rgb = Page::from_image(DynamicImage::new_rgb16(2, 1), "Color".into()).unwrap();
+        let reduced = Page::from_image(DynamicImage::new_rgb8(2, 1), "Reduced".into()).unwrap();
+        assert!(rgb.has_color_channels());
+        assert!(!gray.has_color_channels());
+        assert!(check_precision(Some(AIRSCAN_RGB48), &rgb, 1).is_ok());
+        assert!(check_precision(Some(AIRSCAN_GRAY16), &gray, 1).is_ok());
+        assert!(check_precision(Some(AIRSCAN_RGB48), &gray, 1).is_err());
+        assert!(check_precision(Some(AIRSCAN_GRAY16), &rgb, 1).is_err());
+        assert!(check_precision(Some(3), &reduced, 1).is_ok());
+        let err = check_precision(Some(AIRSCAN_RGB48), &reduced, 2).unwrap_err();
+        let mismatch = err.mode_mismatch().unwrap();
+        assert_eq!(mismatch.page, 2);
+        assert_eq!(mismatch.requested_mode, AIRSCAN_RGB48);
+        assert_eq!(mismatch.bits_per_channel, 8);
+        assert!(mismatch.has_color_channels);
+        assert!(NetworkError::Job.mode_mismatch().is_none());
+        let NetworkError::Decode(details) = err else {
+            panic!("Expected an image error")
+        };
+        assert!(details.to_string().contains("Page 2 arrived as 8-bit RGB"));
+    }
+
     #[test]
     fn only_a_job_on_the_selected_device_can_be_read_or_deleted() {
         let base = "http://127.0.0.1:8080/eSCL";

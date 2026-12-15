@@ -1,3 +1,6 @@
+use super::AirScanModeMismatch;
+use std::io;
+
 /// Driverless discovery, device protocol and transfer failures.
 #[derive(Debug, thiserror::Error)]
 pub enum NetworkError {
@@ -37,13 +40,34 @@ pub enum NetworkError {
     /// The job location is missing or outside the device origin.
     #[error("The scanner returned a missing or unexpected job address")]
     Job,
-    /// The transferred image could not be decoded.
-    #[error("Could not decode the scanned image")]
+    /// The decoded samples do not meet the negotiated mode or the image is unreadable.
+    #[error("The scanner returned incompatible image data")]
     Decode(#[from] image::ImageError),
     /// The decoded page could not be staged locally.
     #[error("Could not store the scanned page")]
     Page(#[from] crate::DocumentError),
 }
+
+impl NetworkError {
+    /// Returns the affected page and actual samples for a high-depth transfer mismatch.
+    ///
+    /// An unreadable image or an unrelated transfer failure returns `None`.
+    pub fn mode_mismatch(&self) -> Option<&AirScanModeMismatch> {
+        let Self::Decode(image::ImageError::IoError(error)) = self else {
+            return None;
+        };
+        error.get_ref()?.downcast_ref()
+    }
+}
+
+impl From<AirScanModeMismatch> for NetworkError {
+    fn from(mismatch: AirScanModeMismatch) -> Self {
+        // The image decoded correctly. The device sent invalid data for this transfer.
+        let error = io::Error::new(io::ErrorKind::InvalidData, mismatch);
+        Self::Decode(image::ImageError::IoError(error))
+    }
+}
+
 impl From<ureq::Error> for NetworkError {
     fn from(error: ureq::Error) -> Self {
         Self::Request(Box::new(error))

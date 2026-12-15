@@ -280,6 +280,64 @@ mod waiting {
         (request, server)
     }
 
+    #[test]
+    fn a_reduced_back_stops_the_feeder_without_losing_either_face() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let device =
+            Scanner::airscan(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+        let server = std::thread::spawn(move || {
+            let xml = CAPS.replace("RGB24", "RGB48");
+            for _ in 0..2 {
+                send(
+                    accept(&listener, "GET /eSCL/ScannerCapabilities "),
+                    "200 OK",
+                    xml.as_bytes(),
+                );
+            }
+            send(
+                accept(&listener, "POST /eSCL/ScanJobs "),
+                "201 Created\r\nLocation: /eSCL/ScanJobs/8",
+                &[],
+            );
+            let mut first = std::io::Cursor::new(Vec::new());
+            let pixels =
+                image::ImageBuffer::from_pixel(5, 3, image::Rgb([0x1042_u16, 0x9107, 0xfebe]));
+            image::DynamicImage::ImageRgb16(pixels)
+                .write_to(&mut first, image::ImageFormat::Png)
+                .unwrap();
+            send(accept(&listener, NEXT), "200 OK", first.get_ref());
+            let mut back = std::io::Cursor::new(Vec::new());
+            image::DynamicImage::new_rgb8(5, 3)
+                .write_to(&mut back, image::ImageFormat::Png)
+                .unwrap();
+            send(accept(&listener, NEXT), "200 OK", back.get_ref());
+            send(accept(&listener, RELEASE), "204 No Content", &[]);
+        });
+        let source = scanner::sources(&device).unwrap().remove(0);
+        let request = source.request(&device, source.defaults(), false).unwrap();
+        assert_eq!(request.color, Some(scanner::AIRSCAN_RGB48));
+        let result = scanner::acquire(request, Arc::default(), ScanPreview::new(|_| {})).unwrap();
+        server.join().unwrap();
+        let Some(scanna::ScannerError::Network(NetworkError::Decode(details))) = result.issue
+        else {
+            panic!("Expected an explicit change of precision")
+        };
+        assert!(details.to_string().contains("Page 2 arrived as 8-bit"));
+        assert!(!result.canceled && result.batch.failures.is_empty());
+        let pages = result.batch.pages;
+        assert_eq!(pages.len(), 2);
+        assert_eq!(pages[0].sheet_side(), Some(scanna::SheetSide::Front));
+        assert_eq!(pages[1].sheet_side(), Some(scanna::SheetSide::Back));
+        assert_eq!(pages[0].bits_per_channel(), 16);
+        assert_eq!(pages[1].bits_per_channel(), 8);
+        let original = pages[0].render().unwrap();
+        assert_eq!(
+            original.as_rgb16().unwrap()[(0, 0)].0,
+            [0x1042, 0x9107, 0xfebe]
+        );
+    }
+
     #[path = "documents.rs"]
     mod documents;
 
