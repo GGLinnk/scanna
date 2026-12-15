@@ -670,6 +670,12 @@ impl Options {
         }
         if let Some(group) = &self.group {
             profile.group.clone_from(group);
+        } else if let Some(mode) = &self.source_groups {
+            profile.set_capture_group(if mode == "keep" {
+                scanna::CaptureGroup::FromSource
+            } else {
+                scanna::CaptureGroup::Ungrouped
+            });
         }
         if self.book_spread {
             profile.regions = Page::BOOK_SPREAD.to_vec();

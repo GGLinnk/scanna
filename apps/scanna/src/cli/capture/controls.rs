@@ -3,7 +3,7 @@ use super::{
     defaults::{CANCEL_POLL, MAX_CONTROL_BYTES},
 };
 use anyhow::Result;
-use scanna::{GroupName, ScanSeries};
+use scanna::{CaptureGroup, GroupName, ScanSeries};
 use std::{
     io::{self, BufRead, Read},
     sync::{
@@ -33,21 +33,23 @@ impl Controls {
             return false;
         }
         let group = if command.eq_ignore_ascii_case("ungroup") {
-            None
+            CaptureGroup::Ungrouped
+        } else if command.eq_ignore_ascii_case("source") {
+            CaptureGroup::FromSource
         } else if let Some((action, name)) = command.split_once(char::is_whitespace)
             && action.eq_ignore_ascii_case("group")
             && let Some(group) = GroupName::new(name)
         {
-            Some(group)
+            CaptureGroup::Named(group)
         } else {
             return false;
         };
         session.pause(Instant::now());
-        session.set_group(group);
-        crate::cli::diagnostic(if group.is_some() {
-            "Group set for future scans."
-        } else {
-            "Future scans will be ungrouped."
+        session.set_capture_group(group);
+        crate::cli::diagnostic(match group {
+            CaptureGroup::Named(_) => "Group set for future scans.",
+            CaptureGroup::Ungrouped => "Future scans will be ungrouped.",
+            CaptureGroup::FromSource => "Future scans will keep the source groups.",
         });
         if session.paused() {
             crate::cli::diagnostic("Paused. Enter scans once. Type r to resume or q to finish.");
@@ -103,9 +105,9 @@ impl Controls {
         if !self.closed {
             if self.group_controls {
                 crate::cli::diagnostic(if timed {
-                    "Pause with p before typing group NAME or ungroup for future scans."
+                    "Pause with p before typing group NAME, ungroup or source for future scans."
                 } else {
-                    "Type group NAME or ungroup for future scans."
+                    "Type group NAME, ungroup or source for future scans."
                 });
             }
             if timed {

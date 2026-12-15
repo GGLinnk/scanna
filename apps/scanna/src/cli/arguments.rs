@@ -462,6 +462,15 @@ pub(crate) struct Options {
     /// Give every output page the same group name, including pages from separate regions.
     #[arg(env = "SCANNA_GROUP", hide_env_values = true, long)]
     pub group: Option<String>,
+    /// Keep incoming group names or clear them before framing, overriding a saved group.
+    #[arg(
+        env = "SCANNA_SOURCE_GROUPS",
+        hide_env_values = true,
+        long,
+        conflicts_with_all = ["group", "groups"],
+        value_parser = ["keep", "clear"]
+    )]
+    pub source_groups: Option<String>,
     /// Normalized left,top,right,bottom. Repeat for multiple crops per sheet.
     #[arg(env = "SCANNA_REGION", hide_env_values = true, long,value_parser=region)]
     pub region: Vec<[f32; 4]>,
