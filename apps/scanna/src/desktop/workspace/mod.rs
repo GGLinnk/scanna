@@ -5,7 +5,10 @@ mod reading;
 use editing::Edits;
 pub(in crate::desktop) use editing::{Placement, SelectionOrientation};
 use profiles::Preferences;
-pub(super) use profiles::{InvalidScanField, Languages, ProfileSection, ScanFields, TimeoutFields};
+pub(super) use profiles::{
+    InvalidPageField, InvalidScanField, Languages, PageFields, ProfileSection, ScanFields,
+    TimeoutFields,
+};
 pub(in crate::desktop) use reading::{Reading, ReadingState};
 mod framing;
 mod page_copies;
