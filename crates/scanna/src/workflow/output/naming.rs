@@ -2,6 +2,8 @@
 
 mod defaults;
 mod suggestion;
+mod template_error;
+pub use template_error::TemplateError;
 
 use defaults::{MAX_COUNTER_WIDTH, MAX_STEM_BYTES, OCR_FIELDS, YEAR_DIGITS};
 pub use suggestion::Suggestion;
@@ -31,23 +33,22 @@ fn parse_date(token: &str) -> Option<Date> {
 }
 
 // Date fields stay within one path component even if a directive expands to a slash.
-fn timestamp(key: &str, now: OffsetDateTime, document_date: Option<&str>) -> Option<String> {
+fn timestamp(
+    key: &str,
+    now: OffsetDateTime,
+    document_date: Option<&str>,
+) -> Result<String, TemplateError> {
     let (field, mask) = match key.split_once(':') {
-        Some((name @ ("date" | "time" | "datetime" | "doc_date"), mask))
-            if mask.contains('%') && !mask.contains('{') =>
-        {
+        Some((name @ ("date" | "time" | "datetime" | "doc_date"), mask)) => {
+            if !mask.contains('%') {
+                return Err(TemplateError::MissingDirective { field: name.into() });
+            }
             (name, mask)
         }
-        None => (
-            key,
-            match key {
-                "date" | "doc_date" => "%F",
-                "time" => "%H-%M-%S",
-                "datetime" => "%F %H-%M-%S",
-                _ => return None,
-            },
-        ),
-        _ => return None,
+        None if matches!(key, "date" | "doc_date") => (key, "%F"),
+        None if key == "time" => (key, "%H-%M-%S"),
+        None if key == "datetime" => (key, "%F %H-%M-%S"),
+        _ => return Err(TemplateError::UnknownField { field: key.into() }),
     };
     let instant = if field == "doc_date" {
         document_date
@@ -56,49 +57,110 @@ fn timestamp(key: &str, now: OffsetDateTime, document_date: Option<&str>) -> Opt
     } else {
         now
     };
-    instant.format(&parse_strftime_borrowed(mask).ok()?).ok()
+    let format = parse_strftime_borrowed(mask).map_err(|source| TemplateError::DateSyntax {
+        field: key.into(),
+        source,
+    })?;
+    instant
+        .format(&format)
+        .map_err(|source| TemplateError::DateValue {
+            field: key.into(),
+            source,
+        })
 }
 
-pub(super) fn valid(template: &str) -> bool {
-    template.split('/').all(|segment| {
-        let valid = !segment.trim_matches([' ', '.']).is_empty()
-            && !segment.contains(['\\', '*', '?', '"', '<', '>', '|'])
-            && !segment.chars().any(char::is_control);
-        valid
-            && expand(segment, |key| match key {
-                "year" | "month" | "day" | "group" | "pages" | "page" | "title" | "counter"
-                | "type" | "sender" | "suggested" | "scanner" | "profile" => Some(String::new()),
-                _ if width(key).is_some() => Some(String::new()),
-                _ => timestamp(key, OffsetDateTime::UNIX_EPOCH, None).map(|_| String::new()),
-            })
-            .is_some_and(|name| !name.contains(':'))
-    })
+pub(super) fn validate(template: &str) -> Result<(), TemplateError> {
+    if template.is_empty() {
+        return Err(TemplateError::Empty);
+    }
+    let mut parts = template.split('/').enumerate().peekable();
+    while let Some((index, segment)) = parts.next() {
+        let part = index + 1;
+        if segment.is_empty() {
+            return Err(TemplateError::MissingName { part });
+        }
+        if segment.trim_matches([' ', '.']).is_empty() {
+            return Err(TemplateError::DotsOrSpaces { part });
+        }
+        if let Some(character) = segment
+            .chars()
+            .find(|c| c.is_control() || r#"\*?"<>|"#.contains(*c))
+        {
+            return Err(TemplateError::Character { part, character });
+        }
+        let literal = match expand(segment, None) {
+            Err(TemplateError::MissingClose) if parts.peek().is_some() => {
+                return Err(TemplateError::SeparatorInField);
+            }
+            result => result?,
+        };
+        if literal.contains(':') {
+            return Err(TemplateError::Character {
+                part,
+                character: ':',
+            });
+        }
+    }
+    Ok(())
 }
 
-fn width(key: &str) -> Option<usize> {
-    key.strip_prefix("counter:")?
-        .parse()
-        .ok()
-        .filter(|n| (1..=MAX_COUNTER_WIDTH).contains(n))
+// Validation walks the same fields as rendering but leaves only literal text for path checks.
+fn value(key: &str, data: Option<(&Fields<'_>, usize)>) -> Result<String, TemplateError> {
+    if let Some(digits) = key.strip_prefix("counter:") {
+        let width = digits.parse().map_err(TemplateError::CounterNumber)?;
+        if !(1..=MAX_COUNTER_WIDTH).contains(&width) {
+            return Err(TemplateError::CounterWidth { width });
+        }
+        return Ok(data
+            .map(|(_, counter)| format!("{counter:0width$}"))
+            .unwrap_or_default());
+    }
+    let fields = data.map(|(fields, _)| fields);
+    let text = match key {
+        "" => return Err(TemplateError::EmptyField),
+        "year" => fields.map(|f| f.now.year().to_string()),
+        "month" => fields.map(|f| format!("{:02}", u8::from(f.now.month()))),
+        "day" => fields.map(|f| format!("{:02}", f.now.day())),
+        "group" => fields.map(|f| f.group.unwrap_or("Scanna").to_string()),
+        "pages" => fields.map(|f| f.page_count.to_string()),
+        "page" => fields.map(|f| f.first_page.to_string()),
+        "counter" => data.map(|(_, counter)| format!("{counter:04}")),
+        "profile" => fields.map(|f| f.profile.to_string()),
+        "scanner" => fields.map(|f| f.scanner.to_string()),
+        "title" => fields.map(|f| f.suggestion.title.clone()),
+        "sender" => fields.map(|f| f.suggestion.sender.clone()),
+        "type" => fields.map(|f| f.suggestion.kind.clone()),
+        "suggested" => fields.map(|f| f.suggestion.filename()),
+        _ => {
+            let now = fields.map_or(OffsetDateTime::UNIX_EPOCH, |f| f.now);
+            let date = fields.and_then(|f| f.suggestion.date.as_deref());
+            let text = timestamp(key, now, date)?;
+            fields.map(|_| text)
+        }
+    };
+    Ok(text.unwrap_or_default())
 }
 
-fn expand(pattern: &str, mut lookup: impl FnMut(&str) -> Option<String>) -> Option<String> {
+fn expand(pattern: &str, data: Option<(&Fields<'_>, usize)>) -> Result<String, TemplateError> {
     let mut result = String::new();
     let mut tail = pattern;
     while let Some((before, after)) = tail.split_once('{') {
         if before.contains('}') {
-            return None;
+            return Err(TemplateError::UnexpectedClose);
         }
         result.push_str(before);
-        let (key, rest) = after.split_once('}')?;
-        result.push_str(&lookup(key)?);
+        let (key, rest) = after.split_once('}').ok_or(TemplateError::MissingClose)?;
+        if key.contains('{') {
+            return Err(TemplateError::NestedField);
+        }
+        result.push_str(&value(key, data)?);
         tail = rest;
     }
     if tail.contains('}') {
-        return None;
+        return Err(TemplateError::UnexpectedClose);
     }
     result.push_str(tail);
-    Some(result)
+    Ok(result)
 }
 
 fn clean(value: &str) -> String {
@@ -146,37 +208,13 @@ pub(super) struct Fields<'a> {
 
 impl Fields<'_> {
     pub fn render(&self, pattern: &str, counter: usize, leaf: bool) -> String {
-        let now = self.now;
-        let info = self.suggestion;
-        let padded = format!("{counter:04}");
-        let rendered = expand(pattern, |key| {
-            Some(match key {
-                "year" => now.year().to_string(),
-                "month" => format!("{:02}", u8::from(now.month())),
-                "day" => format!("{:02}", now.day()),
-                "group" => self.group.unwrap_or("Scanna").to_string(),
-                "pages" => self.page_count.to_string(),
-                "page" => self.first_page.to_string(),
-                "counter" => padded.clone(),
-                "profile" => self.profile.to_string(),
-                "scanner" => self.scanner.to_string(),
-                "title" => info.title.clone(),
-                "sender" => info.sender.clone(),
-                "type" => info.kind.clone(),
-                "suggested" => info.filename(),
-                key => match width(key) {
-                    Some(width) => format!("{counter:0width$}"),
-                    None => timestamp(key, now, info.date.as_deref())?,
-                },
-            })
-        })
-        .unwrap_or_default();
+        let rendered = expand(pattern, Some((self, counter))).unwrap_or_default();
         let name = clean(&rendered);
         if leaf
             && ((pattern.contains("{counter") && rendered.len() > MAX_STEM_BYTES)
                 || (counter > 1 && !pattern.contains("{counter")))
         {
-            format!("{name} {padded}")
+            format!("{name} {counter:04}")
         } else {
             name
         }

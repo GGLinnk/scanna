@@ -13,7 +13,7 @@ use super::ScanProfile;
 use crate::ExportSettings;
 use crate::{DocumentError, ExportFormat, Page};
 use naming::Fields;
-pub use naming::Suggestion;
+pub use naming::{Suggestion, TemplateError};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use time::OffsetDateTime;
@@ -43,9 +43,23 @@ fn now() -> OffsetDateTime {
 }
 
 impl OutputPlan {
+    /// Checks the filename independently of the destination without touching the filesystem.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first invalid component, field or date format in the template.
+    pub fn validate_template(&self) -> Result<(), TemplateError> {
+        naming::validate(&self.template)
+    }
+
+    /// Whether automatic filing needs a destination before the next capture.
+    pub fn needs_directory(&self) -> bool {
+        self.automatic && self.directory.as_os_str().is_empty()
+    }
+
     /// Checks the destination and rejects absolute paths, traversal and unknown fields.
     pub fn valid(&self) -> bool {
-        (!self.automatic || !self.directory.as_os_str().is_empty()) && naming::valid(&self.template)
+        !self.needs_directory() && self.validate_template().is_ok()
     }
 
     /// Checks that a folder export has both a root directory and a valid template.
@@ -179,7 +193,7 @@ impl ScanProfile {
         pages: impl IntoIterator<Item = &'a Page>,
         profile_name: &str,
     ) -> Result<PathBuf, DocumentError> {
-        if !naming::valid(&self.output.template) {
+        if self.output.validate_template().is_err() {
             return Err(DocumentError::InvalidDestination);
         }
         let mut pages = pages.into_iter().flat_map(Page::output_views);

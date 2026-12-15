@@ -37,7 +37,7 @@ pub mod workflow;
 pub use workflow::{
     BatchFailure, BatchOptions, CaptureGroup, ModelError, ModelInfo, ModelInput, ModelServer,
     ModelService, NamingModel, OutputPlan, PageCopies, PageCopyTask, ProfileError, ProfileStore,
-    ScanProfile, ScanSeries, Suggestion,
+    ScanProfile, ScanSeries, Suggestion, TemplateError,
 };
 
 pub use document::{
