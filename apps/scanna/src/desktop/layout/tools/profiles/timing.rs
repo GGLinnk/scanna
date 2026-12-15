@@ -14,22 +14,22 @@ pub(super) fn show(
         ui.label(theme::emphasis("AirScan timeouts"));
         super::hint(ui, egui::Key::W);
     });
-    let row = theme::action_row(ui, |ui| {
-        let response = seconds(ui, "Response (s)", &mut fields.headers)
-            .on_hover_text("Wait for the scanner to start sending data (Alt+W)");
-        if focus {
-            response.request_focus();
-        }
-        ui.add_space(theme::SECTION_SPACE);
-        let page = seconds(ui, "Full page (s)", &mut fields.page)
-            .on_hover_text("Receive the entire page, including the initial wait and retries");
-        // egui remembers a focus transfer for another frame.
-        // Do not commit the first keystroke typed into the next field.
-        (response.lost_focus() && !page.changed()) || (page.lost_focus() && !response.changed())
-    });
-    if focus {
-        row.response.scroll_to_me(Some(egui::Align::Center));
-    }
+    let (confirm, _) = super::pair::edit(
+        ui,
+        [
+            (
+                "Response (s)",
+                &mut fields.headers,
+                "Wait for the scanner to start sending data (Alt+W)",
+            ),
+            (
+                "Full page (s)",
+                &mut fields.page,
+                "Receive the entire page, including the initial wait and retries",
+            ),
+        ],
+        focus,
+    );
     let Some(limits) = fields.limits() else {
         ui.horizontal_wrapped(|ui| {
             ui.colored_label(
@@ -43,7 +43,7 @@ pub(super) fn show(
         return None;
     };
     let changed = limits != active;
-    let commit = changed && row.inner && ui.is_enabled();
+    let commit = changed && confirm;
     ui.horizontal_wrapped(|ui| {
         ui.label(theme::muted(if changed && !commit {
             "Press Enter or leave the field to apply for this session."
@@ -52,14 +52,4 @@ pub(super) fn show(
         }));
     });
     commit.then_some(limits)
-}
-
-fn seconds(ui: &mut egui::Ui, label: &str, draft: &mut String) -> egui::Response {
-    let caption = ui.label(label);
-    ui.add(
-        theme::field(draft)
-            .id_salt(label)
-            .desired_width(super::LIMIT_WIDTH),
-    )
-    .labelled_by(caption.id)
 }
