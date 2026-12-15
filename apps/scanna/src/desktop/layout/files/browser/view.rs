@@ -205,6 +205,9 @@ impl Browser {
         let review = mode.review(workspace);
         if review != Review::Current {
             self.keep_groups = false;
+            if let FileMode::Copies(draft) = mode {
+                draft.keep_groups = false;
+            }
             self.conflict = None;
             self.message.clear();
         }
@@ -298,14 +301,13 @@ impl Browser {
                             ui.add(egui::Label::new(theme::muted(&folder)).truncate())
                                 .on_hover_text(folder);
                         });
-                        let popup = layout::popup_open(ui.ctx());
-                        draft.show(ui);
-                        enter = enter
-                            && !popup
+                        let confirm = enter
                             && !layout::popup_open(ui.ctx())
                             && ui.input_mut(|input| {
                                 input.consume_key(Modifiers::COMMAND, Key::Enter)
                             });
+                        let changed = draft.show(ui, review == Review::Current);
+                        enter = confirm && !changed && !layout::popup_open(ui.ctx());
                     } else {
                         ui.add(
                             egui::Label::new(theme::muted(path.display().to_string())).truncate(),
@@ -316,10 +318,12 @@ impl Browser {
         }
         if groups {
             theme::action_row(ui, |ui| {
-                let shortcut = ui.input_mut(|i| i.consume_key(Modifiers::ALT, Key::G));
-                let check = ui.checkbox(&mut self.keep_groups, "Include group names in TIFF")
-                    .on_hover_text("Anyone with the TIFF can read these names. This choice applies to this export only.");
-                ui.label(theme::muted("Alt+G"));
+                let changed = super::super::group_option(
+                    ui,
+                    &mut self.keep_groups,
+                    "Include group names in TIFF",
+                    "Anyone with the TIFF can read these names. This choice applies to this export only.",
+                );
                 const NOTICE: &str = "Anyone with the file can read them.";
                 let notice = if ui.available_width()
                     >= theme::label_width(ui, NOTICE) + theme::SECTION_SPACE
@@ -330,10 +334,7 @@ impl Browser {
                 };
                 ui.add_space(theme::SECTION_SPACE);
                 ui.label(theme::muted(notice));
-                if shortcut && !check.changed() {
-                    self.keep_groups = !self.keep_groups;
-                }
-                if shortcut || check.changed() {
+                if changed {
                     enter = false;
                     self.conflict = None;
                     self.message.clear();

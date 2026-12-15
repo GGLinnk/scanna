@@ -16,6 +16,16 @@ const IMAGE_EXTENSIONS: &[&str] = &[
     "png", "jpg", "jpeg", "webp", "jxl", "bmp", "tif", "tiff", "gif", "pbm", "pgm", "ppm", "pam",
 ];
 
+fn group_option(ui: &mut egui::Ui, include: &mut bool, label: &str, help: &str) -> bool {
+    let shortcut = super::alt_shortcut(ui, egui::Key::G);
+    let check = ui.checkbox(include, label).on_hover_text(help);
+    ui.label(crate::desktop::theme::muted("Alt+G"));
+    if shortcut && !check.changed() {
+        *include = !*include;
+    }
+    shortcut || check.changed()
+}
+
 pub(in crate::desktop) enum FileMode {
     Import,
     Source,
@@ -265,7 +275,9 @@ impl Workspace {
             }
             FileMode::Import => Operation::Import(paths),
             FileMode::Copies(draft) => {
-                match scanna::PageCopies::new(&path, draft.format) {
+                match scanna::PageCopies::new(&path, draft.format)
+                    .and_then(|copies| copies.with_tiff_groups(draft.keep_groups))
+                {
                     Ok(copies) => self.scan_with_copies(copies, draft.series, ctx),
                     Err(error) => {
                         self.status = Status::failure("Cannot prepare page copies.", &error)

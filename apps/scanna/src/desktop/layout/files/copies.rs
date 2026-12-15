@@ -11,6 +11,7 @@ pub(super) const OPTION_ROWS: u8 = 2;
 pub(in crate::desktop) struct CopyDraft {
     pub(super) format: ExportFormat,
     pub(super) series: bool,
+    pub(super) keep_groups: bool,
     options: ScanProfile,
     output: ExportFormat,
     request: Option<ScanRequest>,
@@ -38,6 +39,7 @@ impl CopyDraft {
         Self {
             format: ExportFormat::Png,
             series: false,
+            keep_groups: false,
             options: scanner.options.clone(),
             output: workspace.export_format,
             request: scanner.request(false),
@@ -85,7 +87,7 @@ impl CopyDraft {
         }
     }
 
-    pub(super) fn show(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn show(&mut self, ui: &mut egui::Ui, current: bool) -> bool {
         theme::action_row(ui, |ui| {
             let label = ui.label("Image");
             if layout::alt_shortcut(ui, Key::I) {
@@ -128,13 +130,35 @@ impl CopyDraft {
         });
         theme::action_row(ui, |ui| {
             ui.label(theme::emphasis("Unencrypted"));
-            ui.add_space(theme::ITEM_SPACE);
-            let text = if self.skip && self.feeder() {
+            ui.add_space(theme::SECTION_SPACE);
+            let backs = self.skip && self.feeder();
+            if self.format != ExportFormat::Tiff || !current {
+                self.keep_groups = false;
+                ui.label(theme::muted(if backs {
+                    "Copies include backs before blank filtering."
+                } else {
+                    "Each processed area gets a separate image."
+                }));
+                return false;
+            }
+            let changed = super::group_option(
+                ui,
+                &mut self.keep_groups,
+                "Include group names",
+                "Anyone with a copy can read the group assigned at capture. This applies only to TIFF copies from this scan or series.",
+            );
+            ui.add_space(theme::SECTION_SPACE);
+            let notice = if backs {
                 "Copies include backs before blank filtering."
             } else {
-                "Each processed area gets a separate image."
+                "Anyone with a copy can read the names."
             };
-            ui.label(theme::muted(text));
-        });
+            if ui.available_width() >= theme::label_width(ui, notice) {
+                ui.label(theme::muted(notice));
+            } else if backs {
+                ui.label(theme::muted("All backs kept")).on_hover_text(notice);
+            }
+            changed
+        }).inner
     }
 }
