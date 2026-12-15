@@ -12,19 +12,23 @@ use tiff::{
 
 use crate::document::{DocumentError, Page};
 
-pub(super) fn visit<B>(
+pub(super) fn visit<B, E: From<DocumentError>>(
     mut decoder: Decoder<impl Read + Seek>,
     name: &str,
+    check: impl Fn(u64) -> Result<(), E>,
     mut visit: impl FnMut(Page) -> ControlFlow<B>,
-) -> Result<ControlFlow<B>, DocumentError> {
+) -> Result<ControlFlow<B>, E> {
     let mut number = 1;
     loop {
-        let (width, height) = decoder.dimensions()?;
-        let color = decoder.colortype()?;
-        let orientation = decoder.find_tag_unsigned::<u8>(Tag::Orientation)?;
+        let (width, height) = decoder.dimensions().map_err(DocumentError::from)?;
+        let color = decoder.colortype().map_err(DocumentError::from)?;
+        check(decoded_bytes(width, height, color)?)?;
+        let orientation = decoder
+            .find_tag_unsigned::<u8>(Tag::Orientation)
+            .map_err(DocumentError::from)?;
         let dpi = super::density::tiff(&mut decoder);
         let metadata = super::TiffMetadata::read(&mut decoder);
-        let pixels = decoder.read_image()?;
+        let pixels = decoder.read_image().map_err(DocumentError::from)?;
         let mut image = from_pixels(width, height, color, pixels)?;
         let orientation = orientation
             .and_then(Orientation::from_exif)
@@ -37,9 +41,26 @@ pub(super) fn visit<B>(
         if step.is_break() || !decoder.more_images() {
             return Ok(step);
         }
-        decoder.next_image()?;
+        decoder.next_image().map_err(DocumentError::from)?;
         number += 1;
     }
+}
+
+// The TIFF decoder leaves sub-byte grayscale packed. The stored page expands it.
+fn decoded_bytes(width: u32, height: u32, color: ColorType) -> Result<u64, DocumentError> {
+    use ColorType::{Gray, GrayA, RGB, RGBA};
+    let output = match color {
+        Gray(1 | 2 | 4 | 8) => image::ColorType::L8,
+        GrayA(8) => image::ColorType::La8,
+        RGB(8) => image::ColorType::Rgb8,
+        RGBA(8) => image::ColorType::Rgba8,
+        Gray(16) => image::ColorType::L16,
+        GrayA(16) => image::ColorType::La16,
+        RGB(16) => image::ColorType::Rgb16,
+        RGBA(16) => image::ColorType::Rgba16,
+        _ => return Err(DocumentError::TiffColor(color)),
+    };
+    Ok(super::raster_bytes([width, height], output))
 }
 
 fn from_pixels(
@@ -89,4 +110,23 @@ fn buffer<P: Pixel>(
     ImageBuffer::from_raw(width, height, data)
         .map(wrap)
         .ok_or(DocumentError::TiffDimensions)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ColorType, decoded_bytes};
+
+    #[test]
+    fn the_directory_check_uses_expanded_gray_and_all_color_channels() {
+        for depth in [1, 2, 4, 8] {
+            assert_eq!(decoded_bytes(9, 3, ColorType::Gray(depth)).unwrap(), 27);
+        }
+        assert_eq!(decoded_bytes(9, 3, ColorType::GrayA(16)).unwrap(), 108);
+        assert_eq!(decoded_bytes(9, 3, ColorType::RGB(16)).unwrap(), 162);
+        assert_eq!(decoded_bytes(9, 3, ColorType::RGBA(8)).unwrap(), 108);
+        assert_eq!(
+            decoded_bytes(u32::MAX, u32::MAX, ColorType::RGBA(16)).unwrap(),
+            u64::MAX
+        );
+    }
 }

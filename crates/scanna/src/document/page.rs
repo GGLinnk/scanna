@@ -322,9 +322,7 @@ impl Page {
     ///
     /// Cropping, rotation and compressed snapshot size do not affect this count.
     pub fn decoded_bytes(&self) -> u64 {
-        let [width, height] = self.dimensions;
-        let pixels = u64::from(width) * u64::from(height);
-        pixels.saturating_mul(u64::from(self.color.bytes_per_pixel()))
+        super::decode::raster_bytes(self.dimensions, self.color)
     }
 
     /// Returns the edited dimensions in pixels.

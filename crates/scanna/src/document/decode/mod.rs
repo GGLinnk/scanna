@@ -19,21 +19,31 @@ use super::{DocumentError, Page};
 // Larger files keep the streaming decode path instead of allocating a second full input.
 const JPEG_CACHE_LIMIT: u64 = 64 * 1024 * 1024;
 
+pub(crate) fn raster_bytes([width, height]: [u32; 2], color: image::ColorType) -> u64 {
+    let pixels = u64::from(width) * u64::from(height);
+    pixels.saturating_mul(u64::from(color.bytes_per_pixel()))
+}
+
 fn is_jxl(bytes: &[u8]) -> bool {
     bytes.starts_with(&[0xff, 0x0a])
         || bytes.starts_with(&[0, 0, 0, 12, 74, 88, 76, 32, 13, 10, 135, 10])
 }
 
-fn jxl(reader: impl Read, name: String) -> Result<Page, DocumentError> {
+fn jxl<E: From<DocumentError>>(
+    reader: impl Read,
+    name: String,
+    check: impl Fn(u64) -> Result<(), E>,
+) -> Result<Page, E> {
     let mut decoder =
         jxl_oxide::integration::JxlDecoder::new(reader).map_err(DocumentError::Decode)?;
     decoder
         .set_limits(image::Limits::default())
         .map_err(DocumentError::Decode)?;
-    Page::from_image(
+    check(decoder.total_bytes())?;
+    Ok(Page::from_image(
         DynamicImage::from_decoder(decoder).map_err(DocumentError::Decode)?,
         name,
-    )
+    )?)
 }
 
 impl Page {
@@ -43,8 +53,16 @@ impl Page {
     ///
     /// Invalid image data and temporary storage failures return a document error.
     pub fn from_encoded(bytes: &[u8], name: String) -> Result<Self, DocumentError> {
+        Self::from_encoded_checked(bytes, name, |_| Ok(()))
+    }
+
+    pub(crate) fn from_encoded_checked<E: From<DocumentError>>(
+        bytes: &[u8],
+        name: String,
+        check: impl Fn(u64) -> Result<(), E>,
+    ) -> Result<Self, E> {
         if is_jxl(bytes) {
-            return jxl(bytes, name);
+            return jxl(bytes, name, check);
         }
         let reader = ImageReader::new(Cursor::new(bytes))
             .with_guessed_format()
@@ -52,7 +70,8 @@ impl Page {
         let mut metadata = TiffMetadata::default();
         let dpi = match reader.format() {
             Some(ImageFormat::Tiff) => {
-                let mut decoder = ::tiff::decoder::Decoder::new(Cursor::new(bytes))?;
+                let mut decoder = ::tiff::decoder::Decoder::new(Cursor::new(bytes))
+                    .map_err(DocumentError::from)?;
                 metadata = TiffMetadata::read(&mut decoder);
                 density::tiff(&mut decoder)
             }
@@ -62,30 +81,37 @@ impl Page {
         };
         let original =
             (bytes.len() as u64 <= JPEG_CACHE_LIMIT && jpeg::reusable(bytes)).then_some(bytes);
-        let mut page = decode_one(reader, name, dpi, original)?;
+        let mut page = decode_one(reader, name, dpi, original, check)?;
         metadata.apply(&mut page);
         Ok(page)
     }
 }
 
-pub(super) fn visit_encoded<B>(
+pub(crate) fn visit_encoded<B, E: From<DocumentError>>(
     bytes: &[u8],
     name: &str,
+    check: impl Fn(u64) -> Result<(), E>,
     mut visit: impl FnMut(Page) -> ControlFlow<B>,
-) -> Result<ControlFlow<B>, DocumentError> {
+) -> Result<ControlFlow<B>, E> {
     if matches!(image::guess_format(bytes), Ok(ImageFormat::Tiff)) {
-        let decoder = ::tiff::decoder::Decoder::new(Cursor::new(bytes))?;
+        let decoder =
+            ::tiff::decoder::Decoder::new(Cursor::new(bytes)).map_err(DocumentError::from)?;
         if decoder.more_images() {
-            return tiff::visit(decoder, name, visit);
+            return tiff::visit(decoder, name, check, visit);
         }
     }
-    Ok(visit(Page::from_encoded(bytes, name.into())?))
+    Ok(visit(Page::from_encoded_checked(
+        bytes,
+        name.into(),
+        check,
+    )?))
 }
 
-pub(super) fn visit<B>(
+pub(crate) fn visit<B, E: From<DocumentError>>(
     path: &Path,
+    check: impl Fn(u64) -> Result<(), E>,
     mut visit: impl FnMut(Page) -> ControlFlow<B>,
-) -> Result<ControlFlow<B>, DocumentError> {
+) -> Result<ControlFlow<B>, E> {
     let reader = open(path)?;
     let name = path
         .file_name()
@@ -95,9 +121,9 @@ pub(super) fn visit<B>(
     let Some(format) = reader.format() else {
         let mut input = reader.into_inner();
         let page = if is_jxl(input.fill_buf().map_err(DocumentError::Read)?) {
-            jxl(input, name)?
+            jxl(input, name, check)?
         } else {
-            decode_one(ImageReader::new(input), name, None, None)?
+            decode_one(ImageReader::new(input), name, None, None, check)?
         };
         return Ok(visit(page));
     };
@@ -116,16 +142,17 @@ pub(super) fn visit<B>(
             .read_to_end(&mut bytes)
             .map_err(DocumentError::Read)?;
         if bytes.len() as u64 <= JPEG_CACHE_LIMIT {
-            return Ok(visit(Page::from_encoded(&bytes, name)?));
+            return Ok(visit(Page::from_encoded_checked(&bytes, name, check)?));
         }
         input.rewind().map_err(DocumentError::Read)?;
     }
     let mut metadata = TiffMetadata::default();
     let dpi = match format {
         ImageFormat::Tiff => {
-            let mut decoder = ::tiff::decoder::Decoder::new(&mut input)?;
+            let mut decoder =
+                ::tiff::decoder::Decoder::new(&mut input).map_err(DocumentError::from)?;
             if decoder.more_images() {
-                return tiff::visit(decoder, &name, visit);
+                return tiff::visit(decoder, &name, check, visit);
             }
             metadata = TiffMetadata::read(&mut decoder);
             density::tiff(&mut decoder)
@@ -135,7 +162,13 @@ pub(super) fn visit<B>(
         _ => None,
     };
     input.rewind().map_err(DocumentError::Read)?;
-    let mut page = decode_one(ImageReader::with_format(input, format), name, dpi, None)?;
+    let mut page = decode_one(
+        ImageReader::with_format(input, format),
+        name,
+        dpi,
+        None,
+        check,
+    )?;
     metadata.apply(&mut page);
     Ok(visit(page))
 }
@@ -146,14 +179,17 @@ fn open(path: &Path) -> Result<ImageReader<BufReader<File>>, DocumentError> {
         .map_err(DocumentError::Read)
 }
 
-fn decode_one<R: BufRead + Seek>(
+fn decode_one<R: BufRead + Seek, E: From<DocumentError>>(
     reader: ImageReader<R>,
     name: String,
     mut dpi: Option<[f32; 2]>,
     original: Option<&[u8]>,
-) -> Result<Page, DocumentError> {
+    check: impl Fn(u64) -> Result<(), E>,
+) -> Result<Page, E> {
     let uses_exif = matches!(reader.format(), Some(ImageFormat::Jpeg | ImageFormat::WebP));
     let mut decoder = reader.into_decoder().map_err(DocumentError::Decode)?;
+    // The decoder reports its output layout, including expanded palette and packed samples.
+    check(decoder.total_bytes())?;
     if uses_exif && let Some(metadata) = decoder.exif_metadata().map_err(DocumentError::Decode)? {
         dpi = exif::dpi(&metadata).or(dpi);
     }

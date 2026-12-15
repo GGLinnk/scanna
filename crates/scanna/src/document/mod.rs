@@ -4,7 +4,7 @@ mod batch;
 mod contact;
 pub use contact::ContactSheet;
 mod crop;
-mod decode;
+pub(crate) mod decode;
 mod error;
 mod export;
 mod glyph;

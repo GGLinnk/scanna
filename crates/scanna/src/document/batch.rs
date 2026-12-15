@@ -39,7 +39,7 @@ impl ImportBatch {
         path: &Path,
         visit: impl FnMut(Page) -> ControlFlow<B>,
     ) -> Result<ControlFlow<B>, DocumentError> {
-        decode::visit(path, visit)
+        decode::visit(path, |_| Ok(()), visit)
     }
 
     /// Visits every image in an encoded document, in directory order for a TIFF.
@@ -56,7 +56,7 @@ impl ImportBatch {
         name: &str,
         visit: impl FnMut(Page) -> ControlFlow<B>,
     ) -> Result<ControlFlow<B>, DocumentError> {
-        decode::visit_encoded(bytes, name, visit)
+        decode::visit_encoded(bytes, name, |_| Ok(()), visit)
     }
 
     /// Keeps readable images in input order and reports failures individually.
