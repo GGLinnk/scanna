@@ -167,10 +167,10 @@ fn capture(
         image::ColorType::L8
     };
     // A local area selection happens after opening the whole source image.
-    preview.check_decoded(crate::document::decode::raster_bytes(
-        dimensions(dpi as i32)?,
-        layout,
-    ))?;
+    let size = dimensions(dpi as i32)?;
+    let bytes = crate::document::decode::raster_bytes(size, layout);
+    preview.page_limits().check_input(bytes)?;
+    preview.check_raster(size, bytes)?;
     let blank = request.source_id == MIXED && BLANK_SIDES.contains(&index);
     let mut image = raster((!blank).then_some(index), dpi, color)?;
     if let Some(area) = request.area {

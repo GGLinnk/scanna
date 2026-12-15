@@ -101,7 +101,7 @@ pub(super) fn acquire(
         let path = path(&request.scanner_id)?;
         let visit = crate::document::decode::visit(
             &path,
-            |bytes| preview.check_decoded(bytes),
+            |size| preview.check_size(size),
             |page| {
                 if cancel.load(Ordering::Relaxed) {
                     return ControlFlow::Break(());
