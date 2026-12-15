@@ -161,6 +161,40 @@ fn a_failed_later_region_keeps_only_the_finished_crop() {
 }
 
 #[test]
+fn invalid_filenames_identify_the_field_before_opening_a_source() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    fs::write(root.join("previous.pdf"), b"keep").unwrap();
+    for (name, reason) in [
+        ("Été/{groups}", "Unknown filename field {groups}"),
+        ("{counter:13}", "Use 1 to 12 digits"),
+        ("{date:%Y/%m}", "outside the braces"),
+        ("a/../Scan", "part 2"),
+    ] {
+        for args in [
+            &[
+                "scan",
+                "--device",
+                "file:missing",
+                "--folder",
+                ".",
+                "--name",
+                name,
+            ][..],
+            &["convert", "missing.png", "--folder", ".", "--name", name][..],
+        ] {
+            let result = run(root, args, b"");
+            let message = String::from_utf8_lossy(&result.stderr);
+            assert!(!result.status.success());
+            assert!(message.contains(reason), "{name} {message}");
+            assert!(!message.contains("missing"), "{message}");
+            assert_eq!(fs::read(root.join("previous.pdf")).unwrap(), b"keep");
+            assert_eq!(root.read_dir().unwrap().count(), 1);
+        }
+    }
+}
+
+#[test]
 fn missing_destinations_fail_before_scanner_discovery() {
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path();
