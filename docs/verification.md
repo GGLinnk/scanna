@@ -140,6 +140,105 @@ It verifies [correction, restoration and undo](#applying-and-restoring-correctio
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
 
+## Local verification for 0.2.63
+
+### Finishing an active transfer
+
+The [series tests](../crates/scanna/tests/series.rs) request a finish during delivery, preserve the original limit and count the last capture once.
+
+The [desktop tests](../apps/scanna/src/desktop/workspace/tests/series.rs) cover both forms of an empty feeder response.
+
+Neither response starts another poll or counts a batch.
+
+A successful flatbed finish files only the pages that belong to this series.
+
+An interrupted final scan keeps the completed spreads and their group without creating a partial automatic export.
+
+A busy flatbed leaves the timer paused after a manual retry.
+
+The [console test](../apps/scanna/tests/commands/series_groups.rs) sends `q` after the fourth side while the loopback feeder still holds the transfer.
+
+The test checks that no output exists before release, then reopens the only saved TIFF and checks side order, back rotation, resolution, depth and all four group names.
+
+### Series controls and the next group
+
+The [menu test](../apps/scanna/src/desktop/layout/menu/interaction.rs) requests a finish with the pointer in light mode and the Scan menu in dark mode at 150%.
+
+The three controls keep their rectangles, including the option to cancel after requesting a finish.
+
+The [first frame test](../apps/scanna/src/desktop/layout/tests.rs) now checks the current **Side** label and compares the action positions before and after the transfer.
+
+The 0.2.62 totals below included a run of that test before the final label change.
+
+Its last focused check missed the obsolete **Incoming** expectation.
+
+The [native feeder scenario](../apps/scanna/examples/verify_desktop/copy_progress.rs) checks the pending request before it releases the scanner and opens the live list of saved copies.
+
+The [native group scenario](../apps/scanna/examples/verify_desktop/file_groups.rs) sends Enter and Ctrl+N to the main window while a separate group editor holds an unconfirmed change.
+
+The series stays at one capture and two pages with the timer paused.
+
+The parent frames matched pixel for pixel before and after the two attempts.
+
+### Compact labels and access letters
+
+At 880 by 580 the AirScan mode repeated the resolution and color.
+
+The back rotation wrapped and clipped the line about locked settings.
+
+The [revised summary](../apps/scanna/src/desktop/layout/peripherals/scan/series.rs) shows the selected mode once and keeps the full source name on hover.
+
+The first native comparison of the Page menu showed movement inside four commands as their access letters appeared.
+
+The button rectangles stayed in place.
+
+Adjacent text sections with identical formatting had merged while the letters were hidden.
+
+The [letter layout](../apps/scanna/src/desktop/theme/access.rs) now keeps the same section boundaries in both states.
+
+The [regression test](../apps/scanna/src/desktop/theme/feedback/tests.rs) compares glyph positions in both themes at 100%, 125%, 150% and 200%.
+
+On each display, the final pointer and keyboard captures differed below the focused command only at seven underlines.
+
+The first group name, command and shortcut shared a vertical center in the measured Page menu row.
+
+### Local coverage and limits for 0.2.63
+
+The [six menus](../apps/scanna/examples/verify_desktop/menus.rs) worked on a private Windows desktop at 1220 by 780 and on isolated Ubuntu X displays at 880 by 580 and 1830 by 1170.
+
+All 18 opening centers were within half a pixel of their parent centers.
+
+In the feeder panel only the transfer state, the finish button appearance and the activity indicator changed after the finish request.
+
+Both hosts ran the full local checks before the final two visual corrections.
+
+The totals replace the original 250 desktop library tests with the 252 tests run after the corrections.
+
+| Host | Workspace | Console only | Driver checks | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Windows x64 | 786 | 156 | 1 | 943 |
+| Ubuntu x64 under WSL | 765 | 155 | 14 | 934 |
+
+Formatting, strict Clippy and the public and private documentation passed on both hosts.
+
+Clippy also checked the Linux x64 and macOS ARM64 targets from Windows.
+
+Each of the four packaged executables completed ten simulated duplex jobs, including six intentional limits that triggered recovery.
+
+Pillow and libtiff independently checked 19,230,720 pixels across 112 sides including 56 copies.
+
+The programs produced matching files across all 24 outputs per executable.
+
+The Windows SDK unpacked the unsigned MSIX without registering it.
+
+The extracted contents matched the Windows ZIP and the block map covered 1,358 SHA-256 blocks across eleven entries.
+
+Ubuntu verified the SHA-256 sums of both ZIPs and the MSIX.
+
+Native macOS, physical scanners and printing, live discovery, spoken feedback, LM Studio and Wayland placement still need direct evidence.
+
+The earlier graphics failure and intermittent SANE stall remain open.
+
 ## Local verification for 0.2.62
 
 ### Inspecting sides during capture
@@ -3715,7 +3814,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 
 | Reference | Scanna behavior | Verification or gap |
 | --- | --- | --- |
-| [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) cover order and polling. [Inspection during capture](#inspecting-sides-during-capture) covers physical sides while the transfer is open. [File groups](#file-groups-during-a-series) and [group changes](#changing-the-next-group) cover future scans. [Duplex groups](#duplex-groups) verify face order after blank removal. [Back rotation](#turning-duplex-backs) covers separate feeder batches and marked pages. [Blank backs](#skipping-blank-backs) checks filtering and review while preserving fronts. [Recorded sides](#recorded-sheet-sides) covers edited stacks and repeated TIFF filtering. [Interruption checks](#interrupted-scan-feedback) verify the last received regions. |
+| [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) cover order and polling. [Finishing an active transfer](#finishing-an-active-transfer) covers waiting for the final batch and interrupting it safely. [Inspection during capture](#inspecting-sides-during-capture) covers physical sides while the transfer is open. [File groups](#file-groups-during-a-series) and [group changes](#changing-the-next-group) cover future scans. [Duplex groups](#duplex-groups) verify face order after blank removal. [Back rotation](#turning-duplex-backs) covers separate feeder batches and marked pages. [Blank backs](#skipping-blank-backs) checks filtering and review while preserving fronts. [Recorded sides](#recorded-sheet-sides) covers edited stacks and repeated TIFF filtering. [Interruption checks](#interrupted-scan-feedback) verify the last received regions. |
 | [ScanPro editing](https://github.com/mica-alex/ScanPro#scanpro) | Insert, rescan, rotate, group, rearrange, remove, undo and redo | [Book spreads](#book-spreads-and-numbered-crops), [scan placement](#scan-insertion-and-replacement) and [selection moves](#moving-pages) exercise edits and retained pages. [Group assignments](#reusing-groups-on-selected-pages) cover reusing a name without retyping it. |
 | [ScanPro orientation](https://github.com/mica-alex/ScanPro#scanpro) | Combine portrait and landscape pages and respect manual corrections during automatic orientation | [Target directions](#choosing-portrait-or-landscape) cover one-click changes and reversible orientation. [Mixed orientation checks](#manual-turns-on-mixed-pages) cover rotation, crop order, accessible captions and independent checks of searchable PDF output. |
 | [ScanPro output](https://github.com/mica-alex/ScanPro#scanpro) | Direct and automatic filing, filename preview, formatted dates, group limits and extra formats | [Workflow tests](../crates/scanna/tests/workflow.rs) check traversal, collisions, grouping, date extraction and preview accuracy. [Command tests](../apps/scanna/tests/commands.rs) verify refusal to overwrite before acquisition. [Grouped export reports](#grouped-export-reports) cover filenames after a collision. |
