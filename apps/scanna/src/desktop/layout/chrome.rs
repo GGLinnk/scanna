@@ -186,10 +186,12 @@ pub(super) fn status(workspace: &mut Workspace, ui: &mut egui::Ui) {
             let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(18.), egui::Sense::hover());
             indicator.paint(ui, rect, tint);
         }
-        let message = if workspace.status.text.is_empty() {
-            "Ready"
-        } else {
+        let message = if !workspace.status.text.is_empty() {
             &workspace.status.text
+        } else if workspace.scanner.needs_source_choice() {
+            "Waiting for source selection"
+        } else {
+            "Ready"
         };
         status_message(ui, message, tint, !workspace.status.details.is_empty());
     });
