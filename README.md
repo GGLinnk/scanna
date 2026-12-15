@@ -489,6 +489,19 @@ Press Enter to apply the change or Escape to cancel.
 Both actions leave the timer paused.
 Choose **Scan now** to advance once or **Resume** to continue automatically.
 
+When an image file is the scanner, **Use file groups** keeps each page's original group.
+A physical scan area and a book spread keep the group on every crop.
+
+| For the next scans | Use file groups | Group name |
+| --- | --- | --- |
+| Keep the names stored in the file | On | Read from each page |
+| Remove all incoming names | Off | Leave blank |
+| Assign one name to every page | Off | Enter or choose a name |
+
+In **Group for next scans**, press `Alt+F` to toggle file groups and `Alt+A` to apply the choice.
+The timer stays paused until you resume it.
+Saving names in a new TIFF still requires [explicit permission for that export](#reopen-a-tiff-with-its-groups).
+
 The group applies to every side and crop until you change it or finish the series.
 Existing pages and the saved profile keep their groups.
 Use **File > Export by group** to save the results separately.
@@ -798,6 +811,7 @@ Set `SCANNA_PLUGIN_SCAN_WIDTH` and `SCANNA_PLUGIN_SCAN_HEIGHT` for `plugin`.
 | Command | Result |
 | --- | --- |
 | `scanna scan --device sample --series 2 --group Orders --keep-tiff-groups -o book.tiff` | Type `group Receipts`, press Enter and press Enter again to scan the second page. |
+| `scanna scan --device file:/absolute/path/book.tiff --series 3 --keep-tiff-groups -o review.tiff` | Read the original groups, send `ungroup` and an empty line, then `source` and an empty line to restore the groups on scan three. |
 | `scanna groups book.tiff` | Print `["Orders","Receipts"]` in page order. |
 | `scanna read book.tiff --select-group Orders --json` | Recognize the first group. |
 | `scanna convert book.tiff --select-group Receipts --print-preview -o proof.pdf` | Preview the second group without sending a print job. |
@@ -955,8 +969,9 @@ An empty feeder check consumes no batch.
 | Enter | Advance once and keep any pause in effect. |
 | `p` then Enter | Freeze the timer. |
 | `r` then Enter | Resume with the remaining time. |
-| `group NAME` then Enter | Set the group for future scans in a split folder export and pause the timer. |
-| `ungroup` then Enter | Clear the group for future scans in a split folder export and pause the timer. |
+| `group NAME` then Enter | Assign one name to every future page and pause the timer. |
+| `ungroup` then Enter | Clear incoming names on all future pages and pause the timer. |
+| `source` then Enter | Keep each future page's own group and pause the timer. |
 | `q` then Enter | Finish early and save completed pages. |
 | Ctrl+C | Interrupt the job and return status 130 after recovery. |
 
@@ -1032,6 +1047,11 @@ A selected destination keeps the current order.
 An invalid list or a missing destination stops the command before output.
 
 Use `--group Receipts` to set the initial group, including multiple regions from each scan.
+Use `--source-groups keep` to preserve the incoming names or `--source-groups clear` to remove them before filing.
+These choices override the group in a saved profile for one scan or conversion.
+The command line takes precedence over `SCANNA_SOURCE_GROUPS`, which accepts `keep` or `clear`.
+Choose only one of `--source-groups`, `--group` and `--groups`.
+
 To change groups between scans, choose `--keep-tiff-groups` for a TIFF or split the output folder by group.
 Use `--split-by-group`, `SCANNA_SPLIT_BY_GROUP=true` or a profile that separates groups to split a folder.
 On a timer, send `p` and Enter before you start typing a name.
@@ -1798,6 +1818,12 @@ Call [`PageCopyTask::finish`](crates/scanna/src/workflow/copies/task.rs) off the
 Use the returned paths or `BatchFailure::committed` to identify completed files in that transfer.
 Use `ScanSeries::group` to inspect the group for the next acquisition.
 Pass `GroupName::new("Receipts")` or `None` to `ScanSeries::set_group` between captures.
+Passing `None` clears the group even when the file contains one.
+Use `ScanSeries::set_capture_group(CaptureGroup::FromSource)` to read the original names again.
+Inspect [`CaptureGroup`](crates/scanna/src/workflow/profile/capture_group.rs) through `ScanProfile::capture_group`.
+Use `ScanProfile::set_capture_group` to store the same choice for future jobs.
+The existing profile format treats an empty `group` string as inheritance and a nonempty string of spaces as removal.
+Prefer the typed methods when editing a profile so trimming a value cannot change its meaning.
 Process each new batch with the current `ScanSeries::profile`.
 The setter leaves the timer unchanged, so pause it before requesting input.
 Use [`Scanner::source_index`](crates/scanna/src/scanner/device.rs) on the results of `scanner::sources` to match an AirScan input, resolution and color.
