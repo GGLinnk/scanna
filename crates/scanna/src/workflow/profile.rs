@@ -1,3 +1,6 @@
+mod capture_group;
+pub use capture_group::CaptureGroup;
+
 use super::OutputPlan;
 use crate::{Cleanup, DocumentError, ExportFormat, Page, PaperFormat, ScanRequest};
 use serde::{Deserialize, Serialize};
@@ -12,7 +15,7 @@ pub struct ScanProfile {
     pub paper: PaperFormat,
     /// Normalized left, top, right and bottom edges in capture order.
     pub regions: Vec<[f32; 4]>,
-    /// Optional group assigned to every output page.
+    /// Stored group field. Use [Self::set_capture_group] to preserve, remove or assign names.
     pub group: String,
     /// Zero waits for a manual trigger between flatbed captures.
     pub interval_seconds: u32,
@@ -74,8 +77,10 @@ impl ScanProfile {
             );
         }
         page.set_paper_format(self.paper);
-        if !self.group.is_empty() {
-            page.set_group(&self.group);
+        match self.capture_group() {
+            CaptureGroup::FromSource => {}
+            CaptureGroup::Ungrouped => page.set_group(""),
+            CaptureGroup::Named(name) => page.set_group(name.as_str()),
         }
         if !page.areas().0.is_empty() {
             return Ok(page.output_views().to_vec());

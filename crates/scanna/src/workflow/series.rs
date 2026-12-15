@@ -1,6 +1,6 @@
 mod timer;
 
-use super::ScanProfile;
+use super::{CaptureGroup, ScanProfile};
 use crate::{GroupName, Page, ScanRequest, Source};
 use std::{num::NonZeroU32, sync::Arc, time::Duration};
 use timer::Timer;
@@ -123,7 +123,9 @@ impl ScanSeries {
         self.profile.request.clone()
     }
 
-    /// Returns the group for subsequent captures, including every side and region.
+    /// Returns the assigned name for subsequent captures, including every side and region.
+    ///
+    /// Use [ScanProfile::capture_group] on [Self::profile] to distinguish preserving and clearing.
     pub fn group(&self) -> Option<GroupName<'_>> {
         GroupName::new(&self.profile.group)
     }
@@ -131,7 +133,7 @@ impl ScanSeries {
     /// Changes the group for future scans in this series only.
     ///
     /// Call between transfers before framing the next pages with [Self::profile].
-    /// Passing `None` stops assigning a group.
+    /// Passing `None` clears incoming names even if the source already has groups.
     /// Existing pages, the saved profile, capture settings and timer are unaffected.
     ///
     /// # Examples
@@ -155,10 +157,14 @@ impl ScanSeries {
     /// # Ok::<(), scanna::ScannerError>(())
     /// ```
     pub fn set_group(&mut self, group: Option<GroupName<'_>>) {
-        self.profile.group.clear();
-        if let Some(name) = group {
-            self.profile.group.push_str(name.as_str());
-        }
+        self.set_capture_group(group.map_or(CaptureGroup::Ungrouped, CaptureGroup::Named));
+    }
+
+    /// Applies a grouping choice to subsequent scans without changing the saved profile or timer.
+    ///
+    /// Use [CaptureGroup::FromSource] to restore the file's individual names.
+    pub fn set_capture_group(&mut self, choice: CaptureGroup<'_>) {
+        self.profile.set_capture_group(choice);
     }
 
     /// Returns the fixed acquisition and processing settings with the current group.
