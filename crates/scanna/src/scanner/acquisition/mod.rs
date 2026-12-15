@@ -1,7 +1,7 @@
 mod area;
 mod duplex_back;
 mod handle;
-mod limits;
+pub(super) mod limits;
 pub(super) mod preview;
 mod report;
 mod request;

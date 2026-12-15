@@ -83,6 +83,7 @@ pub(super) fn transfer(
     let input = progress.clone();
     // Assign the physical side and orientation exactly once, at the driver boundary.
     let duplex = preview.duplex_back.take();
+    let tracking = preview.tracking.as_ref().map(|meter| meter.relay());
     let call = Call::start(move |output| {
         if signal.load(Ordering::Acquire) {
             return Event::Finished(Box::new(Ok(Acquisition {
@@ -99,6 +100,7 @@ pub(super) fn transfer(
             send(&output, |receipt| Event::Page(Box::new(page), receipt));
         });
         events.duplex_back = duplex;
+        events.tracking = tracking;
         Event::Finished(Box::new(run(signal, events)))
     })?;
     Transfer {

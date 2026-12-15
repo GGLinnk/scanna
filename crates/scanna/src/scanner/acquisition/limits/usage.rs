@@ -1,6 +1,6 @@
 use super::{ScanLimitExceeded, ScanLimits};
-use crate::Page;
 
+#[derive(Clone, Copy)]
 pub(in crate::scanner) struct Usage {
     limits: ScanLimits,
     sides: u32,
@@ -18,18 +18,31 @@ impl Usage {
         }
     }
 
-    pub(in crate::scanner) fn admit(&mut self, page: &Page) -> Result<(), ScanLimitExceeded> {
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    pub(in crate::scanner) fn policy(self) -> (ScanLimits, bool) {
+        (self.limits, self.collect)
+    }
+
+    pub(in crate::scanner) fn remaining(self) -> Result<u64, ScanLimitExceeded> {
         if self.sides >= self.limits.sides.get() {
             return Err(ScanLimitExceeded::Sides(self.limits.sides));
         }
-        let total = self.retained.saturating_add(page.decoded_bytes());
-        if total > self.limits.bytes() {
+        Ok(self.limits.bytes() - self.retained)
+    }
+
+    pub(in crate::scanner) fn check(self, bytes: u64) -> Result<(), ScanLimitExceeded> {
+        if bytes > self.remaining()? {
             return Err(ScanLimitExceeded::Decoded(self.limits.mebibytes));
         }
+        Ok(())
+    }
+
+    pub(in crate::scanner) fn admit(&mut self, bytes: u64) -> Result<(), ScanLimitExceeded> {
+        self.check(bytes)?;
         self.sides += 1;
         // An owned stream waits for the consumer before delivering another side.
         if self.collect {
-            self.retained = total;
+            self.retained += bytes;
         }
         Ok(())
     }

@@ -6,7 +6,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::{ScanLimits, ScannerError, limits::Usage};
+use super::{
+    ScanLimits, ScannerError,
+    limits::{Tracking, Usage},
+};
 use crate::{ImportBatch, Page};
 use image::RgbaImage;
 type PageCallback = Arc<dyn Fn(&Page) + Send + Sync>;
@@ -34,7 +37,7 @@ pub struct ScanPreview {
     delivery: Option<Arc<Delivery>>,
     limits: Option<ScanLimits>,
     count_streamed: bool,
-    usage: Option<Arc<Mutex<Usage>>>,
+    pub(in crate::scanner) tracking: Option<Tracking>,
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     delivered: Arc<std::sync::atomic::AtomicBool>,
 }
@@ -52,7 +55,7 @@ impl ScanPreview {
             delivery: None,
             limits: None,
             count_streamed: false,
-            usage: None,
+            tracking: None,
             #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             delivered: Arc::default(),
         }
@@ -61,6 +64,7 @@ impl ScanPreview {
     /// Overrides [ScanLimits::current] for transfers using this preview.
     ///
     /// Reusing a clone starts a fresh count and leaves process settings unchanged.
+    /// The same limits apply to input headers and final page delivery.
     #[must_use]
     pub fn with_limits(mut self, limits: ScanLimits) -> Self {
         self.limits = Some(limits);
@@ -81,7 +85,25 @@ impl ScanPreview {
     pub(in crate::scanner) fn begin_transfer(&mut self) {
         let limits = self.limits.unwrap_or_else(ScanLimits::current);
         let collect = self.delivery.is_none() || self.count_streamed;
-        self.usage = Some(Arc::new(Mutex::new(Usage::new(limits, collect))));
+        self.tracking = Some(Tracking::new(limits, collect));
+    }
+
+    pub(in crate::scanner) fn usage(&self) -> Option<Usage> {
+        self.tracking.as_ref().map(Tracking::snapshot)
+    }
+
+    pub(in crate::scanner) fn check_decoded(&self, bytes: u64) -> Result<(), ScannerError> {
+        if let Some(usage) = self.usage() {
+            usage.check(bytes)?;
+        }
+        Ok(())
+    }
+
+    pub(in crate::scanner) fn record_decoded(&self, bytes: u64) -> Result<(), ScannerError> {
+        if let Some(tracking) = &self.tracking {
+            tracking.record(bytes)?;
+        }
+        Ok(())
     }
 
     /// Receives each completed physical page before the final batch is returned.
@@ -136,41 +158,27 @@ impl ScanPreview {
     pub(in crate::scanner) fn accept(
         &self,
         batch: &mut ImportBatch,
-        mut page: Page,
+        page: Page,
     ) -> Result<(), ScannerError> {
-        // Only the acquisition owns a counter. A local driver relays its pages here.
-        if let Some(usage) = &self.usage {
-            usage
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .admit(&page)?;
-        }
-        self.completed(self.received(batch) + batch.failures.len(), &mut page);
+        let face = self.received(batch) + batch.failures.len();
+        self.accept_at(batch, page, face, |_| {})
+    }
+
+    pub(in crate::scanner) fn accept_at(
+        &self,
+        batch: &mut ImportBatch,
+        mut page: Page,
+        face: usize,
+        ready: impl FnOnce(&Page),
+    ) -> Result<(), ScannerError> {
+        self.record_decoded(page.decoded_bytes())?;
+        self.completed(face, &mut page);
+        ready(&page);
         match &self.delivery {
             Some(target) => (target.send)(page),
             None => batch.pages.push(page),
         }
         Ok(())
-    }
-
-    #[cfg(windows)]
-    pub(in crate::scanner) fn accept_file(
-        &self,
-        first: usize,
-        batch: &mut ImportBatch,
-        live: bool,
-    ) {
-        for (offset, page) in batch.pages.iter_mut().enumerate() {
-            self.completed(first + offset, page);
-        }
-        if live {
-            self.finish_page(|| batch.pages.last().map(|p| (p.preview(), p.dimensions())));
-        }
-        if let Some(target) = &self.delivery {
-            for page in std::mem::take(&mut batch.pages) {
-                (target.send)(page);
-            }
-        }
     }
 
     fn completed(&self, face: usize, page: &mut Page) {
@@ -193,11 +201,6 @@ impl ScanPreview {
     #[cfg(windows)]
     pub(in crate::scanner) fn delivers_pages(&self) -> bool {
         self.delivery.is_some()
-    }
-
-    #[cfg(windows)]
-    pub(in crate::scanner) fn observes_pages(&self) -> bool {
-        self.page.is_some() || self.delivers_pages()
     }
 
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
