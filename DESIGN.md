@@ -162,6 +162,10 @@ Use [thumbnail tiles](apps/scanna/src/desktop/layout/pages.rs) of 184 by 46 poin
 Center each preview in a 32 point square and leave 12 points before the caption.
 Keep the caption on a common left edge for portrait and landscape pages.
 
+Center the selected tile when space allows.
+Stop at the first or last tile without bouncing when a batch arrives.
+Leave the strip where the user scrolls until the next selection or document change.
+
 Show the page number and group or name on the first line.
 Shorten this line independently of the second.
 Use the secondary color for the recorded side, crop count or page name.
