@@ -23,6 +23,10 @@ pub struct Source {
 
 impl Source {
     /// Builds a request constrained to this source's advertised settings.
+    ///
+    /// The settings are resolution, color, brightness and contrast, in that order.
+    /// Use [super::AIRSCAN_RGB48] or [super::AIRSCAN_GRAY16] for sixteen bits per channel.
+    /// An unavailable AirScan color or high-depth mode returns `None`.
     pub fn request(
         &self,
         device: &super::Scanner,
@@ -49,6 +53,16 @@ impl Source {
                 .zip(value)
                 .map(|(control, desired)| control.values.nearest(desired))
         });
+        if settings[1].is_some()
+            && settings[1] != color
+            && (device.id.starts_with(super::airscan::PREFIX)
+                || matches!(
+                    settings[1],
+                    Some(super::AIRSCAN_RGB48 | super::AIRSCAN_GRAY16)
+                ))
+        {
+            return None;
+        }
         if resolution.is_some_and(|dpi| dpi <= 0) {
             return None;
         }

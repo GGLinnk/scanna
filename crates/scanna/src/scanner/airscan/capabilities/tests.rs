@@ -204,3 +204,88 @@ fn open_scan_dimensions_use_current_escl_maxima_and_keep_minimums() {
     request.area = Some(area);
     assert!(input.settings(&request).is_err());
 }
+
+#[test]
+fn each_color_uses_an_encoding_that_can_hold_its_samples() {
+    use crate::scanner::{AIRSCAN_GRAY16, AIRSCAN_RGB48};
+    let mixed = "<SettingProfile>
+        <ColorModes><ColorMode>RGB24</ColorMode><ColorMode>RGB48</ColorMode>
+        <ColorMode>Grayscale16</ColorMode><ColorMode>BlackAndWhite1</ColorMode></ColorModes>
+        <DocumentFormat>image/jpeg</DocumentFormat><DocumentFormat>image/bmp</DocumentFormat>
+        <DocumentFormatExt>image/tiff</DocumentFormatExt>
+        <DiscreteResolution><XResolution>600</XResolution></DiscreteResolution>
+        </SettingProfile>";
+    let png = mode("Grayscale16", 600, "image/png");
+    let device = Scanner::airscan("https://scanner.local").unwrap();
+    for profiles in [format!("{mixed}{png}"), format!("{png}{mixed}")] {
+        let inputs = modes(&profiles);
+        assert_eq!(inputs.len(), 1);
+        let source = &inputs[0].source;
+        assert_eq!(source.defaults(), [Some(600), Some(3), None, None]);
+        for (code, name, mime) in [
+            (3, "RGB24", "image/jpeg"),
+            (0, "BlackAndWhite1", "image/tiff"),
+            (AIRSCAN_RGB48, "RGB48", "image/tiff"),
+            (AIRSCAN_GRAY16, "Grayscale16", "image/png"),
+        ] {
+            let request = source
+                .request(&device, [Some(600), Some(code), None, None], false)
+                .unwrap();
+            let xml = inputs[0].settings(&request).unwrap();
+            assert!(xml.contains(&format!("<scan:ColorMode>{name}</scan:ColorMode>")));
+            for field in ["pwg:DocumentFormat", "scan:DocumentFormatExt"] {
+                assert!(xml.contains(&format!("<{field}>{mime}</{field}>")), "{xml}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_high_depth_request_never_falls_back_to_an_eight_bit_mode() {
+    use crate::scanner::{AIRSCAN_GRAY16, AIRSCAN_RGB48};
+    let device = Scanner::airscan("https://scanner.local").unwrap();
+    let limited = format!(
+        "{}{}{}{}",
+        mode("RGB24", 300, "image/jpeg"),
+        mode("RGB48", 300, "image/jpeg"),
+        mode("Grayscale16", 300, "image/bmp"),
+        mode("BlackAndWhite1", 300, "image/jpeg")
+    );
+    let input = modes(&limited).remove(0);
+    for code in [AIRSCAN_GRAY16, AIRSCAN_RGB48] {
+        assert!(
+            input
+                .source
+                .request(&device, [Some(300), Some(code), None, None], false)
+                .is_none()
+        );
+    }
+    assert!(matches!(input.source.color.unwrap().values, Values::List(v) if v == [3]));
+    let profiles = format!(
+        "{}{}",
+        mode("RGB48", 1200, "image/tiff"),
+        mode("Grayscale8", 300, "image/png")
+    );
+    let inputs = modes(&profiles);
+    assert_eq!(inputs[0].source.defaults()[1], Some(2));
+    assert_eq!(inputs[1].source.id, "platen-2");
+    let mut request = inputs[1]
+        .source
+        .request(&device, inputs[1].source.defaults(), true)
+        .unwrap();
+    assert_eq!(request.color, Some(AIRSCAN_RGB48));
+    assert!(
+        inputs[1]
+            .source
+            .request(&device, [None, Some(3), None, None], false)
+            .is_none()
+    );
+    request.color = None;
+    assert_eq!(inputs[1].color(&request), Some(AIRSCAN_RGB48));
+    assert!(
+        inputs[1]
+            .settings(&request)
+            .unwrap()
+            .contains("<scan:ColorMode>RGB48")
+    );
+}

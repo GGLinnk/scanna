@@ -6,9 +6,11 @@ mod tests;
 
 use super::{
     NetworkError,
-    defaults::{COLORS, FORMATS, INPUTS, REGION_DPI},
+    defaults::{COLORS, FORMATS, INPUTS, MAX_NAMED_DEPTH_MODES, REGION_DPI},
 };
-use crate::scanner::{Control, Source, Values, defaults::DOCUMENT_DPI};
+use crate::scanner::{
+    AIRSCAN_GRAY16, AIRSCAN_RGB48, Control, Source, Values, defaults::DOCUMENT_DPI,
+};
 use resolution::Resolution;
 use roxmltree::Node;
 use std::collections::BTreeMap;
@@ -37,13 +39,14 @@ fn values<'a, 'input: 'a>(node: Node<'a, 'input>, tag: &'a str) -> impl Iterator
 type Combinations = BTreeMap<Resolution, BTreeMap<Option<i32>, &'static str>>;
 
 fn collect(profile: Node<'_, '_>, modes: &mut Combinations) {
-    let Some(format) = FORMATS.into_iter().find(|format| {
-        values(profile, "DocumentFormat")
-            .chain(values(profile, "DocumentFormatExt"))
-            .any(|value| value.eq_ignore_ascii_case(format))
-    }) else {
-        return;
-    };
+    let formats: Vec<_> = FORMATS
+        .into_iter()
+        .filter(|format| {
+            values(profile, "DocumentFormat")
+                .chain(values(profile, "DocumentFormatExt"))
+                .any(|value| value.eq_ignore_ascii_case(format))
+        })
+        .collect();
     let colors = element(profile, "ColorModes").unwrap_or(profile);
     let modes_by_color: Vec<_> = profile
         .descendants()
@@ -58,6 +61,13 @@ fn collect(profile: Node<'_, '_>, modes: &mut Combinations) {
         choices.push((None, None));
     }
     for (name, code) in choices {
+        let Some(format) = formats.iter().copied().find(|format| match code {
+            Some(AIRSCAN_RGB48 | AIRSCAN_GRAY16) => matches!(*format, "image/png" | "image/tiff"),
+            Some(0) => *format != "image/jpeg",
+            _ => true,
+        }) else {
+            continue;
+        };
         // A color-specific block overrides the default block for that mode only.
         let mut blocks: Vec<_> = modes_by_color
             .iter()
@@ -152,12 +162,21 @@ fn append(node: Node<'_, '_>, id: &str, label: &str, inputs: &mut Vec<Input>) ->
                 "adf" => "Feeder",
                 _ => label,
             };
-            let colors = offered
-                .iter()
-                .map(|(_, _, title)| *title)
-                .collect::<Vec<_>>()
-                .join("/");
-            let mode = if colors.is_empty() { "Auto" } else { &colors };
+            let mode = if offered.is_empty() {
+                "Auto".to_owned()
+            } else if offered.len() > MAX_NAMED_DEPTH_MODES
+                && offered
+                    .iter()
+                    .any(|(_, code, _)| matches!(*code, AIRSCAN_GRAY16 | AIRSCAN_RGB48))
+            {
+                format!("{} modes", offered.len())
+            } else {
+                offered
+                    .iter()
+                    .map(|(_, _, title)| *title)
+                    .collect::<Vec<_>>()
+                    .join("/")
+            };
             title = format!("{input} · {mode}");
             if let Some(Control {
                 values: Values::List(values),
@@ -211,6 +230,12 @@ pub(super) fn parse(xml: &str) -> Result<Vec<Input>, NetworkError> {
 }
 
 impl Input {
+    pub(super) fn color(&self, request: &crate::ScanRequest) -> Option<i32> {
+        request
+            .color
+            .or_else(|| self.source.color.as_ref().map(|c| c.current))
+    }
+
     pub(super) fn settings(&self, request: &crate::ScanRequest) -> Result<String, NetworkError> {
         let feeder = self.source.feeder;
         let input = if feeder { "Feeder" } else { "Platen" };
@@ -244,9 +269,7 @@ impl Input {
             }
             body.push_str(&format!("<pwg:ScanRegions><pwg:ScanRegion><pwg:Height>{h}</pwg:Height><pwg:Width>{w}</pwg:Width><pwg:XOffset>{x}</pwg:XOffset><pwg:YOffset>{y}</pwg:YOffset></pwg:ScanRegion></pwg:ScanRegions>"));
         }
-        let code = request
-            .color
-            .or_else(|| self.source.color.as_ref().map(|c| c.current));
+        let code = self.color(request);
         let format = self.formats.get(&code).ok_or(NetworkError::Capabilities)?;
         body.push_str(&format!("<pwg:InputSource>{input}</pwg:InputSource><scan:InputSource>{input}</scan:InputSource><pwg:DocumentFormat>{format}</pwg:DocumentFormat><scan:DocumentFormatExt>{format}</scan:DocumentFormatExt>"));
         if let Some(code) = code {

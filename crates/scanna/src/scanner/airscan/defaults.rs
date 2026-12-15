@@ -1,3 +1,4 @@
+use crate::scanner::{AIRSCAN_GRAY16, AIRSCAN_RGB48};
 use std::time::Duration;
 
 pub(super) const CANCEL_POLL: Duration = Duration::from_millis(50);
@@ -21,10 +22,13 @@ pub(super) const INPUTS: [(&str, &str, &str); 3] = [
         "Document feeder (two-sided)",
     ),
 ];
-pub(super) const COLORS: [(&str, i32, &str); 3] = [
+pub(super) const MAX_NAMED_DEPTH_MODES: usize = 2;
+pub(super) const COLORS: [(&str, i32, &str); 5] = [
     ("RGB24", 3, "RGB"),
     ("Grayscale8", 2, "Gray"),
     ("BlackAndWhite1", 0, "B&W"),
+    ("RGB48", AIRSCAN_RGB48, "RGB 16"),
+    ("Grayscale16", AIRSCAN_GRAY16, "Gray 16"),
 ];
 pub(super) const FORMATS: [&str; 4] = ["image/jpeg", "image/png", "image/tiff", "image/bmp"];
 pub(super) const REGION_DPI: i32 = 300;

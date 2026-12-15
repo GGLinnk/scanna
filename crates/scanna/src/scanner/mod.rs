@@ -29,6 +29,7 @@ pub use acquisition::{
     StreamedAcquisition, acquire_with_pages,
 };
 pub use controls::{Control, Values, color_label};
+pub use defaults::{AIRSCAN_GRAY16, AIRSCAN_RGB48};
 pub use device::Scanner;
 pub use source::Source;
 

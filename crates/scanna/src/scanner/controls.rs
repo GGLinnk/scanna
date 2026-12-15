@@ -43,9 +43,11 @@ impl Values {
     }
 }
 
-/// Returns the display name for a WIA data type.
+/// Returns the display name for a scanner color code.
 pub fn color_label(value: i32) -> &'static str {
     match value {
+        super::AIRSCAN_GRAY16 => "Grayscale (16-bit)",
+        super::AIRSCAN_RGB48 => "RGB (16-bit)",
         0 => "Black and white",
         1 => "Dithered black and white",
         2 => "Grayscale",
