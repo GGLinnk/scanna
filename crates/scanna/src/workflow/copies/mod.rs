@@ -24,6 +24,7 @@ pub struct PageCopies {
     format: ExportFormat,
     sequence: Arc<Mutex<Sequence>>,
     rotation: PageRotation,
+    keep_groups: bool,
 }
 
 impl PageCopies {
@@ -55,6 +56,7 @@ impl PageCopies {
             format,
             sequence: Arc::default(),
             rotation: PageRotation::Keep,
+            keep_groups: false,
         })
     }
 
@@ -71,6 +73,25 @@ impl PageCopies {
         self
     }
 
+    /// Includes each area's capture group in its TIFF copy when enabled.
+    ///
+    /// Anyone with a copy can read the name.
+    /// Copies omit names by default, even for grouped input.
+    /// The final document keeps its own disclosure setting.
+    /// Each [Self::attach] uses the current profile.
+    /// [crate::ScanSeries::set_capture_group] changes only future transfers.
+    ///
+    /// # Errors
+    ///
+    /// Returns [DocumentError::PageGroupFormat] if enabled for another format.
+    pub fn with_tiff_groups(mut self, include: bool) -> Result<Self, DocumentError> {
+        if include && self.format != ExportFormat::Tiff {
+            return Err(DocumentError::PageGroupFormat);
+        }
+        self.keep_groups = include;
+        Ok(self)
+    }
+
     /// Checks the parent directory without reserving any file names.
     ///
     /// # Errors
@@ -82,15 +103,17 @@ impl PageCopies {
 
     /// Adds a bounded image writer to the physical page notifications.
     ///
-    /// Pass the returned preview to the acquisition and call
-    /// [PageCopyTask::finish] after it stops, even after cancellation.
-    /// The writer uses the profile's framing and cleanup, before any later
-    /// edits or removal of blank backs from the completed duplex batch.
-    /// It never runs a post-save command or records TIFF group names.
+    /// Pass the returned preview to the acquisition.
+    /// Call [PageCopyTask::finish] when it stops, even after cancellation.
+    /// The writer applies the profile's framing and cleanup.
+    /// Later edits and blank back removal leave the files unchanged.
+    /// The writer never runs a post-save command.
+    /// Use [Self::with_tiff_groups] to keep source or profile group names.
     ///
     /// # Errors
     ///
-    /// Rejects invalid profiles and previews. Starting the worker can fail.
+    /// Rejects invalid profiles and previews.
+    /// Starting the worker can fail.
     pub fn attach(
         &self,
         profile: &ScanProfile,
@@ -125,7 +148,7 @@ impl PageCopies {
         path: &Path,
     ) -> Result<PathBuf, DocumentError> {
         self.rotation.apply(&mut page);
-        page.include_group_in_tiff(false);
+        page.include_group_in_tiff(self.keep_groups);
         let mut settings = profile.export.clone();
         settings.after_save = None;
         self.format.write_to(

@@ -11,6 +11,9 @@ pub enum DocumentError {
         "Choose only PDF output and disable extra copies and contact sheets for protected batches"
     )]
     UnprotectedCopies,
+    /// Capture groups can only be recorded in TIFF page copies.
+    #[error("Choose TIFF for page copies that include group names")]
+    PageGroupFormat,
     /// The operating system could not supply a random PDF key.
     #[error("Could not generate an encryption key")]
     Random(#[from] getrandom::Error),
