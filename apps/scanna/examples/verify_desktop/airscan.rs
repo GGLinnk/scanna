@@ -1,4 +1,4 @@
-//! Check a four-face transfer and the nonblocking AirScan session settings.
+//! Check a four-face transfer, AirScan limits and export quality in the same window.
 
 use super::{PROFILES, Scenario, check_center, service};
 use anyhow::{Result, ensure};
@@ -163,8 +163,46 @@ impl Scenario {
                 );
                 self.capture(ctx, "airscan-applied", ViewportId::from_hash_of(PROFILES));
             }
-            50 => self.send_to(PROFILES, Modifiers::NONE, Key::Escape),
+            50 => self.send_to(PROFILES, Modifiers::ALT, Key::Q),
             51 => {
+                check_center(input, PROFILES)?;
+                ensure!(
+                    self.workspace.export_settings().jpeg_xl_quality.is_none(),
+                    "JPEG XL started with loss"
+                );
+                self.capture(ctx, "jxl-quality", ViewportId::from_hash_of(PROFILES));
+            }
+            52 => self.send_to(PROFILES, Modifiers::NONE, Key::ArrowLeft),
+            53 => {
+                ensure!(
+                    self.workspace.export_settings().jpeg_xl_quality == Some(99),
+                    "JPEG XL did not step down"
+                );
+                self.capture(ctx, "jxl-lossy", ViewportId::from_hash_of(PROFILES));
+            }
+            54 | 58 => self.send_to(PROFILES, Modifiers::ALT, Key::J),
+            55 => {
+                let settings = self.workspace.export_settings();
+                ensure!(
+                    settings.jpeg_quality == Some(scanna::ExportSettings::DEFAULT_JPEG_QUALITY)
+                        && settings.jpeg_xl_quality == Some(99),
+                    "JPEG changed JPEG XL"
+                );
+                self.capture(ctx, "quality-both", ViewportId::from_hash_of(PROFILES));
+            }
+            56 => self.send_to(PROFILES, Modifiers::ALT, Key::X),
+            57 => {
+                let settings = self.workspace.export_settings();
+                ensure!(
+                    settings.jpeg_xl_quality.is_none()
+                        && settings.jpeg_quality
+                            == Some(scanna::ExportSettings::DEFAULT_JPEG_QUALITY),
+                    "Reset changed JPEG"
+                );
+                self.capture(ctx, "quality-restored", ViewportId::from_hash_of(PROFILES));
+            }
+            59 => self.send_to(PROFILES, Modifiers::NONE, Key::Escape),
+            60 => {
                 ensure!(
                     !input
                         .viewports

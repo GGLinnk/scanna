@@ -11,7 +11,7 @@ fn the_profile_name_and_quality_policy_remain_readable_in_both_themes() {
                 theme::configure(&context);
                 let mut workspace = Workspace::empty();
                 workspace.preferences.name = "Book".into();
-                workspace.preferences.section = ProfileSection::Recognition;
+                workspace.preferences.section = ProfileSection::Quality;
                 workspace
                     .preferences
                     .store
@@ -19,6 +19,7 @@ fn the_profile_name_and_quality_policy_remain_readable_in_both_themes() {
                     .insert("Book".into(), Default::default());
                 for quality in [None, Some(100)] {
                     workspace.scanner.options.export.jpeg_quality = quality;
+                    workspace.scanner.options.export.jpeg_xl_quality = quality.map(|_| 72);
                     let mut draw = |ui: &mut egui::Ui| content(&mut workspace, ui);
                     tool_labels(&context, scale, size, &mut draw);
                     let labels = tool_labels(&context, scale, size, &mut draw);
@@ -33,14 +34,30 @@ fn the_profile_name_and_quality_policy_remain_readable_in_both_themes() {
                         );
                     }
                     assert!(labels["Profile name"].right() < labels["Book"].left());
+                    let row = labels["Output"].center().y;
+                    let mut right = labels["Output"].right();
+                    for tab in ["Quality", "Recognition", "Automation", "Devices"] {
+                        let tab = labels[tab];
+                        assert!((tab.center().y - row).abs() <= 1., "{scale} in {size:?}");
+                        assert!(tab.left() - right >= theme::SECTION_SPACE, "{tab:?}");
+                        right = tab.right();
+                    }
+                    assert!(labels.contains_key("JPEG XL quality"));
                     if size == WINDOW_SIZE {
                         let notice = if quality.is_some() {
                             "Even at 100, JPEG reduces 16-bit pages to 8 bits."
                         } else {
                             "PDF keeps grayscale and 16-bit detail without loss."
                         };
+                        let mode = if quality.is_some() {
+                            "Lossy compression"
+                        } else {
+                            "Lossless at 100. Lower levels discard detail."
+                        };
                         for label in [
-                            "Text recognition",
+                            "JPEG XL",
+                            mode,
+                            "All levels preserve transparency and bit depth.",
                             "PDF and JPEG quality",
                             RECOMPRESS,
                             notice,
@@ -50,19 +67,86 @@ fn the_profile_name_and_quality_policy_remain_readable_in_both_themes() {
                                 "{label} clipped at {scale}: {labels:?}"
                             );
                         }
+                        assert!(labels["JPEG XL quality"].bottom() < labels[mode].top());
                         assert!(labels[RECOMPRESS].bottom() < labels[notice].top());
+                        let level = if quality.is_some() { "72" } else { "100" };
+                        assert!(
+                            (labels["JPEG XL quality"].center().y - labels[level].center().y).abs()
+                                <= 1.
+                        );
                         if quality.is_some() {
+                            let link = labels["Restore lossless"];
+                            assert!(
+                                labels[mode].right() + theme::SECTION_SPACE <= link.left(),
+                                "{mode:?} at {scale}: {link:?}"
+                            );
+                            assert!((labels[mode].center().y - link.center().y).abs() <= 1.);
                             assert!(
                                 (labels["JPEG quality"].center().y - labels["100"].center().y)
                                     .abs()
                                     <= 1.
                             );
+                            assert!((labels["72"].left() - labels["100"].left()).abs() < 12.);
                         }
                     }
                 }
             }
         }
     }
+}
+
+fn draw_quality(ui: &mut egui::Ui, value: &mut Option<u8>) {
+    let mut settings = scanna::ExportSettings {
+        jpeg_quality: *value,
+        ..Default::default()
+    };
+    let key = quality::shortcut(ui);
+    quality::show(ui, &mut settings, key);
+    *value = settings.jpeg_quality;
+}
+
+#[test]
+fn jpeg_xl_shortcuts_move_focus_change_quality_and_restore_only_that_format() {
+    use egui::{Key, Modifiers, accesskit::Role};
+    use egui_kittest::kittest::Queryable;
+    let mut view = reader_profile(scanna::SystemOcr::Available {
+        languages: Vec::new(),
+    });
+    view.run();
+    view.key_press_modifiers(Modifiers::ALT, Key::Q);
+    view.run();
+    assert!(
+        view.get_by_role_and_label(Role::Slider, "JPEG XL quality")
+            .is_focused()
+    );
+    assert_eq!(view.state().export_settings().jpeg_xl_quality, None);
+    view.key_press(Key::ArrowLeft);
+    view.run();
+    assert_eq!(view.state().export_settings().jpeg_xl_quality, Some(99));
+    view.get_by_label("Lossy compression");
+    view.key_press_modifiers(Modifiers::ALT, Key::J);
+    view.run();
+    assert!(view.get_by_label(RECOMPRESS).is_focused());
+    let jpeg = Some(scanna::ExportSettings::DEFAULT_JPEG_QUALITY);
+    assert_eq!(view.state().export_settings().jpeg_quality, jpeg);
+    assert_eq!(view.state().export_settings().jpeg_xl_quality, Some(99));
+    view.get_by_label("Restore lossless").click();
+    view.run();
+    assert_eq!(view.state().export_settings().jpeg_xl_quality, None);
+    view.key_press(Key::ArrowLeft);
+    view.run();
+    assert_eq!(view.state().export_settings().jpeg_xl_quality, Some(99));
+    view.key_press_modifiers(Modifiers::ALT, Key::R);
+    view.run();
+    view.get_by_label("Text recognition");
+    view.key_press_modifiers(Modifiers::ALT, Key::X);
+    view.run();
+    assert!(
+        view.get_by_role_and_label(Role::Slider, "JPEG XL quality")
+            .is_focused()
+    );
+    assert_eq!(view.state().export_settings().jpeg_xl_quality, None);
+    assert_eq!(view.state().export_settings().jpeg_quality, jpeg);
 }
 
 #[test]
@@ -88,7 +172,7 @@ fn recompression_can_be_enabled_and_cleared_without_changing_a_busy_profile() {
             };
             context
                 .run_ui(input, |ui| {
-                    ui.add_enabled_ui(enabled, |ui| quality(ui, &mut value));
+                    ui.add_enabled_ui(enabled, |ui| draw_quality(ui, &mut value));
                 })
                 .drop_without_applying_deltas();
         }
@@ -102,7 +186,7 @@ fn the_checkbox_label_toggles_the_same_export_policy_as_the_shortcut() {
     theme::configure(&context);
     let mut value = Some(52);
     for expected in [None, Some(scanna::ExportSettings::DEFAULT_JPEG_QUALITY)] {
-        let labels = tool_labels(&context, 1., WINDOW_SIZE, |ui| quality(ui, &mut value));
+        let labels = tool_labels(&context, 1., WINDOW_SIZE, |ui| draw_quality(ui, &mut value));
         let pos = labels[RECOMPRESS].center();
         for pressed in [true, false] {
             let input = egui::RawInput {
@@ -118,7 +202,7 @@ fn the_checkbox_label_toggles_the_same_export_policy_as_the_shortcut() {
                 ..Default::default()
             };
             context
-                .run_ui(input, |ui| quality(ui, &mut value))
+                .run_ui(input, |ui| draw_quality(ui, &mut value))
                 .drop_without_applying_deltas();
         }
         assert_eq!(value, expected);
