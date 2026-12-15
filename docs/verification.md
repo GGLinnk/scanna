@@ -138,6 +138,106 @@ It verifies [correction, restoration and undo](#applying-and-restoring-correctio
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
 
+## Local verification for 0.2.49
+
+### Navigating long grayscale documents
+
+The [page strip](../apps/scanna/src/desktop/layout/pages.rs) creates thumbnails on first use.
+The active page also needs its [uncropped preview](../crates/scanna/src/document/page.rs).
+The [preview code](../crates/scanna/src/document/page/preview.rs) used a floating-point conversion to expand eight-bit gray samples to RGBA.
+It now copies the display intensity into the three color channels and preserves the alpha byte.
+A grayscale page without alpha stays opaque.
+
+The comparison used the [same three TIFF inputs](#memory-between-manual-scans) in both releases.
+An offscreen egui_kittest host opened a file scanner in a 1220 by 780 workspace.
+It started a scan, waited for the document and stepped through every page with **Page Down**, then back with **Page Up**.
+The host checked the selected page after each step.
+It began with five cached thumbnails and finished the first pass with one per page.
+No new thumbnail was needed on the return trip.
+
+The table reports median elapsed milliseconds for a key-down frame.
+Each cell covers a single traversal and excludes key release, acquisition, GPU rendering and display latency.
+
+| Input and direction | Steps | Windows 0.2.48 | Windows 0.2.49 | Ubuntu 0.2.48 | Ubuntu 0.2.49 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Grayscale, forward | 23 | 13.393 | 4.553 | 13.150 | 3.368 |
+| Grayscale, return | 23 | 6.650 | 2.172 | 6.672 | 2.027 |
+| RGB reports, forward | 63 | 6.908 | 7.380 | 5.301 | 10.406 |
+| RGB reports, return | 63 | 3.437 | 3.649 | 3.600 | 4.668 |
+| RGB noise, forward | 15 | 3.603 | 4.242 | 2.609 | 2.660 |
+| RGB noise, return | 15 | 1.797 | 1.988 | 1.127 | 1.581 |
+
+Both hosts used the same Windows machine, with Ubuntu running under WSL.
+The RGB measurements varied, especially on the first pass through the reports.
+The host also handled compilation during the measurement session.
+These observations cannot establish a change in general rendering speed.
+
+### Grayscale conversion in isolation
+
+The [regression test](../crates/scanna/src/document/page/preview.rs) checks all 256 intensities with each of the 256 opacity values.
+It also checks an opaque copy without an alpha channel.
+The packed and unpacked previews match the original conversion byte for byte and keep the Display P3 color space.
+
+A separate program compiled the previous and current preview modules into one executable.
+Each pair used identical input pixels at 960 by 960.
+The program timed the expansion to RGBA, including decompression for packed images.
+It alternated which version ran first and compared dimensions, color space and every output byte.
+
+| Input | Windows 0.2.48 | Windows 0.2.49 | Ubuntu 0.2.48 | Ubuntu 0.2.49 |
+| --- | ---: | ---: | ---: | ---: |
+| Grayscale | 5.3135 | 0.6370 | 6.4265 | 0.9645 |
+| Packed grayscale | 5.5285 | 0.7635 | 5.9905 | 0.9475 |
+| Grayscale with alpha | 5.6100 | 0.6870 | 6.2025 | 1.0905 |
+| Packed grayscale with alpha | 6.1240 | 1.2235 | 6.5790 | 1.4305 |
+| RGB | 0.7185 | 0.6990 | 0.7935 | 0.7330 |
+| Packed RGB | 1.6495 | 1.6250 | 1.3780 | 1.4765 |
+
+Each cell gives the median of 24 measurements in milliseconds.
+All 132,710,400 pixels per system matched.
+The grayscale cases took less time on both systems.
+The largest difference for either RGB path was under 0.1 ms in this comparison.
+The cause of the slower RGB report traversal on Ubuntu remains open.
+
+### Grouped grayscale exports
+
+Each Windows and Linux ZIP supplied the desktop program in headless mode and its console companion.
+Each program scanned the same 509 by 251 pixel grayscale PNG twice with the file scanner.
+The high byte of each 16-bit pixel forms repeating bands.
+The low byte varies with both coordinates.
+
+The command used `--series 2 --group First --book-spread --rotate 90 --keep-tiff-groups`.
+The script sent `group Second` and an empty line between scans.
+The first crop includes column 254.
+The second begins at column 255.
+
+Pillow reopened all four TIFF documents and checked the group, bit depth and rotated dimensions of each page.
+The first half measured 251 by 255 pixels and the second measured 251 by 254 pixels.
+A separate libtiff reader checked each sample against its original coordinates.
+All 1,022,072 samples across sixteen pages matched.
+All four outputs had the same SHA-256 digest.
+The input images remained unchanged.
+
+### Local checks for 0.2.49
+
+| Configuration | Windows x64 | Ubuntu x64 under WSL |
+| --- | ---: | ---: |
+| Workspace with all features | 671 | 654 |
+| Console | 143 | 142 |
+| Driver checks | 1 | 10 |
+| Total | 815 | 806 |
+
+Each passing case counts once per configuration.
+The checks used Rust 1.100.1, strict Clippy and the locked dependencies from 0.2.48.
+Formatting and public and private documentation passed.
+The runner kept native windows closed.
+The navigation measurements used a private Windows desktop and a Linux environment without a display.
+The [previous native frames](#when-an-airscan-mode-disappears) cover the unchanged scanner layout.
+
+The Windows SDK unpacked the unsigned MSIX without registering it.
+The two programs matched the ZIP and all 1,316 blocks across eleven entries matched the package map.
+macOS ARM64 passed cross-target Clippy only.
+The checks leave physical scanners and printers, native macOS, Wayland placement, live LM Studio, signed deployment and end-to-end rendering latency open.
+
 ## Local verification for 0.2.48
 
 ### Restoring a saved source
@@ -345,7 +445,7 @@ The other files contained random bytes generated by Python with a separate seed 
 Each cell is one observation at the prompt.
 These measurements exclude later export work and desktop textures.
 Memory still grows with the number and detail of distinct pages.
-The cost of repeatedly decoding packed previews while scrolling remains unmeasured.
+See [navigation timings](#navigating-long-grayscale-documents) for new and cached thumbnails and the [conversion measurements](#grayscale-conversion-in-isolation) for packed previews.
 
 Both versions used the same three files on Windows x64 and Ubuntu x64 under WSL.
 Pillow compared all 104 output pages per version on Ubuntu with the original pixels, dimensions and resolution.
