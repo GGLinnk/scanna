@@ -41,6 +41,7 @@ The [Windows archive test](#local-coverage-and-limits-for-0265) illustrates how 
 | `cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/native-wide` | Exercise native windows at 1220 by 780 in dark mode. |
 | `cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/native-compact --compact` | Exercise the minimum size of 880 by 580 in light mode. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --tiff-groups target/tiff` | Limit the isolated desktop run to grouped TIFF export and reopening. |
+| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --filing target/filing` | Check filename insertion, error explanations and preview stability on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --airscan target/airscan` | Check mode recovery, four simulated faces, rotation, navigation, AirScan timeouts, SANE page limits, scan limits and export quality on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --batch-report target/reports` | Exercise partial grouped export and retry on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --save-conflict target/conflicts` | Verify file conflicts and concurrent edits on a private display. |
@@ -145,6 +146,166 @@ The script opens the two text export destinations with `Alt+F` followed by `B` o
 It verifies [correction, restoration and undo](#applying-and-restoring-corrections) before the final crop undo.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
+
+## Local verification for 0.2.69
+
+### Editing a filename
+
+The [desktop scenario](../apps/scanna/examples/verify_desktop/filing.rs) opens **Output** and enters `Dossier/Scan {counter:02}`.
+
+Enabling automatic saving without a destination previously moved the example 38 pixels to the right on Windows.
+
+A second error shared the same explanation with the missing folder.
+
+The [output panel](../apps/scanna/src/desktop/layout/tools/profiles.rs) now reserves a separate information target beside each field.
+
+The scenario changes the counter width to 13 and reaches its explanation with Tab.
+
+Escape dismisses the explanation and leaves the draft in place.
+
+**Insert field** replaces the selection with the group name.
+
+Typing `/Été {counter:02}` restores a valid example while the folder still needs attention.
+
+Hovering over the other icon explains how to set the destination.
+
+Turning off automatic saving clears the remaining error and preserves the preview.
+
+### Field selection and layout
+
+The first native run exposed a lost selection when the picker took focus.
+
+The [filename editor](../apps/scanna/src/desktop/layout/tools/profiles/filename.rs) retains the selection only for the corresponding draft.
+
+The [interaction checks](../apps/scanna/src/desktop/layout/tools/profiles/tests.rs) use a pointer and the keyboard to replace one accented character and continue typing.
+
+Another check replaces a reversed selection in a name with French and Japanese characters.
+
+All 17 entries in the picker have distinct labels and valid preview expressions.
+
+The picker draws its chevron independently of the installed fonts.
+
+The controls retained their bounds in both themes at two window sizes and four scales from 100% to 200%.
+
+The native captures compare the preview caption, folder controls, template label, picker and group options before and after each correction.
+
+| Output window | Scale | Icon contrast | Maximum center offset in pixels | Center samples |
+| --- | ---: | ---: | ---: | ---: |
+| Windows dark 600 by 760 | 100% | 8.508 | 0 | 35 |
+| Ubuntu light 600 by 580 | 100% | 6.909 | 0 | 35 |
+| Ubuntu dark 900 by 1140 | 150% | 8.508 | 0 | 35 |
+
+The contrast values sample the strong pixels of each information icon against its local background.
+
+Each center sample compares the same open child with its parent during one run.
+
+### Screen reader navigation on Linux
+
+The first check exposed only the 61 items in the main window while **Profiles and devices** was open.
+
+Orca echoed typed keys without naming the active field.
+
+The [window adapter](../apps/scanna/src/desktop/accessibility/linux/mod.rs) now gives each open tool its own controls and routes assistive actions to that tool.
+
+The [window name](../apps/scanna/src/desktop/accessibility.rs) remains available when the platform returns an empty title.
+
+The check used a private X11 display, session bus and accessibility registry under Ubuntu in WSL.
+
+Orca 46.1 sent its announcements to Speech Dispatcher and eSpeak NG wrote them to audio files.
+
+The recording adapter decoded the middle dot in the window title as Latin-1.
+
+No sound went to the system speakers.
+
+| Action | Observed result |
+| --- | --- |
+| Open **Profiles and devices** | Orca reads the window title and AT-SPI reports 91 items across two windows. |
+| Enable automatic saving without a folder and enter `scan {counter:13}` | The template carries its correction and each error has a separate information target. |
+| Move to either target with Tab or Shift+Tab | Orca speaks the correction once, down from three times. |
+| Press Escape | The tooltip disappears and focus stays on its target. |
+| Select **File counter** from **Insert field** | Focus returns to the editor and only the missing folder still needs attention. |
+| Invoke **Insert field** through AT-SPI | The menu opens with **Group name** focused. |
+| Close the tool with Ctrl+W | All 61 original items remain and the child controls disappear. |
+| Reopen the tool | A new window exposes the current settings without stale controls. |
+
+The [feedback checks](../apps/scanna/src/desktop/theme/feedback/tests.rs) distinguish a field description from a live announcement.
+
+The [callback checks](../apps/scanna/src/desktop/accessibility/linux/tests.rs) cover window lifetime and scaled screen coordinates.
+
+### Filename validation
+
+The [library checks](../crates/scanna/tests/workflow.rs) cover path components, fields, date formats and counter widths.
+
+The [command checks](../apps/scanna/tests/commands/recovery.rs) verify that an invalid filename takes precedence over a missing input.
+
+The four packaged programs rejected an unknown field, a width of 13, a slash within a date and a parent directory in both scan and conversion commands.
+
+All 32 rejected commands left the source, folder contents and existing file intact.
+
+After correction each program saved `Receipts/Été 02.pdf` beside the original `Receipts/Été 01.pdf`.
+
+Poppler reopened all four corrected PDFs and matched 24,576 pixels exactly.
+
+### Grouped TIFF and JPEG XL after the encoder updates
+
+Each packaged program scanned the same 509 by 251 pixel synthetic page twice from a file source.
+
+The first capture belonged to **First** and the second to **Second**.
+
+Splitting each spread and rotating the views by 90 degrees produced four TIFF pages per program.
+
+All four TIFF files were identical.
+
+Pillow verified the group labels and libtiff matched 1,022,072 individual 16-bit samples in capture order.
+
+The independent libjxl decoder read 24 JPEG XL files from the same four programs.
+
+Grayscale mean absolute error fell from 494.8549 at quality 35 to 147.3369 at quality 88 and zero at quality 100.
+
+Default grayscale with alpha and default RGBA output preserved every sample.
+
+RGBA at quality 75 preserved the alpha channel exactly.
+
+### Local coverage and limits for 0.2.69
+
+The final runs use zlib-rs 0.6.10, zune-core 0.5.5 and zune-jpegxl 0.5.4.
+
+The dependency check covered 53 direct dependencies and Cargo found no compatible update.
+
+The application suite includes 277 checks on Windows and 279 on Linux.
+
+| Host | Workspace | Console only | Driver checks | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Windows x64 | 817 | 157 | 1 | 975 |
+| Ubuntu x64 under WSL | 800 | 156 | 14 | 970 |
+
+Both hosts passed formatting, strict Clippy and public and private documentation checks.
+
+Windows also checked Linux x64 and macOS ARM64 with Clippy.
+
+The native captures and speech recordings used the final interface code before the JPEG XL dependency updates.
+
+The private Windows desktop used Vulkan with a GeForce RTX 4090.
+
+The [egui 0.38.1 release notes](https://github.com/emilk/egui/releases/tag/0.38.1) cover screenshot fixes.
+
+This run did not reproduce the earlier [index buffer failure](#device-settings-and-keyboard-navigation).
+
+The four packaged programs exercised 24 simulated scanner queries and 40 duplex jobs including 24 recoveries.
+
+Pillow and libtiff checked 19,230,720 pixels across 112 sides including 56 copies.
+
+Poppler compared 122,880 more pixels in 20 PDFs from partial saves and retries.
+
+The Windows SDK unpacked the unsigned MSIX without registration and verified 1,365 SHA-256 blocks across eleven entries.
+
+Ubuntu verified the checksums of both ZIPs and the MSIX.
+
+Windows reported no present Image device and no online hardware print queue among the ports checked.
+
+Native macOS, physical scanners and printing, live discovery, Windows and macOS screen readers, LM Studio and Wayland placement still need direct evidence.
+
+The earlier [graphics failure](#device-settings-and-keyboard-navigation) and [intermittent SANE transfer stall](#sane-recovery) remain open.
 
 ## Local verification for 0.2.68
 
@@ -4299,7 +4460,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) cover order and polling. [Finishing an active transfer](#finishing-an-active-transfer) covers waiting for the final batch and interrupting it safely. [Inspection during capture](#inspecting-sides-during-capture) covers physical sides while the transfer is open. [File groups](#file-groups-during-a-series) and [group changes](#changing-the-next-group) cover future scans. [Duplex groups](#duplex-groups) verify face order after blank removal. [Back rotation](#turning-duplex-backs) covers separate feeder batches and marked pages. [Blank backs](#skipping-blank-backs) checks filtering and review while preserving fronts. [Recorded sides](#recorded-sheet-sides) covers edited stacks and repeated TIFF filtering. [Interruption checks](#interrupted-scan-feedback) verify the last received regions. |
 | [ScanPro editing](https://github.com/mica-alex/ScanPro#scanpro) | Insert, rescan, rotate, group, rearrange, remove, undo and redo | [Book spreads](#book-spreads-and-numbered-crops), [scan placement](#scan-insertion-and-replacement) and [selection moves](#moving-pages) exercise edits and retained pages. [Group assignments](#reusing-groups-on-selected-pages) cover reusing a name without retyping it. |
 | [ScanPro orientation](https://github.com/mica-alex/ScanPro#scanpro) | Combine portrait and landscape pages and respect manual corrections during automatic orientation | [Target directions](#choosing-portrait-or-landscape) cover one-click changes and reversible orientation. [Mixed orientation checks](#manual-turns-on-mixed-pages) cover rotation, crop order, accessible captions and independent checks of searchable PDF output. |
-| [ScanPro output](https://github.com/mica-alex/ScanPro#scanpro) | Direct and automatic filing, filename preview, formatted dates, group limits and extra formats | [Workflow tests](../crates/scanna/tests/workflow.rs) check traversal, collisions, grouping, date extraction and preview accuracy. [Command tests](../apps/scanna/tests/commands.rs) verify refusal to overwrite before acquisition. [Grouped export reports](#grouped-export-reports) cover filenames after a collision. [Status and recovery](#status-and-recovery-after-a-partial-save) covers the report during a partial save and retry. |
+| [ScanPro output](https://github.com/mica-alex/ScanPro#scanpro) | Direct and automatic filing, field insertion, filename preview, formatted dates, group limits and extra formats | [Filename editing](#local-verification-for-0269) covers insertion, corrections and layout stability. [Workflow tests](../crates/scanna/tests/workflow.rs) check traversal, collisions, grouping, date extraction and preview accuracy. [Command tests](../apps/scanna/tests/commands.rs) verify refusal to overwrite before acquisition. [Grouped export reports](#grouped-export-reports) cover filenames after a collision. [Status and recovery](#status-and-recovery-after-a-partial-save) covers the report during a partial save and retry. |
 | [ScanPro PDF](https://github.com/mica-alex/ScanPro#scanpro) | Searchable PDF and original JPEG reuse for eligible unedited pages | [JPEG tests](../crates/scanna/tests/jpeg.rs) verify byte identity and cropped image replacement. |
 | [ScanPro integrations](https://github.com/mica-alex/ScanPro#scanpro) | Bundled recognition, Windows OCR, Apple Vision and deterministic document naming | Automatic fallback passed on unpackaged Windows. Native Apple Vision read the sample on macOS. [Windows recognition with package identity](#windows-recognition-with-package-identity) passed on two synthetic pages using the console. The macOS SANE path needs hardware validation. |
 | [ScanPro post-save action](https://github.com/mica-alex/ScanPro#scanpro) | Optional trusted program after each committed file | [Workflow tests](../crates/scanna/tests/workflow.rs) check successful execution, the single filename argument and recovery after a failed program. |
