@@ -768,6 +768,7 @@ The previous **Page** keys for image tools and **Scan** keys for virtual scanner
 | `Ctrl+Shift+I` | Analyze the current page with a local model. |
 | `Ctrl+Shift+D` | Open the current operation report or return to the last saved files. |
 | `Alt+N` in Output | Edit the filename template. |
+| `Alt+F` in Output | Open **Insert field** at the current position in the filename template. |
 | `Alt+G` in Output | Toggle **Separate document for each group**. |
 | `Ctrl+Shift+T` | Read the selection or reopen the recognized text window. |
 | `Ctrl+0` | Fit to view. |
@@ -793,6 +794,22 @@ File and directory names remain visible.
 A new window opens centered on the window that launched it when the desktop provides position information.
 Moving a window after opening it overrides that initial position.
 Some compositors, including Wayland, control placement themselves.
+
+### Use a screen reader on Linux
+
+Scanna exposes each open tool as a separate window through AT-SPI.
+
+Open **Profiles and devices** with `Ctrl+,` and select **Output**.
+
+Press `Alt+N` to edit the filename template.
+
+If the name is invalid, press Tab to hear the correction and Escape to dismiss the explanation.
+
+Press `Alt+F` in **Output** to hear the available filename fields.
+
+Use the arrow keys to choose a field and Enter to insert it.
+
+Press `Ctrl+W` to close the tool and leave the document open.
 
 ### Choose or create a folder
 
@@ -1673,6 +1690,28 @@ Set **Pages per file** to zero to keep each group together in one PDF or TIFF.
 
 The example shows the first file using previously recognized text.
 New recognition, a naming model or an existing file can change the final name.
+
+### Build a filename
+
+1. In **Output**, place the cursor in **Filename template** or select the text to replace.
+2. Open **Insert field** and choose a value from **Document**, **Export date** or **Recognized text**.
+3. Type the rest of the name and check **Example** before saving.
+
+Use the arrow keys and Enter to choose a field.
+Escape closes the list without changing the draft.
+
+For example, select **Group name** and type `/Été {counter:02}` to name the first PDF in the Receipts group `Receipts/Été 01.pdf`.
+
+The folder and the template each have their own information icon.
+Hover over an icon or use Tab to read its explanation.
+Press Escape to dismiss it without closing the window.
+
+Automatic saving needs a folder even when the example is valid.
+An invalid template leaves the example unavailable until corrected.
+For example, change `{counter:13}` to `{counter:02}` for a two-digit minimum.
+The console reports the same reason before scanning or converting input.
+
+### Folder output options
 
 | Action | Result |
 | --- | --- |
@@ -2562,6 +2601,8 @@ Use `ScanProfile::save_batch_protected` for grouped PDFs with a password supplie
 
 | Rust export method | Result |
 | --- | --- |
+| `OutputPlan::validate_template` | Return the first [template error](crates/scanna/src/workflow/output/naming/template_error.rs) without opening the folder. |
+| `OutputPlan::needs_directory` | Check whether automatic saving still needs a destination independently of the filename. |
 | `OutputPlan::save_report` | Save directly with a template and return the actual paths in write order. |
 | `ScanProfile::save_batch_report` | Apply grouping, page limits, companion formats and an optional PDF password. |
 | `Workspace::saved_files` | Read the last nonempty list of saved paths in the desktop workspace. |
