@@ -32,6 +32,86 @@ fn an_open_report_keeps_its_context_until_another_report_is_requested() {
 }
 
 #[test]
+fn the_blocked_call_count_clears_without_replacing_the_scan_report() {
+    use egui_kittest::{
+        Harness,
+        kittest::{NodeT, Queryable},
+    };
+    for scale in [1., 1.25, 1.5, 2.] {
+        let mut view = Harness::builder()
+            .with_size([880., 58.])
+            .with_pixels_per_point(scale)
+            .with_context_setup(theme::configure)
+            .build_ui_state(
+                |ui, (workspace, count)| status_row(workspace, ui, *count),
+                (Workspace::empty(), 1),
+            );
+        view.get_by_label("Wait for the driver before retrying.");
+        assert!(view.query_by_label("Ready").is_none());
+        view.state_mut().0.status = Status::message("Kept 2 pages.");
+        for (count, label) in [
+            (1, "1 stalled scanner request"),
+            (2, "2 stalled scanner requests"),
+        ] {
+            view.state_mut().1 = count;
+            view.step();
+            let notice = view.get_by_label(label);
+            assert_eq!(
+                notice.accesskit_node().role(),
+                egui::accesskit::Role::Status
+            );
+            let report = view.get_by_label("Kept 2 pages.").rect();
+            assert!(report.left() > notice.rect().right() + theme::SECTION_SPACE);
+            assert!((report.center().y - notice.rect().center().y).abs() <= 1.);
+        }
+        view.state_mut().1 = 0;
+        view.step();
+        assert!(view.query_by_label_contains("stalled scanner").is_none());
+        view.get_by_label("Kept 2 pages.");
+    }
+}
+
+#[test]
+fn retry_reads_only_the_selected_device_after_the_driver_returns() {
+    use egui_kittest::{Harness, kittest::Queryable};
+    for keyboard in [false, true] {
+        let mut workspace = Workspace::empty();
+        let scanner = scanna::Scanner::sample();
+        workspace.scanner.select_device(scanner.clone());
+        workspace.scanner.status = Status::failure("Lookup failed.", &scanna::ScannerError::Busy);
+        let mut view = Harness::builder()
+            .with_size([880., 58.])
+            .with_context_setup(theme::configure)
+            .build_ui_state(
+                |ui, (workspace, count)| status_row(workspace, ui, *count),
+                (workspace, 1),
+            );
+        let reload = "Reload scan sources";
+        assert!(view.query_by_label(reload).is_none());
+        view.state_mut().1 = 0;
+        view.step();
+        view.get_by_label("Press F5 to refresh all scanners.");
+        assert!(view.query_by_label("Ready").is_none());
+        if keyboard {
+            view.get_by_label(reload).focus();
+            view.step();
+            assert!(view.get_by_label(reload).is_focused());
+            view.key_press(egui::Key::Enter);
+        } else {
+            view.get_by_label(reload).click();
+        }
+        view.run();
+        assert!(view.query_by_label(reload).is_none());
+        view.get_by_label("Reading scanner settings");
+        let workspace = &view.state().0;
+        assert!(workspace.busy());
+        assert_eq!(workspace.scanner.selected_device().unwrap().id, scanner.id);
+        assert!(workspace.active_scan().is_none());
+        assert!(workspace.document().pages().is_empty());
+    }
+}
+
+#[test]
 fn instructions_precede_wrapped_diagnostics_at_every_scale() {
     check_report(&Status {
         text: "Export failed. 2 pages still open.".into(),
@@ -54,6 +134,14 @@ fn scan_recovery_instructions_fit_both_window_sizes() {
             Some(true),
             "front and back",
         ),
+        (
+            scanna::ScannerError::DriverBlocked {
+                action: "stop the scan",
+            },
+            Some(true),
+            "Wait for the driver",
+        ),
+        (scanna::ScannerError::DriverIdle, Some(false), "last page"),
         (
             scanna::ScannerError::IncompleteDuplex,
             None,
