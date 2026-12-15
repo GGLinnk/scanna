@@ -1,6 +1,7 @@
 //! Keyboard-accessible profile settings share one native, non-blocking window.
 
 mod defaults;
+mod page_limits;
 mod pair;
 mod quality;
 mod recognition;
@@ -26,6 +27,7 @@ pub(super) fn show(w: &mut Workspace, ui: &mut egui::Ui) {
         w.preferences.languages = Default::default();
         w.preferences.timeouts = None;
         w.preferences.scan_limits = None;
+        w.preferences.page_limits = None;
         w.preferences.sane_page_mib = None;
         w.preferences.opening_size = None;
         return;
@@ -60,6 +62,7 @@ fn content(w: &mut Workspace, ui: &mut egui::Ui) {
     let focus_reader = editable && alt_shortcut(ui, egui::Key::R);
     let focus_timeouts = editable && alt_shortcut(ui, egui::Key::W);
     let focus_limits = editable && alt_shortcut(ui, egui::Key::S);
+    let focus_page = editable && alt_shortcut(ui, egui::Key::U);
     let focus_size = editable
         && cfg!(any(windows, target_os = "linux", target_os = "macos"))
         && alt_shortcut(ui, egui::Key::M);
@@ -70,7 +73,7 @@ fn content(w: &mut Workspace, ui: &mut egui::Ui) {
     if focus_reader {
         w.preferences.section = ProfileSection::Recognition;
     }
-    if focus_timeouts || focus_size || focus_limits {
+    if focus_timeouts || focus_size || focus_limits || focus_page {
         w.preferences.section = ProfileSection::Devices;
     }
     if editable {
@@ -156,6 +159,7 @@ fn content(w: &mut Workspace, ui: &mut egui::Ui) {
                     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
                     sane::settings(ui, &mut w.preferences.sane_page_mib, focus_size);
                     scan_limits::settings(ui, &mut w.preferences.scan_limits, focus_limits);
+                    page_limits::settings(ui, &mut w.preferences.page_limits, focus_page);
                 }
             });
     });
@@ -196,6 +200,15 @@ fn content(w: &mut Workspace, ui: &mut egui::Ui) {
 
 // A section shortcut can remove the fields before they report lost focus.
 fn finish_device_edits(w: &Workspace) {
+    if let Some(limits) = w
+        .preferences
+        .page_limits
+        .as_ref()
+        .and_then(|draft| draft.limits().ok())
+        && limits != scanna::PageLimits::current()
+    {
+        limits.apply();
+    }
     if let Some(limits) = w
         .preferences
         .scan_limits

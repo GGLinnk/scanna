@@ -1,5 +1,5 @@
 pub(super) const WINDOW_SIZE: [f32; 2] = [600., 760.];
-pub(super) const DEVICE_HINT: &str = "Scan limits (Alt+S)    AirScan (Alt+W)    SANE (Alt+M)";
+pub(super) const DEVICE_HINT: &str = "Scan Alt+S    Page Alt+U    AirScan Alt+W    SANE Alt+M";
 pub(super) const READER_WIDTH: f32 = 294.;
 pub(super) const READER_ROWS: f32 = 6.;
 pub(super) const LANGUAGE_WIDTH: f32 = 166.;
