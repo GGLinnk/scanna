@@ -80,6 +80,8 @@ pub(super) fn configure(ctx: &egui::Context) {
             ] {
                 widget.corner_radius = CornerRadius::same(RADIUS);
             }
+            // A fading popup blends its labels with the fields underneath.
+            style.animation_time = 0.;
             style.spacing.interact_size.y = FIELD_HEIGHT;
             style.spacing.item_spacing = egui::vec2(SECTION_SPACE, ITEM_SPACE);
             style.spacing.button_padding = egui::vec2(SECTION_SPACE, ACTION_PADDING);
@@ -292,6 +294,31 @@ mod tests {
                 assert!(contrast(rail, surface) >= 3., "{mode:?} on {surface:?}");
             }
             frame.drop_without_applying_deltas();
+        }
+    }
+
+    #[test]
+    fn popup_labels_are_opaque_from_the_first_visible_frame() {
+        for mode in [egui::Theme::Light, egui::Theme::Dark] {
+            let ctx = egui::Context::default();
+            ctx.set_theme(mode);
+            configure(&ctx);
+            let mut visible = false;
+            for _ in 0..3 {
+                ctx.run_ui(Default::default(), |ui| {
+                    let anchor = ui.button("Existing groups");
+                    egui::Popup::from_response(&anchor).show(|ui| {
+                        if ui.is_visible() && !ui.is_sizing_pass() {
+                            assert_eq!(ui.opacity(), 1.);
+                            assert_eq!(ui.visuals().window_fill().a(), u8::MAX);
+                            visible = true;
+                        }
+                        ui.label("Invoices");
+                    });
+                })
+                .drop_without_applying_deltas();
+            }
+            assert!(visible);
         }
     }
 
