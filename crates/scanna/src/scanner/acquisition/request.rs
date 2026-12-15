@@ -28,6 +28,11 @@ pub struct ScanRequest {
 }
 
 impl ScanRequest {
+    /// Returns resolution, color, brightness and contrast in [crate::Source::request] order.
+    pub fn settings(&self) -> [Option<i32>; 4] {
+        [self.resolution, self.color, self.brightness, self.contrast]
+    }
+
     /// Estimates the scan rectangle in pixels at the chosen device resolution.
     ///
     /// The order is left, top, width, height. Full bed, unknown DPI or a pending edge returns `None`.

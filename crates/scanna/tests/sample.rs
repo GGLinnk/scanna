@@ -201,3 +201,38 @@ fn the_same_physical_sheet_survives_preview_and_scan_at_different_resolutions() 
         assert!(request.area_pixels().is_err());
     }
 }
+
+#[test]
+fn restoring_a_source_requires_its_original_device_controls_and_feed() {
+    let scanner = Scanner::sample();
+    let inputs = scanner::sources(&scanner).unwrap();
+    let index = inputs
+        .iter()
+        .position(|source| source.id == "duplex")
+        .unwrap();
+    let source = &inputs[index];
+    let request = source.request(&scanner, source.defaults(), false).unwrap();
+    assert_eq!(request.settings(), source.defaults());
+    assert_eq!(scanner.restore_source(&inputs, &request), Some(index));
+    let other = Scanner::airscan("https://other.local").unwrap();
+    assert!(other.restore_source(&inputs, &request).is_none());
+    let mut simplex = inputs.clone();
+    simplex[index].duplex = false;
+    assert!(scanner.restore_source(&simplex, &request).is_none());
+    let mut changed = request.clone();
+    changed.resolution = Some(600);
+    assert!(scanner.restore_source(&inputs, &changed).is_none());
+    let mut changed = request.clone();
+    changed.brightness = Some(20);
+    assert!(scanner.restore_source(&inputs, &changed).is_none());
+    let mut changed = request.clone();
+    changed.color = Some(scanner::AIRSCAN_GRAY16);
+    assert!(scanner.restore_source(&inputs, &changed).is_none());
+    let mut legacy = request;
+    legacy.feeder_duplex = None;
+    legacy.resolution = None;
+    legacy.color = None;
+    assert_eq!(scanner.restore_source(&inputs, &legacy), Some(index));
+    legacy.preview = true;
+    assert!(scanner.restore_source(&inputs, &legacy).is_none());
+}
