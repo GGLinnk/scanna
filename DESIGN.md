@@ -138,6 +138,22 @@ Return focus to that field when **Restore limits** restores the previous pair.
 Keep the description of blank sides and decoded size visible with the numbers.
 Scroll the requested pair into view without changing a manually resized window.
 
+## Limits per page
+
+Place [Page limits](apps/scanna/src/desktop/layout/tools/profiles/page_limits.rs) directly after Scan limits in Devices.
+
+Keep the [numeric labels](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/number-box) visible beside the values while editing.
+
+Use Alt+U to reach **Input bytes** from any tab and Tab to reach **Pixels**.
+
+Explain the difference between one input stream and one decoded side below the fields.
+
+Use the same [row alignment and focus handling](apps/scanna/src/desktop/layout/tools/profiles/pair.rs) for both pairs.
+
+Replace the explanation with the first error and **Restore page limits** on the same line when space permits.
+
+Preserve both active settings until the pair is valid and keep the scan limits independent.
+
 ## Scanner controls
 
 Keep resolution and color in the existing [drop-down lists](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/combo-box).
@@ -276,11 +292,25 @@ Keep routine toolbar actions quiet until hover or focus.
 | Menu focus | Press and release `Alt` or use `F10`. |
 | Movement | Use the arrow keys to visit menus and available commands. |
 | Dismissal | Return to the workspace with Escape. |
-| Command list | Reserve at least 368 points inside an 8 point frame inset. |
-| Row | Keep 36 point targets with 2 points between them, or 1 point below 720 points of window height. |
-| Scan menu | Below 600 points high, keep all 14 targets at full height with adjoining rows and 6 points on either side of the group boundary. |
-| Page menu | Keep 14 full-height targets. Use 6 points around each group boundary below 650 points high. Below 620 points use adjoining rows and 3 points around each boundary. |
-| Shortcut | Reserve 40 points between the label and the right-aligned accelerator. |
+| Command list | Reserve at least 388 points for commands and shortcuts inside an 8 point frame inset. |
+| Group label | Align the name with the first command in a 116 point column, followed by an 8 point gap. |
+| Row | Fit 36, 40 or 44 point targets to the space below the title bar. |
+| Boundary | Leave 3 to 12 points on each side of the line between groups. |
+| Shortcut | Reserve at least 56 points between the label and the right-aligned accelerator. |
+
+Use [short headings](https://fluent2.microsoft.design/components/web/react/core/menu/usage) so a reader can find **Order** before reading any of the rotation commands.
+
+Keep [related actions together](https://developer.gnome.org/hig/patterns/controls/menus.html) and put the three theme choices in their own group.
+
+Keep headings outside the selection highlight and skip them during keyboard navigation.
+
+Show access key underlines when navigating by keyboard and leave them out when opening a menu with the pointer.
+
+Highlight only the current menu and command while the pointer rests over a different title.
+
+Keep every command visible even when the window is only 580 points high.
+
+Use 80% opacity for unavailable commands in the light menu to keep the labels legible.
 
 Place **Rotate 180°** with the two quarter-turn commands and show its [accelerator](https://learn.microsoft.com/en-us/windows/apps/develop/input/keyboard-accelerators) in the shortcut column.
 
