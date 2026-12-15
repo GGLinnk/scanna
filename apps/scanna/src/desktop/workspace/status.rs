@@ -146,7 +146,7 @@ impl Status {
             }
             ScannerError::Area => "Choose a smaller scan area or reduce the resolution.",
             ScannerError::PageLimit => "Use an even page limit for two-sided scans.",
-            ScannerError::FileSource => "Choose a readable image in Scan > Use image as scanner.",
+            ScannerError::FileSource => "Choose a readable image in Tools > Use image as scanner.",
             ScannerError::IncompleteDuplex => defaults::DUPLEX_GUIDANCE,
             ScannerError::SourceMissing => "Refresh the scanner list and choose a source.",
             ScannerError::Overrun => "Check the page order and the device page limit.",
