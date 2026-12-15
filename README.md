@@ -302,7 +302,21 @@ Apply them to the selection or the whole document to change existing pages.
 | Save to profile folder | Apply the current output settings without opening another window. |
 
 Watch the status bar for the number of sides received in the current transfer.
-**Incoming** shows up to four recent thumbnails before those pages enter the document.
+The **Side** strip offers up to four completed sides during capture.
+Click a number or thumbnail to inspect that original side in the main preview.
+The strip keeps **Live preview** within reach at the smallest window size.
+The number counts physical sides before blank removal and splitting.
+**Front** and **Back** appear only when the scanner reports a face.
+
+Press `F6`, enter a received side number and press Enter to inspect a side outside the strip.
+Use Page Up and Page Down to move between sides or `Ctrl+Home` and `Ctrl+End` for the first and last.
+Use the zoom controls or scroll to inspect details and drag to pan.
+New arrivals leave the inspected side and its zoom in place.
+
+Choose **Live preview** or press `Ctrl+B` to follow the scanner again.
+If the document already has a page, `Ctrl+L` shows that page without ending the transfer.
+The scan and any page copies continue during inspection.
+When the transfer ends, navigation returns to the document.
 A scanner bed preview adds no pages.
 The series counter tracks scans and retained pages separately.
 One scanned spread can add two pages and one blank side can leave no pages after cleanup.
@@ -318,7 +332,8 @@ With two or more pages, the strip shows the current source page and the total.
 
 Press Escape or leave the field to keep your current page and marks.
 
-If the number is invalid, the status bar shows the valid range and the number stays selected for correction.
+If the number is invalid, the number stays selected for correction.
+Hover over the **i** beside the total or focus it with Tab to see the valid range.
 
 For example, five scans with two crops on one scan give six output pages.
 
@@ -622,6 +637,11 @@ Load the updated profile before making changes to it.
 Use Command in place of Ctrl on macOS.
 Alt or F10 activates the menu bar.
 Use the underlined letters, arrows, Enter and Escape to navigate.
+Hold Alt in a tool window to reveal the letters for its available actions.
+For example, the underlined **I** in **Image** selects the next format in **Scan with page copies**.
+An **i** beside an invalid entry reveals the explanation on hover or keyboard focus.
+Move the pointer onto the explanation to read or select its text.
+Use **Details** for the full operation report or activate the **i** beside **Scanner** for the device report.
 Press the up arrow on a closed menu to reach its last available command.
 Use **Page** to rotate, move or replace a page.
 Use **Tools** for image adjustments, page areas, analysis and virtual scanners.
@@ -790,6 +810,7 @@ A configured external program can still open its own windows.
 | `scanna scan --device sample -o scan.pdf --no-clobber` | Refuse an existing file before capture and check again when publishing. |
 | `scanna scan --device sample -o scan.pdf --keep-both` | Save a numbered copy if needed and print the final path. |
 | `scanna scan --device sample --source duplex --pages 2 -o pair.pdf` | Acquire both sides of one sheet. |
+| `scanna scan --device sample --source duplex --pages 2 --side-details -o sides.tiff` | Report the size, face and bit depth of each received side. |
 | `scanna scan --device sample --source duplex --pages 2 --progress --book-spread -o views.pdf` | Report two sides and export four pages. |
 | `scanna scan --device sample --series 2 --book-spread -o book.pdf` | Capture two spreads as four pages. Press Enter for the second spread. |
 | `scanna scan --device sample --series 2 --book-spread --page-folder . --page-format tiff --progress -o book.pdf` | Report two TIFF files per spread as each one is saved and finish with a four-page PDF. |
@@ -1117,6 +1138,9 @@ An empty feeder check consumes no batch.
 Use `scan --progress` or set `SCANNA_PROGRESS=true` to follow a job on standard error.
 For example, the first message from the sample scanner reads `Received side 1 (1320 x 820 px).`
 The dimensions include the scanner's physical bounds and precede software cropping.
+Use `--side-details` or `SCANNA_SIDE_DETAILS=true` to include progress with the recorded face and bits per channel.
+Scanna prints `face unreported` when the source provides no face.
+This option creates no extra images.
 The count starts at one and continues across flatbed scans and feeder batches in the same command.
 An empty feeder check adds no side.
 Side counts omit source filenames and leave standard output unchanged.
@@ -1137,10 +1161,10 @@ The directory and the numbered session folder must be real directories.
 
 The copies reflect the scan regions, cleanup and `--rotate`.
 Later changes and the final `--groups` list leave these files untouched.
-With `--progress`, each saved copy produces one line beginning with `Page copy saved at` on standard error.
+With `--progress` or `--side-details`, each saved copy produces one line beginning with `Page copy saved at` on standard error.
 Scanna prints the actual path, including any number added to avoid an existing file.
 You can open the image as soon as the line appears, even while the feeder is running.
-Without `--progress`, the paths appear at the end of each transfer.
+Without either option, the paths appear at the end of each transfer.
 Both modes report saved paths before the next manual prompt.
 Use `--also` for additional formats of the finished groups.
 Scanna rejects `--page-folder` with `--password-stdin` or `--password-file`.
@@ -2332,11 +2356,19 @@ Both use [`Page::source_is_blank`](crates/scanna/src/document/page.rs), which ch
 | --- | --- |
 | [`scanner::acquire`](crates/scanna/src/scanner/mod.rs) | Keep all completed captures in the returned batch. |
 | [`scanner::acquire_with_pages`](crates/scanna/src/scanner/acquisition/stream.rs) | Take each page by value on the calling thread, starting at page 1. |
+| [`ScanReview`](crates/scanna/src/scanner/acquisition/review.rs) | Hold a completed side for inspection while later sides arrive. |
 | [`ScanProfile::acquire_with_pages`](crates/scanna/src/workflow/acquire.rs) | Receive the same stream with the selected back orientation and any eligible concurrent recognition. |
 | [`ScanProfile::prepare_processing`](crates/scanna/src/workflow/profile.rs) | Prepare one function to append framed and cleaned views as each source arrives. |
 
 A `ScanPreview::on_page` observer borrows each completed capture before ownership passes to the consumer.
 The transfer waits for the consumer to return before the next handoff.
+For an interactive review, pass snapshots to a consumer and call `review.extend([page])` on a `ScanReview::default()`.
+Call `review.select(PageNumber::new(1))` to hold the first side.
+The call returns `false` for a side that has yet to arrive and keeps the previous selection.
+Use `review.position()` for the displayed number and `review.sides()` for the original pages.
+Call `review.select(None)` to follow the most recent side or `review.into_sides()` to recover all sides in order.
+The desktop exposes the selected number through `Workspace::reviewed_side` during capture.
+The review retains each original snapshot for its lifetime.
 Release each page after using it to avoid accumulating snapshots.
 Keeping a crop, an edit or a clone keeps the underlying source available.
 The [display preview](crates/scanna/src/document/page/preview.rs) keeps the source's channel count at eight bits per channel.
