@@ -7,6 +7,8 @@ mod error;
 pub use error::TextEditError;
 mod page_orientation;
 pub use page_orientation::PageOrientation;
+mod preview;
+use preview::Preview;
 mod review;
 pub use review::{TextReview, TextRevision};
 mod sheet_side;
@@ -43,7 +45,7 @@ pub struct Page {
     pub(crate) series: Option<Arc<()>>,
     dimensions: [u32; 2],
     pub(super) color: image::ColorType,
-    preview: Arc<RgbaImage>,
+    preview: Arc<Preview>,
     quarter_turns: u8,
     pub(super) rotation_locked: bool,
     crop: PixelRegion,
@@ -92,11 +94,7 @@ impl Page {
             series: None,
             dimensions,
             color: image.color(),
-            preview: Arc::new(if image.width().max(image.height()) > PREVIEW_EDGE {
-                image.thumbnail(PREVIEW_EDGE, PREVIEW_EDGE).into_rgba8()
-            } else {
-                image.into_rgba8()
-            }),
+            preview: Arc::new(Preview::new(image)),
             quarter_turns: 0,
             rotation_locked: false,
             crop: PixelRegion::entire(dimensions),
@@ -441,13 +439,16 @@ impl Page {
     }
 
     /// Returns a monitor-sized preview of the edited page.
+    ///
+    /// Clones and crops share a lossless preview in memory.
+    /// Displaying it does not read the full-resolution snapshot.
     pub fn preview(&self) -> RgbaImage {
         self.cropped_preview(PREVIEW_EDGE)
     }
 
     /// Returns the entire oriented preview for interactive cropping.
     pub fn uncropped_preview(&self) -> RgbaImage {
-        self.orient(DynamicImage::ImageRgba8(self.preview.as_ref().clone()))
+        self.orient(DynamicImage::ImageRgba8(self.preview.rgba().into_owned()))
             .into_rgba8()
     }
 
@@ -457,12 +458,22 @@ impl Page {
     }
 
     fn cropped_preview(&self, max_edge: u32) -> RgbaImage {
-        let image = self.preview.as_ref();
-        let region = self
-            .crop
-            .scaled(self.dimensions, [image.width(), image.height()]);
-        let view = imageops::crop_imm(image, region.x, region.y, region.width, region.height);
+        let image = self.preview.rgba();
+        let size = [image.width(), image.height()];
+        let region = self.crop.scaled(self.dimensions, size);
         let longest = region.width.max(region.height);
+        if longest <= max_edge && region == PixelRegion::entire(size) {
+            return self
+                .orient(DynamicImage::ImageRgba8(image.into_owned()))
+                .into_rgba8();
+        }
+        let view = imageops::crop_imm(
+            image.as_ref(),
+            region.x,
+            region.y,
+            region.width,
+            region.height,
+        );
         let preview = if longest > max_edge {
             let scaled = |length| {
                 ((u64::from(length) * u64::from(max_edge) + u64::from(longest / 2))
