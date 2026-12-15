@@ -142,6 +142,14 @@ fn scan_recovery_instructions_fit_both_window_sizes() {
             "Wait for the driver",
         ),
         (scanna::ScannerError::DriverIdle, None, "last page"),
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+        (
+            scanna::SanePageLimit::DEFAULT
+                .check_bytes(u64::MAX)
+                .unwrap_err(),
+            Some(true),
+            "Alt+M",
+        ),
         (
             scanna::ScannerError::DriverIdle,
             Some(false),

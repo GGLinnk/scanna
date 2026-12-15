@@ -107,6 +107,8 @@ impl Status {
             ScannerError::Interrupted => "Scan interrupted.".to_owned(),
             ScannerError::DriverBlocked { .. } => "Driver did not stop.".to_owned(),
             ScannerError::DriverIdle => "Scanner timed out.".to_owned(),
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+            error if error.sane_page_limit().is_some() => "SANE page too large.".to_owned(),
             ScannerError::IncompleteDuplex => "Missing a side of a sheet.".to_owned(),
             ScannerError::Overrun => "Scanner exceeded the page limit.".to_owned(),
             #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -129,6 +131,10 @@ impl Status {
             }
             ScannerError::Network(network) if network.mode_mismatch().is_some() => {
                 "Check the received pages and choose a supported color mode."
+            }
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+            error if error.sane_page_limit().is_some() => {
+                "Check the last sheet. Lower the resolution or adjust the limit in Profiles and devices (Alt+M)."
             }
             ScannerError::Area => "Choose a smaller scan area or reduce the resolution.",
             ScannerError::PageLimit => "Use an even page limit for two-sided scans.",
