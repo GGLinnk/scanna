@@ -373,6 +373,22 @@ Open each tool and file chooser in an independent native window centered on the 
 
 Keep the main window usable during directory reads.
 
+Resolve the list of user folders off the interface thread once per file window.
+
+Select the path with the [address bar shortcuts](https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows).
+
+Clear the listing, selection and pending replacement when the address changes.
+
+Keep file actions unavailable until the directory read for the current address succeeds.
+
+Ignore an earlier response after another edit.
+
+Reserve a fixed space beside the address and folder name for [error identification](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html).
+
+Keep both drafts editable after an error and let Escape dismiss the explanation without closing the window.
+
+Return focus to the folder name after a failed creation.
+
 Open [page copies](apps/scanna/src/desktop/layout/files/copies.rs) from **File** in the independent folder window.
 
 Keep the image format and the optional [series checkbox](https://learn.microsoft.com/en-us/windows/apps/design/controls/checkbox) above a separate notice about unencrypted images.
