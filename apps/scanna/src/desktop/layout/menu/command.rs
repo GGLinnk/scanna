@@ -150,6 +150,9 @@ impl Command {
         let scanner = &w.scanner;
         let series = scanner.series_pages().is_some();
         let has = w.document.page().is_some();
+        if self == Finish {
+            return w.can_finish_series();
+        }
         if self == Cancel {
             return scanner.transfer.is_some() || scanner.feeder_batches().is_some();
         }
@@ -207,7 +210,11 @@ impl Command {
             Undo => !w.edits.history.is_empty(),
             Redo => !w.edits.future.is_empty(),
             Clear => !w.edits.marked.is_empty(),
-            Scan => !w.scanner_busy() && scanner.request(false).is_some(),
+            Scan => {
+                !w.scanner_busy()
+                    && scanner.group_draft.is_none()
+                    && scanner.request(false).is_some()
+            }
             Preview => !w.scanner_busy() && scanner.request(true).is_some(),
             ScanArea | PageCopies => {
                 !series && !w.scanner_busy() && scanner.request(false).is_some()
@@ -219,8 +226,7 @@ impl Command {
             }
             NextGroup => series && !w.scanner_busy(),
             Timer => scanner.countdown().is_some() && scanner.group_draft.is_none(),
-            Finish => series,
-            Cancel => false,
+            Finish | Cancel => false,
             Details => {
                 w.operation_details.is_some() || w.status.has_report() || w.last_export.is_some()
             }

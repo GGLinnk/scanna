@@ -14,28 +14,31 @@ pub(super) fn summary(workspace: &Workspace, ui: &mut egui::Ui, session: &ScanSe
     let source = scanner
         .selected_source()
         .map_or(request.source_id.as_str(), |s| s.label.as_str());
-    ui.label(theme::emphasis(device).heading());
-    ui.label(source);
+    ui.add(egui::Label::new(theme::emphasis(device).heading()).truncate())
+        .on_hover_text(device);
+    // AirScan mode names include the capabilities. Show the actual choice just once.
+    let input = match source.split_once(" · ") {
+        Some((input @ ("Duplex" | "Feeder" | "Flatbed"), _)) if request.color.is_some() => input,
+        _ => source,
+    };
+    ui.add(egui::Label::new(input).truncate())
+        .on_hover_text(source);
     let mut settings = Vec::new();
     if let Some(dpi) = request.resolution {
         settings.push(format!("{dpi} DPI"));
     }
     if let Some(mode) = request.color {
-        let label = color_label(mode);
-        settings.push(
-            if workspace.duplex_back() == scanna::DuplexBack::Rotate180 {
-                super::compact_label(label)
-            } else {
-                label
-            }
-            .to_owned(),
-        );
+        let color = match color_label(mode) {
+            "Grayscale" => "Gray",
+            name => super::compact_label(name),
+        };
+        settings.push(color.to_owned());
     }
     if workspace.duplex_back() == scanna::DuplexBack::Rotate180 {
         settings.push("Backs 180°".to_owned());
     }
     if !settings.is_empty() {
-        ui.label(settings.join("  ·  "));
+        ui.label(settings.join(" · "));
     }
     theme::separate_sections(ui);
     let change = ui
@@ -96,28 +99,57 @@ pub(super) fn summary(workspace: &Workspace, ui: &mut egui::Ui, session: &ScanSe
     change
 }
 
+impl Workspace {
+    pub(in crate::desktop::layout) fn series_finish_label(&self) -> &'static str {
+        if self.active_scan().is_none() {
+            "Finish series"
+        } else if self.scanner.feeder_batches().is_some() {
+            "Finish after batch"
+        } else {
+            "Finish after scan"
+        }
+    }
+}
+
 pub(super) fn progress(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     let Some(series) = workspace.series() else {
         return;
     };
-    ui.label(theme::emphasis(Status::series_progress(
-        series,
-        series.capture_limit(),
-    )));
-    if let Some(remaining) = workspace.scanner.countdown() {
-        let paused = workspace.scanner.timer_paused();
-        let seconds = remaining.as_secs() + u64::from(remaining.subsec_nanos() > 0);
-        let state = if paused { "Paused  · " } else { "Next in" };
-        let action = if paused { "Resume" } else { "Pause" };
-        theme::action_row(ui, |ui| {
+    let summary = Status::series_progress(series, series.capture_limit());
+    ui.add(egui::Label::new(theme::emphasis(&summary)).truncate())
+        .on_hover_text(summary);
+    theme::action_row(ui, |ui| {
+        if let Some(scan) = workspace.active_scan() {
+            let finishing = workspace.series().is_some_and(ScanSeries::finish_requested);
+            let feeder = workspace.scanner.feeder_batches().is_some();
+            let canceling = scan.cancellation_requested();
+            ui.label(match (finishing, feeder) {
+                (true, true) => "Last batch",
+                (true, false) => "Last scan",
+                _ => "Scanning",
+            });
+            let cancel = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.push_id("cancel-transfer", |ui| {
+                    ui.add_enabled(!canceling, theme::quiet(super::cancel_label(canceling)))
+                        .on_hover_text("Stop now and keep the completed pages.")
+                        .clicked()
+                })
+                .inner
+            });
+            if cancel.inner {
+                workspace.cancel_scan();
+            }
+        } else if workspace.scanner.group_draft.is_some() {
+            ui.label(theme::muted("Apply or cancel the group edit."));
+        } else if let Some(remaining) = workspace.scanner.countdown() {
+            let paused = workspace.scanner.timer_paused();
+            let seconds = remaining.as_secs() + u64::from(remaining.subsec_nanos() > 0);
+            let state = if paused { "Paused  · " } else { "Next in" };
+            let action = if paused { "Resume" } else { "Pause" };
             ui.label(format!("{state} {seconds} s"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
-                    .add_enabled(
-                        active && workspace.scanner.group_draft.is_none(),
-                        theme::quiet(action),
-                    )
-                    .on_disabled_hover_text("Finish editing the next group to resume.")
+                    .add_enabled(active, theme::quiet(action))
                     .on_hover_text(
                         "Pause or resume the countdown. Scan now advances once while paused.",
                     )
@@ -126,8 +158,10 @@ pub(super) fn progress(workspace: &mut Workspace, ui: &mut egui::Ui, active: boo
                     workspace.scanner.toggle_timer(ui.ctx());
                 }
             });
-        });
-    } else if active {
-        ui.label("Press Enter for the next scan.");
-    }
+        } else if active {
+            ui.label(theme::muted("Ready for the next scan"));
+        } else if let Some(worker) = &workspace.worker {
+            ui.add(egui::Label::new(theme::muted(worker.label())).truncate());
+        }
+    });
 }

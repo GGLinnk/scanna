@@ -570,19 +570,47 @@ fn scan_button(
     .inner
 }
 
-fn series_controls(ui: &mut egui::Ui, active: bool) -> (egui::Response, egui::Response) {
+fn cancel_label(canceling: bool) -> &'static str {
+    if canceling {
+        "Canceling…"
+    } else {
+        "Cancel scan"
+    }
+}
+
+fn series_controls(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
+    series::progress(workspace, ui, active);
+    let (next, finish) = series_buttons(
+        ui,
+        active && workspace.scanner.group_draft.is_none(),
+        workspace.can_finish_series(),
+        workspace.series_finish_label(),
+    );
+    if next.clicked() {
+        workspace.run_scan(false, ui.ctx());
+    } else if finish.clicked() {
+        workspace.end_series(ui.ctx());
+    }
+}
+
+fn series_buttons(
+    ui: &mut egui::Ui,
+    can_scan: bool,
+    can_finish: bool,
+    finish_label: &str,
+) -> (egui::Response, egui::Response) {
     let size = egui::vec2(ui.available_width(), theme::CONTROL_HEIGHT);
     let next = scan_button(
         ui,
         "next-series-page",
-        active,
+        can_scan,
         theme::primary(ui, "Scan now").min_size(size),
     );
     let finish = scan_button(
         ui,
         "finish-series",
-        active,
-        theme::button("Finish series").min_size(size),
+        can_finish,
+        theme::button(finish_label).min_size(size),
     );
     (next, finish)
 }
@@ -609,27 +637,16 @@ fn profiles(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
 
 fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     theme::separate_sections(ui);
-    if let Some(transfer) = &workspace.scanner.transfer {
-        let canceling = transfer.cancellation_requested();
-        let label = if canceling {
-            "Canceling…"
-        } else {
-            "Cancel scan"
-        };
-        let cancel =
-            theme::button(label).min_size(egui::vec2(ui.available_width(), theme::CONTROL_HEIGHT));
-        if scan_button(ui, "cancel-scan", !canceling, cancel).clicked() {
-            workspace.cancel_scan();
-        }
+    if workspace.series().is_some() {
+        series_controls(workspace, ui, active);
         return;
     }
-    if workspace.series().is_some() {
-        series::progress(workspace, ui, active);
-        let (next, finish) = series_controls(ui, active);
-        if next.clicked() {
-            workspace.run_scan(false, ui.ctx());
-        } else if finish.clicked() {
-            workspace.end_series(ui.ctx());
+    if let Some(transfer) = &workspace.scanner.transfer {
+        let canceling = transfer.cancellation_requested();
+        let cancel = theme::button(cancel_label(canceling))
+            .min_size(egui::vec2(ui.available_width(), theme::CONTROL_HEIGHT));
+        if scan_button(ui, "cancel-scan", !canceling, cancel).clicked() {
+            workspace.cancel_scan();
         }
         return;
     }
@@ -757,7 +774,7 @@ mod tests {
         let mut text = String::new();
         let mut output = ctx.run_ui(input, |ui| {
             activated[0] |= Workspace::take_series_enter(ui.ctx());
-            let (next, finish) = series_controls(ui, true);
+            let (next, finish) = series_buttons(ui, true, true, "Finish series");
             let editor = ui.text_edit_singleline(&mut text);
             activated[1] |= next.clicked();
             activated[2] |= finish.clicked();

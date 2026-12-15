@@ -332,7 +332,9 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                     let area_label;
                                     let keep_backs = command == RotateBacks && w.duplex_back() == scanna::DuplexBack::Rotate180;
                                     let keep_blanks = command == SkipBlankBacks && w.skips_blank_backs();
-                                    let title = if command == Timer && w.scanner.timer_paused() {
+                                    let title = if command == Finish && w.series().is_some() {
+                                        w.series_finish_label()
+                                    } else if command == Timer && w.scanner.timer_paused() {
                                         "Resume timer"
                                     } else if keep_backs {
                                         "Keep original backs"
