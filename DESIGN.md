@@ -295,7 +295,7 @@ Keep routine toolbar actions quiet until hover or focus.
 | Command list | Reserve at least 388 points for commands and shortcuts inside an 8 point frame inset. |
 | Group label | Align the name with the first command in a 116 point column, followed by an 8 point gap. |
 | Row | Fit 36, 40 or 44 point targets to the space below the title bar. |
-| Boundary | Leave 3 to 12 points on each side of the line between groups. |
+| Boundary | Leave 12 points on each side of a group separator at every supported size. |
 | Shortcut | Reserve at least 56 points between the label and the right-aligned accelerator. |
 
 Use [short headings](https://fluent2.microsoft.design/components/web/react/core/menu/usage) so a reader can find **Order** before reading any of the rotation commands.
@@ -304,7 +304,13 @@ Keep [related actions together](https://developer.gnome.org/hig/patterns/control
 
 Keep headings outside the selection highlight and skip them during keyboard navigation.
 
-Show access key underlines when navigating by keyboard and leave them out when opening a menu with the pointer.
+Use the title bar background behind alternate groups to connect each heading to its commands and shortcuts.
+Keep up to [twelve commands](https://developer.gnome.org/hig/patterns/controls/menus.html) in each menu to leave room for the group separators.
+Keep physical acquisition under **Scan**, page order and orientation under **Page**, and area editing and virtual sources under **Tools**.
+Reserve the selection highlight for the command the user can activate.
+
+Underline available access keys during keyboard navigation.
+Leave the underlines out when opening a menu with the pointer.
 
 Highlight only the current menu and command while the pointer rests over a different title.
 
@@ -424,6 +430,14 @@ Pair each accelerator with its label and align the page limit with its unit.
 Use the status bar for a [nonblocking result](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/infobar).
 Leave the document focused until the user requests **Operation details**.
 Keep an open report stable while the user works in another window.
+
+Show the number of physical sides next to the number of committed copies during a [scan with page copies](README.md#save-images-during-a-scan).
+Make **View copies** and `Ctrl+Shift+D` open the same independent report.
+Show a waiting message until the first file is readable.
+Keep the privacy warning visible while the scanner runs.
+Append paths in publication order and preserve the selected row when results arrive.
+Replace the live status with the outcome of that transfer in the same window.
+Keep an earlier report open until the user asks to follow a different session.
 
 Apply the [list and details pattern](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/list-details) to saved files.
 Reserve at most 40% of the row for the folder name.
