@@ -92,6 +92,48 @@ impl Scenario {
                     self.workspace.document().selection() == Some(1),
                     "Undo moved the focus"
                 );
+                self.send_main(input, command, Key::End);
+            }
+            24 => {
+                ensure!(
+                    self.workspace.document().selection() == Some(3),
+                    "Expected last page"
+                );
+                self.send_main(input, command, Key::Home);
+            }
+            25 => {
+                ensure!(
+                    self.workspace.document().selection() == Some(0),
+                    "Expected first page"
+                );
+                self.send_main(input, Modifiers::ALT, Key::V);
+            }
+            26 => self.capture(ctx, "page-navigation-menu", ViewportId::ROOT),
+            27 => self.send_main(input, Modifiers::NONE, Key::G),
+            28 => self.capture(ctx, "page-number", ViewportId::ROOT),
+            29 => input.events.push(egui::Event::Text("5".into())),
+            30 | 34 => self.send_main(input, Modifiers::NONE, Key::Enter),
+            31 => {
+                ensure!(
+                    self.workspace.document().selection() == Some(0),
+                    "Invalid page accepted"
+                );
+                self.capture(ctx, "page-error", ViewportId::ROOT);
+            }
+            32 => input.events.push(egui::Event::Text("3".into())),
+            33 => ensure!(
+                self.workspace.document().selection() == Some(0),
+                "Jump before Enter"
+            ),
+            35 => {
+                ensure!(
+                    self.workspace.document().selection() == Some(2),
+                    "Expected third page"
+                );
+                self.capture(ctx, "page-jump", ViewportId::ROOT);
+            }
+            36 => {
+                service::check(self.workspace.document().pages(), 16);
                 return self.finish_captures();
             }
             _ => anyhow::bail!("Unexpected AirScan step"),
