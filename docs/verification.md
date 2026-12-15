@@ -140,6 +140,100 @@ It verifies [correction, restoration and undo](#applying-and-restoring-correctio
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
 
+## Local verification for 0.2.64
+
+### Dismissing an explanation during capture
+
+The [native transfer scenario](../apps/scanna/examples/verify_desktop/copy_progress.rs) holds a loopback duplex feeder open after four sides.
+
+The keyboard enters 5 as the requested side and moves focus to the information target.
+
+Escape hides the explanation while the invalid value, focused target and live preview stay in place.
+
+The scenario checks that the scanner received no cancellation request.
+
+The live report of saved copies stays open through completion.
+
+The final document contains the original four sides in order with both backs turned.
+
+The [feedback tests](../apps/scanna/src/desktop/theme/feedback/tests.rs) check reopening the message by pointer and keyboard.
+
+The [page test](../apps/scanna/src/desktop/layout/menu/interaction.rs) verifies that the page draft and selection survive dismissal and Tab returns the field to its original number.
+
+The [profile scenario](../apps/scanna/examples/verify_desktop/airscan.rs) enters zero as a page limit and moves the pointer over the explanation.
+
+Escape leaves the same settings window open and preserves the active limit.
+
+The scenario then applies a valid pair in that window.
+
+### Status and recovery after a partial save
+
+The [status tests](../apps/scanna/src/desktop/layout/chrome/tests.rs) exercise a stalled scanner, a report and the option to undo a removal at the same time.
+
+They compare the text origin, the undo and report positions and the next row at four scales in both themes.
+
+A file source failure now refers to **Tools > Use image as scanner**.
+
+The [native grouped export](../apps/scanna/examples/verify_desktop/batch_report.rs) saves three groups with an existing file in the first folder and a file blocking the third folder.
+
+The first attempt keeps the original file and writes two PDFs.
+
+The script opens the explanation, dismisses it without moving the pointer and opens the full report.
+
+It checks both saved paths and the two earlier files before and after the retry.
+
+All three PDFs reopen in the second destination.
+
+
+### Layout stability during recovery
+
+The native checks ran on a private Windows desktop at 1220 by 780 and isolated Ubuntu X displays at 880 by 580 and 1830 by 1170.
+
+In all three sets of captures, every pixel above the status bar matched before the partial save, after the failure and after retrying.
+
+The left edge of the message and the right edge of the action text varied by at most one point across the measured strings.
+
+Dismissing the side explanation changed only the bubble and the spinning activity indicator.
+
+All 54 center comparisons were within half a pixel of the parent, including the folder chooser opened from the profile editor.
+
+### Local coverage and limits for 0.2.64
+
+On both hosts the first [compact recovery check](../apps/scanna/src/desktop/layout/tests.rs) expected **Details** to precede the message.
+
+It now checks the gap after the message, the vertical centers and the right edge at 100%, 125%, 150% and 200% in both themes.
+
+Each total counts the corrected 255 desktop library tests once.
+
+| Host | Workspace | Console only | Driver checks | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Windows x64 | 789 | 156 | 1 | 946 |
+| Ubuntu x64 under WSL | 768 | 155 | 14 | 937 |
+
+Formatting, strict Clippy and public and private documentation checks passed on both hosts.
+
+Clippy also checked Linux x64 and macOS ARM64 from Windows.
+
+The two packaged desktop programs and the two console programs each completed ten simulated duplex jobs, including six recoveries.
+
+Pillow and libtiff checked the order, group, depth and 19,230,720 pixels across 112 sides including 56 copies.
+
+All four programs preserved the existing document and blocking file during a partial export and retry.
+
+Poppler reopened the 20 resulting PDFs and rendered 122,880 pixels.
+
+Each repeated group produced identical colors across attempts and executables.
+
+The Windows SDK unpacked the unsigned MSIX without registration.
+
+The contents matched the Windows ZIP and the block map covered 1,358 SHA-256 blocks across eleven entries.
+
+Ubuntu verified the checksums of the MSIX and both ZIPs.
+
+Native macOS, physical scanners and printing, live discovery, spoken feedback, LM Studio and Wayland placement still need direct evidence.
+
+The earlier graphics failure and intermittent SANE stall remain open.
+
 ## Local verification for 0.2.63
 
 ### Finishing an active transfer
@@ -3817,7 +3911,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) cover order and polling. [Finishing an active transfer](#finishing-an-active-transfer) covers waiting for the final batch and interrupting it safely. [Inspection during capture](#inspecting-sides-during-capture) covers physical sides while the transfer is open. [File groups](#file-groups-during-a-series) and [group changes](#changing-the-next-group) cover future scans. [Duplex groups](#duplex-groups) verify face order after blank removal. [Back rotation](#turning-duplex-backs) covers separate feeder batches and marked pages. [Blank backs](#skipping-blank-backs) checks filtering and review while preserving fronts. [Recorded sides](#recorded-sheet-sides) covers edited stacks and repeated TIFF filtering. [Interruption checks](#interrupted-scan-feedback) verify the last received regions. |
 | [ScanPro editing](https://github.com/mica-alex/ScanPro#scanpro) | Insert, rescan, rotate, group, rearrange, remove, undo and redo | [Book spreads](#book-spreads-and-numbered-crops), [scan placement](#scan-insertion-and-replacement) and [selection moves](#moving-pages) exercise edits and retained pages. [Group assignments](#reusing-groups-on-selected-pages) cover reusing a name without retyping it. |
 | [ScanPro orientation](https://github.com/mica-alex/ScanPro#scanpro) | Combine portrait and landscape pages and respect manual corrections during automatic orientation | [Target directions](#choosing-portrait-or-landscape) cover one-click changes and reversible orientation. [Mixed orientation checks](#manual-turns-on-mixed-pages) cover rotation, crop order, accessible captions and independent checks of searchable PDF output. |
-| [ScanPro output](https://github.com/mica-alex/ScanPro#scanpro) | Direct and automatic filing, filename preview, formatted dates, group limits and extra formats | [Workflow tests](../crates/scanna/tests/workflow.rs) check traversal, collisions, grouping, date extraction and preview accuracy. [Command tests](../apps/scanna/tests/commands.rs) verify refusal to overwrite before acquisition. [Grouped export reports](#grouped-export-reports) cover filenames after a collision. |
+| [ScanPro output](https://github.com/mica-alex/ScanPro#scanpro) | Direct and automatic filing, filename preview, formatted dates, group limits and extra formats | [Workflow tests](../crates/scanna/tests/workflow.rs) check traversal, collisions, grouping, date extraction and preview accuracy. [Command tests](../apps/scanna/tests/commands.rs) verify refusal to overwrite before acquisition. [Grouped export reports](#grouped-export-reports) cover filenames after a collision. [Status and recovery](#status-and-recovery-after-a-partial-save) covers the report during a partial save and retry. |
 | [ScanPro PDF](https://github.com/mica-alex/ScanPro#scanpro) | Searchable PDF and original JPEG reuse for eligible unedited pages | [JPEG tests](../crates/scanna/tests/jpeg.rs) verify byte identity and cropped image replacement. |
 | [ScanPro integrations](https://github.com/mica-alex/ScanPro#scanpro) | Bundled recognition, Windows OCR, Apple Vision and deterministic document naming | Automatic fallback passed on unpackaged Windows. Native Apple Vision read the sample on macOS. [Windows recognition with package identity](#windows-recognition-with-package-identity) passed on two synthetic pages using the console. The macOS SANE path needs hardware validation. |
 | [ScanPro post-save action](https://github.com/mica-alex/ScanPro#scanpro) | Optional trusted program after each committed file | [Workflow tests](../crates/scanna/tests/workflow.rs) check successful execution, the single filename argument and recovery after a failed program. |
