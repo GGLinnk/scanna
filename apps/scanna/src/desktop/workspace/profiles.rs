@@ -40,7 +40,7 @@ pub(in crate::desktop) struct Preferences {
     pub read_only: bool,
     pub stale: bool,
     removed: Option<Box<removal::RemovedProfile>>,
-    pub message: String,
+    pub notice: Option<Result<String, String>>,
     pub section: ProfileSection,
     pub languages: Languages,
     pub maintenance: Option<(String, Vec<scanna::Maintenance>)>,
@@ -48,6 +48,13 @@ pub(in crate::desktop) struct Preferences {
 }
 
 impl Preferences {
+    pub(in crate::desktop) fn message(&self) -> &str {
+        match &self.notice {
+            Some(Ok(text) | Err(text)) => text,
+            None => "",
+        }
+    }
+
     fn accept(&mut self, store: ProfileStore) {
         if self
             .deleted_name()
@@ -63,9 +70,9 @@ impl Preferences {
         match self.path().and_then(|path| ProfileStore::load(&path)) {
             Ok(store) => {
                 self.accept(store);
-                self.message = "Profile list reloaded. Current settings kept.".into();
+                self.notice = Some(Ok("Profile list reloaded. Current settings kept.".into()));
             }
-            Err(error) => self.message = super::status::describe_error(&error),
+            Err(error) => self.notice = Some(Err(super::status::describe_error(&error))),
         }
     }
 
@@ -96,7 +103,7 @@ impl Workspace {
             }
             Err(error) => {
                 self.preferences.read_only = true;
-                self.preferences.message = super::status::describe_error(&error);
+                self.preferences.notice = Some(Err(super::status::describe_error(&error)));
                 self.status =
                     Status::failure("Cannot read profiles. Existing file preserved.", &error);
             }
@@ -114,12 +121,12 @@ impl Workspace {
         {
             Ok(()) => {
                 self.preferences.accept(store);
-                self.preferences.message = "Saved locally.".into();
+                self.preferences.notice = Some(Ok("Saved locally.".into()));
                 true
             }
             Err(error) => {
                 self.preferences.stale |= matches!(error, scanna::ProfileError::Changed);
-                self.preferences.message = super::status::describe_error(&error);
+                self.preferences.notice = Some(Err(super::status::describe_error(&error)));
                 false
             }
         }
@@ -390,7 +397,7 @@ impl Workspace {
                 self.preferences.visible = false;
                 self.choose_virtual(device, ctx);
             }
-            Err(error) => self.preferences.message = error.to_string(),
+            Err(error) => self.preferences.notice = Some(Err(error.to_string())),
         }
     }
 }

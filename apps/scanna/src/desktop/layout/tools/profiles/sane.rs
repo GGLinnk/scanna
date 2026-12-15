@@ -31,7 +31,11 @@ pub(super) fn show(
     focus: bool,
 ) -> Option<SanePageLimit> {
     let row = theme::action_row(ui, |ui| {
-        let caption = ui.label(theme::emphasis("SANE limit per side (MiB)"));
+        let caption = ui.label(theme::heading(
+            ui,
+            "SANE limit per side (MiB)",
+            egui::Key::M,
+        ));
         let field = ui
             .add(
                 theme::field(draft)
@@ -40,7 +44,6 @@ pub(super) fn show(
             )
             .labelled_by(caption.id)
             .on_hover_text("Limit both the incoming data and the unpacked image for each side.");
-        super::hint(ui, egui::Key::M);
         if focus {
             field.request_focus();
         }
@@ -51,27 +54,23 @@ pub(super) fn show(
         row.response.scroll_to_me(Some(egui::Align::Center));
     }
     let Some(value) = limit(draft) else {
-        ui.horizontal(|ui| {
-            ui.colored_label(
-                theme::palette(ui.ctx()).error,
-                "Use whole MiB above zero. Limit unchanged.",
-            );
-            if ui.link("Revert").clicked() {
-                *draft = active.mebibytes.to_string();
-                field.request_focus();
-            }
-        });
+        if super::pair::restore(ui, "Use whole MiB above zero. Limit unchanged.", "Revert") {
+            *draft = active.mebibytes.to_string();
+            field.request_focus();
+        }
         return None;
     };
     let changed = value != active;
     let commit = changed && field.lost_focus() && ui.is_enabled();
-    ui.horizontal(|ui| {
-        ui.label(theme::muted(if changed && !commit {
+    theme::feedback(
+        ui,
+        if changed && !commit {
             "Press Enter or leave the field to apply for this session."
         } else {
             "This session only. Input and decoded pixels must each fit."
-        }));
-    });
+        },
+        None,
+    );
     commit.then_some(value)
 }
 

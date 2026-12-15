@@ -119,10 +119,10 @@ fn content(w: &mut Workspace, ui: &mut egui::Ui) {
             let tab = theme::tab(ui, w.preferences.section == section, title);
             if section == ProfileSection::Quality {
                 tab.clone()
-                    .on_hover_text("Adjust JPEG XL, PDF and JPEG quality (Alt+Q)");
+                    .on_hover_text("Adjust JPEG XL, PDF and JPEG quality");
             }
             if section == ProfileSection::Recognition {
-                tab.clone().on_hover_text("Choose the text reader (Alt+R)");
+                tab.clone().on_hover_text("Choose the text reader");
             }
             if section == ProfileSection::Devices {
                 tab.clone().on_hover_text(DEVICE_HINT);
@@ -165,14 +165,14 @@ fn content(w: &mut Workspace, ui: &mut egui::Ui) {
     });
     let status = if !editable {
         "Finish the current operation before changing settings."
-    } else if w.preferences.read_only && w.preferences.message.is_empty() {
+    } else if w.preferences.read_only && w.preferences.notice.is_none() {
         "Settings for this session only. Saved profiles are read-only."
-    } else if w.preferences.section == ProfileSection::Devices && w.preferences.message.is_empty() {
+    } else if w.preferences.section == ProfileSection::Devices && w.preferences.notice.is_none() {
         DEVICE_HINT
-    } else if w.preferences.message.is_empty() {
+    } else if w.preferences.notice.is_none() {
         "Save the source, crop areas, adjustments and output settings."
     } else {
-        &w.preferences.message
+        w.preferences.message()
     };
     let (undo, reload) = ui
         .horizontal(|ui| {
@@ -186,8 +186,12 @@ fn content(w: &mut Workspace, ui: &mut egui::Ui) {
                     .on_hover_text(format!("Restore profile “{name}”"))
                     .clicked();
             }
-            ui.add(egui::Label::new(theme::muted(status)).truncate())
-                .on_hover_text(status);
+            if editable && matches!(w.preferences.notice, Some(Err(_))) {
+                theme::info(ui, Some(status));
+            } else {
+                ui.add(egui::Label::new(theme::muted(status)).truncate())
+                    .on_hover_text(status);
+            }
             (undo, reload)
         })
         .inner;
@@ -288,11 +292,6 @@ fn profile_name(w: &mut Workspace, ui: &mut egui::Ui) {
     });
 }
 
-fn hint(ui: &mut egui::Ui, key: egui::Key) {
-    let shortcut = egui::KeyboardShortcut::new(egui::Modifiers::ALT, key);
-    ui.label(theme::muted(ui.ctx().format_shortcut(&shortcut)));
-}
-
 fn output(w: &mut Workspace, ui: &mut egui::Ui) {
     ui.label(theme::emphasis("Output folder"));
     let mut browse = false;
@@ -303,8 +302,11 @@ fn output(w: &mut Workspace, ui: &mut egui::Ui) {
     );
     theme::action_row(ui, |ui| {
         let choose = ui
-            .add(theme::tool(theme::Icon::Open, "Choose folder"))
-            .on_hover_text("Choose an output folder (Alt+O)");
+            .add(theme::tool(
+                theme::Icon::Open,
+                theme::cue(ui, "Choose folder", egui::Key::O),
+            ))
+            .on_hover_text("Choose an output folder");
         browse = choose.clicked();
         let label = if plan.directory.as_os_str().is_empty() {
             "No folder selected".into()
@@ -317,9 +319,8 @@ fn output(w: &mut Workspace, ui: &mut egui::Ui) {
     theme::separate_sections(ui);
     let template = ui
         .horizontal(|ui| {
-            let label = ui.label(theme::emphasis("Filename template"));
-            hint(ui, egui::Key::N);
-            label.id
+            ui.label(theme::heading(ui, "Filename template", egui::Key::N))
+                .id
         })
         .inner;
     let field = ui
@@ -334,33 +335,34 @@ fn output(w: &mut Workspace, ui: &mut egui::Ui) {
         field.request_focus();
         field.scroll_to_me(None);
     }
-    if plan.automatic && plan.directory.as_os_str().is_empty() {
-        ui.colored_label(
-            theme::palette(ui.ctx()).error,
-            "Choose a folder for automatic output.",
-        );
-    }
+    let missing_folder = plan.automatic && plan.directory.as_os_str().is_empty();
     let profile = w.output_profile();
-    match profile.preview_path(w.output_selection(), &w.output_profile_name()) {
-        Ok(path) => {
+    let example = profile.preview_path(w.output_selection(), &w.output_profile_name());
+    theme::action_row(ui, |ui| {
+        let message = match (missing_folder, example.is_err()) {
+            (true, true) => Some("Choose an output folder and check the filename template."),
+            (true, false) => Some("Choose a folder for automatic output."),
+            (false, true) => Some("Check the filename fields and folder separators."),
+            _ => None,
+        };
+        if let Some(message) = message {
+            theme::info(ui, Some(message));
+        }
+        if let Ok(path) = example {
             let text = format!("Example   {}", path.display());
             ui.add(egui::Label::new(theme::muted(&text)).truncate())
                 .on_hover_text(format!(
                     "{text}\nThe final name depends on recognized text and existing files."
                 ));
         }
-        Err(_) => {
-            ui.colored_label(
-                theme::palette(ui.ctx()).error,
-                "Check the filename fields and folder separators.",
-            );
-        }
-    }
+    });
     theme::separate_sections(ui);
     let batch = &mut w.scanner.options.batch;
     ui.horizontal(|ui| {
-        let split = ui.checkbox(&mut batch.per_group, "Separate document for each group");
-        hint(ui, egui::Key::G);
+        let split = ui.checkbox(
+            &mut batch.per_group,
+            theme::cue(ui, "Separate document for each group", egui::Key::G),
+        );
         if alt_shortcut(ui, egui::Key::G) {
             batch.per_group = !batch.per_group;
             split.request_focus();
@@ -443,8 +445,12 @@ fn automation(w: &mut Workspace, ui: &mut egui::Ui) {
     let select = ui
         .horizontal(|ui| {
             let select = ui
-                .add(theme::quiet("Choose program…"))
-                .on_hover_text("Choose program (Alt+P)")
+                .add(theme::quiet(theme::cue(
+                    ui,
+                    "Choose program…",
+                    egui::Key::P,
+                )))
+                .on_hover_text("Choose program")
                 .clicked();
             if program.is_some() && ui.add(theme::quiet("Disable")).clicked() {
                 *program = None;
@@ -490,8 +496,8 @@ fn devices(w: &mut Workspace, ui: &mut egui::Ui, focus_timeouts: bool) {
             "Load HTTPS authorities…"
         };
         if ui
-            .add(theme::quiet(label))
-            .on_hover_text("Check a private AirScan authority list for this session (Alt+H)")
+            .add(theme::quiet(theme::cue(ui, label, egui::Key::H)))
+            .on_hover_text("Check a private AirScan authority list for this session")
             .clicked()
         {
             w.open_files(FileMode::Authorities, ui.ctx());
@@ -503,7 +509,7 @@ fn devices(w: &mut Workspace, ui: &mut egui::Ui, focus_timeouts: bool) {
                 .clicked()
             {
                 scanna::Scanner::clear_airscan_trust();
-                w.preferences.message = "Standard HTTPS roots restored.".into();
+                w.preferences.notice = Some(Ok("Standard HTTPS roots restored.".into()));
             }
             ui.add(
                 egui::Label::new(theme::muted(
@@ -550,14 +556,17 @@ fn devices(w: &mut Workspace, ui: &mut egui::Ui, focus_timeouts: bool) {
         } else {
             "Load color profile…"
         };
-        if ui.add(theme::quiet(label)).on_hover_text("Alt+C").clicked() {
+        if ui
+            .add(theme::quiet(theme::cue(ui, label, egui::Key::C)))
+            .clicked()
+        {
             w.open_files(FileMode::Calibration, ui.ctx());
         }
         if loaded {
             ui.label("RGB correction enabled");
             if ui.add(theme::quiet("Remove")).clicked() {
                 w.scanner.options.cleanup.color_profile = None;
-                w.preferences.message = "Color correction removed.".into();
+                w.preferences.notice = Some(Ok("Color correction removed.".into()));
             }
         } else {
             ui.label(theme::muted("JSON matrix or RGB patch pairs"));

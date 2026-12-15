@@ -24,7 +24,6 @@ pub(super) fn show(
 ) -> Option<ScanLimits> {
     ui.horizontal(|ui| {
         ui.label(theme::emphasis("Scan limits"));
-        super::hint(ui, egui::Key::S);
     });
     let (confirm, [sides, total]) = super::pair::edit(
         ui,
@@ -32,7 +31,7 @@ pub(super) fn show(
             (
                 "Sides",
                 &mut fields.sides,
-                "Maximum sides per scan, including blank backs (Alt+S)",
+                "Maximum sides per scan, including blank backs",
             ),
             (
                 "Total (MiB)",
@@ -40,6 +39,7 @@ pub(super) fn show(
                 "Decoded image size before cleanup and cropping",
             ),
         ],
+        egui::Key::S,
         focus,
     );
     let limits = match fields.limits() {
@@ -51,23 +51,22 @@ pub(super) fn show(
                     (&total, super::pair::guidance(e, "Total (MiB)", u32::MAX))
                 }
             };
-            ui.horizontal(|ui| {
-                ui.colored_label(theme::palette(ui.ctx()).error, message);
-                if ui.link("Restore limits").clicked() {
-                    *fields = active.into();
-                    field.request_focus();
-                }
-            });
+            if super::pair::restore(ui, &message, "Restore limits") {
+                *fields = active.into();
+                field.request_focus();
+            }
             return None;
         }
     };
     let changed = limits != active;
-    ui.horizontal(|ui| {
-        ui.label(theme::muted(if changed && !confirm {
+    theme::feedback(
+        ui,
+        if changed && !confirm {
             "Press Enter or leave the field to apply for this session."
         } else {
             "Per scan, including blank sides. Size uses decoded pixels."
-        }));
-    });
+        },
+        None,
+    );
     (changed && confirm).then_some(limits)
 }

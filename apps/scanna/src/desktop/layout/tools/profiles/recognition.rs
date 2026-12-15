@@ -2,7 +2,7 @@
 
 use super::{FileMode, Operation, Workspace, defaults::*, theme};
 use crate::desktop::{layout::alt_shortcut, workspace::Languages};
-use eframe::egui::{self, Key, Modifiers, Ui};
+use eframe::egui::{self, Key, Ui};
 use scanna::{OcrProvider, Recognition, SystemOcr};
 
 fn name(provider: OcrProvider) -> &'static str {
@@ -24,24 +24,22 @@ fn option(ui: &Ui, current: OcrProvider, provider: OcrProvider) -> egui::Button<
         OcrProvider::Pack => (name(provider), Some(Key::I)),
         _ => (name(provider), None),
     };
-    let entry = egui::Button::selectable(current == provider, label)
-        .min_size(egui::vec2(ui.available_width(), theme::CONTROL_HEIGHT));
-    if let Some(key) = key {
-        let shortcut = egui::KeyboardShortcut::new(Modifiers::ALT, key);
-        entry.shortcut_text(ui.ctx().format_shortcut(&shortcut))
-    } else {
-        entry
-    }
+    let text = key.map_or_else(
+        || egui::WidgetText::from(label),
+        |key| theme::cue(ui, label, key).into(),
+    );
+    egui::Button::selectable(current == provider, text)
+        .min_size(egui::vec2(ui.available_width(), theme::CONTROL_HEIGHT))
 }
 
-fn label(ui: &mut Ui, title: &str) -> egui::Id {
+fn label(ui: &mut Ui, title: &str, key: Key) -> egui::Id {
     let width = theme::label_width(ui, "Language") + theme::SECTION_SPACE;
     ui.allocate_ui_with_layout(
         egui::vec2(width, theme::CONTROL_HEIGHT),
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
             ui.set_min_width(width);
-            ui.label(title).id
+            ui.label(theme::caption(ui, title, key)).id
         },
     )
     .inner
@@ -54,23 +52,25 @@ fn feedback(ui: &mut Ui, reader: &Recognition, catalog: &Languages) {
         } else {
             "Use a language tag such as fr-FR."
         };
-        ui.colored_label(theme::palette(ui.ctx()).error, message);
+        theme::feedback(ui, "", Some(message));
         return;
     }
     let automatic = reader.provider == OcrProvider::Automatic;
     let cause = match catalog {
         Languages::Idle | Languages::Loading(_) => {
-            ui.label(theme::muted("Checking system languages…"));
+            theme::feedback(ui, "Checking system languages…", None);
             return;
         }
         Languages::Failed(error) => {
-            ui.colored_label(theme::palette(ui.ctx()).error, error);
+            theme::feedback(ui, "", Some(error));
             return;
         }
         Languages::Ready(SystemOcr::ManualLanguage) => {
-            ui.label(theme::muted(
+            theme::feedback(
+                ui,
                 "Enter a language tag or leave it blank for the system default.",
-            ));
+                None,
+            );
             return;
         }
         Languages::Ready(SystemOcr::PackageRequired) => "Windows OCR requires a packaged app.",
@@ -87,11 +87,15 @@ fn feedback(ui: &mut Ui, reader: &Recognition, catalog: &Languages) {
             "This tag is not in the system list."
         }
         Languages::Ready(SystemOcr::Available { .. }) => {
-            ui.label(theme::muted(if automatic {
-                "Try the system reader first, then use Bundled if needed."
-            } else {
-                "Stop if the system cannot read this language."
-            }));
+            theme::feedback(
+                ui,
+                if automatic {
+                    "Try the system reader first, then use Bundled if needed."
+                } else {
+                    "Stop if the system cannot read this language."
+                },
+                None,
+            );
             return;
         }
     };
@@ -102,17 +106,14 @@ fn feedback(ui: &mut Ui, reader: &Recognition, catalog: &Languages) {
         } else {
             "Automatic uses Bundled here."
         };
-        ui.label(theme::muted(format!("{cause} {fallback}")));
+        theme::feedback(ui, &format!("{cause} {fallback}"), None);
     } else {
         let recovery = if choices {
             "Choose a listed language or use Bundled."
         } else {
             "Use Bundled or Automatic."
         };
-        ui.colored_label(
-            theme::palette(ui.ctx()).error,
-            format!("{cause} {recovery}"),
-        );
+        theme::feedback(ui, "", Some(&format!("{cause} {recovery}")));
     }
 }
 
@@ -123,7 +124,7 @@ fn language(ui: &mut Ui, reader: &mut Recognition, catalog: &mut Languages) {
     }
     let focus = alt_shortcut(ui, Key::L);
     theme::action_row(ui, |ui| {
-        let title = label(ui, "Language");
+        let title = label(ui, "Language", Key::L);
         let field = ui
             .add(
                 theme::field(&mut reader.language)
@@ -136,7 +137,7 @@ fn language(ui: &mut Ui, reader: &mut Recognition, catalog: &mut Languages) {
                     }),
             )
             .labelled_by(title)
-            .on_hover_text("Edit the language (Alt+L)");
+            .on_hover_text("Edit the language");
         if focus {
             field.request_focus();
             field.scroll_to_me(None);
@@ -175,9 +176,11 @@ fn language(ui: &mut Ui, reader: &mut Recognition, catalog: &mut Languages) {
         }
     });
     if external && reader.valid() {
-        ui.label(theme::muted(
+        theme::feedback(
+            ui,
             "The selected program reads the visible image locally.",
-        ));
+            None,
+        );
     } else {
         feedback(ui, reader, catalog);
     }
@@ -194,7 +197,7 @@ pub(super) fn show(w: &mut Workspace, ui: &mut Ui, focus_reader: bool) {
         reader.provider = OcrProvider::Bundled;
     }
     theme::action_row(ui, |ui| {
-        let title = label(ui, "Reader");
+        let title = label(ui, "Reader", Key::R);
         let picker = egui::ComboBox::from_id_salt("reader-provider")
             .width(READER_WIDTH)
             .height(
@@ -212,8 +215,8 @@ pub(super) fn show(w: &mut Workspace, ui: &mut Ui, focus_reader: bool) {
                     let available =
                         candidate != OcrProvider::System || cfg!(any(windows, target_os = "macos"));
                     let hint = match candidate {
-                        OcrProvider::Automatic => "Try the system reader first (Alt+A)",
-                        OcrProvider::Bundled => "Use offline English models (Alt+B)",
+                        OcrProvider::Automatic => "Try the system reader first",
+                        OcrProvider::Bundled => "Use offline English models",
                         OcrProvider::System if !available => "Available on Windows and macOS",
                         OcrProvider::System => "Require a system reader and the chosen language",
                         _ => "Read separated 5×7 capitals and digits",
@@ -230,16 +233,16 @@ pub(super) fn show(w: &mut Workspace, ui: &mut Ui, focus_reader: bool) {
                 theme::separate_sections(ui);
                 use_pack |= ui
                     .add(option(ui, reader.provider, OcrProvider::Pack))
-                    .on_hover_text("Check and use the latest installed models (Alt+I)")
+                    .on_hover_text("Check and use the latest installed models")
                     .clicked();
                 choose = ui
                     .add(option(ui, reader.provider, OcrProvider::Tesseract))
-                    .on_hover_text("Use an installed executable (Alt+T)")
+                    .on_hover_text("Use an installed executable")
                     .clicked();
             })
             .response
             .labelled_by(title)
-            .on_hover_text("Choose the reader (Alt+R)");
+            .on_hover_text("Choose the reader");
         if focus_reader {
             picker.request_focus();
             picker.scroll_to_me(None);
@@ -265,8 +268,8 @@ pub(super) fn show(w: &mut Workspace, ui: &mut Ui, focus_reader: bool) {
     if reader.provider == OcrProvider::Tesseract {
         theme::action_row(ui, |ui| {
             choose |= ui
-                .add(theme::quiet("Change Tesseract…"))
-                .on_hover_text("Use another installed executable (Alt+T)")
+                .add(theme::quiet(theme::cue(ui, "Change Tesseract…", Key::T)))
+                .on_hover_text("Use another installed executable")
                 .clicked();
             let path = reader.tesseract.display().to_string();
             ui.add(egui::Label::new(theme::muted(&path)).truncate())

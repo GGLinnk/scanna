@@ -35,7 +35,7 @@ impl Workspace {
                 prefs.pending = None;
             }
             prefs.name.clear();
-            prefs.message = format!("Deleted profile “{name}”.");
+            prefs.notice = Some(Ok(format!("Deleted profile “{name}”.")));
         }
     }
 
@@ -57,7 +57,7 @@ impl Workspace {
             if activate && self.preferences.name.is_empty() {
                 self.preferences.name = name.clone();
             }
-            self.preferences.message = format!("Restored profile “{name}”.");
+            self.preferences.notice = Some(Ok(format!("Restored profile “{name}”.")));
         }
     }
 }

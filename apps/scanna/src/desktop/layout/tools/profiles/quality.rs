@@ -1,6 +1,6 @@
 //! Keep JPEG XL independent of the 8-bit JPEG policy applied to PDF pages.
 
-use super::{alt_shortcut, defaults::*, hint, theme};
+use super::{alt_shortcut, defaults::*, theme};
 use eframe::egui::{self, Key};
 use scanna::ExportSettings;
 
@@ -20,9 +20,13 @@ pub(super) fn show(ui: &mut egui::Ui, settings: &mut ExportSettings, key: Option
     });
 }
 
-fn slider(ui: &mut egui::Ui, title: &str, level: &mut u8) -> egui::Response {
+fn slider(ui: &mut egui::Ui, title: &str, key: Option<Key>, level: &mut u8) -> egui::Response {
     theme::action_row(ui, |ui| {
-        let label = ui.label(title);
+        let label = if let Some(key) = key {
+            ui.label(theme::caption(ui, title, key))
+        } else {
+            ui.label(title)
+        };
         ui.add_space((QUALITY_CAPTION - label.rect.width()).max(0.));
         ui.spacing_mut().slider_width = QUALITY_WIDTH;
         theme::slider(ui, egui::Slider::new(level, ExportSettings::QUALITY_RANGE))
@@ -34,14 +38,13 @@ fn slider(ui: &mut egui::Ui, title: &str, level: &mut u8) -> egui::Response {
 fn jpeg_xl(ui: &mut egui::Ui, value: &mut Option<u8>, key: Option<Key>) {
     ui.horizontal(|ui| {
         ui.label(theme::emphasis("JPEG XL"));
-        hint(ui, Key::Q);
     });
     if key == Some(Key::X) {
         *value = None;
     }
     let lossless = ExportSettings::LOSSLESS_JPEG_XL_QUALITY;
     let mut level = value.unwrap_or(lossless);
-    let control = slider(ui, "JPEG XL quality", &mut level);
+    let control = slider(ui, "JPEG XL quality", Some(Key::Q), &mut level);
     if control.changed() {
         *value = (level != lossless).then_some(level);
     }
@@ -55,9 +58,8 @@ fn jpeg_xl(ui: &mut egui::Ui, value: &mut Option<u8>, key: Option<Key>) {
             } else {
                 ui.label("Lossy compression");
                 ui.add_space(theme::SECTION_SPACE);
-                let restore = ui.link("Restore lossless").clicked();
-                hint(ui, Key::X);
-                restore
+                ui.link(theme::caption(ui, "Restore lossless JPEG XL", Key::X))
+                    .clicked()
             }
         })
         .inner;
@@ -77,11 +79,7 @@ fn jpeg(ui: &mut egui::Ui, value: &mut Option<u8>, toggle: bool) {
     ui.label(theme::emphasis("PDF and JPEG quality"));
     let mut enabled = value.is_some();
     let checkbox = ui
-        .horizontal(|ui| {
-            let response = ui.checkbox(&mut enabled, RECOMPRESS);
-            hint(ui, Key::J);
-            response
-        })
+        .horizontal(|ui| ui.checkbox(&mut enabled, theme::cue(ui, RECOMPRESS, Key::J)))
         .inner;
     if checkbox.changed() || toggle {
         *value = value
@@ -93,7 +91,7 @@ fn jpeg(ui: &mut egui::Ui, value: &mut Option<u8>, toggle: bool) {
         checkbox.scroll_to_me(Some(egui::Align::Center));
     }
     if let Some(level) = value {
-        slider(ui, "JPEG quality", level);
+        slider(ui, "JPEG quality", None, level);
         ui.label(theme::muted(
             "Even at 100, JPEG reduces 16-bit pages to 8 bits.",
         ));

@@ -11,8 +11,7 @@ pub(super) fn show(
     focus: bool,
 ) -> Option<AirScanTimeouts> {
     ui.horizontal(|ui| {
-        ui.label(theme::emphasis("AirScan timeouts"));
-        super::hint(ui, egui::Key::W);
+        ui.label(theme::heading(ui, "AirScan wait times", egui::Key::W));
     });
     let (confirm, _) = super::pair::edit(
         ui,
@@ -20,7 +19,7 @@ pub(super) fn show(
             (
                 "Response (s)",
                 &mut fields.headers,
-                "Wait for the scanner to start sending data (Alt+W)",
+                "Wait for the scanner to start sending data",
             ),
             (
                 "Full page (s)",
@@ -28,28 +27,29 @@ pub(super) fn show(
                 "Receive the entire page, including the initial wait and retries",
             ),
         ],
+        egui::Key::W,
         focus,
     );
     let Some(limits) = fields.limits() else {
-        ui.horizontal_wrapped(|ui| {
-            ui.colored_label(
-                theme::palette(ui.ctx()).error,
-                "Use positive whole seconds. Limits unchanged.",
-            );
-            if ui.link("Revert").clicked() {
-                *fields = active.into();
-            }
-        });
+        if super::pair::restore(
+            ui,
+            "Use positive whole seconds. Limits unchanged.",
+            "Revert",
+        ) {
+            *fields = active.into();
+        }
         return None;
     };
     let changed = limits != active;
     let commit = changed && confirm;
-    ui.horizontal_wrapped(|ui| {
-        ui.label(theme::muted(if changed && !commit {
+    theme::feedback(
+        ui,
+        if changed && !commit {
             "Press Enter or leave the field to apply for this session."
         } else {
             "This session only. Full page time includes retries."
-        }));
-    });
+        },
+        None,
+    );
     commit.then_some(limits)
 }

@@ -73,49 +73,51 @@ impl Workspace {
                 match result {
                     Ok(pack) => {
                         self.scanner.options.export.recognition = pack.settings();
-                        self.preferences.message =
+                        self.preferences.notice = Some(Ok(
                             "Recognition models verified. Save the profile to retain this pair."
-                                .into();
+                                .into(),
+                        ));
                         self.status = Status::success("Recognition models ready.");
                     }
                     Err(error) => {
-                        self.preferences.message = format!("{error:#}");
+                        self.preferences.notice = Some(Err(format!("{error:#}")));
                         self.status =
                             Status::failure("Cannot use these recognition models.", error.as_ref());
                     }
                 }
                 if installing {
-                    self.analysis.result = self.preferences.message.clone();
+                    self.analysis.result = self.preferences.message().to_owned();
                 }
             }
             Outcome::Authorities(result) => match result {
                 Ok(()) => {
-                    self.preferences.message =
-                        "AirScan authority list loaded for this session.".into();
+                    self.preferences.notice =
+                        Some(Ok("AirScan authority list loaded for this session.".into()));
                     self.status = Status::success("AirScan authorities ready.");
                 }
                 Err(error) => {
-                    self.preferences.message = describe_error(&error);
+                    self.preferences.notice = Some(Err(describe_error(&error)));
                     self.status = Status::failure("Cannot use these AirScan authorities.", &error);
                 }
             },
             Outcome::ColorProfile(result) => match result {
                 Ok(transform) => {
                     self.scanner.options.cleanup.color_profile = Some(transform);
-                    self.preferences.message =
-                        "Loaded color correction. Save the profile to retain it.".into();
+                    self.preferences.notice = Some(Ok(
+                        "Loaded color correction. Save the profile to retain it.".into(),
+                    ));
                     self.status = Status::success("Scanner color correction ready.");
                 }
                 Err(error) => {
-                    self.preferences.message = describe_error(&error);
+                    self.preferences.notice = Some(Err(describe_error(&error)));
                     self.status = Status::failure("Cannot use this scanner color profile.", &error);
                 }
             },
             Outcome::Adjusted(result) => self.finish_adjustments(result, ctx),
             Outcome::Maintenance(id, action, result) => {
                 self.preferences.maintenance = None;
-                self.preferences.message = match result {
-                    Ok(list) => {
+                self.preferences.notice = Some(match result {
+                    Ok(list) => Ok({
                         if let Some(operation) = action {
                             format!("{} finished.", operation.label())
                         } else {
@@ -127,18 +129,18 @@ impl Workspace {
                             self.preferences.maintenance = Some((id, list));
                             message.into()
                         }
-                    }
-                    Err(error) => describe_error(&error),
-                };
+                    }),
+                    Err(error) => Err(describe_error(&error)),
+                });
             }
             Outcome::Models(server, result) => match result {
                 Ok(list) => {
-                    self.preferences.message = format!("{} models available.", list.len());
+                    self.preferences.notice = Some(Ok(format!("{} models available.", list.len())));
                     self.preferences.models = Some((server, list));
                 }
                 Err(error) => {
                     self.preferences.models = None;
-                    self.preferences.message = describe_error(&error);
+                    self.preferences.notice = Some(Err(describe_error(&error)));
                     self.status = Status::failure("Cannot reach local models.", &error);
                 }
             },

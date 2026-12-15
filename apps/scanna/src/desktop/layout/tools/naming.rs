@@ -68,11 +68,10 @@ pub(super) fn settings(w: &mut Workspace, ui: &mut egui::Ui) {
                 ui.selectable_value(&mut model.input, ModelInput::Both, "Both");
             });
         });
-        if supports_images == Some(false) && model.input.uses_image() {
-            ui.colored_label(theme::palette(ui.ctx()).error,"Choose text for this model.");
-        }
+        let error = (supports_images == Some(false) && model.input.uses_image()).then_some("Choose text for this model.");
         if !options.output.uses_document_fields() {
-            ui.label(theme::muted("Add {suggested} or another document field to the template to use this model."));
+            theme::feedback(ui,"Add {suggested} or another document field to the template to use this model.",error);
+        }else{theme::feedback(ui,"",error);
         }
     });
     if let Some(operation) = request {

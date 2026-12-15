@@ -25,7 +25,6 @@ pub(super) fn show(
 ) -> Option<PageLimits> {
     ui.horizontal(|ui| {
         ui.label(theme::emphasis("Page limits"));
-        super::hint(ui, egui::Key::U);
     });
     let (confirm, [input, pixels]) = pair::edit(
         ui,
@@ -33,7 +32,7 @@ pub(super) fn show(
             (
                 "Input bytes",
                 &mut fields.bytes,
-                "Bytes in a file or scanner stream, including row padding (Alt+U)",
+                "Bytes in a file or scanner stream, including row padding",
             ),
             (
                 "Pixels",
@@ -41,6 +40,7 @@ pub(super) fn show(
                 "Width times height of one side before local cropping",
             ),
         ],
+        egui::Key::U,
         focus,
     );
     let limits = match fields.limits() {
@@ -50,30 +50,23 @@ pub(super) fn show(
                 InvalidPageField::Bytes(e) => (&input, pair::guidance(e, "Input bytes", u64::MAX)),
                 InvalidPageField::Pixels(e) => (&pixels, pair::guidance(e, "Pixels", u64::MAX)),
             };
-            ui.horizontal_wrapped(|ui| {
-                // Wrap the entire action, keeping the error and link in separate text runs.
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                let notice = ui.colored_label(theme::palette(ui.ctx()).error, message);
-                let restore = ui.link("Restore page limits");
-                if field.changed() && restore.rect.top() > notice.rect.bottom() {
-                    restore.scroll_to_me(Some(egui::Align::Max));
-                }
-                if restore.clicked() {
-                    *fields = active.into();
-                    field.request_focus();
-                }
-            });
+            if super::pair::restore(ui, &message, "Restore page limits") {
+                *fields = active.into();
+                field.request_focus();
+            }
             return None;
         }
     };
     let changed = limits != active;
     // Reserve the recovery row before any error appears at the bottom of the scroll area.
-    ui.horizontal(|ui| {
-        ui.label(theme::muted(if changed && !confirm {
+    theme::feedback(
+        ui,
+        if changed && !confirm {
             "Press Enter or leave the field to apply for this session."
         } else {
             "Bytes apply per stream. Pixels count per decoded side."
-        }));
-    });
+        },
+        None,
+    );
     (changed && confirm).then_some(limits)
 }
