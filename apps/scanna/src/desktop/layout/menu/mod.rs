@@ -88,6 +88,12 @@ pub(in crate::desktop) fn handle_menu(w: &mut Workspace, ctx: &egui::Context) ->
     let Some((key, mods)) = event else {
         return menu.active();
     };
+    // egui releases text focus before menu routing. Keep that Escape local
+    // to the page field even while waiting for the next feeder batch.
+    if !menu.active() && key == Key::Escape && mods.is_none() && w.edits.navigation.dismissed(ctx) {
+        consume(ctx, key);
+        return true;
+    }
     let mut command = None;
     if (mods.alt && !mods.ctrl && !mods.command) || (menu.active() && !menu.open) {
         menu.alt_used = true;
@@ -168,9 +174,11 @@ pub(in crate::desktop) fn handle_menu(w: &mut Workspace, ctx: &egui::Context) ->
         }
     } else if !crate::desktop::layout::popup_open(ctx)
         && (!ctx.egui_wants_keyboard_input()
+            || key == Key::F6
             || mods.command
-                && (!matches!(key, Key::A | Key::Z | Key::ArrowLeft | Key::ArrowRight)
-                    || matches!(key, Key::A | Key::Z) && !ctx.text_edit_focused()))
+                && !matches!(key, Key::ArrowLeft | Key::ArrowRight)
+                && (!matches!(key, Key::A | Key::Z | Key::Home | Key::End)
+                    || !ctx.text_edit_focused()))
     {
         command = MENUS
             .iter()
@@ -328,6 +336,7 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                     | Earlier
                                     | Insert
                                     | Read
+                                    | GoToPage
                                     | Details
                                     | Appearance(egui::ThemePreference::System)
                             ) {

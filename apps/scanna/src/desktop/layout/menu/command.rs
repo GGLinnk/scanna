@@ -63,6 +63,9 @@ pub(super) enum Command {
     Fit,
     Bed,
     Page,
+    GoToPage,
+    FirstPage,
+    LastPage,
     Next,
     Previous,
     Appearance(egui::ThemePreference),
@@ -128,6 +131,9 @@ impl Command {
             Fit => (command, Key::Num0),
             Bed => (command, Key::B),
             Page => (command, Key::L),
+            GoToPage => (plain, Key::F6),
+            FirstPage => (command, Key::Home),
+            LastPage => (command, Key::End),
             Next => (plain, Key::PageDown),
             Previous => (plain, Key::PageUp),
             Insert => (command, Key::I),
@@ -169,8 +175,9 @@ impl Command {
             Earlier => w.can_move(scanna::PageMove::Earlier),
             Later => w.can_move(scanna::PageMove::Later),
             Place => w.can_place_pages(),
-            Previous | ExtendBack => w.document.selection().is_some_and(|i| i > 0),
-            Next | ExtendForward => w
+            GoToPage => has && w.document.pages().len() > 1,
+            FirstPage | Previous | ExtendBack => w.document.selection().is_some_and(|i| i > 0),
+            LastPage | Next | ExtendForward => w
                 .document
                 .selection()
                 .is_some_and(|i| i + 1 < w.document.pages().len()),
@@ -292,6 +299,9 @@ impl Command {
             Details => super::super::chrome::open_details(w, ctx),
             Fit => w.canvas.fit(),
             Bed | Page => w.show_scanner_preview(self == Bed),
+            GoToPage => w.edits.navigation.request_focus(),
+            FirstPage => w.select(0, ctx),
+            LastPage => w.select(w.document.pages().len() - 1, ctx),
             Next | Previous | ExtendBack | ExtendForward => {
                 if let Some(index) = w.document.selection() {
                     let destination = if matches!(self, Next | ExtendForward) {

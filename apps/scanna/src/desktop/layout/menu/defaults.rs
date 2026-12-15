@@ -103,8 +103,11 @@ pub(super) const MENUS: [(&str, Key, &[Entry]); 6] = [
             ("Fit to view", Key::F, Fit),
             ("Scanner bed", Key::S, Bed),
             ("Current page", Key::C, Page),
+            ("Go to page", Key::G, GoToPage),
+            ("First page", Key::I, FirstPage),
             ("Previous page", Key::P, Previous),
             ("Next page", Key::N, Next),
+            ("Last page", Key::A, LastPage),
             ("Operation details", Key::E, Details),
             (
                 "System theme",
