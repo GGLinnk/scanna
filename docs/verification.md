@@ -35,7 +35,7 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/native-wide` | Exercise native windows at 1220 by 780 in dark mode. |
 | `cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/native-compact --compact` | Exercise the minimum size of 880 by 580 in light mode. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --tiff-groups target/tiff` | Limit the isolated desktop run to grouped TIFF export and reopening. |
-| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --airscan target/airscan` | Check duplex acquisition, page turns and undo on four simulated faces on a private display. |
+| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --airscan target/airscan` | Withdraw a saved mode, choose a replacement and check four simulated faces, page turns and undo on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --batch-report target/reports` | Exercise partial grouped export and retry on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --save-conflict target/conflicts` | Verify file conflicts and concurrent edits on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --file-groups target/file-groups` | Change groups between four file scans on a private display and check the eight pages. |
@@ -137,6 +137,78 @@ The script opens the two text export destinations with `Alt+F` followed by `B` o
 It verifies [correction, restoration and undo](#applying-and-restoring-corrections) before the final crop undo.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
+
+## Local verification for 0.2.48
+
+### Restoring a saved source
+
+The [library tests](../crates/scanna/tests/sample.rs) check a saved request against the current device, feeder and controls.
+The [desktop tests](../apps/scanna/src/desktop/workspace/tests/airscan.rs) remove the requested mode, change the filing group and save the profile.
+When the mode returns at another position, Scanna restores the scan area, crop regions, face limit and duplex options.
+The updated group stays in effect.
+
+At 100%, 125%, 150% and 200%, the interaction test chooses the first available alternative in the **Source** list.
+Before selection, preview and series controls are disabled and neither `Ctrl+N` nor `Ctrl+Shift+N` starts a job.
+After selection, the controls return and the original document still has one page.
+
+The first Windows frame showed **Ready** while the panel asked for a choice.
+The panel now shows the previous mode and explains how to recover.
+The status bar shows **Waiting for source selection** when no document result takes priority.
+Three targeted tests on each system checked the accessible status, focus and selection after that correction.
+
+### When an AirScan mode disappears
+
+The [native scenario](../apps/scanna/examples/verify_desktop/airscan.rs) selected a 600 dpi duplex mode.
+The [loopback service](../apps/scanna/tests/fixtures/airscan.rs) changed it to 550 dpi on the next query.
+Scanna left the source field unselected and ignored `Ctrl+N`.
+The script explicitly selected 16-bit grayscale at 450 dpi before starting the [four-face sequence](#duplex-capture-and-keyboard-navigation).
+
+| Private display | Layout | Observation |
+| --- | --- | --- |
+| Windows x64 | Dark, 1220 by 780 at 100% | The previous mode and the waiting state were visible together. |
+| X11 under WSL | Light, 880 by 580 at 100% | The prompt fitted above **Source** and **Group**. |
+| X11 under WSL | Dark, 1220 by 780 at 150% | The panel showed the missing 600 dpi setting and the recovery instructions in full. |
+
+The initial frame and five frames after selection matched the corresponding 0.2.47 PNG files byte for byte on each display.
+The scenario delivered events directly to Scanna.
+
+### Saved profiles in the portable packages
+
+The desktop and console programs in both ZIP files ran without a window.
+An independent loopback scanner supplied two 84 by 50 pixel grayscale PNG images with sixteen bits per sample.
+The **Archive** profile requested 600 dpi, two faces, two crop regions and the group **Café, May**.
+
+| Advertised mode | Command option | Observed requests and files |
+| --- | --- | --- |
+| 300 dpi | Saved settings | One capabilities query, no job and exit code 1. The existing destination stayed intact. |
+| 300 dpi | `--dpi 300` | One duplex job at 300 dpi, two image transfers and one release. |
+| 600 dpi | Saved settings | One duplex job at 600 dpi, two image transfers and one release. |
+
+The profile file remained byte for byte identical after each command.
+Pillow checked all 32 pages across eight TIFF files for dimensions, resolution, sample depth, side and group.
+An independent libtiff reader matched all 67,200 samples in crop order, reversing both coordinates on each back.
+The Windows SDK unpacked the unsigned MSIX without registration.
+Both executables matched the ZIP copies and all 1,316 SHA-256 blocks across eleven entries matched the block map.
+
+### Local checks for 0.2.48
+
+| Configuration | Windows x64 | Ubuntu x64 under WSL |
+| --- | ---: | ---: |
+| Workspace with all features | 670 | 653 |
+| Console | 143 | 142 |
+| Driver checks | 1 | 10 |
+| Total | 814 | 805 |
+
+Each case counts once per configuration.
+The driver checks used an empty SANE backend list on Windows and virtual SANE and CUPS devices on Ubuntu.
+Formatting, strict Clippy and public and private documentation passed on Rust 1.100.1.
+The dependency check found no pending Cargo updates.
+The [prerelease TLS provider](#airscan-connection-tests) and the two versions of `quick-xml` remain in the lockfile.
+
+macOS ARM64 passed cross-target Clippy only.
+These results cover a simulated scanner.
+In the [Weston placement check](#window-placement-on-wayland), the centers of the child and parent windows differed.
+Physical equipment, native macOS, live LM Studio and signed Windows deployment remain unverified.
 
 ## Local verification for 0.2.47
 
@@ -2143,7 +2215,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [Open Scanline export](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Multipage PDF and TIFF, raster formats, batch conversion, piped and file-based PDF passwords | [Protection tests](../crates/scanna/tests/protected.rs) verify decryption, Unicode handling, group limits and rejection of unprotected companion files. |
 | [Open Scanline OCR models](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#ocr) | Install a local OCR pair, inspect it and pin its hashes in a profile | [Command tests](../apps/scanna/tests/commands.rs) cover first use, invalid updates, two-sided PDF export, damage detection and repair. [Profile tests](../crates/scanna/tests/recognition.rs) verify a saved pair after the current selection changes. |
 | [Open Scanline offline OCR](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#ocr) | Separate 5 by 7 capitals and digits, word positions and searchable output | A rotated label reads as two words in JSON and PDF. Fonts outside the [fixed alphabet](../crates/scanna/src/document/glyph.rs) require another reader. |
-| [Open Scanline network scanning](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | eSCL status polling, cancellation during a blocked transfer and a private CA list | HTTP tests exercise delays and interrupted duplex capture, including a [change of sample depth](#portable-airscan-exports). HTTPS tests use a private authority for a single origin. Pinning a device certificate with an invalid hostname is unsupported. |
+| [Open Scanline network scanning](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | eSCL status polling, cancellation during a blocked transfer and a private CA list | HTTP tests cover [withdrawn scan modes](#when-an-airscan-mode-disappears), delays and interrupted duplex capture, including a [change of sample depth](#portable-airscan-exports). HTTPS tests use a private authority for a single origin. Pinning a device certificate with an invalid hostname is unsupported. |
 | [Open Scanline model workers](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Application-managed child processes for local ONNX files, OCR pair installation and recognition | [Worker tests](../apps/scanna/tests/worker.rs) check crop isolation, text direction, malformed requests, model rejection and recovery. The worker runs with the operator's permissions. |
 | [Open Scanline extensions](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Local printed-text recognition with bundled ONNX models | [Inference tests](../crates/scanna/tests/inference.rs) cover user-selected models and numeric samples. JPEG XL round trips through a separate decoder. The optional Tesseract interface read the sample on Ubuntu with French and English data. |
 | [pagescan acquisition](https://docs.rs/pagescan/latest/pagescan/) | Discovery, capability checks, synchronous acquisition, background task, cancellation and device reservations | [Legacy WIA](../crates/scanna/src/scanner/wia/legacy/) tests cover source capabilities, memory bitmaps, rewritten bands and cancellation. Physical drivers still need testing. |
@@ -2174,6 +2246,7 @@ Its output exercises the system scanning interface without operating a physical 
 
 See [AirScan color negotiation](#airscan-color-negotiation) for RGB48 and Grayscale16.
 The [portable checks](#portable-airscan-exports) cover recovery after a change of precision.
+See [saved profiles in the portable packages](#saved-profiles-in-the-portable-packages) for jobs blocked before paper moves.
 
 The [loopback scanner](../crates/scanna/tests/airscan.rs) accepts one job and controls when each page becomes available.
 The client handles status 202, 429 and 503 with [Retry-After](https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3) in seconds or HTTP date form.
