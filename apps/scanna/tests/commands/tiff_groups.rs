@@ -295,3 +295,142 @@ fn a_label_cannot_change_the_destination_folder_or_leak_into_a_plain_copy() {
     assert!(batch.failures.is_empty());
     assert_eq!(batch.pages[0].group(), None);
 }
+
+#[test]
+fn a_file_series_can_remove_and_restore_incoming_names_after_a_physical_crop() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    success(
+        root,
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--source",
+            "duplex",
+            "--pages",
+            "2",
+            "--groups",
+            "Été,April",
+            "--keep-tiff-groups",
+            "-o",
+            "pair.tiff",
+        ],
+        b"",
+    );
+    let path = root.join("pair.tiff");
+    let before = fs::read(&path).unwrap();
+    let device = scanna::Scanner::from_file(&path).unwrap();
+    success(
+        root,
+        &[
+            "scan",
+            "--device",
+            &device.id,
+            "--series",
+            "4",
+            "--group",
+            "Book",
+            "--scan-area",
+            "0,0,10,10",
+            "--book-spread",
+            "--keep-tiff-groups",
+            "-o",
+            "result.tiff",
+        ],
+        b"ungroup\n\nsource\n\nq\n",
+    );
+    assert_eq!(
+        names(root, "result.tiff"),
+        serde_json::json!([
+            "Book", "Book", "Book", "Book", null, null, null, null, "Été", "Été", "April", "April"
+        ])
+    );
+    let batch = ImportBatch::from_paths(vec![root.join("result.tiff")]);
+    assert!(batch.failures.is_empty());
+    assert_eq!(batch.pages.len(), 12);
+    for sheet in batch.pages.as_chunks::<4>().0 {
+        use SheetSide::{Back, Front};
+        assert!(
+            sheet
+                .iter()
+                .filter_map(Page::sheet_side)
+                .eq([Front, Front, Back, Back])
+        );
+        assert!(
+            sheet
+                .iter()
+                .all(|p| p.dimensions()[1] < 820 && p.tiff_group().is_none())
+        );
+    }
+    assert_eq!(fs::read(path).unwrap(), before);
+}
+
+#[test]
+fn source_group_overrides_apply_to_the_current_job_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    success(
+        root,
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--group",
+            "Original",
+            "--keep-tiff-groups",
+            "-o",
+            "a.tif",
+        ],
+        b"",
+    );
+    let settings = br#"{"profiles":{"April":{"group":"Saved"}}}"#;
+    fs::write(root.join("profiles.json"), settings).unwrap();
+    for (name, mode, expected) in [
+        ("remove.tif", None, serde_json::json!([null])),
+        ("retain.tif", Some("keep"), serde_json::json!(["Original"])),
+    ] {
+        let mut client = support::client();
+        client
+            .current_dir(root)
+            .env("SCANNA_SOURCE_GROUPS", "clear")
+            .args([
+                "--config",
+                "profiles.json",
+                "convert",
+                "a.tif",
+                "--profile",
+                "April",
+                "--keep-tiff-groups",
+                "-o",
+                name,
+            ]);
+        if let Some(value) = mode {
+            client.args(["--source-groups", value]);
+        }
+        let output = client.output().unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(names(root, name), expected);
+    }
+    assert_eq!(fs::read(root.join("profiles.json")).unwrap(), settings);
+    let refused = run(
+        root,
+        &[
+            "convert",
+            "a.tif",
+            "--source-groups",
+            "keep",
+            "--group",
+            "Other",
+            "-o",
+            "invalid.tif",
+        ],
+        b"",
+    );
+    assert!(!refused.status.success());
+    assert!(!root.join("invalid.tif").exists());
+}
