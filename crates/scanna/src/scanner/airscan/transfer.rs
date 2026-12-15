@@ -1,5 +1,5 @@
 use super::{
-    NetworkError, agent, capabilities,
+    AirScanTimeouts, NetworkError, agent, capabilities,
     defaults::{CANCEL_POLL, MAX_PAGE_BYTES},
     retry::PageWait,
 };
@@ -123,7 +123,8 @@ pub(in crate::scanner) fn acquire(
     if result.canceled {
         return Ok(result);
     }
-    let client = agent(base)?;
+    let limits = AirScanTimeouts::current();
+    let client = agent(base, limits)?;
     let input = capabilities(&client, base)?
         .into_iter()
         .find(|c| {
@@ -159,14 +160,17 @@ pub(in crate::scanner) fn acquire(
     let job = url.as_str().trim_end_matches('/');
     let next = format!("{job}/NextDocument");
     let transfer = with_job(&client, job, cancel, || {
-        let mut wait = PageWait::new();
+        let mut wait = PageWait::new(limits);
         while !cancel.load(Ordering::Relaxed) {
+            let (headers, page) = wait.remaining()?;
             let mut response = client
                 .get(&next)
                 .config()
-                .timeout_recv_response(Some(wait.remaining()?))
+                .timeout_recv_response(Some(headers))
+                .timeout_global(Some(page))
                 .build()
                 .call()?;
+            wait.remaining()?;
             match response.status().as_u16() {
                 200 => {}
                 404 | 410 | 204 if input.source.feeder => break,
@@ -185,6 +189,7 @@ pub(in crate::scanner) fn acquire(
                 .with_config()
                 .limit(MAX_PAGE_BYTES)
                 .read_to_vec()?;
+            wait.check_body()?;
             let outcome = ImportBatch::visit_encoded(&bytes, "Scan", |mut page| {
                 let number = preview.received(&result.batch) + 1;
                 let precision = check_precision(color, &page, number);
@@ -209,7 +214,7 @@ pub(in crate::scanner) fn acquire(
                 precision?;
                 break;
             }
-            wait = PageWait::new();
+            wait = PageWait::new(limits);
         }
         Ok(())
     });

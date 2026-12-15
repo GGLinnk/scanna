@@ -1,6 +1,6 @@
 mod acquisition;
 mod airscan;
-pub use airscan::{AirScanModeMismatch, NetworkError, discover_airscan};
+pub use airscan::{AirScanModeMismatch, AirScanTimeouts, NetworkError, discover_airscan};
 mod controls;
 mod defaults;
 mod device;

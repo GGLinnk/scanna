@@ -3,17 +3,19 @@ mod defaults;
 mod discovery;
 mod error;
 mod retry;
+mod timeouts;
 mod transfer;
 mod trust;
 #[cfg(windows)]
 mod windows;
 
 use super::{Scanner, ScannerError, Source};
-use defaults::{CONNECT_TIMEOUT, MAX_XML_BYTES, REQUEST_TIMEOUT};
+use defaults::{CONNECT_TIMEOUT, CONTROL_TIMEOUT, MAX_XML_BYTES};
 use url::Url;
 
 pub use discovery::discover_airscan;
 pub use error::{AirScanModeMismatch, NetworkError};
+pub use timeouts::AirScanTimeouts;
 pub(super) use transfer::acquire;
 
 pub(super) const PREFIX: &str = "escl+";
@@ -49,7 +51,7 @@ impl Scanner {
     }
 }
 
-fn agent(base: &str) -> Result<ureq::Agent, NetworkError> {
+fn agent(base: &str, limits: AirScanTimeouts) -> Result<ureq::Agent, NetworkError> {
     Scanner::airscan(base)?;
     let mut tls = ureq::tls::TlsConfig::builder()
         .unversioned_rustls_crypto_provider(std::sync::Arc::new(rustls_rustcrypto::provider()));
@@ -61,8 +63,10 @@ fn agent(base: &str) -> Result<ureq::Agent, NetworkError> {
         .proxy(None)
         .max_redirects(0)
         .http_status_as_error(false)
+        .timeout_resolve(Some(CONNECT_TIMEOUT))
         .timeout_connect(Some(CONNECT_TIMEOUT))
-        .timeout_global(Some(REQUEST_TIMEOUT))
+        .timeout_recv_response(Some(limits.headers()))
+        .timeout_global(Some(CONTROL_TIMEOUT.max(limits.headers())))
         .build();
     #[cfg(windows)]
     let client = windows::agent(config);
@@ -88,10 +92,12 @@ fn capabilities(
 }
 
 pub(super) fn sources(base: &str) -> Result<Vec<Source>, ScannerError> {
-    Ok(capabilities(&agent(base)?, base)?
-        .into_iter()
-        .map(|input| input.source)
-        .collect())
+    Ok(
+        capabilities(&agent(base, AirScanTimeouts::current())?, base)?
+            .into_iter()
+            .map(|input| input.source)
+            .collect(),
+    )
 }
 
 pub(super) fn matches(

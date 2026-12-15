@@ -1,12 +1,20 @@
+use super::AirScanTimeouts;
 use crate::scanner::{AIRSCAN_GRAY16, AIRSCAN_RGB48};
-use std::time::Duration;
+use std::{num::NonZeroU32, time::Duration};
+
+impl AirScanTimeouts {
+    /// Built-in limits for AirScan responses and page transfers.
+    pub const DEFAULT: Self = Self {
+        header_seconds: NonZeroU32::new(60).unwrap(),
+        page_seconds: NonZeroU32::new(90).unwrap(),
+    };
+}
 
 pub(super) const CANCEL_POLL: Duration = Duration::from_millis(50);
-pub(super) const READY_TIMEOUT: Duration = Duration::from_secs(60);
 pub(super) const INITIAL_DELAY: Duration = Duration::from_millis(250);
 pub(super) const MAX_DELAY: Duration = Duration::from_secs(2);
 pub(super) const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
-pub(super) const REQUEST_TIMEOUT: Duration = Duration::from_secs(90);
+pub(super) const CONTROL_TIMEOUT: Duration = Duration::from_secs(90);
 pub(super) const MAX_XML_BYTES: u64 = 4 * 1024 * 1024;
 pub(super) const MAX_PAGE_BYTES: u64 = 512 * 1024 * 1024;
 pub(super) const MAX_TRUST_BYTES: u64 = 256 * 1024;

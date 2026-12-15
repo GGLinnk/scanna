@@ -25,6 +25,9 @@ pub enum NetworkError {
     /// The scanner could not provide the next page within the polling deadline.
     #[error("The scanner could not provide the next page in time")]
     ReadyTimeout,
+    /// The page exceeded the time allowed for polling and receiving all bytes.
+    #[error("The scanner did not finish sending the page in time")]
+    PageTimeout,
     /// The cancellation worker could not start or shut down correctly.
     #[error("Could not supervise the AirScan job")]
     Supervision,
@@ -49,6 +52,19 @@ pub enum NetworkError {
 }
 
 impl NetworkError {
+    /// Reports an expired polling, transfer or HTTP transport deadline.
+    pub fn is_timeout(&self) -> bool {
+        match self {
+            Self::ReadyTimeout | Self::PageTimeout => true,
+            Self::Request(error) => match error.as_ref() {
+                ureq::Error::Timeout(_) => true,
+                ureq::Error::Io(error) => error.kind() == io::ErrorKind::TimedOut,
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
     /// Returns the affected page and actual samples for a high-depth transfer mismatch.
     ///
     /// An unreadable image or an unrelated transfer failure returns `None`.

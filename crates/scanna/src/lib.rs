@@ -53,8 +53,8 @@ pub use printer::{
     QueueState,
 };
 pub use scanner::{
-    Acquisition, DuplexBack, Maintenance, ScanArea, ScanHandle, ScanPreview, ScanRequest, ScanTask,
-    ScanWaitError, Scanner, ScannerError, Source, StreamedAcquisition,
+    Acquisition, AirScanTimeouts, DuplexBack, Maintenance, ScanArea, ScanHandle, ScanPreview,
+    ScanRequest, ScanTask, ScanWaitError, Scanner, ScannerError, Source, StreamedAcquisition,
 };
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub use scanner::{DriverTimeouts, SaneWorker, stuck_driver_threads};
