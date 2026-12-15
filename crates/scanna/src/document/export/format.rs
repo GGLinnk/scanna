@@ -28,7 +28,7 @@ pub enum ExportFormat {
     WebP,
     /// A single bitmap image.
     Bmp,
-    /// A single lossless JPEG XL image with eight or sixteen bits per channel.
+    /// A single JPEG XL image with eight or sixteen bits per channel, lossless by default.
     JpegXl,
     /// A single palette-based GIF image.
     Gif,
@@ -274,7 +274,7 @@ impl ExportFormat {
                 }
                 Self::Tiff => tiff::write(pages, &mut writer)?,
                 Self::Png => raster::png(page.render()?, page.dpi(), &mut writer)?,
-                Self::JpegXl => raster::jxl(page.render()?, &mut writer)?,
+                Self::JpegXl => raster::jxl(page.render()?, encoding.jpeg_xl_quality, &mut writer)?,
                 Self::WebP | Self::Bmp | Self::Gif => page
                     .render()?
                     .write_to(

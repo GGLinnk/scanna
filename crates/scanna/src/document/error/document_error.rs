@@ -135,6 +135,12 @@ pub enum DocumentError {
     /// JPEG XL encoding failed.
     #[error("Could not encode the JPEG XL image")]
     EncodeJxl(#[from] zune_jpegxl::JxlEncodeErrors),
+    /// The rendered sample layout has no JPEG XL representation.
+    #[error("Unsupported JPEG XL sample layout ({0:?})")]
+    JxlColor(image::ColorType),
+    /// JPEG XL encoding at a selected quality or with 16-bit grayscale alpha failed.
+    #[error("Could not encode the JPEG XL image at the requested quality")]
+    EncodeJxlAtQuality(#[from] oxideav_jpegxl::JxlError),
     /// Writing or committing the destination failed.
     #[error("Could not write the export")]
     Write(#[source] io::Error),
