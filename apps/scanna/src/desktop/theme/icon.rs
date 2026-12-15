@@ -14,6 +14,7 @@ pub(in crate::desktop) enum Icon {
     Fit,
     Save,
     Preview,
+    Expand,
     Done,
 }
 
@@ -118,6 +119,19 @@ impl Icon {
             Self::Preview => {
                 paint.circle_stroke(p(7.5, 7.5), 5.5, stroke);
                 line(12., 12., 16., 16.);
+            }
+            Self::Expand => {
+                let center = rect.center();
+                let half = rect.width() / 4.;
+                let rise = half / 2.;
+                paint.add(egui::Shape::line(
+                    vec![
+                        center + vec2(-half, -rise),
+                        center + vec2(0., rise),
+                        center + vec2(half, -rise),
+                    ],
+                    stroke,
+                ));
             }
             Self::Done => {
                 paint.circle_stroke(p(9., 9.), 7., stroke);

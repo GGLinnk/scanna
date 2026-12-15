@@ -1,6 +1,7 @@
 //! Keyboard-accessible profile settings share one native, non-blocking window.
 
 mod defaults;
+mod filename;
 mod page_limits;
 mod pair;
 mod quality;
@@ -313,47 +314,36 @@ fn output(w: &mut Workspace, ui: &mut egui::Ui) {
         } else {
             plan.directory.display().to_string()
         };
-        ui.add(egui::Label::new(theme::muted(&label)).truncate())
-            .on_hover_text(label);
+        let issue = plan
+            .needs_directory()
+            .then_some("Choose a folder for automatic output.");
+        let width = ui.available_width() - theme::FIELD_HEIGHT - ui.spacing().item_spacing.x;
+        ui.allocate_ui_with_layout(
+            egui::vec2(width, theme::FIELD_HEIGHT),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.add(egui::Label::new(theme::muted(&label)).truncate())
+                    .on_hover_text(label);
+            },
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            theme::info(ui, issue);
+        });
     });
-    theme::separate_sections(ui);
-    let template = ui
-        .horizontal(|ui| {
-            ui.label(theme::heading(ui, "Filename template", egui::Key::N))
-                .id
-        })
-        .inner;
-    let field = ui
-        .add(
-            theme::field(&mut plan.template)
-                .id_salt("output-template")
-                .desired_width(f32::INFINITY)
-                .hint_text("Enter a template"),
-        )
-        .labelled_by(template);
-    if alt_shortcut(ui, egui::Key::N) {
-        field.request_focus();
-        field.scroll_to_me(None);
-    }
-    let missing_folder = plan.automatic && plan.directory.as_os_str().is_empty();
+    // Leave room for the folder explanation above the field picker.
+    ui.add_space(f32::from(theme::PADDING) + theme::ACTION_PADDING);
+    filename::edit(ui, plan);
     let profile = w.output_profile();
     let example = profile.preview_path(w.output_selection(), &w.output_profile_name());
     theme::action_row(ui, |ui| {
-        let message = match (missing_folder, example.is_err()) {
-            (true, true) => Some("Choose an output folder and check the filename template."),
-            (true, false) => Some("Choose a folder for automatic output."),
-            (false, true) => Some("Check the filename fields and folder separators."),
-            _ => None,
-        };
-        if let Some(message) = message {
-            theme::info(ui, Some(message));
-        }
         if let Ok(path) = example {
             let text = format!("Example   {}", path.display());
             ui.add(egui::Label::new(theme::muted(&text)).truncate())
                 .on_hover_text(format!(
                     "{text}\nThe final name depends on recognized text and existing files."
                 ));
+        } else {
+            ui.label(theme::muted("Example   Unavailable"));
         }
     });
     theme::separate_sections(ui);
@@ -376,12 +366,9 @@ fn output(w: &mut Workspace, ui: &mut egui::Ui) {
         ui.label(theme::muted("0 for unlimited"));
     });
     theme::separate_sections(ui);
-    egui::CollapsingHeader::new("Naming fields, contact sheet and extra formats").show(ui, |ui| {
+    egui::CollapsingHeader::new("Subfolders, contact sheet and extra formats").show(ui, |ui| {
         ui.label(theme::muted(
             "Use / for a subfolder, as in {type}/{doc_date:%d.%m.%Y} {sender} {counter:03}",
-        ));
-        ui.label(theme::muted(
-            "Fields include {date}, {time}, {datetime}, {year}, {month}, {day}, {group}, {page}, {pages}, {profile}, {scanner}, {title} and {suggested}.",
         ));
         let mut contact = batch.contact_sheet.is_some();
         if ui
