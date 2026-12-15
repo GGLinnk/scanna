@@ -84,6 +84,20 @@ This mode skips native discovery and multicast.
 | --- | --- |
 | `scanna scan --device https://scanner.local --source duplex --color gray --dpi 600 -o pages.tiff` | Choose the first compatible mode for the duplex feeder. |
 | `scanna scan --device https://scanner.local --source duplex-2 --pages 4 -o pages.pdf` | Use that exact mode if listed and stop after four faces. |
+| `scanna scan --device https://scanner.local --source duplex --color gray16 --pages 4 -o archive.tiff` | Retain sixteen bits for each grayscale sample on two sheets. |
+| `scanna scan --device https://scanner.local --source platen --color rgb48 -o photo.png` | Keep sixteen bits in each red, green and blue sample. |
+
+For a high-depth scan, choose **Grayscale (16-bit)** or **RGB (16-bit)** under **Color mode**.
+The compact field shows **Gray 16-bit** or **RGB 16-bit**.
+The profile keeps this choice.
+Use PNG for a single image or TIFF for a stack to retain the sample depth.
+The screen preview uses eight bits per channel.
+
+AirScan offers these choices only for compatible PNG or TIFF profiles.
+The CLI accepts `--color gray16` and `--color rgb48`, or the same values through `SCANNA_COLOR`.
+If the scanner returns fewer bits or the wrong channels, Scanna stops the job and reports the affected page.
+Check the received pages before feeding the rest of the stack.
+The [recovery rules](#failed-scan-exports) apply to interrupted console exports.
 
 The base IDs are `platen`, `adf` and `duplex`.
 Use a numbered ID only with the scanner that advertised it.
@@ -1911,6 +1925,11 @@ For an uncorrected import, call `DuplexBack::Rotate180.apply(&mut pages)` once b
 Use `PageSelection::rotate_backs` for a subset of a slice or `Document::rotate_backs` for an editing session.
 Both validate the entire list before turning any page.
 Use `PageSelection::rotate_paired_backs` for an explicitly front-first list that overrides the recorded sides for one edit.
+
+For high-depth AirScan, pass `Some(scanna::scanner::AIRSCAN_GRAY16)` or `Some(scanna::scanner::AIRSCAN_RGB48)` as the color to `Scanner::source_index`.
+Set the same code in the second entry of `Source::defaults()` before calling `Source::request`.
+During transfer, inspect `Page::bits_per_channel` and `Page::has_color_channels` on each delivered page.
+For a `ScannerError::Network` in the final report, call `NetworkError::mode_mismatch` to get the face number, requested mode and received sample layout.
 
 Read [`Page::sheet_side`](crates/scanna/src/document/page.rs) to distinguish `SheetSide::Front`, `SheetSide::Back` and unknown sides.
 Call `PageSelection::record_sides` or `Document::record_sides` before editing a known front-first import.
