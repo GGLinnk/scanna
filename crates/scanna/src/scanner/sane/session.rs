@@ -16,7 +16,7 @@ impl<'a> Session<'a> {
         // The device name came from sane_get_devices.
         check(
             unsafe { (api.open)(name.as_ptr(), &mut handle) },
-            "open the selected scanner",
+            super::defaults::OPEN,
         )?;
         Ok(Self { api, handle })
     }

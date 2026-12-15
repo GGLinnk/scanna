@@ -4,12 +4,12 @@ use super::ScannerError;
 
 static TIMEOUTS: OnceLock<DriverTimeouts> = OnceLock::new();
 
-/// Waiting limits for local WIA and SANE drivers in this process.
+/// Waiting limits for local WIA and SANE drivers.
 ///
 /// A zero duration disables the corresponding deadline. Explicit cancellation
 /// still bounds the wait for an in-process transfer to release the device.
-/// AirScan, Image Capture and the separate [crate::SaneWorker] transfer process
-/// manage their own deadlines.
+/// [crate::SaneWorker::enable_with_queries] uses the query limit for each private lookup.
+/// AirScan, Image Capture and private SANE transfers manage their own deadlines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DriverTimeouts {
     /// Time allowed for device discovery, reading sources or listing maintenance actions.

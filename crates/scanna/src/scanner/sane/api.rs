@@ -72,9 +72,13 @@ pub(super) struct Api {
     _session: std::sync::MutexGuard<'static, ()>,
 }
 
+pub(super) fn claim() -> Result<std::sync::MutexGuard<'static, ()>, ScannerError> {
+    crate::scanner::driver::exclusive(&SESSION)
+}
+
 impl Api {
     pub(super) fn load() -> Result<Self, ScannerError> {
-        let guard = crate::scanner::driver::exclusive(&SESSION)?;
+        let guard = claim()?;
         // All symbols below use the SANE public C ABI.
         unsafe {
             #[cfg(windows)]
@@ -122,7 +126,7 @@ impl Api {
             let status = init(std::ptr::null_mut(), None);
             if status != GOOD {
                 return Err(ScannerError::Sane {
-                    action: "initialize scanner access",
+                    action: super::defaults::INITIALIZE,
                     status,
                 });
             }

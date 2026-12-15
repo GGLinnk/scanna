@@ -1,5 +1,5 @@
 /// One setting advertised by the selected source.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Control {
     /// Value read from the driver.
     pub current: i32,
@@ -8,7 +8,7 @@ pub struct Control {
 }
 
 /// A discrete list or a stepped integer interval.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Values {
     /// Values in driver order.
     List(Vec<i32>),

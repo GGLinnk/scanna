@@ -3,7 +3,7 @@
 use super::{Scanner, ScannerError, acquisition::Reservation, airscan, sample};
 
 /// Device action offered by the selected backend.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Maintenance {
     /// Ask the driver to run its own calibration cycle.
     Calibrate,
@@ -88,17 +88,22 @@ impl Scanner {
         requested: Option<Maintenance>,
     ) -> Result<Vec<Maintenance>, ScannerError> {
         let reservation = Reservation::claim(&self.id)?;
-        let id = id.to_owned();
-        let limits = super::DriverTimeouts::current();
-        let (action, timeout) = match requested {
-            None => ("list scanner maintenance actions", limits.query),
-            Some(Maintenance::Calibrate) => ("calibrate the scanner", limits.idle),
-            Some(Maintenance::Focus) => ("focus the scanner", limits.idle),
+        let Some(requested) = requested else {
+            return super::sane::list_maintenance(reservation, id);
         };
-        super::driver::query(action, timeout, move |deadline| {
-            let _reservation = reservation;
-            super::sane::maintenance(&id, requested, deadline)
-        })
+        let id = id.to_owned();
+        let action = match requested {
+            Maintenance::Calibrate => "calibrate the scanner",
+            Maintenance::Focus => "focus the scanner",
+        };
+        super::driver::query(
+            action,
+            super::DriverTimeouts::current().idle,
+            move |deadline| {
+                let _reservation = reservation;
+                super::sane::perform(&id, requested, deadline)
+            },
+        )
     }
 }
 

@@ -12,10 +12,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-struct Job {
-    child: Child,
-    directory: tempfile::TempDir,
-    limit: SanePageLimit,
+pub(super) struct Job {
+    pub(super) child: Child,
+    pub(super) directory: tempfile::TempDir,
 }
 
 impl Drop for Job {
@@ -42,7 +41,7 @@ impl SaneWorker {
         }
         let policy = preview.usage().ok_or(ScannerError::Interrupted)?.policy();
         let mut job = Job::start(self, &request, limit, policy).map_err(ScannerError::Start)?;
-        let issue = match job.receive(&mut batch, &preview, cancel, self.idle) {
+        let issue = match job.receive(&mut batch, &preview, cancel, self.idle, limit) {
             Ok(outcome) => outcome,
             Err(error) => Some(error),
         };
@@ -57,7 +56,15 @@ impl Job {
         limit: SanePageLimit,
         policy: (crate::ScanLimits, crate::PageLimits, bool),
     ) -> io::Result<Self> {
-        let mut bytes = serde_json::to_vec(&(request, limit, policy))?;
+        let bytes = Self::request(&(request, limit, policy))?;
+        let mut job = Self::spawn(worker, "scanna-transfer-", Stdio::piped())?;
+        let input = job.child.stdin.as_mut().ok_or(io::ErrorKind::BrokenPipe)?;
+        input.write_all(&bytes)?;
+        Ok(job)
+    }
+
+    pub(super) fn request(value: &impl serde::Serialize) -> io::Result<Vec<u8>> {
+        let mut bytes = serde_json::to_vec(value)?;
         bytes.push(b'\n');
         if bytes.len() as u64 > REQUEST_BYTES {
             return Err(io::Error::new(
@@ -65,13 +72,17 @@ impl Job {
                 "SANE request is too large",
             ));
         }
+        Ok(bytes)
+    }
+
+    pub(super) fn spawn(worker: &SaneWorker, prefix: &str, input: Stdio) -> io::Result<Self> {
         let mut builder = tempfile::Builder::new();
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             builder.permissions(fs::Permissions::from_mode(super::defaults::DIRECTORY_MODE));
         }
-        let directory = builder.prefix("scanna-transfer-").tempdir()?;
+        let directory = builder.prefix(prefix).tempdir()?;
         let mut command = program::prepare(&worker.executable);
         #[cfg(unix)]
         {
@@ -85,27 +96,20 @@ impl Job {
         let child = command
             .arg(SaneWorker::COMMAND)
             .current_dir(directory.path())
-            .stdin(Stdio::piped())
+            .stdin(input)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()?;
-        let mut job = Self {
-            child,
-            directory,
-            limit,
-        };
-        let input = job.child.stdin.as_mut().ok_or(io::ErrorKind::BrokenPipe)?;
-        input.write_all(&bytes)?;
-        Ok(job)
+        Ok(Self { child, directory })
     }
 
-    fn wait_for_unload(&mut self) -> Result<(), ScannerError> {
+    pub(super) fn wait_for_unload(&mut self) -> Result<(), ScannerError> {
         // The device is closed. Limit the wait for sane_exit even with no transfer deadline.
         match program::wait(&mut self.child, STOP_GRACE, POLL) {
             Ok(status) if status.success() => Ok(()),
             Ok(_) => Err(ScannerError::Interrupted),
             Err(error) if error.kind() == io::ErrorKind::TimedOut => {
-                // wait killed and reaped the process. Still require the exact page count.
+                // The caller still checks the published result after the process is reaped.
                 if self
                     .child
                     .try_wait()
@@ -127,6 +131,7 @@ impl Job {
         preview: &ScanPreview,
         cancel: &AtomicBool,
         idle: Duration,
+        limit: SanePageLimit,
     ) -> Result<Option<ScannerError>, ScannerError> {
         let mut progress = Instant::now();
         let mut stop = None;
@@ -156,7 +161,7 @@ impl Job {
                 .path()
                 .join(packets::page_name(preview.received(batch)));
             if path.try_exists().map_err(ScannerError::Start)? {
-                let (image, dpi) = packets::read_page(&path, self.limit, preview)?;
+                let (image, dpi) = packets::read_page(&path, limit, preview)?;
                 preview.finish_page(|| {
                     Some(crate::scanner::acquisition::preview::sample_page(&image))
                 });
@@ -231,11 +236,7 @@ mod tests {
             .publish(&directory.path().join(OUTCOME), 1)
             .unwrap();
         let child = Command::new("/bin/sleep").arg("30").spawn().unwrap();
-        let mut job = Job {
-            child,
-            directory,
-            limit: SanePageLimit::DEFAULT,
-        };
+        let mut job = Job { child, directory };
         let mut batch = ImportBatch::default();
         let started = Instant::now();
         let result = job.receive(
@@ -243,6 +244,7 @@ mod tests {
             &ScanPreview::new(|_| {}),
             &AtomicBool::new(false),
             Duration::ZERO,
+            SanePageLimit::DEFAULT,
         );
         assert!(started.elapsed() < Duration::from_secs(10));
         assert!(matches!(result, Ok(None)));
@@ -273,16 +275,12 @@ mod tests {
                 .stdin(Stdio::piped())
                 .spawn()
                 .unwrap();
-            let mut job = Job {
-                child,
-                directory,
-                limit: SanePageLimit::DEFAULT,
-            };
+            let mut job = Job { child, directory };
             let mut batch = ImportBatch::default();
             let cancel = AtomicBool::new(canceled);
             let idle = if canceled { Duration::ZERO } else { POLL };
             let started = Instant::now();
-            let outcome = job.receive(&mut batch, &preview, &cancel, idle);
+            let outcome = job.receive(&mut batch, &preview, &cancel, idle, SanePageLimit::DEFAULT);
             assert!(started.elapsed() < Duration::from_secs(10));
             if canceled {
                 assert!(matches!(outcome, Ok(None)));

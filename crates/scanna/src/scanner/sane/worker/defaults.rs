@@ -6,5 +6,6 @@ pub(super) const REQUEST_BYTES: u64 = 1024 * 1024;
 pub(super) const INPUT: &str = "input";
 pub(super) const FRAME: &str = "preview";
 pub(super) const OUTCOME: &str = "outcome";
+pub(super) const QUERY_REPLY: &str = "reply";
 #[cfg(unix)]
 pub(super) const DIRECTORY_MODE: u32 = 0o700;

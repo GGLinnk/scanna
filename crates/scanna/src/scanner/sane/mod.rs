@@ -4,7 +4,8 @@ mod oversized;
 mod page_limit;
 pub use page_limit::SanePageLimit;
 mod options;
-pub(super) use options::maintenance;
+pub(super) use options::perform;
+pub(super) use worker::query::{discover, list_maintenance, sources};
 mod raster;
 mod session;
 #[cfg(windows)]
@@ -44,11 +45,13 @@ const MONOCHROME: i32 = 0;
 const GRAYSCALE: i32 = 2;
 const RGB: i32 = 3;
 
-pub(super) fn discover() -> Result<Vec<Scanner>, ScannerError> {
-    let api = Api::load()?;
+fn read_devices(api: &Api) -> Result<Vec<Scanner>, ScannerError> {
     let mut list = std::ptr::null();
     // The device array remains valid until SANE exits or is asked to enumerate again.
-    check(unsafe { (api.get_devices)(&mut list, 0) }, "list scanners")?;
+    check(
+        unsafe { (api.get_devices)(&mut list, 0) },
+        defaults::DISCOVER,
+    )?;
     let mut devices = Vec::new();
     while !list.is_null() {
         let Some(device) = (unsafe { (*list).as_ref() }) else {
@@ -67,9 +70,8 @@ pub(super) fn discover() -> Result<Vec<Scanner>, ScannerError> {
     Ok(devices)
 }
 
-pub(super) fn sources(scanner: &Scanner) -> Result<Vec<Source>, ScannerError> {
-    let api = Api::load()?;
-    let session = Session::open(&api, &scanner.id)?;
+fn read_sources(api: &Api, id: &str) -> Result<Vec<Source>, ScannerError> {
+    let session = Session::open(api, id)?;
     let names = source::names(&session);
     let mut sources = Vec::new();
     for name in &names {

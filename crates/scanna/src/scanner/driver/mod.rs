@@ -41,6 +41,17 @@ pub(super) fn query<T: Send + 'static>(
     timeout: Duration,
     operation: impl FnOnce(Option<Instant>) -> Result<T, ScannerError> + Send + 'static,
 ) -> Result<T, ScannerError> {
+    query_with_cleanup(action, timeout, Duration::ZERO, operation)
+}
+
+// A private worker can close its device and publish before unloading its driver.
+// Its cleanup allowance never extends the deadline passed to the operation.
+pub(super) fn query_with_cleanup<T: Send + 'static>(
+    action: &'static str,
+    timeout: Duration,
+    cleanup: Duration,
+    operation: impl FnOnce(Option<Instant>) -> Result<T, ScannerError> + Send + 'static,
+) -> Result<T, ScannerError> {
     let deadline = if timeout.is_zero() {
         None
     } else {
@@ -56,10 +67,10 @@ pub(super) fn query<T: Send + 'static>(
             .recv()
             .map_err(|_| ScannerError::Interrupted)?;
     };
-    match call
-        .messages
-        .recv_timeout(end.saturating_duration_since(Instant::now()))
-    {
+    match call.messages.recv_timeout(
+        end.saturating_duration_since(Instant::now())
+            .saturating_add(cleanup),
+    ) {
         Ok(result) => result,
         Err(RecvTimeoutError::Disconnected) => Err(ScannerError::Interrupted),
         Err(RecvTimeoutError::Timeout) => Err(call.expired(action)),

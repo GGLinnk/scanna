@@ -1,7 +1,7 @@
 use super::{Control, defaults};
 
 /// An acquisition mode with its own supported controls.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Source {
     /// Identifier within the scanner, including any duplex mode.
     pub id: String,

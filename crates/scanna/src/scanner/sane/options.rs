@@ -31,13 +31,21 @@ pub(super) const RESOLUTION: &str = "resolution";
 pub(super) const BRIGHTNESS: &str = "brightness";
 pub(super) const CONTRAST: &str = "contrast";
 
-pub(in crate::scanner) fn maintenance(
+pub(in crate::scanner) fn perform(
+    id: &str,
+    requested: Maintenance,
+    deadline: Option<std::time::Instant>,
+) -> Result<Vec<Maintenance>, ScannerError> {
+    maintenance(&super::Api::load()?, id, Some(requested), deadline)
+}
+
+pub(super) fn maintenance(
+    api: &super::Api,
     id: &str,
     requested: Option<Maintenance>,
     deadline: Option<std::time::Instant>,
 ) -> Result<Vec<Maintenance>, ScannerError> {
-    let api = super::api::Api::load()?;
-    let session = Session::open(&api, id)?;
+    let session = Session::open(api, id)?;
     let mut available = Vec::new();
     for action in [Maintenance::Calibrate, Maintenance::Focus] {
         let button = action.names().iter().find_map(|name| {
@@ -84,9 +92,9 @@ impl Session<'_> {
         check(
             status,
             if action == GET {
-                "read a scanner option"
+                super::defaults::READ_OPTION
             } else {
-                "set a scanner option"
+                super::defaults::SET_OPTION
             },
         )
     }

@@ -2,6 +2,7 @@ mod defaults;
 mod job;
 mod outcome;
 mod packets;
+pub(in crate::scanner) mod query;
 
 use super::{Acquisition, ImportBatch, SanePageLimit, ScanPreview, ScanRequest, ScannerError};
 use crate::document::program;
@@ -35,14 +36,16 @@ fn read_receipts(mut input: impl Read, accepted: SyncSender<()>, cancel: &Atomic
     cancel.store(true, Ordering::Release);
 }
 
-/// Runs each SANE transfer in its own local process.
+/// Isolates SANE calls in a matching local Scanna executable.
 ///
-/// Register the matching application at startup to isolate blocked driver calls.
-/// Discovery and maintenance stay in the caller.
-/// Without registration the library talks to SANE directly.
+/// Choose [Self::enable_with_queries] to isolate read-only lookups and transfers.
+/// Use [Self::enable] for transfers alone.
+/// Without registration the library calls SANE directly.
+/// Explicit maintenance commands always run in the caller.
 pub struct SaneWorker {
     executable: PathBuf,
     idle: Duration,
+    queries: bool,
 }
 
 impl SaneWorker {
@@ -62,6 +65,25 @@ impl SaneWorker {
     ///
     /// The executable must be an existing absolute file and registration must be unique.
     pub fn enable(executable: &Path, idle: Duration) -> Result<(), ScannerError> {
+        Self::register(executable, idle, false)
+    }
+
+    /// Isolates discovery, source queries, maintenance listings and scan transfers.
+    ///
+    /// The matching executable must route [Self::COMMAND] to [Self::serve].
+    /// [crate::DriverTimeouts::query] limits each lookup independently of the transfer idle time.
+    /// A zero query limit disables the deadline for receiving the result.
+    /// After closing the device, the worker can spend up to two seconds unloading SANE.
+    /// An expired lookup never starts a scan or retries a device operation.
+    ///
+    /// # Errors
+    ///
+    /// The executable must be an existing absolute file and registration must be unique.
+    pub fn enable_with_queries(executable: &Path, idle: Duration) -> Result<(), ScannerError> {
+        Self::register(executable, idle, true)
+    }
+
+    fn register(executable: &Path, idle: Duration, queries: bool) -> Result<(), ScannerError> {
         if !program::valid(executable) || !executable.is_file() {
             return Err(ScannerError::Start(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -72,11 +94,12 @@ impl SaneWorker {
             .set(Self {
                 executable: executable.to_owned(),
                 idle,
+                queries,
             })
             .map_err(|_| ScannerError::Busy)
     }
 
-    /// Serves one private transfer in the job directory and returns to the application entry point.
+    /// Serves one private query or transfer in the job directory.
     ///
     /// The parent owns the input pipe, completed pages and cleanup of the job directory.
     /// The child must exit after this call.
@@ -93,6 +116,10 @@ impl SaneWorker {
             .map_err(ScannerError::Start)?;
         if !line.ends_with('\n') {
             return Err(ScannerError::Interrupted);
+        }
+        // A transfer starts with a JSON array. Only tagged objects describe lookups.
+        if line.trim_start().starts_with('{') {
+            return query::serve(&line);
         }
         let (request, limit, (limits, page, collect)): (
             ScanRequest,

@@ -81,6 +81,17 @@ pub enum ScannerError {
     #[cfg(windows)]
     #[error("Unset SANE_DEBUG_* variables before using SANE on Windows")]
     SaneDebug,
+    /// A private SANE lookup expired before publishing a result.
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    #[error("The scanner took too long to {action}. Check the scanner and try again")]
+    SaneQueryTimeout {
+        /// Lookup that reached the configured deadline.
+        action: &'static str,
+    },
+    /// The private process could not load its SANE library.
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    #[error("Could not load the system SANE scanner library in the worker")]
+    SaneWorkerLibrary(#[source] std::io::Error),
     /// The system SANE library could not be loaded.
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     #[error("Could not load the system SANE scanner library")]

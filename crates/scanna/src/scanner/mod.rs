@@ -44,11 +44,7 @@ pub const AVAILABLE: bool = cfg!(any(windows, target_os = "linux", target_os = "
 /// Discovers scanners without opening an operating-system window.
 pub fn discover() -> Result<Vec<Scanner>, ScannerError> {
     #[cfg(target_os = "linux")]
-    return driver::query(
-        "list SANE scanners",
-        DriverTimeouts::current().query,
-        |_| sane::discover(),
-    );
+    return sane::discover();
     #[cfg(any(windows, target_os = "macos"))]
     {
         #[cfg(windows)]
@@ -60,14 +56,7 @@ pub fn discover() -> Result<Vec<Scanner>, ScannerError> {
         if !sane::installed() {
             return primary;
         }
-        merge_devices(
-            primary,
-            driver::query(
-                "list SANE scanners",
-                DriverTimeouts::current().query,
-                |_| sane::discover(),
-            ),
-        )
+        merge_devices(primary, sane::discover())
     }
     #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     Err(ScannerError::Unsupported)
@@ -107,12 +96,12 @@ pub fn sources(scanner: &Scanner) -> Result<Vec<Source>, ScannerError> {
     }
     #[cfg(any(windows, target_os = "macos"))]
     if let Some(id) = scanner.id.strip_prefix(sane::PREFIX) {
-        return query_sources(scanner, id, sane::sources);
+        return sane::sources(scanner, id);
     }
     #[cfg(windows)]
-    return query_sources(scanner, &scanner.id, wia::sources);
+    return wia_sources(scanner);
     #[cfg(target_os = "linux")]
-    return query_sources(scanner, &scanner.id, sane::sources);
+    return sane::sources(scanner, &scanner.id);
     #[cfg(target_os = "macos")]
     return image_capture::sources(scanner);
     #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
@@ -122,23 +111,16 @@ pub fn sources(scanner: &Scanner) -> Result<Vec<Source>, ScannerError> {
     }
 }
 
-#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-fn query_sources(
-    scanner: &Scanner,
-    id: &str,
-    read: fn(&Scanner) -> Result<Vec<Source>, ScannerError>,
-) -> Result<Vec<Source>, ScannerError> {
+#[cfg(windows)]
+fn wia_sources(scanner: &Scanner) -> Result<Vec<Source>, ScannerError> {
     let reservation = acquisition::Reservation::claim(&scanner.id)?;
-    let device = Scanner {
-        id: id.to_owned(),
-        label: scanner.label.clone(),
-    };
+    let device = scanner.clone();
     driver::query(
         "read the scan sources",
         DriverTimeouts::current().query,
         move |_| {
             let _reservation = reservation;
-            read(&device)
+            wia::sources(&device)
         },
     )
 }
