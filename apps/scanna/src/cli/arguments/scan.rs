@@ -59,9 +59,11 @@ pub(crate) struct ScanArgs {
     /// Select a color mode. AirScan gray16 and rgb48 require 16 bits per channel.
     #[arg(env = "SCANNA_COLOR", hide_env_values = true, long,value_parser=["mono","gray","rgb","gray16","rgb48"])]
     pub color: Option<String>,
-    /// Number of flatbed scans. Zero continues until q or end of input.
-    /// Press Enter to advance once. Use p and r to pause and resume the timer.
-    /// With --split-by-group, use "group NAME" or "ungroup" for future scans.
+    /// Number of flatbed scans.
+    /// Zero continues until q or end of input.
+    /// Press Enter to advance once.
+    /// Use p and r to pause and resume the timer.
+    /// When saving groups, type "group NAME", "ungroup" or "source" between scans.
     #[arg(
         env = "SCANNA_SERIES",
         hide_env_values = true,
@@ -85,6 +87,19 @@ pub(crate) struct ScanArgs {
     #[arg(env = "SCANNA_PAGE_FORMAT", hide_env_values = true, long,
         requires = "page_folder", value_parser = page_format, value_name = "FORMAT")]
     pub page_format: Option<ExportFormat>,
+    /// Include readable capture group names in --page-format tiff copies only.
+    /// Later changes and --groups apply to the final document separately.
+    #[arg(
+        env = "SCANNA_KEEP_PAGE_GROUPS",
+        hide_env_values = true,
+        long,
+        action = clap::ArgAction::Set,
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "true",
+        default_value_t = false
+    )]
+    pub keep_page_groups: bool,
     /// Wait for paper after each feeder batch until interrupted.
     #[arg(env = "SCANNA_REPEAT", hide_env_values = true, long, conflicts_with_all=["series","output","print_to","batches"])]
     pub repeat: bool,

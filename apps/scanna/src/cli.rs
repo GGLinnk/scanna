@@ -443,11 +443,17 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             progress,
             page_folder,
             page_format,
+            keep_page_groups,
             repeat,
             interval,
             placement,
             mut options,
         })) => {
+            if keep_page_groups
+                && (page_folder.is_none() || page_format != Some(ExportFormat::Tiff))
+            {
+                bail!("--keep-page-groups requires --page-folder and --page-format tiff");
+            }
             let edit = placement::ScanEdit::open(placement)?;
             if edit.is_some() && options.output.is_some() {
                 if options.keep_both {
@@ -484,7 +490,8 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                         directory,
                         page_format.unwrap_or(ExportFormat::Png),
                     )?
-                    .with_rotation(options.adjustments.rotate);
+                    .with_rotation(options.adjustments.rotate)
+                    .with_tiff_groups(keep_page_groups)?;
                     copies.check_directory().with_context(|| {
                         format!("Choose an existing page folder at {}", directory.display())
                     })?;
@@ -499,10 +506,11 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 back: back_side(options.rotate_backs),
                 skip_blank_backs: options.skip_blank_backs,
                 progress: progress.then(capture::Progress::start).transpose()?,
-                group_controls: options.groups.is_empty()
-                    && options.print_to.is_none()
-                    && (options.keep_tiff_groups
-                        || (profile.batch.per_group && options.output.is_none())),
+                group_controls: keep_page_groups
+                    || (options.groups.is_empty()
+                        && options.print_to.is_none()
+                        && (options.keep_tiff_groups
+                            || (profile.batch.per_group && options.output.is_none()))),
                 device,
                 source,
                 dpi,
