@@ -220,7 +220,14 @@ fn copies_are_committed_in_area_order_while_the_feeder_is_still_running() {
     profile.request.as_mut().unwrap().page_limit = Some(4);
     profile.cleanup.pixel_crop = Some([40, 20, 200, 125]);
     profile.export.after_save = Some(root.path().join("absent-program.exe"));
-    let copies = PageCopies::new(root.path(), ExportFormat::Tiff).unwrap();
+    let (published, paths_seen) = mpsc::channel();
+    let copies = PageCopies::new(root.path(), ExportFormat::Tiff)
+        .unwrap()
+        .on_saved(move |path| {
+            published
+                .send((path.to_owned(), image::image_dimensions(path).unwrap()))
+                .unwrap()
+        });
     let (progress, seen) = mpsc::channel();
     let events = ScanPreview::new(|_| {}).on_page(move |page| {
         progress.send(page.sheet_side()).unwrap();
@@ -228,6 +235,7 @@ fn copies_are_committed_in_area_order_while_the_feeder_is_still_running() {
     let (events, task) = copies.attach(&profile, events).unwrap();
     let held = events.clone();
     let first = root.path().join("Scan 0002/Page 0001.tiff");
+    let mut notifications = Vec::new();
     let mut processed = Vec::new();
     let report = profile
         .acquire_with_pages(
@@ -239,6 +247,9 @@ fn copies_are_committed_in_area_order_while_the_feeder_is_still_running() {
                 if number == 3 {
                     // With one waiting side, acceptance of side three requires side one on disk.
                     assert_eq!(image::image_dimensions(&first).unwrap(), (200, 125));
+                    notifications.extend(paths_seen.try_iter());
+                    assert!(notifications.len() >= 2);
+                    assert_eq!(notifications[0], (first.clone(), (200, 125)));
                 }
                 profile.process_into(vec![page], &mut processed).unwrap();
             },
@@ -250,6 +261,8 @@ fn copies_are_committed_in_area_order_while_the_feeder_is_still_running() {
     assert_eq!(paths.len(), 8);
     assert_eq!(paths[0], first);
     assert_eq!(paths[7], root.path().join("Scan 0002/Page 0008.tiff"));
+    notifications.extend(paths_seen.try_iter());
+    assert!(notifications.iter().map(|(path, _)| path).eq(&paths));
     let read = ImportBatch::from_paths(paths);
     assert!(read.failures.is_empty());
     assert_eq!(read.pages.len(), processed.len());
@@ -260,6 +273,34 @@ fn copies_are_committed_in_area_order_while_the_feeder_is_still_running() {
         assert_eq!(copy.render().unwrap(), view.render().unwrap());
     }
     assert_eq!(std::fs::read(occupied).unwrap(), b"preserve");
+}
+
+#[test]
+fn an_observer_failure_keeps_the_file_it_received_and_reports_no_failed_destination() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut request = duplex();
+    request.page_limit = Some(2);
+    let profile = ScanProfile {
+        request: Some(request),
+        ..Default::default()
+    };
+    let copies = scanna::PageCopies::new(dir.path(), ExportFormat::Tiff)
+        .unwrap()
+        .on_saved(|_| panic!("Observer stopped"));
+    let (events, task) = copies.attach(&profile, ScanPreview::new(|_| {})).unwrap();
+    let capture = profile.acquire(Arc::default(), events).unwrap();
+    assert_eq!(capture.batch.pages.len(), 2);
+    let failure = task.finish().unwrap_err();
+    assert!(matches!(
+        failure.reason,
+        scanna::DocumentError::PageCopyObserver
+    ));
+    assert_eq!(failure.destination, None);
+    assert_eq!(
+        &*failure.committed,
+        [dir.path().join("Scan 0001/Page 0001.tiff")]
+    );
+    assert!(image::open(&failure.committed[0]).is_ok());
 }
 
 #[test]
@@ -278,11 +319,14 @@ fn copy_errors_leave_the_first_valid_area_on_disk_and_previews_never_write() {
         copies.clone().with_tiff_groups(true),
         Err(scanna::DocumentError::PageGroupFormat)
     ));
+    let (paths, received) = mpsc::channel();
+    let copies = copies.on_saved(move |path| paths.send(path.to_owned()).unwrap());
     let (preview, writer) = copies.attach(&profile, ScanPreview::new(|_| {})).unwrap();
     let capture = profile.acquire(Arc::default(), preview).unwrap();
     assert_eq!(capture.batch.pages.len(), 2);
     let failure = writer.finish().unwrap_err();
     assert_eq!(failure.committed.len(), 1);
+    assert!(received.try_iter().eq(failure.committed.iter().cloned()));
     assert_eq!(
         image::image_dimensions(&failure.committed[0]).unwrap(),
         (500, 500)
