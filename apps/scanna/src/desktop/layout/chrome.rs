@@ -146,96 +146,143 @@ pub(super) fn status(workspace: &mut Workspace, ui: &mut egui::Ui) {
 }
 
 fn status_row(workspace: &mut Workspace, ui: &mut egui::Ui, blocked: usize) {
-    ui.horizontal(|ui| {
-        ui.set_height(theme::FIELD_HEIGHT);
-        driver_notice(ui, blocked);
-        if let Some(worker) = &workspace.worker {
-            ui.add(egui::Spinner::new().size(STATUS_SPINNER_SIZE));
-            let count = workspace.active_page_copies().map(<[_]>::len);
-            let mut progress = workspace.active_scan().map_or_else(
-                || worker.label().to_owned(),
-                |scan| Status::scan_progress(scan, worker.label()),
-            );
-            if let Some(count) = count {
-                let copies = match count {
-                    1 => "1 copy saved".to_owned(),
-                    total => format!("{total} copies saved"),
-                };
-                progress.push_str(&format!("  ·  {copies}"));
-            }
-            status_message(ui, &progress, ui.visuals().text_color());
-            if count.is_some() {
-                ui.add_space(f32::from(theme::PADDING));
-                if details_link(ui, "View copies") {
-                    open_details(workspace, ui.ctx());
-                }
-            }
-            return;
-        }
-        let lookup_failed = workspace.scanner.status.has_report()
-            && workspace.scanner.sources.is_empty()
-            && !workspace.scanner_busy()
-            && workspace.series().is_none();
-        if lookup_failed
-            && blocked == 0
-            && workspace.scanner.selected_device().is_some()
-            && ui
-                .link("Reload scan sources")
-                .on_hover_text("Check this scanner again without starting a scan.")
-                .clicked()
-        {
-            workspace.refresh_sources(ui.ctx());
-        }
-        if workspace.status.has_report()
-            && details_link(
-                ui,
-                if workspace.status.success {
-                    "Saved files"
-                } else {
-                    "Details"
-                },
-            )
-        {
-            open_details(workspace, ui.ctx());
-        }
-        if workspace.edits.removed && ui.link("Undo removal").clicked() {
-            workspace.undo(ui.ctx());
-        }
-        let tint = if workspace.status.success {
-            theme::palette(ui.ctx()).success
-        } else if !workspace.status.details.is_empty() {
-            theme::palette(ui.ctx()).error
+    let lookup_failed = workspace.scanner.status.has_report()
+        && workspace.scanner.sources.is_empty()
+        && !workspace.scanner_busy()
+        && workspace.series().is_none();
+    let reload = lookup_failed && blocked == 0 && workspace.scanner.selected_device().is_some();
+    let undo = workspace.worker.is_none() && workspace.edits.removed;
+    let report = if workspace.worker.is_some() {
+        workspace.active_page_copies().map(|_| "View copies")
+    } else if workspace.status.has_report() {
+        Some(if workspace.status.success {
+            "Saved files"
         } else {
-            theme::palette(ui.ctx()).muted
-        };
-        if workspace.status.success {
-            let (rect, _) =
-                ui.allocate_exact_size(egui::Vec2::splat(STATUS_ICON_SIZE), egui::Sense::hover());
-            Icon::Done.paint(ui, rect, tint);
-        } else if !workspace.status.details.is_empty() {
-            let report = &workspace.status;
-            let explanation = if report.guidance.is_empty() {
-                report.text.clone()
-            } else {
-                format!("{}\n{}", report.text, report.guidance)
-            };
-            theme::info(ui, Some(&explanation));
-        }
-        let message = if !workspace.status.text.is_empty() {
-            &workspace.status.text
-        } else if blocked > 0 {
-            "Wait for the driver before retrying."
-        } else if let Some(worker) = &workspace.scanner_worker {
-            worker.label()
-        } else if lookup_failed {
-            "Press F5 to refresh all scanners."
-        } else if workspace.scanner.needs_source_choice() {
-            "Waiting for source selection"
-        } else {
-            "Ready"
-        };
-        status_message(ui, message, tint);
+            "Details"
+        })
+    } else {
+        None
+    };
+
+    let size = egui::vec2(ui.available_width(), theme::FIELD_HEIGHT);
+    let (bounds, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    // Reserve from the right, then draw from the left so Tab follows reading order.
+    let gap = f32::from(theme::PADDING);
+    let mut available = bounds;
+    let mut take = |width: f32| {
+        let mut slot = available;
+        slot.min.x = slot.max.x - width;
+        available.max.x = slot.min.x - gap;
+        slot
+    };
+    let report_slot =
+        take(theme::label_width(ui, "View copies").max(theme::label_width(ui, "Saved files")));
+    let undo_slot = take(theme::label_width(ui, "Undo removal"));
+    let scanner_slot = take(if blocked > 0 {
+        theme::label_width(ui, &Status::quantity(blocked, "stalled scanner request"))
+            + theme::FIELD_HEIGHT
+            + gap
+    } else {
+        theme::label_width(ui, "Reload scan sources")
     });
+
+    let mut main = bounds;
+    if reload || blocked > 0 {
+        main.max.x = scanner_slot.left() - gap;
+    } else if undo {
+        main.max.x = undo_slot.left() - gap;
+    } else if report.is_some() {
+        main.max.x = report_slot.left() - gap;
+    }
+    let mut message = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt("activity")
+            .max_rect(main)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    operation_status(workspace, &mut message, lookup_failed, blocked);
+    let action = |ui: &mut egui::Ui, name: &str, rect| {
+        ui.new_child(
+            egui::UiBuilder::new()
+                .scope_id(egui::Id::unique(("status", name)))
+                .max_rect(rect)
+                .layout(Layout::right_to_left(Align::Center)),
+        )
+    };
+    if blocked > 0 {
+        driver_notice(&mut action(ui, "driver", scanner_slot), blocked);
+    } else if reload
+        && action(ui, "reload", scanner_slot)
+            .link("Reload scan sources")
+            .on_hover_text("Check this scanner again without starting a scan.")
+            .clicked()
+    {
+        workspace.refresh_sources(ui.ctx());
+    }
+    if undo
+        && action(ui, "undo-removal", undo_slot)
+            .link("Undo removal")
+            .clicked()
+    {
+        workspace.undo(ui.ctx());
+    }
+    if let Some(label) = report
+        && details_link(&mut action(ui, "report", report_slot), label)
+    {
+        open_details(workspace, ui.ctx());
+    }
+}
+
+fn operation_status(workspace: &Workspace, ui: &mut egui::Ui, lookup_failed: bool, blocked: usize) {
+    let status = &workspace.status;
+    let failure = workspace.worker.is_none() && !status.success && !status.details.is_empty();
+    let explanation = failure.then_some(if status.guidance.is_empty() {
+        "Open Details to review the error."
+    } else {
+        status.guidance
+    });
+    let indicator = theme::info(ui, explanation);
+    let icon =
+        |size| egui::Rect::from_center_size(indicator.rect.center(), egui::Vec2::splat(size));
+    if let Some(worker) = &workspace.worker {
+        egui::Spinner::new().paint_at(ui, icon(STATUS_SPINNER_SIZE));
+        let mut progress = workspace.active_scan().map_or_else(
+            || worker.label().to_owned(),
+            |scan| Status::scan_progress(scan, worker.label()),
+        );
+        if let Some(files) = workspace.active_page_copies() {
+            let copies = match files.len() {
+                1 => "1 copy".to_owned(),
+                count => format!("{count} copies"),
+            };
+            progress.push_str(&format!("  ·  {copies} saved"));
+        }
+        status_message(ui, &progress, ui.visuals().text_color());
+        return;
+    }
+    let colors = theme::palette(ui.ctx());
+    let tint = if status.success {
+        Icon::Done.paint(ui, icon(STATUS_ICON_SIZE), colors.success);
+        colors.success
+    } else if failure {
+        colors.error
+    } else {
+        colors.muted
+    };
+    let message = if !status.text.is_empty() {
+        &status.text
+    } else if blocked > 0 {
+        "Wait for the driver before retrying."
+    } else if let Some(worker) = &workspace.scanner_worker {
+        worker.label()
+    } else if lookup_failed {
+        "Could not load the scan sources."
+    } else if workspace.scanner.needs_source_choice() {
+        "Waiting for source selection"
+    } else {
+        "Ready"
+    };
+    status_message(ui, message, tint);
 }
 
 fn details_link(ui: &mut egui::Ui, label: &str) -> bool {
@@ -254,14 +301,13 @@ fn driver_notice(ui: &mut egui::Ui, count: usize) {
     let scope = egui::UiBuilder::new().scope_id(egui::Id::unique("blocked-scanner-drivers"));
     ui.scope_builder(scope, |ui| {
         let message = Status::quantity(count, "stalled scanner request");
-        let label = ui.label(theme::emphasis(&message));
+        let label = ui.label(theme::emphasis(&message).color(theme::palette(ui.ctx()).error));
         announce(ui, label.id, &message);
         theme::info(
             ui,
             Some("Wait for the driver to return before retrying. You can still save your pages."),
         );
     });
-    theme::separate_sections(ui);
     // An abandoned call cannot invoke an application callback on return.
     ui.ctx()
         .request_repaint_after(super::defaults::DRIVER_STATUS_REFRESH);
@@ -284,7 +330,6 @@ fn status_message(ui: &mut egui::Ui, message: &str, tint: egui::Color32) {
         let label = egui::Label::new(RichText::new(message).color(tint));
         let response = ui.add(label.truncate());
         announce(ui, response.id, message);
-        response.on_hover_text(message);
     });
 }
 
