@@ -42,11 +42,12 @@ pub use workflow::{
 
 pub use document::{
     AreaIndex, ChannelHistogram, Cleanup, ColorProfile, ContactSheet, Document, DocumentError,
-    ExportFormat, ExportSettings, ExportTarget, Film, GroupName, GroupTarget, GroupTargetChanged,
-    ImageHistogram, ImportBatch, Levels, LocalOcr, OcrPack, OcrProvider, Page, PageMove,
-    PageNumber, PageOrientation, PageRotation, PageSelection, PageSelectionError, PageTurn,
-    PaperFormat, Recognition, Reduction, Resize, ScanTarget, ScanTargetError, SheetSide, SystemOcr,
-    TextEditError, TextLayer, TextReview, TextRevision, Tone, Word,
+    ExportFormat, ExportSettings, ExportTarget, Film, GroupAssignment, GroupAssignmentError,
+    GroupName, GroupTarget, GroupTargetChanged, ImageHistogram, ImportBatch, Levels, LocalOcr,
+    OcrPack, OcrProvider, Page, PageMove, PageNumber, PageOrientation, PageRotation, PageSelection,
+    PageSelectionError, PageTurn, PaperFormat, Recognition, Reduction, Resize, ScanTarget,
+    ScanTargetError, SheetSide, SystemOcr, TextEditError, TextLayer, TextReview, TextRevision,
+    Tone, Word,
 };
 pub use printer::{
     Orientation, PrintPage, PrintPreview, PrintQueue, PrintRequest, Printer, PrinterError,

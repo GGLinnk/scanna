@@ -1,6 +1,6 @@
 use super::{
-    Page, PageMove, PageNumber, PageOrientation, PageRotation, PageSelection, PageSelectionError,
-    PageTurn,
+    GroupAssignment, GroupAssignmentError, Page, PageMove, PageNumber, PageOrientation,
+    PageRotation, PageSelection, PageSelectionError, PageTurn,
 };
 
 /// Ordered pages with an optional focused page.
@@ -94,6 +94,20 @@ impl Document {
                 page.set_group(name);
             }
         }
+    }
+
+    /// Applies [group assignments](GroupAssignment::apply) without changing the focused page.
+    ///
+    /// Returns the number of pages whose group changed.
+    ///
+    /// # Errors
+    ///
+    /// Invalid or conflicting selections and missing or ungrouped references leave the document intact.
+    pub fn assign_groups<'s, 'a>(
+        &mut self,
+        assignments: impl IntoIterator<Item = (&'s PageSelection, GroupAssignment<'a>)>,
+    ) -> Result<usize, GroupAssignmentError> {
+        GroupAssignment::apply(&mut self.pages, assignments)
     }
 
     /// Inserts pages before the given position and focuses the first insertion.

@@ -8,6 +8,8 @@ mod decode;
 mod error;
 mod export;
 mod glyph;
+mod group_assignment;
+pub use group_assignment::GroupAssignment;
 mod group_name;
 pub use group_name::GroupName;
 mod group_target;
@@ -34,7 +36,7 @@ mod session;
 mod tests;
 
 pub use batch::ImportBatch;
-pub use error::DocumentError;
+pub use error::{DocumentError, GroupAssignmentError};
 pub use export::{ExportFormat, ExportSettings, ExportTarget};
 pub use page::{
     AreaIndex, Page, PageOrientation, SheetSide, TextEditError, TextReview, TextRevision,
