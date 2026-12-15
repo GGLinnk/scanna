@@ -1,7 +1,9 @@
 mod languages;
 mod removal;
+mod scan_fields;
 mod timeout_fields;
 pub(in crate::desktop) use languages::Languages;
+pub(in crate::desktop) use scan_fields::{InvalidScanField, ScanFields};
 pub(in crate::desktop) use timeout_fields::TimeoutFields;
 
 use eframe::egui;
@@ -27,6 +29,7 @@ pub(in crate::desktop) struct Preferences {
     pub name: String,
     pub address: String,
     pub timeouts: Option<TimeoutFields>,
+    pub scan_limits: Option<ScanFields>,
     pub sane_page_mib: Option<String>,
     pub opening_size: Option<[f32; 2]>,
     pub visible: bool,
