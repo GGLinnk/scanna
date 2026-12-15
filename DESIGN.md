@@ -116,6 +116,19 @@ Keep **Scan now** and **Finish series** in the same positions for glass and feed
 
 Show **Next group** above the locked settings and align **Change…** with its label.
 
+### File capture
+
+Display the page source and **Full page** link in place of driver settings a file cannot supply.
+Align the [**Use file groups** checkbox](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/checkbox) with the **Group** label.
+Leave the name field visible while the checkbox controls whether it accepts input.
+Give the field a separate row at every window width.
+Keep both timing fields above the fixed capture actions by omitting the series heading and boundary below 720 points.
+
+Use 464 by 264 points for the independent **Group for next scans** window with a file source.
+Keep the 464 by 224 layout for other scanners.
+Show the effect on future pages before applying a change.
+Keep the running timer paused after Apply and Cancel.
+
 ## Page orientation
 
 Keep the [orientation choices](apps/scanna/src/desktop/layout/preview/orientation.rs) in the preview heading row.
