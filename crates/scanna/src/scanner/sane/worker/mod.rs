@@ -82,8 +82,11 @@ impl SaneWorker {
         if !line.ends_with('\n') {
             return Err(ScannerError::Interrupted);
         }
-        let (request, limit): (ScanRequest, SanePageLimit) =
-            serde_json::from_str(&line).map_err(|_| ScannerError::Interrupted)?;
+        let (request, limit, (limits, collect)): (
+            ScanRequest,
+            SanePageLimit,
+            (crate::ScanLimits, bool),
+        ) = serde_json::from_str(&line).map_err(|_| ScannerError::Interrupted)?;
         if !request.valid_limit() {
             return Err(ScannerError::PageLimit);
         }
@@ -101,17 +104,22 @@ impl SaneWorker {
                 signal.store(true, Ordering::Relaxed);
             })
             .map_err(ScannerError::Start)?;
-        let preview = ScanPreview::new(|frame| {
+        let mut preview = ScanPreview::new(|frame| {
             // Losing a preview must not discard a completed scan.
             let _ = packets::send_frame(frame);
         })
         .on_input(packets::input_notifier(PathBuf::from(INPUT)));
+        // The worker has no access to the parent process's retained count.
+        preview.tracking = Some(crate::scanner::acquisition::limits::Tracking::new(
+            limits, collect,
+        ));
         let mut index = 0;
         // Close the device before publishing. A driver may then hang unloading its libraries.
         let api = super::Api::load();
         let result = match api {
             Ok(ref api) => {
                 super::transfer(api, &request, limit, &cancel, &preview, |image, dpi| {
+                    preview.record_decoded(image.as_bytes().len() as u64)?;
                     let packet = PathBuf::from(packets::page_name(index));
                     packets::send_page(&packet, image, dpi)?;
                     index += 1;

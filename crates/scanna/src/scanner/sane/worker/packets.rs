@@ -61,6 +61,7 @@ pub(super) fn send_page(
 pub(super) fn read_page(
     path: &Path,
     limit: SanePageLimit,
+    preview: &crate::ScanPreview,
 ) -> Result<(DynamicImage, Option<i32>), ScannerError> {
     let file = File::open(path).map_err(ScannerError::Start)?;
     let mut reader = BufReader::new(file);
@@ -68,6 +69,7 @@ pub(super) fn read_page(
     let dpi = i32::try_from(dpi).ok().filter(|&value| value > 0);
     let decoder = PngDecoder::new(reader).map_err(|_| ScannerError::Raster)?;
     limit.check_bytes(decoder.total_bytes())?;
+    preview.check_decoded(decoder.total_bytes())?;
     let image = DynamicImage::from_decoder(decoder).map_err(|_| ScannerError::Raster)?;
     Ok((image, dpi))
 }
@@ -159,11 +161,25 @@ mod tests {
         let path = directory.path().join(page_name(0));
         let image = DynamicImage::ImageRgb16(ImageBuffer::from_pixel(12, 9, Rgb([17, 512, 65001])));
         send_page(&path, image.clone(), Some(600)).unwrap();
-        let (decoded, dpi) = read_page(&path, SanePageLimit::DEFAULT).unwrap();
+        let (decoded, dpi) = read_page(
+            &path,
+            SanePageLimit::DEFAULT,
+            &crate::ScanPreview::new(|_| {}),
+        )
+        .unwrap();
         assert_eq!(dpi, Some(600));
         assert_eq!(decoded, image);
         assert!(send_page(&path, DynamicImage::new_luma8(2, 2), None).is_err());
-        assert_eq!(read_page(&path, SanePageLimit::DEFAULT).unwrap().0, image);
+        assert_eq!(
+            read_page(
+                &path,
+                SanePageLimit::DEFAULT,
+                &crate::ScanPreview::new(|_| {})
+            )
+            .unwrap()
+            .0,
+            image
+        );
     }
 
     #[test]
@@ -175,12 +191,29 @@ mod tests {
         };
         send_page(&path, DynamicImage::new_luma16(1024, 513), None).unwrap();
         assert!(path.metadata().unwrap().len() < limit.bytes());
-        let issue = read_page(&path, limit).unwrap_err();
+        let issue = read_page(&path, limit, &crate::ScanPreview::new(|_| {})).unwrap_err();
         assert_eq!(issue.sane_page_limit(), Some(limit));
         let larger = SanePageLimit {
             mebibytes: 2.try_into().unwrap(),
         };
-        assert_eq!(read_page(&path, larger).unwrap().0.width(), 1024);
+        assert_eq!(
+            read_page(&path, larger, &crate::ScanPreview::new(|_| {}))
+                .unwrap()
+                .0
+                .width(),
+            1024
+        );
+        let mut preview = crate::ScanPreview::new(|_| {}).with_limits(crate::ScanLimits {
+            mebibytes: larger.mebibytes,
+            ..Default::default()
+        });
+        preview.begin_transfer();
+        preview.record_decoded(limit.bytes()).unwrap();
+        let issue = read_page(&path, larger, &preview).unwrap_err();
+        assert_eq!(
+            issue.scan_limit(),
+            Some(crate::ScanLimitExceeded::Decoded(larger.mebibytes))
+        );
     }
 
     #[test]
@@ -194,7 +227,14 @@ mod tests {
         assert!(error.is_err());
         assert!(directory.path().read_dir().unwrap().next().is_none());
         fs::write(&path, b"damaged").unwrap();
-        assert!(read_page(&path, SanePageLimit::DEFAULT).is_err());
+        assert!(
+            read_page(
+                &path,
+                SanePageLimit::DEFAULT,
+                &crate::ScanPreview::new(|_| {})
+            )
+            .is_err()
+        );
     }
 
     #[test]

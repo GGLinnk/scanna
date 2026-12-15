@@ -40,7 +40,8 @@ impl SaneWorker {
         if cancel.load(Ordering::Relaxed) {
             return Ok(super::super::finish(batch, &preview, cancel, None));
         }
-        let mut job = Job::start(self, &request, limit).map_err(ScannerError::Start)?;
+        let policy = preview.usage().ok_or(ScannerError::Interrupted)?.policy();
+        let mut job = Job::start(self, &request, limit, policy).map_err(ScannerError::Start)?;
         let issue = match job.receive(&mut batch, &preview, cancel, self.idle) {
             Ok(outcome) => outcome,
             Err(error) => Some(error),
@@ -50,8 +51,13 @@ impl SaneWorker {
 }
 
 impl Job {
-    fn start(worker: &SaneWorker, request: &ScanRequest, limit: SanePageLimit) -> io::Result<Self> {
-        let mut bytes = serde_json::to_vec(&(request, limit))?;
+    fn start(
+        worker: &SaneWorker,
+        request: &ScanRequest,
+        limit: SanePageLimit,
+        policy: (crate::ScanLimits, bool),
+    ) -> io::Result<Self> {
+        let mut bytes = serde_json::to_vec(&(request, limit, policy))?;
         bytes.push(b'\n');
         if bytes.len() as u64 > REQUEST_BYTES {
             return Err(io::Error::new(
@@ -150,7 +156,7 @@ impl Job {
                 .path()
                 .join(packets::page_name(preview.received(batch)));
             if path.try_exists().map_err(ScannerError::Start)? {
-                let (image, dpi) = packets::read_page(&path, self.limit)?;
+                let (image, dpi) = packets::read_page(&path, self.limit, preview)?;
                 preview.finish_page(|| {
                     Some(crate::scanner::acquisition::preview::sample_page(&image))
                 });

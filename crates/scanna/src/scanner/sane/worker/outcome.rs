@@ -10,6 +10,7 @@ pub(super) enum Outcome {
     Area,
     PageLimit,
     PageSize(SanePageLimit),
+    ScanLimit(crate::ScanLimitExceeded),
     Raster,
     Driver(i32),
     Failed(String),
@@ -26,10 +27,15 @@ impl Outcome {
                 ScannerError::Area => Self::Area,
                 ScannerError::Raster => Self::Raster,
                 ScannerError::Sane { status, .. } => Self::Driver(status),
-                reason @ ScannerError::Start(_) => match reason.sane_page_limit() {
-                    Some(limit) => Self::PageSize(limit),
-                    None => Self::Failed(reason.to_string()),
-                },
+                reason @ ScannerError::Start(_) => {
+                    if let Some(limit) = reason.scan_limit() {
+                        Self::ScanLimit(limit)
+                    } else if let Some(limit) = reason.sane_page_limit() {
+                        Self::PageSize(limit)
+                    } else {
+                        Self::Failed(reason.to_string())
+                    }
+                }
                 reason => Self::Failed(reason.to_string()),
             },
         }
@@ -60,6 +66,7 @@ impl Outcome {
             Self::Area => ScannerError::Area,
             Self::PageLimit => ScannerError::PageLimit,
             Self::PageSize(limit) => limit.exceeded(),
+            Self::ScanLimit(limit) => limit.into(),
             Self::Raster => ScannerError::Raster,
             Self::Driver(status) => ScannerError::Sane {
                 action: "transfer the scan",
@@ -109,6 +116,26 @@ mod tests {
         assert_eq!(ScannerError::PageLimit.sane_page_limit(), None);
         assert_eq!(ScannerError::DriverIdle.sane_page_limit(), None);
         assert_eq!(ScannerError::Raster.sane_page_limit(), None);
+    }
+
+    #[test]
+    fn both_acquisition_limits_survive_the_worker_report() {
+        use crate::ScanLimitExceeded;
+        let ceiling = 7.try_into().unwrap();
+        for rejected in [
+            ScanLimitExceeded::Sides(ceiling),
+            ScanLimitExceeded::Decoded(ceiling),
+        ] {
+            let directory = tempfile::tempdir().unwrap();
+            let path = directory.path().join("report");
+            Outcome::from_transfer(Ok(Some(rejected.into())))
+                .publish(&path, 3)
+                .unwrap();
+            assert!(Outcome::read(&path, 2).is_err());
+            let issue = Outcome::read(&path, 3).unwrap().unwrap();
+            assert_eq!(issue.scan_limit(), Some(rejected));
+            assert_eq!(issue.sane_page_limit(), None);
+        }
     }
 
     #[test]

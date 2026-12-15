@@ -4,7 +4,9 @@ use crate::ScannerError;
 use std::{io, num::NonZeroU32};
 
 /// The reason a decoded side could not join the current acquisition.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+#[derive(
+    Clone, Copy, Debug, Eq, PartialEq, thiserror::Error, serde::Serialize, serde::Deserialize,
+)]
 pub enum ScanLimitExceeded {
     /// The transfer would contain more physical sides than allowed.
     #[error(
