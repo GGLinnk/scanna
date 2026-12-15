@@ -12,6 +12,8 @@ mod histogram;
 #[cfg(target_os = "linux")]
 #[path = "verify_desktop/linux.rs"]
 mod linux;
+#[path = "verify_desktop/menus.rs"]
+mod menus;
 #[path = "verify_desktop/orientation.rs"]
 mod orientation;
 #[path = "verify_desktop/page_copies.rs"]
@@ -178,6 +180,9 @@ struct Arguments {
     /// Change the treatment of existing TIFF groups during a timed series.
     #[arg(long, conflicts_with_all = ["tiff_groups", "airscan", "scan_area", "ocr_languages", "batch_report", "save_conflict", "page_copies", "page_orientation", "histogram"])]
     file_groups: bool,
+    /// Open the six menus by keyboard and compare the Page menu after a pointer click.
+    #[arg(long, conflicts_with_all = ["tiff_groups", "airscan", "scan_area", "ocr_languages", "batch_report", "save_conflict", "page_copies", "page_orientation", "histogram", "file_groups"])]
+    menus: bool,
     /// Use the smallest supported window.
     #[arg(long)]
     compact: bool,
@@ -226,6 +231,7 @@ struct Scenario {
     page_orientation: bool,
     histogram: bool,
     file_groups: bool,
+    menus: bool,
     airscan: bool,
     scan_area: bool,
     ocr_languages: bool,
@@ -940,6 +946,9 @@ impl Scenario {
             } else {
                 Modifiers::CTRL
             };
+        if self.menus && self.step >= menus::FIRST_STEP {
+            return self.check_menus(ctx, input);
+        }
         if self.batch_report && self.step >= 4 {
             return self.check_batch_report(ctx, input, command);
         }
@@ -2684,6 +2693,7 @@ fn main() -> Result<()> {
                 page_orientation: args.page_orientation,
                 histogram: args.histogram,
                 file_groups: args.file_groups,
+                menus: args.menus,
                 airscan: args.airscan,
                 scan_area: args.scan_area,
                 ocr_languages: args.ocr_languages,
