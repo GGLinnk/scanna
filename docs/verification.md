@@ -138,6 +138,104 @@ It verifies [correction, restoration and undo](#applying-and-restoring-correctio
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
 
+## Local verification for 0.2.54
+
+### Capture groups in TIFF page copies
+
+The [page writer](../crates/scanna/src/workflow/copies/mod.rs) applies the choice to the processed areas of each transfer.
+The [cancellation check](../crates/scanna/tests/streaming.rs) stopped the sample feeder after both sides of one sheet.
+After rotation and a book split, the four TIFF copies matched the four retained views in group, side, order and pixels.
+Neither the document nor the reimported copies had permission to include names on another export.
+
+The [console scenario](../apps/scanna/tests/commands/page_copies.rs) ended an open series with `q`.
+The original group, a new Unicode name, no group and a return to the source name produced the following files.
+
+| Capture | Command before capture | TIFF copy group | Final TIFF group |
+| ---: | --- | --- | --- |
+| 1 | Start | Original | None |
+| 2 | `group Café, Lyon` | Café, Lyon | None |
+| 3 | `ungroup` | None | None |
+| 4 | `source` | Original | None |
+
+A second job enabled names only for the final TIFF.
+The explicit `--keep-page-groups=false` overrode the environment and left its copy unnamed.
+Requests for named copies without a directory or with PNG or JPEG stopped before capture.
+
+### Page copy controls
+
+The [layout checks](../apps/scanna/src/desktop/layout/files/browser/copy_tests.rs) covered PNG and TIFF on a flatbed and a duplex feeder.
+The 64 combinations include both themes, 500 × 370 and 760 × 494 points, and 100%, 125%, 150% and 200% scale.
+The unencrypted file notice stayed above the actions.
+The warning about blank backs remained visible at minimum width.
+Leaving TIFF, changing the capture limit or changing the output format cleared the option.
+Both pointer activation and `Alt+G` worked.
+
+The [native scenario](../apps/scanna/examples/verify_desktop/page_copies.rs) opened the page copy window from **File**.
+It used `Alt+I`, `Alt+S` and `Alt+G` to choose TIFF, a series and group names.
+Enter alone left the scanner idle.
+After `Ctrl+Enter` the first copy had no name.
+The second contained **Café, Lyon** after a change with `Ctrl+Shift+J`.
+Both files were readable at their respective pauses.
+A subsequent ordinary scan left the two copies untouched.
+
+Each run compared four initial window centers with the invoking window.
+The contrast measurements use the darkest or lightest interior pixels of the new row against its background.
+The text column reports the lowest of the four sampled text contrasts.
+The only changed pixels between the two frames around `Alt+G` were inside the checkbox.
+
+| Private display | Scale | Appearance | Largest center difference | Text | Empty checkbox |
+| --- | ---: | --- | ---: | ---: | ---: |
+| Windows x64 | 100% | Dark | 0 pixels | 9.59 to 1 | 4.40 to 1 |
+| X11 under WSL | 100% | Light | 0 pixels | 8.51 to 1 | 3.71 to 1 |
+| X11 under WSL | 150% | Dark | 0.5 pixels | 9.59 to 1 | 4.40 to 1 |
+
+The desktop checks used a private Windows desktop and a private Xvfb server with synthetic input.
+Xvfb reported unsupported multimedia key symbols.
+None of the tested commands used those keys.
+
+### Packaged TIFF copies
+
+Each portable archive supplied a desktop executable and a console executable.
+Each client read the same synthetic 509 × 251 grayscale spread twice at 16 bits per sample.
+It split each spread into two areas and rotated each area 90 degrees.
+The group changed between captures.
+The series ended with `q` after the second capture.
+
+Pillow reopened 16 single-image copies and four multipage documents.
+The first two images in each sequence carried **First** and the next two carried **Second**.
+Widths were 251 pixels and heights alternated between 255 and 254 pixels.
+libtiff read each scanline and all 2,044,144 samples matched the input pattern after the split and rotation.
+Each of the four copies and the finished document matched byte for byte across the four clients.
+
+The Windows SDK unpacked the unsigned MSIX without installing or registering it.
+The two executables matched the ZIP and all 1,354 block hashes matched.
+
+### Local checks for 0.2.54
+
+| Configuration | Windows x64 | Ubuntu x64 under WSL |
+| --- | ---: | ---: |
+| Workspace with all features | 701 | 683 |
+| Console | 147 | 146 |
+| Driver checks | 1 | 10 |
+| Total | 849 | 839 |
+
+Each case counts once per configuration.
+The first Windows documentation run could not find the Scanna library while the desktop scenario was rebuilding it.
+The archive reappeared 19 seconds after the failure.
+Running the documentation checks separately passed all 32 examples.
+The console and driver checks then ran in sequence.
+The optional [large file test](../crates/scanna/tests/large_tiff.rs) did not run again.
+Its earlier [Windows and Linux results](#large-image-sets) cover the unchanged large file writer.
+
+The local toolchain used [Rust 1.100.1](https://rust-lang.org/).
+Formatting, strict Clippy and Rust documentation checks passed.
+Cross-target Clippy included macOS ARM64.
+The registry matched the locked versions of all 51 direct dependencies with stable releases.
+Only a prerelease was available for `rustls-rustcrypto`.
+
+Native macOS, physical scanners, printer output, network discovery, spoken feedback and live LM Studio remain unverified.
+The [intermittent SANE stall](#sane-recovery) and [absolute window placement on Wayland](#window-placement-on-wayland) remain open.
+
 ## Local verification for 0.2.53
 
 ### JPEG XL quality
@@ -2715,7 +2813,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [Open Scanline tone controls](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Apply tone and restoration settings to high-depth scans and edit curve points by keyboard | [Channel tests](#high-depth-adjustments) compare 16-bit pixel data and verify the keyboard path through Undo. Physical scanner depth still depends on the driver. |
 | [Open Scanline scanner profiles](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#pdf-and-scanner-profile-export) | Fit or load an affine RGB transform shared across the desktop, library and CLI | [Calibration tests](../crates/scanna/src/document/processing/calibration/) cover channel mixing, offsets and singular inputs. An executable test verifies pixels and preservation of the destination. A physical reference chart is pending. |
 | [Open Scanline batch output](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Numbered contact sheets, TIFF compression and automatic BigTIFF | [Batch tests](../crates/scanna/tests/workflow.rs) cover group order and collisions. [TIFF groups](#tiff-groups) cover selected metadata on export and import. [Sheet tests](../crates/scanna/src/document/contact.rs) exclude hidden crop pixels. [TIFF tests](../crates/scanna/src/document/export/tiff.rs) verify offset selection, page order and resolution. |
-| [Open Scanline page files](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#batch-output) | Save single images as the scanner delivers pages | [Page copies during capture](#page-copies-during-capture) checks the first files before the next physical side. [Page copy window](#page-copy-window) checks the native series and its file report. |
+| [Open Scanline page files](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#batch-output) | Save single images as the scanner delivers pages | [Page copies during capture](#page-copies-during-capture) checks the first files before the next physical side. [Page copy window](#page-copy-window) checks the native series and its file report. [Capture groups in TIFF page copies](#capture-groups-in-tiff-page-copies) checks named crops after cancellation. |
 | [Open Scanline batch recovery](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#batch-output) | Keep completed pages when a later crop, reader or export fails | [Scan recovery](#failed-scan-exports) checks ordered files and protected fallback after acquisition. [Grouped export reports](#grouped-export-reports) distinguish saved and failed destinations. A full or inaccessible destination can still prevent recovery. |
 | [Open Scanline JPEG XL quality](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Set quality for JPEG and JPEG XL | [JPEG XL quality](#jpeg-xl-quality) covers the shared level, independent overrides, old profiles and transparency. The [desktop checks](#export-quality-controls) exercise the same settings. |
 | [Open Scanline PDF compression](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#batch-output) | Automatic lossless grayscale, packed monochrome and 16-bit image streams | [Sample comparisons](#pdf-image-precision) cover automatic selection and an explicit JPEG override. |
