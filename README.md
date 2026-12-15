@@ -787,6 +787,30 @@ A new window opens centered on the window that launched it when the desktop prov
 Moving a window after opening it overrides that initial position.
 Some compositors, including Wayland, control placement themselves.
 
+### Choose or create a folder
+
+Press `Ctrl+L` or `Alt+D` to select the current path.
+
+Type an absolute path or a path relative to the last folder you opened.
+
+Press Enter or choose **Go** to read that folder.
+
+Editing the path clears the previous selection and any pending replacement.
+
+Opening, saving and starting a scan with page copies stay unavailable until the folder opens.
+
+If the folder is unavailable, the path and file name stay in their fields.
+
+Hover over the **i** next to the path or focus it with Tab to read the explanation.
+
+Edit the path or use `F5` to retry it.
+
+Choose **New folder** or press `Ctrl+Shift+N` to enter a folder name.
+
+Press Enter to create the folder and open it.
+
+If creation fails, correct the name in the same field and try again.
+
 ### Save when a file already exists
 
 Choose **Save** or press Enter to check the destination.
@@ -809,10 +833,11 @@ Use `F5` to refresh a folder after another program adds a file.
 | `Alt+U` | Refresh changed pages in an export window. |
 | `Alt+K` | Keep both files when a name is taken. |
 | `Alt+R` | Replace the checked file if it is still unchanged. |
-| `Ctrl+L` | Focus the folder path. |
+| `Ctrl+L` or `Alt+D` | Select the folder path. |
+| `Ctrl+Shift+N` | Create a folder in the open directory. |
 | `Ctrl+F` | Filter items by name. |
 | `Alt+Up` | Navigate to the parent folder. |
-| `F5` | Reload the directory. |
+| `F5` | Read the displayed path again. |
 | `Ctrl+A` | Select all visible images during import. |
 | `Ctrl+W` | Close this window. |
 
