@@ -118,6 +118,8 @@ The face limit stops decoding before the next image, but the scanner may already
 Transfer order determines the side and your active job determines the group.
 An ordinary TIFF import still restores its saved sides and group names.
 
+Each AirScan image response must fit both the 512 MiB transfer limit and the [input byte limit](#page-limits), even if the scanner sends it in chunks.
+
 ### AirScan timeouts
 
 Open **Profiles and devices > Devices** and enter a service URL or choose **Discover**.
@@ -1410,6 +1412,44 @@ It does not cap compressed input, driver or decoder buffers, preview frames, the
 Use **Scan limits** for acquisitions.
 Opening an ordinary document uses its own decoder checks.
 
+### Page limits
+
+Use **Profiles and devices > Devices > Page limits** to limit the input size and the number of pixels independently.
+
+| Field | Shortcut in Profiles and devices | Default | Option | Environment |
+| --- | --- | ---: | --- | --- |
+| Input bytes | `Alt+U` | 1,000,000,000 | `--page-bytes` | `SCANNA_PAGE_BYTES` |
+| Pixels | Tab from Input bytes | 250,000,000 | `--page-pixels` | `SCANNA_PAGE_PIXELS` |
+
+Press `Ctrl+,` to open the settings and enter positive whole numbers without grouping marks.
+
+Press Enter or leave the field to apply both values for the next transfer in this session.
+
+If either value is invalid, **Restore page limits** restores the active pair and returns focus to the field to correct.
+
+Both programs accept the options before or after a command and give them priority over the environment.
+
+```text
+scanna scan --device sample --page-bytes 64000000 --page-pixels 12000000 -o page.tiff
+```
+
+| What counts | How Scanna measures it |
+| --- | --- |
+| Scanner input | Count the bytes for one side, including row padding and all color planes. |
+| File or network response | Count the entire file or response once, even when it contains several pages. |
+| Sample scanner | Count the uncompressed image before applying a local crop. |
+| Pixels | Multiply the width by the height of each image before local cropping, regardless of color depth. |
+
+A 4,000 by 3,000 image uses exactly 12,000,000 pixels in grayscale or color.
+
+A multipage TIFF shares one input allowance and gets a fresh pixel allowance for each page.
+
+The [scan limits](#scan-limits) and any lower driver or network limits still apply.
+
+If Scanna stops, check the last sheet and [recover the completed sides](#failed-scan-exports) before lowering the resolution or raising the affected limit.
+
+These settings leave ordinary document opening unchanged.
+
 ### Protect a single output file
 
 Use one of these choices with `scan -o`, `convert -o` or `--export`.
@@ -1674,6 +1714,8 @@ For example, one-bit input expands to a byte per channel and pixel.
 Both representations can be in memory together.
 Allow additional space for previews, other pages and processing.
 
+Raising the SANE allowance leaves the separate [page limits](#page-limits) in effect.
+
 If the scanner does not know the height, Scanna checks each incoming block.
 When a side exceeds the limit, Scanna stops the transfer and keeps all previous sides.
 Check the front and back of the last sheet before starting another job.
@@ -1691,6 +1733,10 @@ If WIA 2 does not provide usable sources, Scanna checks the older WIA interface 
 Legacy sources carry a WIA 1 label.
 For an older feeder, the application asks for one sheet at a time and publishes each completed face.
 A failed transfer never triggers another scan on a different interface.
+
+Each legacy WIA bitmap must fit both 512 MiB and the [input byte limit](#page-limits).
+
+Rewriting an existing header does not count its bytes twice.
 
 To enable [SANE on Windows](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-sane), pass `--sane-library` or set `SCANNA_SANE_LIBRARY` before starting Scanna.
 Library callers can use `Scanner::set_sane_library` before discovery.
@@ -2191,6 +2237,18 @@ Inspect both an immediate error and `Acquisition::issue` for a partial transfer.
 Background handles include every accepted side in the total.
 An owned stream checks the size of each page separately and keeps counting sides across handoffs.
 Pass `ScanPreview::count_streamed_pages()` when keeping the streamed pages for a combined export.
+
+Use [PageLimits](crates/scanna/src/scanner/acquisition/limits/page.rs) for the [input and pixel limits](#page-limits).
+
+| Library call | Effect |
+| --- | --- |
+| `PageLimits::DEFAULT` | Read the original pair of positive 64-bit limits. |
+| `PageLimits::current()` | Read the pair for the next acquisition. |
+| `limits.apply()` | Change both process defaults without affecting a running transfer. |
+| `ScanPreview::with_page_limits` | Set both limits for one request, including an isolated SANE worker. |
+| `ScannerError::page_size_limit()` | Recover the original limit as `PageLimitExceeded::Input` or `PageLimitExceeded::Pixels`. |
+
+Check the returned error and the [partial acquisition](crates/scanna/src/scanner/acquisition/mod.rs) for a limit reached after earlier pages.
 
 Set [SanePageLimit](crates/scanna/src/scanner/sane/page_limit.rs) with `apply()` before starting a transfer.
 Use `SanePageLimit::current().check_bytes(size)` to check a known input or decoded size in bytes.
