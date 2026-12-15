@@ -264,6 +264,38 @@ mod tests {
     }
 
     #[test]
+    fn slider_rails_contrast_with_all_surfaces_without_tinting_neighboring_controls() {
+        let ctx = egui::Context::default();
+        configure(&ctx);
+        for mode in [egui::Theme::Light, egui::Theme::Dark] {
+            ctx.set_theme(mode);
+            let mut value = 50;
+            let frame = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let fill = ui.visuals().widgets.inactive.bg_fill;
+                slider(ui, egui::Slider::new(&mut value, 1..=100));
+                assert_eq!(fill, ui.visuals().widgets.inactive.bg_fill);
+            });
+            let rail = frame
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    egui::Shape::Rect(rect)
+                        if rect.rect.width() > 60. && rect.rect.height() == SLIDER_RAIL_HEIGHT =>
+                    {
+                        Some(rect.fill)
+                    }
+                    _ => None,
+                })
+                .expect("visible slider track");
+            let colors = palette(&ctx);
+            for surface in [colors.panel, colors.background, colors.surface] {
+                assert!(contrast(rail, surface) >= 3., "{mode:?} on {surface:?}");
+            }
+            frame.drop_without_applying_deltas();
+        }
+    }
+
+    #[test]
     fn inline_actions_meet_the_text_threshold_without_section_rules() {
         let ctx = egui::Context::default();
         configure(&ctx);
