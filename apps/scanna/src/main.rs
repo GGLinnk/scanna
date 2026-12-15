@@ -63,7 +63,7 @@ fn run() -> anyhow::Result<()> {
             .apply();
         let (direct, isolated) = arguments.scanner_timeouts();
         direct.install()?;
-        scanna::SaneWorker::enable(&executable, isolated)?;
+        scanna::SaneWorker::enable_with_queries(&executable, isolated)?;
     }
     if arguments.command.is_some() && (!arguments.images.is_empty() || arguments.export.is_some()) {
         use clap::CommandFactory;
