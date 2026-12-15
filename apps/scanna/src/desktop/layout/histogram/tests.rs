@@ -126,7 +126,7 @@ fn a_stopped_decoder_offers_a_retry_without_losing_the_page() {
             viewer,
         );
     view.run();
-    view.get_by_label("The histogram worker stopped.");
+    view.get_by_label("Cannot read this crop. The histogram worker stopped.");
     view.get_by_label("Retry").click();
     view.run();
     let viewer = view.state();

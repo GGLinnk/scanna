@@ -64,11 +64,19 @@ fn actions_fit_the_smallest_and_default_windows_without_covering_text() {
                     let actions: &[&str] = if state == ReadingState::Confirm {
                         &["Keep edits", "Replace edits"]
                     } else if source == Source::Current && edited {
-                        &["Copy all", "Copy page", "Apply edits", "Read again"]
+                        &["Copy all", "Copy page", "Apply edits", "Update reading"]
                     } else {
-                        &["Copy all", "Copy page", "Read again"]
+                        &["Copy all", "Copy page", "Update reading"]
                     };
-                    for &key in ["Page 1 of 2", "Book", "Previous", "Next", &message]
+                    let notice = if state == ReadingState::Failed
+                        || (source == Source::Current && reading.message().is_some())
+                    {
+                        assert!(!labels.contains_key(&message));
+                        "i"
+                    } else {
+                        message.as_str()
+                    };
+                    for &key in ["Page 1 of 2", "Book", "Previous", "Next", notice]
                         .iter()
                         .chain(actions)
                     {
@@ -86,7 +94,7 @@ fn actions_fit_the_smallest_and_default_windows_without_covering_text() {
                             );
                         }
                     }
-                    assert!(labels[message.as_str()].bottom() < labels[actions[0]].top());
+                    assert!(labels[notice].bottom() < labels[actions[0]].top());
                 }
             }
         }
@@ -214,7 +222,8 @@ fn spacing_guidance_and_the_reset_link_fit_together_at_every_scale() {
                 };
                 tool_labels(&context, scale, size, &mut draw);
                 let labels = tool_labels(&context, scale, size, &mut draw);
-                let hint = labels[&message];
+                assert!(!labels.contains_key(&message));
+                let hint = labels["i"];
                 let link = labels["Reset line"];
                 assert!(hint.right() < link.left());
                 assert!((hint.center().y - link.center().y).abs() <= 1.);
