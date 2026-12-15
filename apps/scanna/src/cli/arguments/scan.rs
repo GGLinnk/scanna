@@ -79,6 +79,9 @@ pub(crate) struct ScanArgs {
     /// With --page-folder, also report each copy as soon as the image is saved.
     #[arg(env = "SCANNA_PROGRESS", hide_env_values = true, long)]
     pub progress: bool,
+    /// Include progress, recorded front or back and bits per channel for each received side.
+    #[arg(env = "SCANNA_SIDE_DETAILS", hide_env_values = true, long)]
+    pub side_details: bool,
     /// Keep unencrypted image copies of each processed area in a new numbered subfolder.
     /// Includes backs before duplex blank filtering and excludes later edits.
     #[arg(env = "SCANNA_PAGE_FOLDER", hide_env_values = true, long,

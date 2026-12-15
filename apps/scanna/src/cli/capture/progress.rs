@@ -17,7 +17,7 @@ pub(in crate::cli) struct Progress {
 }
 
 impl Progress {
-    pub(in crate::cli) fn start() -> io::Result<Self> {
+    pub(in crate::cli) fn start(side_details: bool) -> io::Result<Self> {
         let (sender, events) = mpsc::channel();
         let reporter = Builder::new()
             .name("scanna-progress".into())
@@ -25,11 +25,21 @@ impl Progress {
                 let mut number = 0_usize;
                 for event in events {
                     let result = match event {
-                        Event::Side([width, height]) => {
+                        Event::Side([width, height], side, depth) => {
                             number += 1;
+                            let details = if side_details {
+                                let face = match side {
+                                    Some(scanna::SheetSide::Front) => "front",
+                                    Some(scanna::SheetSide::Back) => "back",
+                                    None => "face unreported",
+                                };
+                                format!(", {face}, {depth} bits per channel")
+                            } else {
+                                String::new()
+                            };
                             writeln!(
                                 io::stderr().lock(),
-                                "Received side {number} ({width} x {height} px)."
+                                "Received side {number} ({width} x {height} px{details})."
                             )
                         }
                         Event::Saved(path) => report_copy(&path),
@@ -53,7 +63,11 @@ impl Progress {
     pub(super) fn observe(&self, preview: ScanPreview) -> ScanPreview {
         let sender = self.sender.clone();
         preview.on_page(move |page| {
-            let _ = sender.send(Event::Side(page.dimensions()));
+            let _ = sender.send(Event::Side(
+                page.dimensions(),
+                page.sheet_side(),
+                page.bits_per_channel(),
+            ));
         })
     }
 

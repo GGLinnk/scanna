@@ -442,6 +442,7 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             batches,
             pages,
             progress,
+            side_details,
             page_folder,
             page_format,
             keep_page_groups,
@@ -506,7 +507,9 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 page_limit: pages,
                 back: back_side(options.rotate_backs),
                 skip_blank_backs: options.skip_blank_backs,
-                progress: progress.then(capture::Progress::start).transpose()?,
+                progress: (progress || side_details)
+                    .then(|| capture::Progress::start(side_details))
+                    .transpose()?,
                 group_controls: keep_page_groups
                     || (options.groups.is_empty()
                         && options.print_to.is_none()
