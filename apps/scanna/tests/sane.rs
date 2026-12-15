@@ -81,6 +81,53 @@ fn flatbed_and_feeder_use_real_sane_calls_without_a_physical_scanner() {
 
 #[test]
 #[ignore = "Requires libsane and the SANE test backend"]
+fn partial_input_keeps_the_scan_alive_before_the_first_preview_row() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("dll.conf"), b"test\n").unwrap();
+    // Solid white arrives in 64 KiB buffers, each delayed by 180 ms.
+    // The single 16-bit RGB row takes nine buffers to complete.
+    fs::write(
+        root.join("test.conf"),
+        r#"geometry_max 9800.0
+geometry_quant 0.1
+mode Color
+depth 16
+resolution 254
+test-picture "Solid white"
+read-limit true
+read-limit-size 16384
+read-delay true
+read-delay-duration 180000
+"#,
+    )
+    .unwrap();
+    capture(
+        root,
+        &[
+            "--source",
+            "Flatbed",
+            "--dpi",
+            "254",
+            "--scan-area",
+            "0,0,9200,0.1",
+            "--color",
+            "rgb",
+            "--sane-idle-seconds",
+            "1",
+            "-o",
+            "line.png",
+        ],
+    );
+    let line = image::open(root.join("line.png")).unwrap();
+    assert_eq!(line.color(), image::ColorType::Rgb16);
+    assert_eq!(line.height(), 1);
+    assert!(line.width().abs_diff(92_000) <= 1);
+    assert!(line.as_bytes().iter().all(|sample| *sample == u8::MAX));
+}
+
+#[test]
+#[ignore = "Requires libsane and the SANE test backend"]
 fn the_far_edge_keeps_the_fractional_limit_of_each_sane_axis() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -299,6 +346,11 @@ fn a_stalled_driver_preserves_the_original_and_recovers_completed_pages() {
         assert_eq!(output.status.code(), Some(if interrupt { 130 } else { 1 }));
         let diagnostics = String::from_utf8_lossy(&output.stderr);
         assert!(diagnostics.contains("Recovered"));
+        assert_eq!(
+            diagnostics.contains("No new scan data arrived before the deadline"),
+            !interrupt,
+            "{diagnostics}"
+        );
         let reports: Vec<_> = diagnostics
             .lines()
             .filter(|message| message.starts_with("Received side "))
