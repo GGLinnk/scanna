@@ -27,6 +27,8 @@ pub(in crate::desktop) struct Preferences {
     pub name: String,
     pub address: String,
     pub timeouts: Option<TimeoutFields>,
+    pub sane_page_mib: Option<String>,
+    pub opening_size: Option<[f32; 2]>,
     pub visible: bool,
     pub pending: Option<ScanProfile>,
     pub read_only: bool,

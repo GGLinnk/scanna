@@ -3,6 +3,8 @@
 mod defaults;
 mod quality;
 mod recognition;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod sane;
 #[cfg(test)]
 mod tests;
 mod timing;
@@ -21,18 +23,42 @@ pub(super) fn show(w: &mut Workspace, ui: &mut egui::Ui) {
     if !w.preferences.visible {
         w.preferences.languages = Default::default();
         w.preferences.timeouts = None;
+        w.preferences.sane_page_mib = None;
+        w.preferences.opening_size = None;
         return;
     }
-    let close = auxiliary(ui, "Profiles and devices", WINDOW_SIZE, |ui| content(w, ui));
+    let size = *w.preferences.opening_size.get_or_insert_with(|| {
+        ui.ctx().input(|input| {
+            let owner = input.viewport();
+            let bounds = owner
+                .outer_rect
+                .or(owner.inner_rect)
+                .unwrap_or_else(|| input.content_rect());
+            opening_size(bounds.height())
+        })
+    });
+    let close = auxiliary(ui, "Profiles and devices", size, |ui| content(w, ui));
     if close {
         w.preferences.visible = false;
     }
 }
 
+fn opening_size(parent_height: f32) -> [f32; 2] {
+    use crate::desktop::layout::MIN_TOOL_HEIGHT;
+    [
+        WINDOW_SIZE[0],
+        parent_height.clamp(MIN_TOOL_HEIGHT, WINDOW_SIZE[1]),
+    ]
+}
+
 fn content(w: &mut Workspace, ui: &mut egui::Ui) {
     let editable = !w.scanner_busy() && w.scanner.series_pages().is_none();
+    let was_devices = w.preferences.section == ProfileSection::Devices;
     let focus_reader = editable && alt_shortcut(ui, egui::Key::R);
     let focus_timeouts = editable && alt_shortcut(ui, egui::Key::W);
+    let focus_size = editable
+        && cfg!(any(windows, target_os = "linux", target_os = "macos"))
+        && alt_shortcut(ui, egui::Key::M);
     let quality_key = editable.then(|| quality::shortcut(ui)).flatten();
     if quality_key.is_some() {
         w.preferences.section = ProfileSection::Quality;
@@ -40,7 +66,7 @@ fn content(w: &mut Workspace, ui: &mut egui::Ui) {
     if focus_reader {
         w.preferences.section = ProfileSection::Recognition;
     }
-    if focus_timeouts {
+    if focus_timeouts || focus_size {
         w.preferences.section = ProfileSection::Devices;
     }
     if editable {
@@ -93,19 +119,23 @@ fn content(w: &mut Workspace, ui: &mut egui::Ui) {
             }
             if section == ProfileSection::Devices {
                 tab.clone()
-                    .on_hover_text("Connect a scanner or edit AirScan timeouts (Alt+W)");
+                    .on_hover_text("AirScan timeouts (Alt+W) or SANE page limit (Alt+M)");
             }
             if tab.clicked() {
                 w.preferences.section = section;
             }
         }
     });
+    if editable && was_devices && w.preferences.section != ProfileSection::Devices {
+        finish_device_edits(w);
+    }
     ui.add_space(theme::SECTION_SPACE + theme::ACTION_PADDING);
     let height = (ui.available_height() - theme::FIELD_HEIGHT - theme::SECTION_SPACE)
         .max(theme::FIELD_HEIGHT);
     ui.add_enabled_ui(editable, |ui| {
         egui::ScrollArea::vertical()
             .id_salt(w.preferences.section)
+            .animated(w.preferences.section != ProfileSection::Devices)
             .max_height(height)
             .auto_shrink([false, false])
             .show(ui, |ui| match w.preferences.section {
@@ -118,13 +148,19 @@ fn content(w: &mut Workspace, ui: &mut egui::Ui) {
                     recognition::show(w, ui, focus_reader);
                 }
                 ProfileSection::Automation => automation(w, ui),
-                ProfileSection::Devices => devices(w, ui, focus_timeouts),
+                ProfileSection::Devices => {
+                    devices(w, ui, focus_timeouts);
+                    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+                    sane::settings(ui, &mut w.preferences.sane_page_mib, focus_size);
+                }
             });
     });
     let status = if !editable {
         "Finish the current operation before changing settings."
     } else if w.preferences.read_only && w.preferences.message.is_empty() {
         "Settings for this session only. Saved profiles are read-only."
+    } else if w.preferences.section == ProfileSection::Devices && w.preferences.message.is_empty() {
+        "AirScan timeouts (Alt+W) and SANE page limit (Alt+M)"
     } else if w.preferences.message.is_empty() {
         "Save the source, crop areas, adjustments and output settings."
     } else {
@@ -151,6 +187,25 @@ fn content(w: &mut Workspace, ui: &mut egui::Ui) {
         w.preferences.refresh_list();
     } else if undo {
         w.undo_profile_deletion();
+    }
+}
+
+// A section shortcut can remove the fields before they report lost focus.
+fn finish_device_edits(w: &Workspace) {
+    if let Some(limits) = w
+        .preferences
+        .timeouts
+        .as_ref()
+        .and_then(|draft| draft.limits())
+        && limits != scanna::AirScanTimeouts::current()
+    {
+        limits.apply();
+    }
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    if let Some(limit) = w.preferences.sane_page_mib.as_deref().and_then(sane::limit)
+        && limit != scanna::SanePageLimit::current()
+    {
+        limit.apply();
     }
 }
 

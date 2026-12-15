@@ -59,7 +59,7 @@ fn seconds(ui: &mut egui::Ui, label: &str, draft: &mut String) -> egui::Response
     ui.add(
         theme::field(draft)
             .id_salt(label)
-            .desired_width(super::TIMEOUT_WIDTH),
+            .desired_width(super::LIMIT_WIDTH),
     )
     .labelled_by(caption.id)
 }

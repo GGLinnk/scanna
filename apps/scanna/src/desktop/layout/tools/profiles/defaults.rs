@@ -1,9 +1,9 @@
-pub(super) const WINDOW_SIZE: [f32; 2] = [600., 580.];
+pub(super) const WINDOW_SIZE: [f32; 2] = [600., 660.];
 pub(super) const READER_WIDTH: f32 = 294.;
 pub(super) const READER_ROWS: f32 = 6.;
 pub(super) const LANGUAGE_WIDTH: f32 = 166.;
 pub(super) const CHOICES_WIDTH: f32 = 160.;
-pub(super) const TIMEOUT_WIDTH: f32 = 114.;
+pub(super) const LIMIT_WIDTH: f32 = 114.;
 pub(super) const NAME_WIDTH: f32 = 248.;
 pub(super) const PICKER_WIDTH: f32 = 94.;
 pub(super) const QUALITY_WIDTH: f32 = 234.;
