@@ -1366,6 +1366,39 @@ A device may prefeed sheets before it receives a stop request.
 Scanna retains extra completed pages and reports an error if the driver exceeds the requested count or returns an unmatched duplex side.
 Ctrl+C requests cancellation.
 
+### Scan limits
+
+Use **Profiles and devices > Devices > Scan limits** to limit one acquisition from any source.
+Press `Ctrl+,` in the workspace, then `Alt+S` to edit **Sides**.
+Press Tab for **Total (MiB)**.
+Enter positive whole numbers and press Enter or leave the field.
+**Restore limits** restores both values and returns focus to the first invalid field.
+The setting lasts for this session and takes effect on the next transfer.
+
+| Setting | Default | Option | Environment |
+| --- | ---: | --- | --- |
+| Completed physical sides | 500 | `--scan-sides` | `SCANNA_SCAN_SIDES` |
+| Total decoded size | 4096 MiB | `--scan-mib` | `SCANNA_SCAN_MIB` |
+
+Both programs accept the options before or after a command.
+An explicit option takes precedence over its environment variable.
+For example, `scanna scan --device sample --source duplex --scan-sides 4 --scan-mib 64 -o sheets.pdf` allows four sides within 64 MiB.
+Use [feeder limits](#feeder-limits) to request a specific number of sheets.
+
+Each completed side counts once, including blank backs.
+The size is width times height times bytes per pixel at the original depth.
+A 1024 by 512 grayscale image with 16-bit samples counts as 1 MiB.
+Splitting it into two views or writing extra copies does not increase that count.
+Each flatbed capture or repeated feeder job starts a fresh count.
+The [SANE limit](#sane-page-size) still checks each side as the driver sends it.
+
+A side that fits exactly is accepted.
+If the next side would exceed either setting, Scanna stops before adding it, reporting it as complete or writing a copy.
+Earlier pages follow the [recovery rules](#failed-scan-exports).
+The scanner may already have moved the last sheet.
+Check both faces before resuming with a smaller stack, a lower resolution or higher limits.
+A size check happens after decoding and cannot bound temporary buffers, the entire document or process memory.
+
 ### Protect a single output file
 
 Use one of these choices with `scan -o`, `convert -o` or `--export`.
@@ -2137,6 +2170,16 @@ Check `Acquisition::canceled` separately for an explicit cancellation.
 Keep the pages in the report even when it contains an issue.
 Call [stuck_driver_threads](crates/scanna/src/scanner/driver/call.rs) to count outstanding calls in this process.
 A driver returning late releases its reservation without publishing more pages to the caller.
+
+Use [ScanLimits](crates/scanna/src/scanner/acquisition/limits/mod.rs) to set the [side and size limits](#scan-limits) for each acquisition.
+Call `ScanLimits::current()` to read the process defaults and `apply()` to change them.
+Use `ScanPreview::with_limits` for one job without changing the defaults.
+`Page::decoded_bytes()` gives the original sample count in bytes before cropping.
+`ScannerError::scan_limit()` distinguishes `ScanLimitExceeded::Sides` from `ScanLimitExceeded::Decoded`.
+Inspect both an immediate error and `Acquisition::issue` for a partial transfer.
+Background handles include every accepted side in the total.
+An owned stream checks the size of each page separately and keeps counting sides across handoffs.
+Pass `ScanPreview::count_streamed_pages()` when keeping the streamed pages for a combined export.
 
 Set [SanePageLimit](crates/scanna/src/scanner/sane/page_limit.rs) with `apply()` before starting a transfer.
 Use `SanePageLimit::current().check_bytes(size)` to check a known input or decoded size in bytes.

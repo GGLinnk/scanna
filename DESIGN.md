@@ -12,7 +12,7 @@ Scanna keeps acquisition settings beside the document so the operator can check 
 | Preview | 16 outer margin, 20 at heights of 720 or more | Keep crop handles, area numbers and the image inside the document surface. |
 | Pages | 8 vertical margin, 12 at heights of 720 or more | Keep removal separate from movement and use **Page actions** when space is limited. |
 | Print | 864 × 516 | Reserve 484 for settings and at least 248 for the preview with 32 between them. |
-| Profiles and devices | 600 × 660, minimum 500 × 370 | Cap the opening height at the parent height and preserve subsequent changes. |
+| Profiles and devices | 600 × 760, minimum 500 × 370 | Cap the opening height at the parent height and preserve subsequent changes. |
 | Narrow print window | Below 764 available points | Switch between settings and preview with `Alt+V` without losing the range. |
 
 The [workspace dimensions](apps/scanna/src/desktop/layout/defaults.rs) and [print dimensions](apps/scanna/src/desktop/layout/peripherals/print/defaults.rs) govern these layouts.
@@ -125,6 +125,18 @@ Apply a valid edit when leaving **Devices** by tab or shortcut.
 Leave the other limit unchanged when its own input is invalid.
 Return focus to the number when **Revert** restores it.
 Keep [recovery guidance](https://fluent2.microsoft.design/components/web/react/core/messagebar/usage) in **Details** beside the error and the number of retained pages.
+
+## Limits per acquisition
+
+Group the side count and decoded size in [Scan limits](apps/scanna/src/desktop/layout/tools/profiles/scan_limits.rs).
+Use Alt+S to reach **Sides** from any tab and Tab to reach **Total (MiB)**.
+Reserve Alt+L for the reader language.
+Keep the [field labels and inline validation](https://fluent2.microsoft.design/components/web/react/core/field/usage) beside the controls.
+Use the same field widths and focus behavior as the AirScan settings.
+Identify the first invalid field and explain which value it accepts.
+Return focus to that field when **Restore limits** restores the previous pair.
+Keep the description of blank sides and decoded size visible with the numbers.
+Scroll the requested pair into view without changing a manually resized window.
 
 ## Scanner controls
 
