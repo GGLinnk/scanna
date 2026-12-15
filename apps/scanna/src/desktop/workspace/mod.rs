@@ -296,8 +296,9 @@ impl Workspace {
         self.scanner.series_pages()
     }
 
-    // Sample both queues just before painting, including transfers started by a shortcut.
+    // Sample notifications before painting, including transfers started by a shortcut.
     pub(in crate::desktop) fn refresh_scan(&mut self, ctx: &egui::Context) {
+        self.scanner.receive_copies();
         if let Some(worker) = &mut self.worker {
             worker.receive_pages(ctx);
             if let Some((image, dimensions)) = worker.take_scan_preview() {

@@ -206,6 +206,9 @@ impl Workspace {
                 }
                 self.record_export(report);
             }
+            Outcome::Interrupted if self.active_page_copies().is_some() => {
+                self.finish_with_copies(false, Err(scanna::ScannerError::Interrupted), None, ctx);
+            }
             Outcome::Interrupted => {
                 self.reading_failed();
                 self.edits.after_scan = false;
