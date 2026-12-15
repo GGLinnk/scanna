@@ -111,6 +111,12 @@ impl IWiaDataCallback_Impl for Callback_Impl {
             }
             // WIA owns this band until the callback returns. Copy only its advertised bytes.
             let data = unsafe { std::slice::from_raw_parts(buffer, length as usize) };
+            // Rewritten headers do not add bytes to the stream extent.
+            let extent = offset as u64 + length as u64;
+            if let Err(error) = self.preview.page_limits().check_input(extent) {
+                bands.issue = Some(error.into());
+                return Err(E_ABORT.into());
+            }
             bands.write(offset as usize, data)?;
             self.preview.note_input();
         }
@@ -175,6 +181,49 @@ mod tests {
         let bands = bands.lock().unwrap();
         assert_eq!(bands.published, 1);
         assert!(bands.finished.is_empty() && bands.current.is_empty());
+    }
+
+    #[test]
+    fn a_rewritten_band_fits_and_one_extra_byte_stops_before_copying() {
+        let bands = Arc::new(Mutex::new(Bands::default()));
+        let limit = crate::PageLimits {
+            bytes: 4.try_into().unwrap(),
+            ..Default::default()
+        };
+        let mut preview = crate::ScanPreview::new(|_| {}).with_page_limits(limit);
+        preview.begin_transfer();
+        let callback: IWiaDataCallback = Callback {
+            bands: bands.clone(),
+            cancel: Arc::default(),
+            buffer_size: 4,
+            preview,
+            dpi: None,
+        }
+        .into();
+        let write = |offset, data: &mut [u8]| {
+            // The input slice stays valid during the callback.
+            unsafe {
+                callback.BandedDataCallback(
+                    IT_MSG_DATA as i32,
+                    0,
+                    0,
+                    offset,
+                    data.len() as i32,
+                    0,
+                    0,
+                    data.as_mut_ptr(),
+                )
+            }
+        };
+        write(0, &mut [1, 2, 3, 4]).unwrap();
+        write(0, &mut [8]).unwrap();
+        assert_eq!(write(4, &mut [9]).unwrap_err().code(), E_ABORT);
+        let bands = bands.lock().unwrap();
+        assert_eq!(bands.current, [8, 2, 3, 4]);
+        assert_eq!(
+            bands.issue.as_ref().unwrap().page_size_limit(),
+            Some(crate::PageLimitExceeded::Input(limit.bytes))
+        );
     }
 
     #[test]

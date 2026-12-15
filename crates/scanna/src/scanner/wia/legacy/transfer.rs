@@ -63,16 +63,17 @@ fn select(storage: &IWiaPropertyStorage, mode: Mode) -> Result<(), ScannerError>
 }
 
 fn decode(data: &[u8], index: usize, preview: &ScanPreview) -> Result<Page, ScannerError> {
+    preview.page_limits().check_input(data.len() as u64)?;
     let name = format!("Scan {index:03}");
     if data.starts_with(b"BM") {
-        return Page::from_encoded_checked(data, name, |size| preview.check_decoded(size));
+        return Page::from_encoded_checked(data, name, |size| preview.check_size(size));
     }
     let mut decoder =
         BmpDecoder::new_without_file_header(Cursor::new(data)).map_err(DocumentError::Decode)?;
     decoder
         .set_limits(image::Limits::default())
         .map_err(DocumentError::Decode)?;
-    preview.check_decoded(decoder.total_bytes())?;
+    preview.check_raster(decoder.dimensions().into(), decoder.total_bytes())?;
     let pixels = DynamicImage::from_decoder(decoder).map_err(DocumentError::Decode)?;
     Ok(Page::from_image(pixels, name)?)
 }
@@ -151,11 +152,11 @@ pub(in crate::scanner::wia) fn acquire(
             let mut bands = bands
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if let Some(error) = bands.issue.take() {
-                issue = Some(error);
-                break 'sheets;
+            issue = bands.issue.take();
+            if issue.is_some() {
+                canceled = cancel.load(Ordering::Acquire);
             }
-            if result.is_ok() && !canceled {
+            if result.is_ok() && !canceled && issue.is_none() {
                 bands.complete();
             }
             (std::mem::take(&mut bands.finished), bands.published)
@@ -168,7 +169,7 @@ pub(in crate::scanner::wia) fn acquire(
             }
         }
         canceled |= cancel.load(Ordering::Relaxed);
-        if canceled {
+        if canceled || issue.is_some() {
             break;
         }
         if let Err(error) = result {
