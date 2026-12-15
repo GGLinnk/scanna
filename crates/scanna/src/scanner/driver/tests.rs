@@ -312,3 +312,47 @@ fn the_page_that_crosses_the_limit_stops_the_local_driver_before_its_next_reques
         Some(crate::ScanLimitExceeded::Sides(ceiling.sides))
     );
 }
+
+#[test]
+fn a_driver_observes_completed_usage_without_reserving_the_same_page_twice() {
+    let limits = crate::ScanLimits {
+        sides: 2.try_into().unwrap(),
+        mebibytes: 1.try_into().unwrap(),
+    };
+    let mut preview = ScanPreview::new(|_| {}).with_limits(limits);
+    preview.begin_transfer();
+    let report = transfer(
+        &AtomicBool::new(false),
+        preview,
+        LIMIT,
+        LIMIT,
+        move |_, events| {
+            let mut batch = ImportBatch::default();
+            events.check_decoded(limits.bytes())?;
+            let front = page("Front");
+            let remaining = limits.bytes() - front.decoded_bytes();
+            events.accept(&mut batch, front)?;
+            events.check_decoded(remaining)?;
+            assert_eq!(
+                events
+                    .check_decoded(remaining + 1)
+                    .unwrap_err()
+                    .scan_limit(),
+                Some(crate::ScanLimitExceeded::Decoded(limits.mebibytes))
+            );
+            events.accept(&mut batch, page("Back"))?;
+            let error = events.check_decoded(1).unwrap_err();
+            Ok(Acquisition {
+                batch,
+                issue: Some(error),
+                canceled: false,
+            })
+        },
+    )
+    .unwrap();
+    assert_eq!(report.batch.pages.len(), 2);
+    assert_eq!(
+        report.issue.unwrap().scan_limit(),
+        Some(crate::ScanLimitExceeded::Sides(limits.sides))
+    );
+}
