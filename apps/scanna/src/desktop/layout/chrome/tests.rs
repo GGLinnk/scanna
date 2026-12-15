@@ -141,7 +141,17 @@ fn scan_recovery_instructions_fit_both_window_sizes() {
             Some(true),
             "Wait for the driver",
         ),
-        (scanna::ScannerError::DriverIdle, Some(false), "last page"),
+        (scanna::ScannerError::DriverIdle, None, "last page"),
+        (
+            scanna::ScannerError::DriverIdle,
+            Some(false),
+            "first missing sheet",
+        ),
+        (
+            scanna::ScannerError::DriverIdle,
+            Some(true),
+            "front and back",
+        ),
         (
             scanna::ScannerError::Network(scanna::scanner::NetworkError::PageTimeout),
             Some(true),
@@ -155,6 +165,9 @@ fn scan_recovery_instructions_fit_both_window_sizes() {
     ] {
         for total in [None, Some(127)] {
             let report = Status::scan_failure(&issue, 2, sides, total);
+            if matches!(issue, scanna::ScannerError::DriverIdle) {
+                assert!(report.text.ends_with("Scanner timed out."));
+            }
             assert!(report.guidance.contains(hint));
             assert!(report.text.contains("Kept 2 pages"));
             assert!(!report.success);
@@ -194,6 +207,36 @@ fn check_report(report: &Status) {
 }
 
 #[test]
+fn duplex_timeout_guidance_opens_on_request_without_starting_another_scan() {
+    use egui_kittest::{Harness, kittest::Queryable};
+    for keyboard in [false, true] {
+        let mut workspace = Workspace::empty();
+        workspace.status =
+            Status::scan_failure(&scanna::ScannerError::DriverIdle, 1, Some(true), None);
+        let mut view = Harness::builder()
+            .with_size([880., 58.])
+            .with_context_setup(theme::configure)
+            .build_ui_state(|ui, workspace| status_row(workspace, ui, 0), workspace);
+        view.get_by_label("Kept 1 page. Scanner timed out.");
+        assert!(view.state().operation_details.is_none());
+        if keyboard {
+            view.get_by_label("Details").focus();
+            view.step();
+            assert!(view.get_by_label("Details").is_focused());
+            view.key_press(egui::Key::Enter);
+        } else {
+            view.get_by_label("Details").click();
+        }
+        view.run();
+        let workspace = view.state();
+        let report = workspace.operation_details.as_ref().unwrap();
+        assert_eq!(report.text, workspace.status.text);
+        assert!(report.guidance.contains("front and back"));
+        assert!(workspace.active_scan().is_none());
+    }
+}
+
+#[test]
 fn status_updates_have_one_stable_live_region_and_leave_focus_alone() {
     use egui::accesskit::{Live, Role};
     let context = egui::Context::default();
@@ -206,6 +249,7 @@ fn status_updates_have_one_stable_live_region_and_leave_focus_alone() {
     for message in [
         Status::message("Waiting for paper in the feeder."),
         Status::scan_failure(&scanna::ScannerError::Interrupted, 2, Some(true), Some(13)),
+        Status::scan_failure(&scanna::ScannerError::DriverIdle, 2, Some(true), Some(13)),
         Status::message("Selection removed."),
         Status::message("Selection removed."),
     ] {
