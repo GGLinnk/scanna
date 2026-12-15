@@ -12,7 +12,14 @@ use cli::Arguments;
 use scanna_app::desktop;
 
 fn main() -> std::process::ExitCode {
-    match run() {
+    let result = run();
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    if let count @ 1.. = scanna::stuck_driver_threads() {
+        cli::diagnostic(format_args!(
+            "Scanner driver calls still blocked at exit: {count}"
+        ));
+    }
+    match result {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) if error.is::<cli::capture::Interrupted>() => {
             cli::diagnostic(format_args!("Scanna: {error:#}"));
@@ -37,10 +44,11 @@ fn run() -> anyhow::Result<()> {
     let executable = std::env::current_exe()?;
     scanna::ModelWorker::enable(&executable)?;
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-    scanna::SaneWorker::enable(
-        &executable,
-        std::time::Duration::from_secs(arguments.sane_idle_seconds),
-    )?;
+    {
+        let (direct, isolated) = arguments.scanner_timeouts();
+        direct.install()?;
+        scanna::SaneWorker::enable(&executable, isolated)?;
+    }
     if arguments.command.is_some() && (!arguments.images.is_empty() || arguments.export.is_some()) {
         use clap::CommandFactory;
         Arguments::command()
@@ -104,6 +112,29 @@ mod tests {
             command.get_subcommands().for_each(check);
         }
         check(&Arguments::command());
+    }
+
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn the_sane_override_leaves_direct_transfers_and_queries_unchanged() {
+        use std::time::Duration;
+        let mut options = Arguments::try_parse_from([
+            "scanna",
+            "--driver-query-seconds",
+            "0",
+            "devices",
+            "--driver-idle-seconds",
+            "43",
+            "--sane-idle-seconds",
+            "0",
+        ])
+        .unwrap();
+        let (direct, isolated) = options.scanner_timeouts();
+        assert_eq!(direct.query, Duration::ZERO);
+        assert_eq!(direct.idle, Duration::from_secs(43));
+        assert_eq!(isolated, Duration::ZERO);
+        options.sane_idle_seconds = None;
+        assert_eq!(options.scanner_timeouts(), (direct, direct.idle));
     }
 
     #[test]

@@ -63,11 +63,26 @@ pub(crate) struct Arguments {
         value_name = "DLL"
     )]
     pub sane_library: Option<PathBuf>,
-    /// Seconds without SANE progress before stopping the transfer. Zero disables the deadline.
+    /// Seconds to wait for each WIA or SANE query. Zero disables the deadline.
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-    #[arg(long, global = true, env = "SCANNA_SANE_IDLE_SECONDS", hide_env_values = true,
-        default_value_t = scanna::SaneWorker::DEFAULT_IDLE_SECONDS, value_name = "SECONDS")]
-    pub sane_idle_seconds: u64,
+    #[arg(long, global = true, env = "SCANNA_DRIVER_QUERY_SECONDS", hide_env_values = true,
+        default_value_t = scanna::DriverTimeouts::DEFAULT_QUERY_SECONDS, value_name = "SECONDS")]
+    pub driver_query_seconds: u64,
+    /// Seconds without local scan data or for maintenance. Zero disables the deadline.
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    #[arg(long, global = true, env = "SCANNA_DRIVER_IDLE_SECONDS", hide_env_values = true,
+        default_value_t = scanna::DriverTimeouts::DEFAULT_IDLE_SECONDS, value_name = "SECONDS")]
+    pub driver_idle_seconds: u64,
+    /// Override the idle limit for isolated SANE transfers. Zero disables this deadline.
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    #[arg(
+        long,
+        global = true,
+        env = "SCANNA_SANE_IDLE_SECONDS",
+        hide_env_values = true,
+        value_name = "SECONDS"
+    )]
+    pub sane_idle_seconds: Option<u64>,
     #[command(subcommand)]
     pub command: Option<Command>,
     /// Export ordered input images without opening the desktop.

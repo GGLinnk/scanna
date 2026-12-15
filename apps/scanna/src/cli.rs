@@ -31,6 +31,20 @@ impl Arguments {
         !self.headless && self.command.is_none() && self.export.is_none()
     }
 
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    pub(crate) fn scanner_timeouts(&self) -> (scanna::DriverTimeouts, std::time::Duration) {
+        use std::time::Duration;
+        let direct = scanna::DriverTimeouts {
+            query: Duration::from_secs(self.driver_query_seconds),
+            idle: Duration::from_secs(self.driver_idle_seconds),
+        };
+        let isolated = self
+            .sane_idle_seconds
+            .map(Duration::from_secs)
+            .unwrap_or(direct.idle);
+        (direct, isolated)
+    }
+
     pub(crate) fn configure_scanner(&self) -> Result<()> {
         if let Some(path) = &self.airscan_trust {
             scanna::Scanner::set_airscan_trust(path)?;
