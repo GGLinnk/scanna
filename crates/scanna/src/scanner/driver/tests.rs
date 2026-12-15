@@ -1,0 +1,269 @@
+use super::{
+    DriverTimeouts, ScannerError, exclusive, query, stuck_driver_threads, transfer::transfer,
+};
+use crate::{
+    Acquisition, DuplexBack, ImportBatch, Page, ScanPreview, SheetSide,
+    scanner::acquisition::Reservation,
+};
+use std::{
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        mpsc,
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+static BLOCKED_CASE: Mutex<()> = Mutex::new(());
+const LIMIT: Duration = Duration::from_secs(5);
+const IDLE: Duration = Duration::from_millis(100);
+const GRACE: Duration = Duration::from_millis(75);
+
+fn page(name: &str) -> Page {
+    let image = image::GrayImage::from_fn(24, 12, |x, y| image::Luma([(x + y) as u8]));
+    Page::from_image(image.into(), name.to_owned()).unwrap()
+}
+
+fn wait_for_count(count: usize) {
+    let start = Instant::now();
+    while stuck_driver_threads() != count {
+        assert!(start.elapsed() < LIMIT, "Expected {count} blocked calls");
+        thread::yield_now();
+    }
+}
+
+#[test]
+fn discovery_reports_only_unreturned_calls_and_releases_each_device_in_order() {
+    let _case = BLOCKED_CASE.lock().unwrap();
+    let mut releases = Vec::new();
+    for (index, id) in ["blocked-a", "blocked-b"].into_iter().enumerate() {
+        let reservation = Reservation::claim(id).unwrap();
+        let (release, wait) = mpsc::channel();
+        let result = query("read sources", IDLE, move |_| {
+            let _reservation = reservation;
+            wait.recv_timeout(LIMIT).unwrap();
+            Ok(42)
+        });
+        assert!(matches!(
+            result,
+            Err(ScannerError::DriverBlocked {
+                action: "read sources"
+            })
+        ));
+        assert!(matches!(Reservation::claim(id), Err(ScannerError::Busy)));
+        releases.push((id, release));
+        assert_eq!(stuck_driver_threads(), index + 1);
+    }
+    while let Some((id, release)) = releases.pop() {
+        release.send(()).unwrap();
+        wait_for_count(releases.len());
+        assert!(Reservation::claim(id).is_ok());
+    }
+    assert_eq!(
+        query("read sources", Duration::ZERO, |deadline| {
+            assert!(deadline.is_none());
+            Ok(42)
+        })
+        .unwrap(),
+        42
+    );
+    assert_eq!(stuck_driver_threads(), 0);
+}
+
+#[test]
+fn stalled_duplex_keeps_both_faces_and_cannot_reach_the_caller_again() {
+    let _case = BLOCKED_CASE.lock().unwrap();
+    let (release, wait) = mpsc::channel();
+    let (late, returned) = mpsc::channel();
+    let observed = Arc::<AtomicUsize>::default();
+    let count = observed.clone();
+    let owner = thread::current().id();
+    let mut preview =
+        ScanPreview::new(|_| panic!("Late frame reached the caller")).on_page(move |_| {
+            assert_eq!(thread::current().id(), owner);
+            count.fetch_add(1, Ordering::Relaxed);
+        });
+    preview.duplex_back = Some(DuplexBack::Rotate180);
+    let cancel = AtomicBool::new(false);
+    let started = Instant::now();
+    let report = transfer(&cancel, preview, IDLE, GRACE, move |stop, events| {
+        let mut batch = ImportBatch::default();
+        for name in ["Front", "Back"] {
+            events.accept(&mut batch, page(name));
+        }
+        wait.recv_timeout(LIMIT).unwrap();
+        assert!(stop.load(Ordering::Acquire));
+        events.accept(&mut batch, page("Late"));
+        events.update(|| Some((image::RgbaImage::new(1, 1), [1, 1])));
+        late.send(events).unwrap();
+        Ok(Acquisition::default())
+    })
+    .unwrap();
+    assert!(started.elapsed() < LIMIT);
+    assert!(matches!(
+        report.issue,
+        Some(ScannerError::DriverBlocked { .. })
+    ));
+    assert!(!report.canceled && !cancel.load(Ordering::Relaxed));
+    assert_eq!(report.batch.pages.len(), 2);
+    let pages = &report.batch.pages;
+    assert_eq!(pages[0].sheet_side(), Some(SheetSide::Front));
+    assert_eq!(pages[1].sheet_side(), Some(SheetSide::Back));
+    assert_eq!(
+        pages[1].preview(),
+        image::imageops::rotate180(&pages[0].preview())
+    );
+    assert_eq!(stuck_driver_threads(), 1);
+    release.send(()).unwrap();
+    let retained = returned.recv_timeout(LIMIT).unwrap();
+    wait_for_count(0);
+    retained.accept(&mut ImportBatch::default(), page("Released"));
+    assert_eq!(observed.load(Ordering::Relaxed), 2);
+    assert_eq!(pages[1].render().unwrap().width(), 24);
+}
+
+#[test]
+fn an_ignored_stop_holds_the_device_until_the_driver_returns() {
+    let _case = BLOCKED_CASE.lock().unwrap();
+    let cancel = Arc::<AtomicBool>::default();
+    let clicked = cancel.clone();
+    let (release, wait) = mpsc::channel();
+    let reservation = Reservation::claim("cancel-and-retry").unwrap();
+    let preview = ScanPreview::new(|_| {}).on_page(move |_| clicked.store(true, Ordering::Release));
+    let report = super::acquire(reservation, &cancel, preview, move |stop, events| {
+        events.accept(&mut ImportBatch::default(), page("Received"));
+        assert!(stop.load(Ordering::Acquire));
+        wait.recv_timeout(LIMIT).unwrap();
+        Ok(Acquisition::default())
+    })
+    .unwrap();
+    assert!(report.canceled);
+    assert!(matches!(
+        report.issue,
+        Some(ScannerError::DriverBlocked { .. })
+    ));
+    assert_eq!(report.batch.pages.len(), 1);
+    assert!(matches!(
+        Reservation::claim("cancel-and-retry"),
+        Err(ScannerError::Busy)
+    ));
+    assert_eq!(stuck_driver_threads(), 1);
+    release.send(()).unwrap();
+    wait_for_count(0);
+    assert!(Reservation::claim("cancel-and-retry").is_ok());
+}
+
+#[test]
+fn cooperative_timeout_differs_from_cancel_and_a_waiting_consumer_is_not_idle() {
+    let cancel = AtomicBool::new(false);
+    let slow = ScanPreview::new(|_| {}).on_page(|_| thread::sleep(IDLE + GRACE));
+    let report = transfer(&cancel, slow, IDLE, GRACE, |stop, events| {
+        events.accept(&mut ImportBatch::default(), page("Slow observer"));
+        assert!(!stop.load(Ordering::Acquire));
+        Ok(Acquisition::default())
+    })
+    .unwrap();
+    assert!(report.issue.is_none() && !report.canceled);
+    assert_eq!(report.batch.pages.len(), 1);
+
+    let preview = ScanPreview::new(|_| {});
+    let report = transfer(&cancel, preview, IDLE, LIMIT, |stop, events| {
+        let start = Instant::now();
+        while !stop.load(Ordering::Acquire) {
+            assert!(start.elapsed() < LIMIT);
+            thread::sleep(Duration::from_millis(5));
+        }
+        events.accept(&mut ImportBatch::default(), page("Final"));
+        Ok(Acquisition {
+            canceled: true,
+            ..Default::default()
+        })
+    })
+    .unwrap();
+    assert!(matches!(report.issue, Some(ScannerError::DriverIdle)));
+    assert!(!report.canceled);
+    assert_eq!(report.batch.pages.len(), 1);
+    assert!(!cancel.load(Ordering::Relaxed));
+}
+
+#[test]
+fn direct_input_renews_the_deadline_even_if_no_preview_can_be_drawn() {
+    let report = transfer(
+        &AtomicBool::new(false),
+        ScanPreview::new(|_| panic!("No image")),
+        IDLE,
+        GRACE,
+        |stop, events| {
+            for _ in 0..8 {
+                thread::sleep(Duration::from_millis(25));
+                events.update(|| None);
+                assert!(!stop.load(Ordering::Acquire));
+            }
+            events.accept(&mut ImportBatch::default(), page("Complete"));
+            Ok(Acquisition::default())
+        },
+    )
+    .unwrap();
+    assert!(report.issue.is_none());
+    assert_eq!(report.batch.pages.len(), 1);
+}
+
+#[test]
+fn manual_cancellation_reaches_a_driver_even_with_no_idle_deadline() {
+    let cancel = Arc::<AtomicBool>::default();
+    let clicked = cancel.clone();
+    let report = transfer(
+        &cancel,
+        ScanPreview::new(|_| {}),
+        Duration::ZERO,
+        LIMIT,
+        move |stop, _| {
+            thread::sleep(IDLE);
+            assert!(!stop.load(Ordering::Acquire));
+            clicked.store(true, Ordering::Release);
+            let start = Instant::now();
+            while !stop.load(Ordering::Acquire) {
+                assert!(start.elapsed() < LIMIT);
+                thread::sleep(Duration::from_millis(5));
+            }
+            Ok(Acquisition {
+                canceled: true,
+                ..Default::default()
+            })
+        },
+    )
+    .unwrap();
+    assert!(report.canceled && report.issue.is_none());
+}
+
+#[test]
+fn busy_queries_pre_canceled_jobs_and_setup_errors_keep_their_own_result() {
+    assert!(matches!(
+        super::ensure_pending(Some(Instant::now())),
+        Err(ScannerError::Interrupted)
+    ));
+    let gate = Mutex::new(());
+    let _first = exclusive(&gate).unwrap();
+    assert!(matches!(exclusive(&gate), Err(ScannerError::Busy)));
+    let report = transfer(
+        &AtomicBool::new(true),
+        ScanPreview::new(|_| {}),
+        Duration::ZERO,
+        GRACE,
+        |_, _| panic!("Canceled before the driver started"),
+    )
+    .unwrap();
+    assert!(report.canceled);
+    assert!(matches!(
+        transfer(
+            &AtomicBool::new(false),
+            ScanPreview::new(|_| {}),
+            Duration::ZERO,
+            GRACE,
+            |_, _| Err(ScannerError::SourceMissing)
+        ),
+        Err(ScannerError::SourceMissing)
+    ));
+    assert_eq!(DriverTimeouts::current(), DriverTimeouts::default());
+}
