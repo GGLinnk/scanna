@@ -5,7 +5,7 @@ mod packets;
 
 use super::{Acquisition, ImportBatch, SanePageLimit, ScanPreview, ScanRequest, ScannerError};
 use crate::document::program;
-use defaults::{INPUT, OUTCOME, REQUEST_BYTES};
+use defaults::{ACCEPTED, INPUT, OUTCOME, REQUEST_BYTES};
 use outcome::Outcome;
 use std::{
     io::{self, BufRead, Read},
@@ -13,6 +13,7 @@ use std::{
     sync::{
         Arc, OnceLock,
         atomic::{AtomicBool, Ordering},
+        mpsc::{self, SyncSender},
     },
     time::Duration,
 };
@@ -21,6 +22,17 @@ static WORKER: OnceLock<SaneWorker> = OnceLock::new();
 
 pub(super) fn configured() -> Option<&'static SaneWorker> {
     WORKER.get()
+}
+
+// A closed pipe also stops the job when the parent exits unexpectedly.
+fn read_receipts(mut input: impl Read, accepted: SyncSender<()>, cancel: &AtomicBool) {
+    let mut command = [0];
+    while input.read_exact(&mut command).is_ok() && command == [ACCEPTED] {
+        if accepted.send(()).is_err() {
+            return;
+        }
+    }
+    cancel.store(true, Ordering::Release);
 }
 
 /// Runs each SANE transfer in its own local process.
@@ -96,13 +108,10 @@ impl SaneWorker {
 
         let cancel = Arc::<AtomicBool>::default();
         let signal = Arc::clone(&cancel);
+        let (accepted, receipts) = mpsc::sync_channel(0);
         std::thread::Builder::new()
-            .name("scanna-sane-stop".into())
-            .spawn(move || {
-                // Closing the parent's end also covers an unexpected parent exit.
-                let _ = io::stdin().read(&mut [0]);
-                signal.store(true, Ordering::Relaxed);
-            })
+            .name("scanna-sane-control".into())
+            .spawn(move || read_receipts(io::stdin(), accepted, &signal))
             .map_err(ScannerError::Start)?;
         let mut preview = ScanPreview::new(|frame| {
             // Losing a preview must not discard a completed scan.
@@ -123,11 +132,10 @@ impl SaneWorker {
                     let packet = PathBuf::from(packets::page_name(index));
                     packets::send_page(&packet, image, dpi)?;
                     index += 1;
-                    // The parent removes a packet after accepting it, including any page callback.
-                    while !cancel.load(Ordering::Relaxed)
-                        && packet.try_exists().map_err(ScannerError::Start)?
-                    {
-                        std::thread::sleep(defaults::POLL);
+                    // Wait for delivery, including the callback, without inspecting a
+                    // packet that the parent may be deleting at the same time.
+                    if receipts.recv().is_err() && !cancel.load(Ordering::Acquire) {
+                        return Err(ScannerError::Interrupted);
                     }
                     Ok(())
                 })
@@ -135,5 +143,29 @@ impl SaneWorker {
             Err(error) => Err(error),
         };
         Outcome::from_transfer(result).publish(Path::new(OUTCOME), index)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_receipt_releases_one_side_and_pipe_closure_stops_the_driver() {
+        for commands in [&[ACCEPTED, ACCEPTED][..], &[ACCEPTED], &[]] {
+            let cancel = AtomicBool::new(false);
+            let (send, receive) = mpsc::sync_channel(0);
+            std::thread::scope(|scope| {
+                scope.spawn(|| read_receipts(commands, send, &cancel));
+                for _ in commands {
+                    receive.recv_timeout(defaults::STOP_GRACE).unwrap();
+                }
+                assert_eq!(
+                    receive.recv_timeout(defaults::STOP_GRACE),
+                    Err(mpsc::RecvTimeoutError::Disconnected)
+                );
+                assert!(cancel.load(Ordering::Acquire));
+            });
+        }
     }
 }

@@ -1,7 +1,7 @@
 use super::{
     Acquisition, ImportBatch, Outcome, SanePageLimit, SaneWorker, ScanPreview, ScanRequest,
     ScannerError,
-    defaults::{FRAME, INPUT, OUTCOME, POLL, REQUEST_BYTES, STOP_GRACE},
+    defaults::{ACCEPTED, FRAME, INPUT, OUTCOME, POLL, REQUEST_BYTES, STOP_GRACE},
     packets, program,
 };
 use std::{
@@ -162,6 +162,15 @@ impl Job {
                 });
                 super::super::append(batch, preview, image, dpi)?;
                 fs::remove_file(path).map_err(ScannerError::Start)?;
+                // A consumer can cancel during delivery. Keep draining published pages
+                // after a stop or exit without asking the driver for another side.
+                if exited.is_none()
+                    && stop.is_none()
+                    && !cancel.load(Ordering::Acquire)
+                    && let Some(input) = self.child.stdin.as_mut()
+                {
+                    input.write_all(&[ACCEPTED]).map_err(ScannerError::Start)?;
+                }
                 progress = Instant::now();
                 continue;
             }
