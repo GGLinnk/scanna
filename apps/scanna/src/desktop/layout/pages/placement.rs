@@ -123,13 +123,17 @@ fn destination(ui: &mut egui::Ui, draft: &mut MoveDraft) -> egui::Response {
     }
     theme::action_row(ui, |ui| {
         ui.spacing_mut().icon_spacing = theme::ITEM_SPACE;
-        let before = ui
-            .radio_value(&mut draft.side, Side::Before, "Before")
-            .on_hover_text("Alt+B");
+        let before = ui.radio_value(
+            &mut draft.side,
+            Side::Before,
+            theme::cue(ui, "Before", Key::B),
+        );
         ui.add_space(theme::SECTION_SPACE);
-        let after = ui
-            .radio_value(&mut draft.side, Side::After, "After")
-            .on_hover_text("Alt+A");
+        let after = ui.radio_value(
+            &mut draft.side,
+            Side::After,
+            theme::cue(ui, "After", Key::A),
+        );
         ui.add_space(theme::SECTION_SPACE);
         let count = format!("of {}", draft.pages.len());
         let width =
@@ -163,11 +167,11 @@ fn content(workspace: &mut Workspace, ui: &mut egui::Ui, draft: &mut MoveDraft) 
     };
     let ready = preview.is_ok() && workspace.worker.is_none();
     match &preview {
-        Ok((_, next)) => ui.label(format!("New positions  {next}")),
+        Ok((_, next)) => theme::feedback(ui, &format!("New positions  {next}"), None),
         Err(_) if !stale && draft.number.trim().is_empty() => {
-            ui.label(theme::muted("Choose a page outside the selection."))
+            theme::feedback(ui, "Choose a page outside the selection.", None)
         }
-        Err(message) => ui.colored_label(theme::palette(ui.ctx()).error, *message),
+        Err(message) => theme::feedback(ui, "", Some(message)),
     };
     let mut cancel = false;
     let mut update = false;
@@ -175,7 +179,7 @@ fn content(workspace: &mut Workspace, ui: &mut egui::Ui, draft: &mut MoveDraft) 
     theme::action_row(ui, |ui| {
         if stale && workspace.can_place_pages() {
             update = ui
-                .add(theme::quiet("Use current").shortcut_text("Alt+U"))
+                .add(theme::quiet(theme::cue(ui, "Use current", Key::U)))
                 .clicked()
                 || ui.input_mut(|input| input.consume_key(Modifiers::ALT, Key::U));
         }

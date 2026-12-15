@@ -88,8 +88,7 @@ fn content(workspace: &mut Workspace, ui: &mut egui::Ui, target: &mut GroupTarge
             Some(pages) if pages == target.selection() => "The selected pages have changed.".into(),
             Some(pages) => format!("Selection changed to {pages}"),
         };
-        let text = egui::RichText::new(message).color(theme::palette(ui.ctx()).error);
-        ui.add(egui::Label::new(text).truncate());
+        theme::feedback(ui, "", Some(&message));
     } else {
         let message = if name.is_empty() {
             "Enter a group name."
@@ -105,7 +104,7 @@ fn content(workspace: &mut Workspace, ui: &mut egui::Ui, target: &mut GroupTarge
         } else {
             "Create a group for these pages."
         };
-        ui.label(theme::muted(message));
+        theme::feedback(ui, message, None);
     }
     let mut submit = field.lost_focus()
         && !layout::popup_open(ui.ctx())
@@ -120,7 +119,7 @@ fn content(workspace: &mut Workspace, ui: &mut egui::Ui, target: &mut GroupTarge
     theme::action_row(ui, |ui| {
         if stale && current.is_some() && workspace.worker.is_none() {
             update = ui
-                .add(theme::quiet("Use selection").shortcut_text("Alt+U"))
+                .add(theme::quiet(theme::cue(ui, "Use selection", egui::Key::U)))
                 .clicked()
                 || layout::alt_shortcut(ui, egui::Key::U);
         } else if !stale {

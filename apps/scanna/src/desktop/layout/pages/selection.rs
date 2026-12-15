@@ -47,10 +47,7 @@ fn choose_side(ui: &mut egui::Ui, side: &mut Option<SheetSide>, field: &egui::Re
                 field.request_focus();
             }
             ui.add_space(f32::from(theme::PADDING));
-            ui.radio_value(side, value, label).on_hover_text(
-                ui.ctx()
-                    .format_shortcut(&egui::KeyboardShortcut::new(Modifiers::ALT, key)),
-            )
+            ui.radio_value(side, value, theme::cue(ui, label, key))
         });
         if let Some(index) = layout::radio_navigation(ui, &controls) {
             *side = choices[index].0;
@@ -110,19 +107,13 @@ fn content(workspace: &mut Workspace, ui: &mut egui::Ui, value: &mut String) -> 
     };
     let scope = list.as_ref().map_err(|error| *error);
     let valid = scope.and_then(|choice| choice.count(pages));
-    match valid {
-        Err(error) => {
-            ui.colored_label(theme::palette(ui.ctx()).error, error.to_string());
-        }
-        Ok(_) if empty && workspace.edits.page_side.is_some() => {
-            ui.label(theme::muted("Enter page numbers to narrow the selection."));
-        }
-        Ok(_) => {
-            ui.label(theme::muted(
-                "Separate page numbers and ranges with commas.",
-            ));
-        }
-    }
+    let help = if empty && workspace.edits.page_side.is_some() {
+        "Enter page numbers to narrow the selection."
+    } else {
+        "Separate page numbers and ranges with commas."
+    };
+    let error = valid.err().map(|error| error.to_string());
+    theme::feedback(ui, help, error.as_deref());
     theme::separate_sections(ui);
     choose_side(ui, &mut workspace.edits.page_side, &field);
     let side = workspace.edits.page_side;
@@ -143,10 +134,7 @@ fn content(workspace: &mut Workspace, ui: &mut egui::Ui, value: &mut String) -> 
         match (selection, side) {
             (Some(choice), Some(side)) => side_preview(ui, pages, choice, side, pair),
             (None, _) => {
-                ui.colored_label(
-                    theme::palette(ui.ctx()).error,
-                    "No matching sides in this selection.",
-                );
+                theme::feedback(ui, "", Some("No matching sides in this selection."));
             }
             (Some(_), None) => {
                 if let Ok(n) = valid {

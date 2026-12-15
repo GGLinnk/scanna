@@ -38,17 +38,21 @@ pub(in crate::desktop::layout::peripherals) fn show(workspace: &mut Workspace, p
 }
 
 fn use_file_groups(ui: &mut egui::Ui, draft: &mut GroupDraft, shortcut: bool) -> egui::Response {
-    let mut choice = ui.checkbox(&mut draft.from_file, "Use file groups");
+    let mut choice = ui.checkbox(
+        &mut draft.from_file,
+        theme::mnemonic(
+            ui,
+            "Use file groups",
+            egui::Key::F,
+            shortcut && ui.input(|input| input.modifiers == egui::Modifiers::ALT),
+        ),
+    );
     if shortcut && layout::alt_shortcut(ui, egui::Key::F) {
         draft.from_file = !draft.from_file;
         choice.mark_changed();
     }
     let hint = "Keep the original group of each page. Turn this off to enter one name or leave all pages ungrouped.";
-    if shortcut {
-        choice.on_hover_text(format!("{hint} (Alt+F)"))
-    } else {
-        choice.on_hover_text(hint)
-    }
+    choice.on_hover_text(hint)
 }
 
 fn name_field(
@@ -170,8 +174,8 @@ fn content(workspace: &mut Workspace, ui: &mut egui::Ui, draft: &mut GroupDraft)
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             apply |= ui
-                .add_enabled(ready, theme::primary(ui, "Apply"))
-                .on_hover_text("Apply to future scans (Alt+A)")
+                .add_enabled(ready, theme::primary_cue(ui, "Apply", egui::Key::A))
+                .on_hover_text("Apply to future scans")
                 .clicked();
             cancel = ui.add(theme::quiet("Cancel")).clicked();
         });

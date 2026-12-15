@@ -17,11 +17,8 @@ pub(super) fn pick<'a>(
     let frame = egui::Frame::popup(ui.style());
     let width = ui.available_width() - frame.total_margin().sum().x;
     let label = "Existing groups";
-    let key = "Alt+G";
     let button = ui.add(
-        theme::quiet(label)
-            .shortcut_text(key)
-            .min_size(egui::vec2(0., theme::CONTROL_HEIGHT)),
+        theme::quiet(theme::cue(ui, label, Key::G)).min_size(egui::vec2(0., theme::CONTROL_HEIGHT)),
     );
     let id = Popup::default_response_id(&button);
     let shortcut = alt_shortcut(ui, Key::G);
@@ -78,7 +75,7 @@ pub(super) fn pick<'a>(
     let expanded = Popup::is_id_open(ui.ctx(), id);
     ui.ctx().accesskit_node_builder(button.id, |node| {
         node.set_label(label);
-        node.set_keyboard_shortcut(key);
+        node.set_keyboard_shortcut("Alt+G");
         node.set_has_popup(egui::accesskit::HasPopup::Menu);
         node.set_expanded(expanded);
     });

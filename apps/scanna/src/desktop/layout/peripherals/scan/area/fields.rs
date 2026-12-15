@@ -23,14 +23,14 @@ fn pair<T: egui::emath::Numeric>(
                     (
                         Key::W,
                         "Maximum width",
-                        "Extend to the right edge (Alt+W)",
+                        "Extend to the right edge",
                         "To right edge",
                     )
                 } else {
                     (
                         Key::H,
                         "Maximum height",
-                        "Extend to the bottom edge (Alt+H)",
+                        "Extend to the bottom edge",
                         "To bottom edge",
                     )
                 };
@@ -39,7 +39,7 @@ fn pair<T: egui::emath::Numeric>(
                 }
                 let title = ui
                     .horizontal(|ui| {
-                        let title = ui.label(theme::emphasis(name));
+                        let title = ui.label(theme::heading(ui, name, key));
                         ui.add_space((super::SIZE_LABEL_WIDTH - title.rect.width()).max(0.));
                         ui.spacing_mut().icon_spacing = theme::ITEM_SPACE;
                         ui.checkbox(&mut enabled[index], "Max")
@@ -236,13 +236,11 @@ impl AreaDraft {
                     landscape = false;
                 }
                 ui.spacing_mut().icon_spacing = theme::ITEM_SPACE;
+                let portrait = theme::cue(ui, "Portrait", Key::P);
+                let landscape_label = theme::cue(ui, "Landscape", Key::L);
                 ui.columns(super::COMPACT_COLUMNS, |columns| {
-                    columns[0]
-                        .radio_value(&mut landscape, false, "Portrait")
-                        .on_hover_text("Alt+P");
-                    columns[1]
-                        .radio_value(&mut landscape, true, "Landscape")
-                        .on_hover_text("Alt+L");
+                    columns[0].radio_value(&mut landscape, false, portrait);
+                    columns[1].radio_value(&mut landscape, true, landscape_label);
                 });
             },
         );
@@ -270,6 +268,7 @@ impl AreaDraft {
             ));
         }
         theme::separate_sections(ui);
+        let mut hint = String::new();
         let warning = if !active {
             Some("Finish the current operation before applying changes.")
         } else if !same {
@@ -281,20 +280,18 @@ impl AreaDraft {
                 Err(_) => Some("This area does not fit. Change its size, orientation or offsets."),
                 Ok(Some([_, _, width, height])) => {
                     let dpi = self.request.resolution.expect("Pixel bounds require DPI");
-                    ui.label(theme::muted(format!("{width} × {height} px at {dpi} DPI")));
+                    hint = format!("{width} × {height} px at {dpi} DPI");
                     None
                 }
                 Ok(None) => {
                     if self.request.area.is_some_and(ScanArea::uses_edge) {
-                        ui.label(theme::muted("The source sets the final size."));
+                        hint = "The source sets the final size.".into();
                     }
                     None
                 }
             }
         };
-        if let Some(message) = warning {
-            ui.colored_label(theme::palette(ui.ctx()).error, message);
-        }
+        theme::feedback(ui, &hint, warning);
         warning.is_none()
     }
 }
