@@ -537,9 +537,9 @@ fn the_recovery_message_fits_beside_details_in_a_compact_window() {
             let labels = render_at(&mut workspace, &ctx, vec![], scale);
             let recovery = labels[&workspace.status.text];
             let details = labels["Details"];
-            assert!(details.right() < recovery.left());
+            assert!(recovery.right() + theme::SECTION_SPACE <= details.left());
             assert!((details.center().y - recovery.center().y).abs() <= 1.);
-            assert!(recovery.right() <= MIN_WINDOW_SIZE[0]);
+            assert!(details.right() <= MIN_WINDOW_SIZE[0]);
         }
     }
 }

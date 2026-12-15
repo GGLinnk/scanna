@@ -61,13 +61,85 @@ fn the_blocked_call_count_clears_without_replacing_the_scan_report() {
                 egui::accesskit::Role::Status
             );
             let report = view.get_by_label("Kept 2 pages.").rect();
-            assert!(report.left() > notice.rect().right() + theme::SECTION_SPACE);
+            assert!(report.right() + theme::SECTION_SPACE < notice.rect().left());
             assert!((report.center().y - notice.rect().center().y).abs() <= 1.);
         }
         view.state_mut().1 = 0;
         view.step();
         assert!(view.query_by_label_contains("stalled scanner").is_none());
         view.get_by_label("Kept 2 pages.");
+    }
+}
+
+#[test]
+fn status_text_and_recovery_actions_keep_their_anchors_when_reports_change() {
+    use egui_kittest::{Harness, kittest::Queryable};
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            let mut view = Harness::builder()
+                .with_size([880., 110.])
+                .with_pixels_per_point(scale)
+                .with_context_setup(theme::configure)
+                .build_ui_state(
+                    |ui, (workspace, count)| {
+                        status_row(workspace, ui, *count);
+                        ui.label("Below");
+                    },
+                    (Workspace::empty(), 0),
+                );
+            view.ctx.set_theme(appearance);
+            view.run();
+            let origin = view.get_by_label("Ready").rect();
+            let below = view.get_by_label("Below").rect();
+            let mut details = None;
+            let mut undo = None;
+            for (blocked, removed, saved) in [
+                (0, false, false),
+                (1, true, false),
+                (27, true, false),
+                (0, true, true),
+                (0, true, false),
+                (0, false, false),
+            ] {
+                let (workspace, count) = view.state_mut();
+                *count = blocked;
+                workspace.edits.removed = removed;
+                workspace.status = if saved {
+                    Status {
+                        success: true,
+                        files: vec!["Scan.pdf".into()].into(),
+                        ..Status::message("Saved Scan.pdf")
+                    }
+                } else {
+                    Status::scan_failure(&scanna::ScannerError::DriverIdle, 2, Some(true), Some(13))
+                };
+                let title = workspace.status.text.clone();
+                view.run_steps(3);
+                let label = view.get_by_label(&title).rect();
+                assert!((origin.left() - label.left()).abs() <= 1.);
+                assert!((origin.center().y - label.center().y).abs() <= 1.);
+                assert_eq!(view.get_by_label("Below").rect(), below);
+                let link = view
+                    .get_by_label(if saved { "Saved files" } else { "Details" })
+                    .rect();
+                assert!((label.center().y - link.center().y).abs() <= 1.);
+                if !saved {
+                    assert_eq!(*details.get_or_insert(link), link);
+                }
+                if removed {
+                    let action = view.get_by_label("Undo removal").rect();
+                    assert_eq!(*undo.get_or_insert(action), action);
+                    assert!(action.right() + theme::SECTION_SPACE < link.left());
+                    if blocked > 0 {
+                        let count = Status::quantity(blocked, "stalled scanner request");
+                        let driver = view.get_by_label(&count).rect();
+                        assert!(label.right() + theme::SECTION_SPACE < driver.left());
+                        assert!(driver.right() + theme::SECTION_SPACE < action.left());
+                        assert!((driver.center().y - action.center().y).abs() <= 1.);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -90,7 +162,7 @@ fn retry_reads_only_the_selected_device_after_the_driver_returns() {
         assert!(view.query_by_label(reload).is_none());
         view.state_mut().1 = 0;
         view.step();
-        view.get_by_label("Press F5 to refresh all scanners.");
+        view.get_by_label("Could not load the scan sources.");
         assert!(view.query_by_label("Ready").is_none());
         if keyboard {
             view.get_by_label(reload).focus();
@@ -124,6 +196,11 @@ fn instructions_precede_wrapped_diagnostics_at_every_scale() {
 #[test]
 fn scan_recovery_instructions_fit_both_window_sizes() {
     for (issue, sides, hint) in [
+        (
+            scanna::ScannerError::FileSource,
+            None,
+            "Tools > Use image as scanner",
+        ),
         (
             scanna::ScannerError::Interrupted,
             Some(false),
