@@ -892,6 +892,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f7f11958434c85b6efac08f8299dc08bd263184ce080232e2168940cda4368e"
 
 [[package]]
+name = "compcol"
+version = "0.6.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f6f29da98742f258743e8bb44b09f0cc1cbca2591e709b1bb85ccd6e9111f431"
+
+[[package]]
 name = "concurrent-queue"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3557,6 +3563,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "oxideav-jpegxl"
+version = "0.0.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4784ff12620df069e5ff4d2c877d3f4630502355164a1b89e51640bf2331165a"
+dependencies = [
+ "compcol",
+]
+
+[[package]]
 name = "p256"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4479,6 +4494,7 @@ dependencies = [
  "objc2-vision",
  "object",
  "ocrs",
+ "oxideav-jpegxl",
  "pdf-writer",
  "png",
  "quick-xml 0.42.0",

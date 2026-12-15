@@ -24,6 +24,7 @@ zune-jpegxl.workspace = true
 rten-tensor.workspace = true
 mdns-sd.workspace = true
 ocrs.workspace = true
+oxideav-jpegxl.workspace = true
 pdf-writer.workspace = true
 png.workspace = true
 roxmltree.workspace = true
