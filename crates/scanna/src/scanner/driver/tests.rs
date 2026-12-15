@@ -7,7 +7,7 @@ use crate::{
 };
 use std::{
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, MutexGuard,
         atomic::{AtomicBool, AtomicUsize, Ordering},
         mpsc,
     },
@@ -17,12 +17,22 @@ use std::{
 
 static BLOCKED_CASE: Mutex<()> = Mutex::new(());
 const LIMIT: Duration = Duration::from_secs(5);
-const IDLE: Duration = Duration::from_millis(100);
+// Allow for thread startup and scheduling between polls on loaded hosts.
+const IDLE: Duration = Duration::from_secs(1);
 const GRACE: Duration = Duration::from_millis(75);
 
 fn page(name: &str) -> Page {
     let image = image::GrayImage::from_fn(24, 12, |x, y| image::Luma([(x + y) as u8]));
     Page::from_image(image.into(), name.to_owned()).unwrap()
+}
+
+fn driver_case() -> MutexGuard<'static, ()> {
+    // A previous assertion can unwind while a timed-out worker is still returning.
+    let case = BLOCKED_CASE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    wait_for_count(0);
+    case
 }
 
 fn wait_for_count(count: usize) {
@@ -35,16 +45,18 @@ fn wait_for_count(count: usize) {
 
 #[test]
 fn discovery_reports_only_unreturned_calls_and_releases_each_device_in_order() {
-    let _case = BLOCKED_CASE.lock().unwrap();
+    let _case = driver_case();
     let mut releases = Vec::new();
     for (index, id) in ["blocked-a", "blocked-b"].into_iter().enumerate() {
         let reservation = Reservation::claim(id).unwrap();
         let (release, wait) = mpsc::channel();
+        let started = Instant::now();
         let result = query("read sources", IDLE, move |_| {
             let _reservation = reservation;
             wait.recv_timeout(LIMIT).unwrap();
             Ok(42)
         });
+        assert!(started.elapsed() >= IDLE);
         assert!(matches!(
             result,
             Err(ScannerError::DriverBlocked {
@@ -73,7 +85,7 @@ fn discovery_reports_only_unreturned_calls_and_releases_each_device_in_order() {
 
 #[test]
 fn stalled_duplex_keeps_both_faces_and_cannot_reach_the_caller_again() {
-    let _case = BLOCKED_CASE.lock().unwrap();
+    let _case = driver_case();
     let (release, wait) = mpsc::channel();
     let (late, returned) = mpsc::channel();
     let observed = Arc::<AtomicUsize>::default();
@@ -100,7 +112,7 @@ fn stalled_duplex_keeps_both_faces_and_cannot_reach_the_caller_again() {
         Ok(Acquisition::default())
     })
     .unwrap();
-    assert!(started.elapsed() < LIMIT);
+    assert!((IDLE + GRACE..LIMIT).contains(&started.elapsed()));
     assert!(matches!(
         report.issue,
         Some(ScannerError::DriverBlocked { .. })
@@ -127,7 +139,7 @@ fn stalled_duplex_keeps_both_faces_and_cannot_reach_the_caller_again() {
 
 #[test]
 fn an_ignored_stop_holds_the_device_until_the_driver_returns() {
-    let _case = BLOCKED_CASE.lock().unwrap();
+    let _case = driver_case();
     let cancel = Arc::<AtomicBool>::default();
     let clicked = cancel.clone();
     let (release, wait) = mpsc::channel();
@@ -160,6 +172,7 @@ fn an_ignored_stop_holds_the_device_until_the_driver_returns() {
 
 #[test]
 fn cooperative_timeout_differs_from_cancel_and_a_waiting_consumer_is_not_idle() {
+    let _case = driver_case();
     let cancel = AtomicBool::new(false);
     let slow = ScanPreview::new(|_| {}).on_page(|_| thread::sleep(IDLE + GRACE));
     let report = transfer(&cancel, slow, IDLE, GRACE, |stop, events| {
@@ -174,6 +187,7 @@ fn cooperative_timeout_differs_from_cancel_and_a_waiting_consumer_is_not_idle() 
     assert_eq!(report.batch.pages.len(), 1);
 
     let preview = ScanPreview::new(|_| {});
+    let started = Instant::now();
     let report = transfer(&cancel, preview, IDLE, LIMIT, |stop, events| {
         let start = Instant::now();
         while !stop.load(Ordering::Acquire) {
@@ -189,6 +203,7 @@ fn cooperative_timeout_differs_from_cancel_and_a_waiting_consumer_is_not_idle() 
         })
     })
     .unwrap();
+    assert!((IDLE..LIMIT).contains(&started.elapsed()));
     assert!(matches!(report.issue, Some(ScannerError::DriverIdle)));
     assert!(!report.canceled);
     assert_eq!(report.batch.pages.len(), 1);
@@ -197,15 +212,18 @@ fn cooperative_timeout_differs_from_cancel_and_a_waiting_consumer_is_not_idle() 
 
 #[test]
 fn direct_input_renews_the_deadline_even_if_no_preview_can_be_drawn() {
+    let _case = driver_case();
     let report = transfer(
         &AtomicBool::new(false),
         ScanPreview::new(|_| panic!("No image")),
         IDLE,
         GRACE,
         |stop, events| {
-            for _ in 0..8 {
-                thread::sleep(Duration::from_millis(25));
+            // Keep the driver active across two full idle windows, regardless of timer granularity.
+            let started = Instant::now();
+            while started.elapsed() < IDLE + IDLE {
                 events.update(|| None);
+                thread::sleep(super::defaults::POLL);
                 assert!(!stop.load(Ordering::Acquire));
             }
             events
@@ -215,7 +233,7 @@ fn direct_input_renews_the_deadline_even_if_no_preview_can_be_drawn() {
         },
     )
     .unwrap();
-    assert!(report.issue.is_none());
+    assert!(report.issue.is_none(), "{:?}", report.issue);
     assert_eq!(report.batch.pages.len(), 1);
 }
 
