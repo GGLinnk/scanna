@@ -57,7 +57,7 @@ pub(super) fn dimensions(area: ScanArea) -> String {
 }
 
 pub(super) fn control(workspace: &mut Workspace, ui: &mut egui::Ui) {
-    let duplex = workspace.scanner.can_edit_duplex();
+    let duplex = workspace.scanner.displays_duplex();
     let (value, hint) = if let Some(area) = workspace.scanner.area {
         let paper = area.paper_format();
         let name = paper.label().strip_prefix("US ").unwrap_or(paper.label());
@@ -99,6 +99,9 @@ pub(super) fn control(workspace: &mut Workspace, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = theme::ITEM_SPACE;
         ui.label(theme::emphasis(if duplex { "Area" } else { AREA_WINDOW }));
+        if !ui.is_enabled() {
+            ui.visuals_mut().hyperlink_color = theme::palette(ui.ctx()).text;
+        }
         let label = format!("Scan area, {value} {hint}");
         if ui
             .link(value)

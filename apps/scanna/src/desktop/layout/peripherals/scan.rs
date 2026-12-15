@@ -25,7 +25,7 @@ pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui:
     let panel = egui::Panel::bottom("scan-actions").frame(egui::Frame::NONE);
     super::super::bottom_panel(ui, panel, |ui| actions(workspace, ui, active));
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = theme::SECTION_SPACE * 2.;
+        ui.spacing_mut().item_spacing.x = f32::from(theme::PADDING);
         if theme::tab(ui, !workspace.edits.adjusting, "Capture").clicked() {
             workspace.edits.adjusting = false;
             workspace.edits.focus_curve = false;
@@ -60,6 +60,7 @@ pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui:
             );
             device(workspace, ui, settings_enabled);
             if workspace.scanner.devices.is_empty()
+                && !workspace.scanner.source_pending()
                 && ui
                     .add_enabled(settings_enabled, egui::Link::new("Try a sample scan"))
                     .clicked()
@@ -70,9 +71,9 @@ pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui:
                 if tall {
                     ui.add_space(theme::SECTION_SPACE + theme::ACTION_PADDING);
                 }
-                settings(workspace, ui);
+                ui.scope(|ui| settings(workspace, ui));
                 ui.add_space(if tall {
-                    theme::SECTION_SPACE * 2.
+                    f32::from(theme::PADDING)
                 } else {
                     theme::SECTION_SPACE
                 });
@@ -92,8 +93,14 @@ fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
         )
         .labelled_by(group.id);
     };
-    if scanner.can_start_series() {
-        let file = scanner.file_source();
+    let Some(source) = scanner.displayed_source() else {
+        group_editor(ui, &mut scanner.options.group);
+        return;
+    };
+    if !source.feeder {
+        let file = scanner
+            .displayed_device()
+            .is_some_and(scanner::Scanner::is_file);
         let tall = ui.ctx().viewport_rect().height() >= ROOMY_HEIGHT;
         let separate_group = file || tall;
         if separate_group {
@@ -109,7 +116,10 @@ fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
             ui.add_space(theme::SECTION_SPACE);
         }
         let gap = ui.spacing().item_spacing.x;
-        let width = (ui.available_width() - 2. * gap - SERIES_TIME_WIDTH - CAPTURE_LIMIT_WIDTH)
+        let width = (ui.available_width()
+            - (SERIES_COLUMNS - 1) as f32 * gap
+            - SERIES_TIME_WIDTH
+            - CAPTURE_LIMIT_WIDTH)
             .max(MINIMUM_GROUP_WIDTH);
         ui.horizontal_top(|ui| {
             if !separate_group {
@@ -118,7 +128,7 @@ fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
                     group_editor(ui, &mut scanner.options.group);
                 });
             }
-            let column_width = (ui.available_width() - gap) / 2.;
+            let column_width = (ui.available_width() - gap) / COMPACT_COLUMNS as f32;
             ui.vertical(|ui| {
                 let width = if separate_group { column_width } else { SERIES_TIME_WIDTH };
                 ui.set_width(width);
@@ -157,10 +167,6 @@ fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
         });
         return;
     }
-    if !scanner.can_repeat_feeder() {
-        group_editor(ui, &mut scanner.options.group);
-        return;
-    }
     if ui.ctx().viewport_rect().height() >= ROOMY_HEIGHT {
         group_editor(ui, &mut scanner.options.group);
         theme::separate_groups(ui);
@@ -169,12 +175,14 @@ fn profile_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
             ui.add_space(theme::SECTION_SPACE);
         }
     }
-    feeder_controls(workspace, ui);
+    ui.add_enabled_ui(!scanner.source_pending(), |ui| {
+        feeder_controls(workspace, ui)
+    });
 }
 
 fn feeder_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
     let scanner = &mut workspace.scanner;
-    let sides = if scanner.can_edit_duplex() {
+    let sides = if scanner.displays_duplex() {
         DUPLEX_FACES
     } else {
         1
@@ -183,7 +191,8 @@ fn feeder_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
     // A zero interval means manual on glass, but the feeder always waits at least one second.
     let mut delay = scanner.options.interval_seconds.max(1);
     let batches = &mut scanner.options.batch.feeder_limit;
-    let width = (ui.available_width() - 2. * ui.spacing().item_spacing.x) / FEEDER_COLUMNS as f32;
+    let width = (ui.available_width() - (SERIES_COLUMNS - 1) as f32 * ui.spacing().item_spacing.x)
+        / SERIES_COLUMNS as f32;
     let stacked = [
         sheets.to_string(),
         batches.to_string(),
@@ -215,7 +224,7 @@ fn feeder_controls(workspace: &mut Workspace, ui: &mut egui::Ui) {
             "Seconds between feeder requests. The minimum is one second.",
         ),
     ];
-    let mut changed = [false; FEEDER_COLUMNS];
+    let mut changed = [false; SERIES_COLUMNS];
     let count = if stacked { 1 } else { fields.len() };
     ui.columns(count, |columns| {
         for (index, (name, field, hint)) in fields.into_iter().enumerate() {
@@ -270,8 +279,9 @@ fn device(workspace: &mut Workspace, ui: &mut egui::Ui, enabled: bool) {
                 }
             } else if !scanner::AVAILABLE {
                 theme::info(ui, Some("Direct scanning is unavailable on this platform."));
-            } else if !status.text.is_empty() && !workspace.scanner.needs_source_choice() {
-                theme::info(ui, Some(&status.text));
+            } else {
+                let explanation = (!status.text.is_empty()).then_some(status.text.as_str());
+                theme::info(ui, explanation);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 refresh = ui
@@ -287,8 +297,15 @@ fn device(workspace: &mut Workspace, ui: &mut egui::Ui, enabled: bool) {
     }
     let mut selected = workspace.scanner.device;
     ui.add_enabled_ui(enabled && !workspace.scanner.devices.is_empty(), |ui| {
-        let device = workspace.scanner.selected_device();
-        let name = device.map_or("No scanner selected", |device| device.label.as_str());
+        let offline;
+        let name = if let Some(device) = workspace.scanner.selected_device() {
+            device.label.as_str()
+        } else if let Some(device) = workspace.scanner.displayed_device() {
+            offline = format!("Offline · {}", device.label);
+            &offline
+        } else {
+            "No scanner selected"
+        };
         egui::ComboBox::from_id_salt("scanner-device")
             .width(ui.available_width())
             .selected_text(name)
@@ -322,10 +339,13 @@ fn source_label(workspace: &mut Workspace, ui: &mut egui::Ui) -> egui::Response 
         |ui| {
             ui.spacing_mut().interact_size.y = height;
             let label = ui.label(theme::emphasis("Source"));
-            if !workspace.scanner.can_edit_duplex() {
+            if !workspace.scanner.displays_duplex() {
                 return label;
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if workspace.scanner.source_pending() {
+                    ui.disable();
+                }
                 if workspace.scanner.options.cleanup.skip_blank {
                     ui.label(theme::muted("All blanks skipped"))
                         .on_hover_text(super::super::ALL_BLANKS_HINT);
@@ -348,9 +368,14 @@ fn source_label(workspace: &mut Workspace, ui: &mut egui::Ui) -> egui::Response 
 
 fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
     let scanner = &workspace.scanner;
-    if scanner.file_source()
-        && let Some(source) = scanner.selected_source()
+    if scanner
+        .displayed_device()
+        .is_some_and(scanner::Scanner::is_file)
+        && let Some(source) = scanner.displayed_source()
     {
+        if scanner.source_pending() {
+            ui.disable();
+        }
         ui.label(theme::muted(&source.label));
         theme::separate_sections(ui);
         area::control(workspace, ui);
@@ -361,10 +386,14 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
     let choices = &workspace.scanner.sources;
     let source = workspace.scanner.selected_source();
     ui.add_enabled_ui(!choices.is_empty(), |ui| {
-        let hint = if choices.is_empty() {
-            "No source selected"
-        } else {
+        let hint = if !choices.is_empty() {
             "Choose a source"
+        } else if workspace.scanner_worker.is_some() {
+            "Checking sources…"
+        } else if workspace.scanner.source_pending() {
+            "Source unavailable"
+        } else {
+            "No source selected"
         };
         let name = source.map_or(hint, |source| source.label.as_str());
         egui::ComboBox::from_id_salt("scanner-source")
@@ -386,15 +415,13 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
     {
         workspace.select_source(index);
     }
-    let source = workspace
-        .scanner
-        .source
-        .and_then(|index| workspace.scanner.sources.get(index));
-    if workspace.scanner.needs_source_choice() {
-        ui.label(theme::muted(&workspace.scanner.status.text));
-        return;
+    // A previous mode can describe the fields but cannot supply a new scan request.
+    let source = workspace.scanner.displayed_source();
+    if workspace.scanner.source_pending() {
+        ui.disable();
     }
-    let [resolution, color, brightness, contrast] = &mut workspace.scanner.settings;
+    let mut settings = workspace.scanner.settings;
+    let [resolution, color, brightness, contrast] = &mut settings;
     let mut resolution_field = |ui: &mut egui::Ui| {
         number(
             ui,
@@ -474,7 +501,8 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
             ui.label(theme::muted("Unavailable"));
         });
     }
-    if changed {
+    if changed && workspace.scanner.selected_source().is_some() {
+        workspace.scanner.settings = settings;
         workspace.scan_settings_changed();
     }
 }
@@ -558,7 +586,7 @@ fn scan_button(
     ui: &mut egui::Ui,
     name: &'static str,
     enabled: bool,
-    button: egui::Button<'_>,
+    button: impl egui::Widget,
 ) -> egui::Response {
     ui.vertical_centered(|ui| {
         ui.push_id(name, |ui| {
@@ -668,12 +696,15 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     }
     // Allow two equal actions to fit even when the sidebar is dragged to its minimum.
     ui.spacing_mut().button_padding.x = ui.spacing().button_padding.y;
-    let feeder = workspace.scanner.can_repeat_feeder();
+    let feeder = workspace
+        .scanner
+        .displayed_source()
+        .is_some_and(|source| source.feeder);
     if feeder {
         theme::action_row(ui, |ui| {
             if ui.ctx().viewport_rect().height() < ROOMY_HEIGHT {
                 let label = ui.label(theme::emphasis("Group"));
-                let width = ui.available_width() - PROFILE_WIDTH - theme::SECTION_SPACE * 2.;
+                let width = ui.available_width() - PROFILE_WIDTH - f32::from(theme::PADDING);
                 ui.add_enabled_ui(active, |ui| {
                     ui.add_sized(
                         [width, theme::FIELD_HEIGHT],
@@ -684,7 +715,7 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
                     .labelled_by(label.id);
                 });
             } else {
-                ui.label(theme::muted(if workspace.scanner.can_edit_duplex() {
+                ui.label(theme::muted(if workspace.scanner.displays_duplex() {
                     "2 sides per sheet"
                 } else {
                     "1 side per sheet"
@@ -743,7 +774,8 @@ fn actions(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
         if scan_button(
             &mut columns[1],
             "start-series",
-            active && (feeder || workspace.scanner.can_start_series()),
+            active
+                && (workspace.scanner.can_repeat_feeder() || workspace.scanner.can_start_series()),
             series.min_size(size),
         )
         .on_hover_text(if feeder {
