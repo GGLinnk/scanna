@@ -107,10 +107,9 @@ impl Workspace {
 
     pub(in crate::desktop) fn start_series(&mut self, ctx: &egui::Context) {
         self.scanner.options.format = self.export_format;
-        if !self.scanner.profile().valid() {
-            self.status = Status::message(
-                "Check the output folder, template and scan settings before starting a series.",
-            );
+        let profile = self.scanner.profile();
+        if !profile.valid() {
+            self.status = Status::invalid_profile(&profile);
             return;
         }
         if !self.scanner_busy() && (self.scanner.begin_series() || self.scanner.begin_feeder()) {
@@ -159,9 +158,7 @@ impl Workspace {
             .map_or_else(|| self.scanner.profile(), |pending| pending.profile.clone());
         if !preview && !profile.valid() {
             self.edits.placement = None;
-            self.status = Status::message(
-                "Check the output folder, template and scan settings before scanning.",
-            );
+            self.status = Status::invalid_profile(&profile);
             return;
         }
         if preview {

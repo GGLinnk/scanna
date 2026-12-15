@@ -16,6 +16,23 @@ pub(in crate::desktop) struct Status {
 }
 
 impl Status {
+    pub(super) fn invalid_profile(profile: &scanna::ScanProfile) -> Self {
+        let output = &profile.output;
+        if let Err(error) = output.validate_template() {
+            let mut status = Self::failure("Check the filename template.", &error);
+            status.guidance = "Open Profiles and devices, then Output to correct the filename.";
+            status
+        } else if output.needs_directory() {
+            Self {
+                guidance: "Open Profiles and devices, then Output to choose a folder.",
+                details: vec!["Automatic saving requires an output folder.".into()],
+                ..Self::message("Choose an output folder.")
+            }
+        } else {
+            Self::message("Check the scan settings before starting.")
+        }
+    }
+
     pub(in crate::desktop) fn message(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),

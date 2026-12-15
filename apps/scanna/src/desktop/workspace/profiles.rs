@@ -138,6 +138,17 @@ impl Workspace {
             return;
         }
         let mut profile = self.scanner.profile();
+        if let Err(error) = profile.output.validate_template() {
+            self.preferences.notice = Some(Err(format!(
+                "Check the filename template in Output. {error}"
+            )));
+            return;
+        }
+        if profile.output.needs_directory() {
+            self.preferences.notice =
+                Some(Err("Choose a folder for automatic saving in Output.".into()));
+            return;
+        }
         // Keep unavailable settings for filing edits without enabling a scan.
         let unavailable = self
             .scanner
