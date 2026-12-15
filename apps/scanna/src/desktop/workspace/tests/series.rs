@@ -286,3 +286,157 @@ fn a_copy_failure_stops_the_timer_and_automatic_export_without_losing_areas() {
         Some(std::path::Path::new("second.png"))
     );
 }
+
+#[test]
+fn finishing_a_spread_saves_the_last_completed_scan_and_only_the_current_series() {
+    let ctx = egui::Context::default();
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = series();
+    w.add_batch(scan_result(12, 8).batch, &ctx);
+    w.scanner.options.output = scanna::OutputPlan {
+        directory: dir.path().to_owned(),
+        template: "Final".into(),
+        automatic: true,
+    };
+    w.scanner.options.format = ExportFormat::Tiff;
+    assert!(w.scanner.begin_series());
+    w.finished_scan(false, Ok(scan_result(80, 60)), &ctx);
+    let session = w.scanner.series.as_mut().unwrap();
+    session.start_transfer();
+    session.finish_after_current();
+    w.finished_scan(false, Ok(scan_result(100, 60)), &ctx);
+    assert!(w.series().is_none());
+    w.finish_pending_for_test(&ctx);
+    assert!(w.status.success, "{:?}", w.status.details);
+    assert_eq!(w.document.pages().len(), 5);
+    let output = ImportBatch::from_paths(vec![dir.path().join("Final.tiff")]);
+    assert!(output.failures.is_empty());
+    assert!(
+        output
+            .pages
+            .iter()
+            .map(Page::dimensions)
+            .eq([[40, 60], [40, 60], [50, 60], [50, 60]])
+    );
+}
+
+#[test]
+fn finishing_on_an_empty_feeder_neither_counts_nor_repeats_a_batch() {
+    let ctx = egui::Context::default();
+    for report in [false, true] {
+        let mut w = series();
+        w.scanner.sources[0].feeder = true;
+        assert!(w.scanner.begin_feeder());
+        w.finished_scan(false, Ok(scan_result(80, 60)), &ctx);
+        let session = w.scanner.series.as_mut().unwrap();
+        session.start_transfer();
+        session.finish_after_current();
+        let reply = if report {
+            let mut empty = scan_result(10, 10);
+            empty.batch.pages.clear();
+            empty.issue = Some(ScannerError::FeederEmpty);
+            Ok(empty)
+        } else {
+            Err(ScannerError::FeederEmpty)
+        };
+        w.finished_scan(false, reply, &ctx);
+        assert!(w.series().is_none() && w.scanner.countdown().is_none());
+        assert_eq!(w.document.pages().len(), 2);
+        assert!(w.status.success);
+        assert_eq!(w.status.text, "Series finished. 1 batch  ·  2 pages kept.");
+    }
+}
+
+#[test]
+fn interrupted_final_transfers_preserve_originals_without_filing_them() {
+    let ctx = egui::Context::default();
+    let dir = tempfile::tempdir().unwrap();
+    for canceled in [true, false] {
+        let mut w = series();
+        w.scanner.options.output = scanna::OutputPlan {
+            directory: dir.path().to_owned(),
+            template: "Final".into(),
+            automatic: true,
+        };
+        assert!(w.scanner.begin_series());
+        w.finished_scan(false, Ok(scan_result(80, 60)), &ctx);
+        let session = w.scanner.series.as_mut().unwrap();
+        session.start_transfer();
+        session.finish_after_current();
+        let mut partial = scan_result(100, 60);
+        partial.canceled = canceled;
+        if !canceled {
+            partial.issue = Some(ScannerError::Interrupted);
+        }
+        w.finished_scan(false, Ok(partial), &ctx);
+        assert!(w.series().is_none() && w.worker.is_none());
+        assert!(!w.status.success && w.dirty);
+        assert_eq!(w.document.pages().len(), 4);
+        assert!(
+            w.document
+                .pages()
+                .iter()
+                .all(|page| page.group() == Some("Book"))
+        );
+        assert_eq!(dir.path().read_dir().unwrap().count(), 0);
+    }
+}
+
+#[test]
+fn retrying_a_busy_flatbed_does_not_restart_the_countdown() {
+    let ctx = egui::Context::default();
+    let mut w = series();
+    assert!(w.scanner.begin_series());
+    w.finished_scan(false, Ok(scan_result(80, 60)), &ctx);
+    w.finished_scan(false, Err(ScannerError::Busy), &ctx);
+    assert!(w.scanner.timer_paused());
+    assert_eq!(w.series().unwrap().captures(), 1);
+    assert!(!w.status.success && !w.status.details.is_empty());
+    w.finished_scan(false, Ok(scan_result(90, 60)), &ctx);
+    assert!(w.scanner.timer_paused());
+    assert_eq!(
+        w.scanner.countdown(),
+        Some(std::time::Duration::from_secs(5))
+    );
+    assert_eq!(w.series().unwrap().captures(), 2);
+    assert_eq!(w.series_pages(), Some(4));
+    w.scanner.toggle_timer(&ctx);
+    assert!(!w.scanner.timer_paused());
+}
+
+#[test]
+fn the_next_group_edit_blocks_capture_even_when_the_main_window_receives_enter() {
+    let ctx = egui::Context::default();
+    for timed in [true, false] {
+        let mut w = series();
+        if !timed {
+            w.scanner.options.interval_seconds = 0;
+        }
+        assert!(w.scanner.begin_series());
+        w.finished_scan(false, Ok(scan_result(80, 60)), &ctx);
+        w.scanner.begin_group_edit();
+        w.scanner.group_draft.as_mut().unwrap().name = "Pending".into();
+        let remaining = w.scanner.countdown();
+        let frame = ctx.run_ui(
+            egui::RawInput {
+                events: vec![egui::Event::Key {
+                    key: egui::Key::Enter,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                ..Default::default()
+            },
+            |_| w.handle_inputs(&ctx),
+        );
+        frame.drop_without_applying_deltas();
+        w.run_scan(false, &ctx);
+        assert!(!w.busy() && w.active_scan().is_none());
+        assert_eq!(w.series().unwrap().profile().group, "Book");
+        assert_eq!(w.scanner.group_draft.as_ref().unwrap().name, "Pending");
+        assert_eq!(w.scanner.timer_paused(), timed);
+        assert_eq!(w.scanner.countdown(), remaining);
+        assert_eq!(w.series_pages(), Some(2));
+    }
+}
