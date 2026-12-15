@@ -38,7 +38,7 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --airscan target/airscan` | Check four simulated faces, rotation, navigation, AirScan limits and export quality on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --batch-report target/reports` | Exercise partial grouped export and retry on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --save-conflict target/conflicts` | Verify file conflicts and concurrent edits on a private display. |
-| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --file-groups target/file-groups` | Change groups between four file scans on a private display and check the eight pages. |
+| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --file-groups target/file-groups` | Change groups between four file scans, reuse a name on eight pages and undo the assignment on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --histogram target/histogram` | Check two crops, exact levels, shortcuts and centering on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --page-orientation target/orientation` | Check a mixed series, both target directions, undo and PDF output on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --page-copies target/copies` | Verify saved images at each manual pause on a private display. |
@@ -137,6 +137,89 @@ The script opens the two text export destinations with `Alt+F` followed by `B` o
 It verifies [correction, restoration and undo](#applying-and-restoring-corrections) before the final crop undo.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
+
+## Local verification for 0.2.56
+
+### Reusing groups on selected pages
+
+The [group assignment checks](../crates/scanna/src/document/group_assignment.rs) exchanged two names that differed only in case.
+All references used the names from the original page list.
+Duplicate numbers within one selection counted once.
+Overlapping selections, missing pages and references without names rejected the entire edit.
+The focused page and unrelated views stayed unchanged.
+
+The [executable checks](../apps/scanna/tests/commands/tiff_groups.rs) started with a four-scan series.
+A rename, a reference to the renamed page and an explicit removal preceded a book split.
+The eight output pages carried the expected names on both halves.
+The OCR and histogram commands filtered by the new assignments.
+Seven invalid conversions left the input file byte-identical.
+A copy without permission to share names reopened without group names.
+
+### Group selection in the desktop
+
+The [existing group list](../apps/scanna/src/desktop/layout/existing_groups.rs) serves both the selected pages and future scans.
+[Pointer and keyboard checks](../apps/scanna/src/desktop/layout/pages/grouping/tests.rs) covered dismissal, choosing a name, confirmation, stale targets and undo.
+The [series checks](../apps/scanna/src/desktop/layout/peripherals/scan/next_group/tests.rs) include scrolling to a long name and keeping the timer paused.
+The accessibility tree exposes names separately from counts, the shortcut and the expanded state.
+
+Early frames showed field text through the opening menu.
+The [theme check](../apps/scanna/src/desktop/theme.rs) now requires full opacity from the first visible frame.
+The first Windows checks also exposed a shortcut and counts appended to accessible names.
+All three affected cases passed after separating those properties.
+
+The [native scenario](../apps/scanna/examples/verify_desktop/file_groups.rs) captured a two-page TIFF four times.
+It dismissed the list during a pause, restored file groups and verified eight pages.
+In **Group pages**, the first Enter chose the third group without changing the document.
+The next Enter applied the group to all eight pages.
+One undo restored the three original groups and two ungrouped pages.
+
+The scenarios used a private Windows desktop at 100% in dark mode and private X11 displays on Ubuntu at 100% in light mode and 150% in dark mode.
+All twelve child window centers matched the centers of their parents to the pixel.
+The open list and the field shared the same 432-point width.
+The first capital and the count digit shared the same vertical center in all 18 rows.
+The lowest measured text contrast was 6.52 to 1 in light mode and 5.74 to 1 in dark mode.
+
+The initial light frame showed the underlying checkbox text at a contrast of 3.67 to 1.
+After the change, no sampled area over hidden text had higher peak contrast than an empty area of the same row.
+The Windows background varied by up to two levels per color channel, including over empty space.
+The highest background contrast across all three configurations was 1.022 to 1.
+The application disables the default egui transition duration in both themes.
+
+### Packaged group edits
+
+Each extracted program captured the same 16-bit image twice with a separate group for each scan.
+Each scan produced two rotated page copies and two views in the final TIFF.
+The console and desktop programs ran in headless mode.
+They copied groups, renamed a group with an accent, a comma and an equals sign, cleared another and filtered the output.
+Environment overrides covered conversion, reading and histogram output.
+Invalid edits never replaced the input.
+
+Pillow and libtiff reopened 16 multipage documents and 16 single-page copies.
+They verified dimensions, groups and 4,598,320 individual 16-bit samples across 72 regions.
+Matching outputs from all four programs had identical SHA-256 digests.
+Both portable archives and the unsigned Windows MSIX passed integrity and checksum checks.
+The Windows SDK unpacked the MSIX and all 1,355 block hashes matched.
+No package was registered.
+
+### Local checks for 0.2.56
+
+| Configuration | Windows x64 | Ubuntu x64 under WSL |
+| --- | ---: | ---: |
+| Workspace with all features | 713 | 695 |
+| Console | 150 | 149 |
+| Driver checks | 1 | 12 |
+| Total | 864 | 856 |
+
+Each case counts once per configuration.
+The Windows run resumed at the application crate after the accessibility corrections.
+The [large file test](#large-image-sets) retained its earlier results.
+Formatting, strict Clippy and Rust documentation checks passed with Rust 1.100.1.
+Cross-target Clippy included macOS ARM64.
+All 51 direct dependencies with stable releases matched the registry.
+Only a prerelease was available for `rustls-rustcrypto`.
+
+Native macOS, physical scanners, printer output, live discovery, spoken feedback and LM Studio remain unverified.
+The [intermittent SANE stall](#sane-recovery) and [absolute window placement on Wayland](#window-placement-on-wayland) remain open.
 
 ## Local verification for 0.2.55
 
@@ -2898,7 +2981,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | Reference | Scanna behavior | Verification or gap |
 | --- | --- | --- |
 | [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) cover order and polling. [File groups](#file-groups-during-a-series) and [group changes](#changing-the-next-group) cover future scans. [Duplex groups](#duplex-groups) verify face order after blank removal. [Back rotation](#turning-duplex-backs) covers separate feeder batches and marked pages. [Blank backs](#skipping-blank-backs) checks filtering and review while preserving fronts. [Recorded sides](#recorded-sheet-sides) covers edited stacks and repeated TIFF filtering. [Interruption checks](#interrupted-scan-feedback) verify the last received regions. |
-| [ScanPro editing](https://github.com/mica-alex/ScanPro#scanpro) | Insert, rescan, rotate, group, rearrange, remove, undo and redo | [Book spreads](#book-spreads-and-numbered-crops), [scan placement](#scan-insertion-and-replacement) and [selection moves](#moving-pages) exercise edits and retained pages. |
+| [ScanPro editing](https://github.com/mica-alex/ScanPro#scanpro) | Insert, rescan, rotate, group, rearrange, remove, undo and redo | [Book spreads](#book-spreads-and-numbered-crops), [scan placement](#scan-insertion-and-replacement) and [selection moves](#moving-pages) exercise edits and retained pages. [Group assignments](#reusing-groups-on-selected-pages) cover reusing a name without retyping it. |
 | [ScanPro orientation](https://github.com/mica-alex/ScanPro#scanpro) | Combine portrait and landscape pages and respect manual corrections during automatic orientation | [Target directions](#choosing-portrait-or-landscape) cover one-click changes and reversible orientation. [Mixed orientation checks](#manual-turns-on-mixed-pages) cover rotation, crop order, accessible captions and independent checks of searchable PDF output. |
 | [ScanPro output](https://github.com/mica-alex/ScanPro#scanpro) | Direct and automatic filing, filename preview, formatted dates, group limits and extra formats | [Workflow tests](../crates/scanna/tests/workflow.rs) check traversal, collisions, grouping, date extraction and preview accuracy. [Command tests](../apps/scanna/tests/commands.rs) verify refusal to overwrite before acquisition. [Grouped export reports](#grouped-export-reports) cover filenames after a collision. |
 | [ScanPro PDF](https://github.com/mica-alex/ScanPro#scanpro) | Searchable PDF and original JPEG reuse for eligible unedited pages | [JPEG tests](../crates/scanna/tests/jpeg.rs) verify byte identity and cropped image replacement. |
