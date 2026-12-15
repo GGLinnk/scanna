@@ -1,5 +1,8 @@
 use super::*;
-use crate::desktop::layout::{MIN_TOOL_HEIGHT, MIN_TOOL_WIDTH, tests::tool_labels};
+use crate::desktop::layout::{
+    MIN_TOOL_HEIGHT, MIN_TOOL_WIDTH,
+    tests::{check_explanation, tool_labels},
+};
 use scanna::{Page, PrintQueue, Printer, QueueState};
 use std::collections::BTreeMap;
 
@@ -35,9 +38,12 @@ fn the_queue_notice_preserves_all_controls_and_vertical_centers() {
                 });
                 labels(&mut workspace, &context, scale, size);
                 let controls = labels(&mut workspace, &context, scale, size);
-                for item in ["Offline mode  ·  0 jobs", "The job may wait in the queue."] {
-                    assert!(controls.contains_key(item), "{item} is clipped at {scale}");
-                }
+                let state = "Offline mode  ·  0 jobs  ·  The job may wait in the queue.";
+                assert!(
+                    controls.contains_key(state),
+                    "{state} at {scale} in {size:?}"
+                );
+                let orientation = controls["Orientation"];
                 for row in [
                     &["Test printer", "Refresh"][..],
                     &["Pages", "All (1)", "Selection (0)", "Current page"],
@@ -59,12 +65,26 @@ fn the_queue_notice_preserves_all_controls_and_vertical_centers() {
                 workspace.printer.devices[0].state = QueueState::Rejecting;
                 workspace.printer.devices[0].jobs = None;
                 let controls = labels(&mut workspace, &context, scale, size);
-                assert!(controls.contains_key("Not accepting jobs"));
+                assert_eq!(orientation, controls["Orientation"]);
+                check_explanation(
+                    &context,
+                    scale,
+                    size,
+                    controls["i"],
+                    "Not accepting jobs",
+                    |ui| content(&mut workspace, ui, true),
+                );
                 assert!(!controls.contains_key("Queue job"));
                 workspace.printer.selection = Some("Removed".into());
                 let controls = labels(&mut workspace, &context, scale, size);
-                assert!(
-                    controls.contains_key("The previous printer is unavailable. Choose a printer.")
+                assert_eq!(orientation, controls["Orientation"]);
+                check_explanation(
+                    &context,
+                    scale,
+                    size,
+                    controls["i"],
+                    "The previous printer is unavailable. Choose a printer.",
+                    |ui| content(&mut workspace, ui, true),
                 );
                 assert!(controls.contains_key("Select a printer"));
             }
@@ -131,11 +151,16 @@ fn the_print_fields_and_inline_errors_fit_both_window_sizes() {
                     w.printer.group = Some(value.into());
                     labels(&mut w, &context, scale, size);
                     let controls = labels(&mut w, &context, scale, size);
-                    for item in ["Offline mode  ·  0 jobs", "The job may wait in the queue."]
-                        .into_iter()
-                        .chain(error)
-                    {
-                        assert!(controls.contains_key(item), "{item} is clipped at {scale}");
+                    let state = "Offline mode  ·  0 jobs  ·  The job may wait in the queue.";
+                    assert!(
+                        controls.contains_key(state),
+                        "{state} at {scale} in {size:?}"
+                    );
+                    if let Some(message) = error {
+                        assert!(!controls.contains_key(message));
+                        check_explanation(&context, scale, size, controls["i"], message, |ui| {
+                            content(&mut w, ui, true)
+                        });
                     }
                     for row in [
                         &[
@@ -256,7 +281,14 @@ fn same_size_selections_replace_the_picture_and_keep_the_source_numbers_visible(
     assert!(!w.printer.viewer.ready(&original));
     w.edits.marked.clear();
     let empty = draw(&mut w);
-    assert!(empty.contains_key("Mark pages in the main window."));
+    check_explanation(
+        &context,
+        1.5,
+        WINDOW_SIZE,
+        empty["i"],
+        "Mark pages in the main window.",
+        |ui| content(&mut w, ui, true),
+    );
     assert!(empty.contains_key("0 pages × 1 copy"));
     assert!(!empty.contains_key("1 of 2"));
     assert!(!w.print_preview_ready() && w.print_preview_page().is_none());
