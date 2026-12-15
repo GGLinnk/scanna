@@ -107,6 +107,7 @@ impl Status {
             ScannerError::Interrupted => "Scan interrupted.".to_owned(),
             ScannerError::DriverBlocked { .. } => "Driver did not stop.".to_owned(),
             ScannerError::DriverIdle => "Scanner timed out.".to_owned(),
+            error if error.page_size_limit().is_some() => "Page too large.".to_owned(),
             error if error.scan_limit().is_some() => "Scan limit reached.".to_owned(),
             #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             error if error.sane_page_limit().is_some() => "SANE page too large.".to_owned(),
@@ -136,6 +137,9 @@ impl Status {
             #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             error if error.sane_page_limit().is_some() => {
                 "Check the last sheet. Lower the resolution or adjust the limit in Profiles and devices (Alt+M)."
+            }
+            error if error.page_size_limit().is_some() => {
+                "Check the last sheet. Lower the resolution or edit Page limits in Profiles and devices (Alt+U)."
             }
             error if error.scan_limit().is_some() => {
                 "Check the last sheet. Use a smaller batch or edit Scan limits in Profiles and devices (Alt+S)."

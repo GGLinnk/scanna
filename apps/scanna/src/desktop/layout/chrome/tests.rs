@@ -143,6 +143,16 @@ fn scan_recovery_instructions_fit_both_window_sizes() {
         ),
         (scanna::ScannerError::DriverIdle, None, "last page"),
         (
+            scanna::PageLimitExceeded::Input(scanna::PageLimits::DEFAULT.bytes).into(),
+            Some(true),
+            "Alt+U",
+        ),
+        (
+            scanna::PageLimitExceeded::Pixels(scanna::PageLimits::DEFAULT.pixels).into(),
+            None,
+            "Alt+U",
+        ),
+        (
             scanna::ScanLimitExceeded::Sides(scanna::ScanLimits::DEFAULT.sides).into(),
             Some(true),
             "Alt+S",
