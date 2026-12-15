@@ -130,12 +130,20 @@ impl Capture {
         let dpi = self.dpi.or_else(|| saved.and_then(|r| r.resolution));
         let color = requested_color.or_else(|| saved.and_then(|r| r.color));
         let mut sources = scanner::sources(&device)?;
-        let index = device
-            .source_index(&sources, source_id, dpi, color)
-            .context("Scan source unavailable for the requested resolution and color")?;
+        let index = if let Some(saved) = saved {
+            let mut selected = saved.clone();
+            selected.resolution = dpi;
+            selected.color = color;
+            device.restore_source(&sources, &selected)
+                .context("Saved source settings unavailable. Choose a compatible source or update the profile.")?
+        } else {
+            device
+                .source_index(&sources, source_id, dpi, color)
+                .context("Scan source unavailable for the requested resolution and color")?
+        };
         let source = sources.swap_remove(index);
         let mut settings = saved
-            .map(|r| [r.resolution, r.color, r.brightness, r.contrast])
+            .map(scanna::ScanRequest::settings)
             .unwrap_or_else(|| source.defaults());
         if let Some(dpi) = self.dpi {
             settings[0] = Some(dpi);

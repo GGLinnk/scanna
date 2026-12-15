@@ -1580,3 +1580,46 @@ fn the_password_line_does_not_consume_manual_series_controls() {
     .unwrap();
     assert_eq!(doc.get_pages().len(), 2);
 }
+
+#[test]
+fn a_saved_mode_cannot_change_resolution_until_the_caller_overrides_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let scanner = scanna::Scanner::sample();
+    let source = scanna::scanner::sources(&scanner).unwrap().remove(0);
+    let mut request = source.request(&scanner, source.defaults(), false).unwrap();
+    request.resolution = Some(600);
+    let mut store = scanna::ProfileStore::default();
+    store.profiles.insert(
+        "Book".into(),
+        scanna::ScanProfile {
+            request: Some(request),
+            ..Default::default()
+        },
+    );
+    let config = root.join("settings.json");
+    store.save(&config).unwrap();
+    let original = fs::read(&config).unwrap();
+    let previous = root.join("previous.tiff");
+    fs::write(&previous, b"keep original").unwrap();
+    let args = ["--config", "settings.json", "scan", "--profile", "Book"];
+    let result = run(root, &[&args[..], &["-o", "previous.tiff"]].concat(), b"");
+    assert!(!result.status.success());
+    let message = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        message.contains("Saved source settings unavailable"),
+        "{message}"
+    );
+    assert_eq!(fs::read(previous).unwrap(), b"keep original");
+    assert_eq!(fs::read_dir(root).unwrap().count(), 2);
+    success(
+        root,
+        &[&args[..], &["--dpi", "300", "-o", "new.tiff"]].concat(),
+        b"",
+    );
+    let batch = scanna::ImportBatch::from_paths(vec![root.join("new.tiff")]);
+    assert!(batch.failures.is_empty());
+    assert_eq!(batch.pages.len(), 1);
+    assert_eq!(batch.pages[0].dpi(), Some([300.; 2]));
+    assert_eq!(fs::read(config).unwrap(), original);
+}
