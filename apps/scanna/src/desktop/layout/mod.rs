@@ -13,7 +13,7 @@ mod chrome;
 mod menu;
 mod pages;
 pub(in crate::desktop) use menu::{MenuState, handle_menu};
-pub(in crate::desktop) use pages::{GroupFinder, MoveDraft};
+pub(in crate::desktop) use pages::{GroupFinder, MoveDraft, PageNavigation};
 mod peripherals;
 pub(in crate::desktop) use peripherals::{AreaDraft, PRINT_WINDOW};
 mod preview;
@@ -41,6 +41,15 @@ pub(super) fn alt_shortcut(ui: &egui::Ui, key: egui::Key) -> bool {
     ui.is_enabled()
         && !popup_open(ui.ctx())
         && ui.input_mut(|input| input.consume_key(egui::Modifiers::ALT, key))
+}
+
+fn focus_text(ui: &egui::Ui, editor: egui::Id, span: std::ops::Range<usize>) {
+    use egui::text::{CCursor, CCursorRange};
+    ui.memory_mut(|memory| memory.request_focus(editor));
+    let mut state = egui::TextEdit::load_state(ui.ctx(), editor).unwrap_or_default();
+    let range = CCursorRange::two(CCursor::new(span.start), CCursor::new(span.end));
+    state.cursor.set_char_range(Some(range));
+    state.store(ui.ctx(), editor);
 }
 
 // A radio group owns all four arrow keys. Tab still moves to the next control.

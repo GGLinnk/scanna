@@ -26,6 +26,7 @@ pub(in crate::desktop) enum Placement {
 pub(in crate::desktop) struct Edits {
     pub marked: BTreeSet<usize>,
     range_anchor: Option<usize>,
+    pub navigation: crate::desktop::layout::PageNavigation,
     pub page_list: Option<String>,
     pub page_side: Option<scanna::SheetSide>,
     pub group_finder: Option<crate::desktop::layout::GroupFinder>,

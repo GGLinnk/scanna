@@ -151,6 +151,16 @@ pub(super) fn status(workspace: &mut Workspace, ui: &mut egui::Ui) {
             );
             return;
         }
+        if workspace.edits.navigation.invalid() {
+            let count = workspace.document.pages().len();
+            status_message(
+                ui,
+                &format!("Enter a page number from 1 to {count}."),
+                theme::palette(ui.ctx()).error,
+                false,
+            );
+            return;
+        }
         if workspace.status.has_report()
             && ui
                 .link(if workspace.status.success {

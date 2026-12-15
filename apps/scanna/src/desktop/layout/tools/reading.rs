@@ -132,15 +132,6 @@ fn feedback(reading: &Reading, source: Source) -> &str {
     }
 }
 
-fn focus_text(ui: &egui::Ui, editor: egui::Id, span: std::ops::Range<usize>) {
-    use egui::text::{CCursor, CCursorRange};
-    ui.memory_mut(|memory| memory.request_focus(editor));
-    let mut state = egui::TextEdit::load_state(ui.ctx(), editor).unwrap_or_default();
-    let range = CCursorRange::two(CCursor::new(span.start), CCursor::new(span.end));
-    state.cursor.set_char_range(Some(range));
-    state.store(ui.ctx(), editor);
-}
-
 fn editor(ui: &mut egui::Ui, reading: &mut Reading, source: Source) {
     let height = (ui.available_height()
         - theme::CONTROL_HEIGHT
@@ -161,7 +152,7 @@ fn editor(ui: &mut egui::Ui, reading: &mut Reading, source: Source) {
             let editable = !reading.busy();
             let editor = id.with("text");
             if let Some(span) = &focus {
-                focus_text(ui, editor, span.clone());
+                layout::focus_text(ui, editor, span.clone());
             }
             let edit = egui::TextEdit::multiline(&mut reading.text[reading.index])
                 .id(editor)
@@ -214,7 +205,7 @@ fn editor(ui: &mut egui::Ui, reading: &mut Reading, source: Source) {
         })
         .inner;
     if reset && let Some(end) = reading.reset_line() {
-        focus_text(ui, id.with("text"), end..end);
+        layout::focus_text(ui, id.with("text"), end..end);
     }
 }
 
