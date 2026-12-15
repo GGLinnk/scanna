@@ -143,3 +143,61 @@ fn the_unbounded_axis_tracks_each_tiff_page_after_its_own_offset() {
         assert_eq!(pixels.get_pixel(width - 1, 29)[0], (width + 9) as u8);
     }
 }
+
+#[test]
+fn rotated_book_views_keep_their_coordinates_and_sixteen_bit_sources() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("Book.tiff");
+    let pixel =
+        |x: u32, y: u32, face: u16| image::Rgb([(x as u16 + 1) * 257, (y as u16 + 1) * 257, face]);
+    let faces = [("Café", 0x1035), ("April", 0xde23)];
+    let pages = faces.map(|(group, face)| {
+        let image = image::ImageBuffer::from_fn(96, 72, |x, y| pixel(x, y, face));
+        let mut page = Page::from_image(image.into(), group.to_owned()).unwrap();
+        page.set_dpi(Some([254., 254.]));
+        page.set_group(group);
+        page.include_group_in_tiff(true);
+        page
+    });
+    ExportFormat::Tiff.write_new(&pages, &input).unwrap();
+    let device = Scanner::from_file(&input).unwrap();
+    let mut scan = request(&device, false);
+    scan.area = Some(ScanArea {
+        left: 0.7,
+        top: 0.9,
+        width: 5.9,
+        height: 5.1,
+    });
+    let result = scanner::acquire(scan, Arc::default(), ScanPreview::new(|_| {})).unwrap();
+    assert!(result.issue.is_none() && result.batch.failures.is_empty());
+    let profile = scanna::ScanProfile {
+        regions: Page::BOOK_SPREAD.to_vec(),
+        ..Default::default()
+    };
+    let mut views = profile.frame_batch(&result.batch.pages).unwrap();
+    assert_eq!(views.len(), 4);
+    for page in &mut views {
+        page.rotate(true);
+        assert!(page.tiff_group().is_none());
+        page.include_group_in_tiff(true);
+    }
+
+    let output = dir.path().join("Views.tiff");
+    ExportFormat::Tiff.write_new(&views, &output).unwrap();
+    let restored = ImportBatch::from_paths(vec![output]);
+    assert!(restored.failures.is_empty());
+    assert_eq!(restored.pages.len(), views.len());
+    for (index, (view, saved)) in views.iter().zip(restored.pages).enumerate() {
+        let (group, face) = faces[index / 2];
+        let (left, width) = if index % 2 == 0 { (7, 30) } else { (37, 29) };
+        let expected = DynamicImage::ImageRgb16(image::ImageBuffer::from_fn(51, width, |x, y| {
+            pixel(left + y, 59 - x, face)
+        }));
+        assert_eq!(view.preview(), expected.to_rgba8());
+        assert_eq!(view.thumbnail(), expected.to_rgba8());
+        assert_eq!(saved.bits_per_channel(), 16);
+        assert_eq!(saved.group(), Some(group));
+        assert_eq!(saved.dpi(), Some([254., 254.]));
+        assert_eq!(saved.render().unwrap(), expected);
+    }
+}
