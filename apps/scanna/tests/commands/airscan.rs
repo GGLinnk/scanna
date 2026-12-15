@@ -6,7 +6,7 @@ use super::{fs, run, service, success};
 fn the_console_can_inspect_and_select_the_compatible_network_mode() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let (endpoint, server) = service::start(None);
+    let (endpoint, server) = service::start(None, false);
     let response = run(root, &["devices", "--airscan", &endpoint], b"");
     server.join().unwrap();
     assert!(response.status.success());
@@ -20,7 +20,7 @@ fn the_console_can_inspect_and_select_the_compatible_network_mode() {
         modes.contains("duplex-3\tDuplex · Gray 16 · 450 DPI\t450 DPI\tGrayscale (16-bit)"),
         "{modes}"
     );
-    let (endpoint, server) = service::start(Some(8));
+    let (endpoint, server) = service::start(Some(8), false);
     success(
         root,
         &[
@@ -48,7 +48,7 @@ fn the_console_can_inspect_and_select_the_compatible_network_mode() {
 #[test]
 fn the_console_preserves_all_sixteen_bits_of_each_rotated_feeder_page() {
     let dir = tempfile::tempdir().unwrap();
-    let (endpoint, server) = service::start(Some(16));
+    let (endpoint, server) = service::start(Some(16), false);
     success(
         dir.path(),
         &[
@@ -78,7 +78,7 @@ fn invalid_network_settings_preserve_the_output_and_never_request_a_scan() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     fs::write(root.join("previous.pdf"), b"original").unwrap();
-    let (endpoint, server) = service::start(None);
+    let (endpoint, server) = service::start(None, false);
     let response = run(
         root,
         &[

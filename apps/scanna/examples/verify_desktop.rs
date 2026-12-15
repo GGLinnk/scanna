@@ -2630,7 +2630,7 @@ fn main() -> Result<()> {
         ..Default::default()
     };
     let (scanner, server) = if args.airscan {
-        let (endpoint, server) = service::start(Some(16));
+        let (endpoint, server) = service::start(Some(16), true);
         (scanna::Scanner::airscan(&endpoint)?, Some(server))
     } else if args.file_groups {
         (file_groups::source(fixture.path())?, None)

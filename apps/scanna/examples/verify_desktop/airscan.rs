@@ -12,52 +12,72 @@ impl Scenario {
         command: Modifiers,
     ) -> Result<bool> {
         match self.step {
-            3 => ensure!(
+            3 => {
+                ensure!(
+                    self.workspace.configure_feeder_series("duplex-2", 0, None),
+                    "Missing original duplex mode"
+                );
+                ensure!(
+                    self.workspace.refresh_sources(ctx),
+                    "Source refresh did not start"
+                );
+            }
+            4 => {
+                ensure!(
+                    !self
+                        .workspace
+                        .set_duplex_back(scanna::DuplexBack::Rotate180),
+                    "Changed resolution left a feeder selected"
+                );
+                self.capture(ctx, "source-unavailable", ViewportId::ROOT);
+            }
+            5 => self.send_main(input, command, Key::N),
+            6 => ensure!(
                 self.workspace.configure_feeder_series("duplex-3", 0, None),
                 "Missing 16-bit grayscale duplex mode"
             ),
-            4 => self.send_main(input, command | Modifiers::SHIFT, Key::U),
-            5 => {
+            7 => self.send_main(input, command | Modifiers::SHIFT, Key::U),
+            8 => {
                 ensure!(
                     self.workspace.duplex_back() == scanna::DuplexBack::Rotate180,
                     "Back rotation shortcut failed"
                 );
                 self.capture(ctx, "airscan-gray", ViewportId::ROOT);
             }
-            6 => self.send_main(input, command, Key::N),
-            7 => {
+            9 => self.send_main(input, command, Key::N),
+            10 => {
                 service::check(self.workspace.document().pages(), 16);
                 self.capture(ctx, "airscan-pages", ViewportId::ROOT);
             }
-            8 => self.send_main(input, Modifiers::NONE, Key::PageDown),
-            9 => {
+            11 => self.send_main(input, Modifiers::NONE, Key::PageDown),
+            12 => {
                 ensure!(
                     self.workspace.document().selection() == Some(1),
                     "Expected the first back"
                 );
                 self.send_main(input, Modifiers::ALT, Key::P);
             }
-            10 => self.capture(ctx, "page-turn-menu", ViewportId::ROOT),
-            11 => self.send_main(input, Modifiers::NONE, Key::O),
-            12 | 15 => {
+            13 => self.capture(ctx, "page-turn-menu", ViewportId::ROOT),
+            14 => self.send_main(input, Modifiers::NONE, Key::O),
+            15 | 18 => {
                 let pages = self.workspace.document().pages();
                 let mut expected = pages.to_vec();
                 expected[1].rotate_half_turn();
                 service::check(&expected, 16);
-                if self.step == 12 {
+                if self.step == 15 {
                     self.capture(ctx, "back-turned", ViewportId::ROOT);
                 }
             }
-            13 | 16 | 19 => self.send_main(input, command, Key::Z),
-            14 => {
+            16 | 19 | 22 => self.send_main(input, command, Key::Z),
+            17 => {
                 service::check(self.workspace.document().pages(), 16);
                 self.send_main(input, command, Key::Num2);
             }
-            17 => {
+            20 => {
                 service::check(self.workspace.document().pages(), 16);
                 self.send_main(input, command, Key::R);
             }
-            18 => {
+            21 => {
                 let pages = self.workspace.document().pages();
                 let [width, height] = pages[0].dimensions();
                 ensure!(
@@ -66,7 +86,7 @@ impl Scenario {
                 );
                 self.capture(ctx, "mixed-orientation", ViewportId::ROOT);
             }
-            20 => {
+            23 => {
                 service::check(self.workspace.document().pages(), 16);
                 ensure!(
                     self.workspace.document().selection() == Some(1),

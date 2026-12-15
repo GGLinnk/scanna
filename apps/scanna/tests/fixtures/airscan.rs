@@ -125,7 +125,7 @@ fn reply(listener: &TcpListener, expected: &str, status: &str, data: &[u8], dept
     stream.write_all(data).unwrap();
 }
 
-pub fn start(depth: Option<u16>) -> (String, JoinHandle<()>) {
+pub fn start(depth: Option<u16>, change_resolution: bool) -> (String, JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let endpoint = format!("http://{}", listener.local_addr().unwrap());
@@ -133,17 +133,25 @@ pub fn start(depth: Option<u16>) -> (String, JoinHandle<()>) {
         let reply = |listener: &TcpListener, expected: &str, status: &str, data: &[u8]| {
             reply(listener, expected, status, data, depth);
         };
-        let capabilities = || {
+        let capabilities = |xml: &str| {
             reply(
                 &listener,
                 "GET /eSCL/ScannerCapabilities ",
                 "200 OK",
-                CAPS.as_bytes(),
+                xml.as_bytes(),
             )
         };
-        capabilities();
+        capabilities(CAPS);
         let Some(depth) = depth else { return };
-        capabilities();
+        let current = if change_resolution {
+            let updated = CAPS.replace(">600<", ">550<");
+            assert_ne!(updated, CAPS);
+            capabilities(&updated);
+            updated
+        } else {
+            CAPS.to_owned()
+        };
+        capabilities(&current);
         reply(
             &listener,
             "POST /eSCL/ScanJobs ",
