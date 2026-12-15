@@ -318,6 +318,15 @@ impl Page {
         self.color.bits_per_pixel() / u16::from(self.color.channel_count())
     }
 
+    /// Returns the decoded size of the original pixels, including all channels.
+    ///
+    /// Cropping, rotation and compressed snapshot size do not affect this count.
+    pub fn decoded_bytes(&self) -> u64 {
+        let [width, height] = self.dimensions;
+        let pixels = u64::from(width) * u64::from(height);
+        pixels.saturating_mul(u64::from(self.color.bytes_per_pixel()))
+    }
+
     /// Returns the edited dimensions in pixels.
     pub fn dimensions(&self) -> [u32; 2] {
         let crop = self.crop.rotated(self.dimensions, self.quarter_turns);

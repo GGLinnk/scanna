@@ -1,3 +1,16 @@
+use super::ScanLimits;
+use std::num::NonZeroU32;
+
+pub(super) const MEBIBYTE: u64 = 1024 * 1024;
+
+impl ScanLimits {
+    /// Allow up to 500 physical sides and 4 GiB of decoded pages per acquisition.
+    pub const DEFAULT: Self = Self {
+        sides: NonZeroU32::new(500).unwrap(),
+        mebibytes: NonZeroU32::new(4096).unwrap(),
+    };
+}
+
 /// Preferred document resolution when a driver returns an unset value.
 pub(super) const DOCUMENT_DPI: i32 = 300;
 

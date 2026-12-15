@@ -1,6 +1,6 @@
 //! Bound a single physical side independently of the feeder count.
 
-use super::defaults::MEBIBYTE;
+use crate::scanner::defaults::MEBIBYTE;
 use std::{num::NonZeroU32, sync::RwLock};
 
 static ACTIVE: RwLock<SanePageLimit> = RwLock::new(SanePageLimit::DEFAULT);
