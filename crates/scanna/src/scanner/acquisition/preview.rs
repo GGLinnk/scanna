@@ -25,6 +25,8 @@ struct Delivery {
 #[derive(Clone)]
 pub struct ScanPreview {
     pub(crate) duplex_back: Option<super::DuplexBack>,
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    pub(in crate::scanner) activity: Option<Arc<std::sync::atomic::AtomicBool>>,
     publish: Arc<dyn Fn(ScanFrame) + Send + Sync>,
     previous: Arc<Mutex<Option<Instant>>>,
     page: Option<PageCallback>,
@@ -38,6 +40,8 @@ impl ScanPreview {
     pub fn new(publish: impl Fn(ScanFrame) + Send + Sync + 'static) -> Self {
         Self {
             duplex_back: None,
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+            activity: None,
             publish: Arc::new(publish),
             previous: Arc::default(),
             page: None,
@@ -142,11 +146,29 @@ impl ScanPreview {
     }
 
     #[cfg(windows)]
+    pub(in crate::scanner) fn delivers_pages(&self) -> bool {
+        self.delivery.is_some()
+    }
+
+    #[cfg(windows)]
     pub(in crate::scanner) fn observes_pages(&self) -> bool {
-        self.page.is_some() || self.delivery.is_some()
+        self.page.is_some() || self.delivers_pages()
+    }
+
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    pub(in crate::scanner) fn note_input(&self) {
+        if let Some(activity) = &self.activity {
+            activity.store(true, Ordering::Release);
+        }
+    }
+
+    pub(in crate::scanner) fn publish_frame(&self, frame: ScanFrame) {
+        (self.publish)(frame);
     }
 
     pub(in crate::scanner) fn update(&self, render: impl FnOnce() -> Option<ScanFrame>) {
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+        self.note_input();
         let mut previous = self
             .previous
             .lock()
@@ -160,7 +182,7 @@ impl ScanPreview {
             #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             self.delivered
                 .store(true, std::sync::atomic::Ordering::Relaxed);
-            (self.publish)(image);
+            self.publish_frame(image);
         }
     }
 
@@ -175,7 +197,7 @@ impl ScanPreview {
             .swap(false, std::sync::atomic::Ordering::Relaxed)
             && let Some(frame) = image()
         {
-            (self.publish)(frame);
+            self.publish_frame(frame);
         }
     }
 }

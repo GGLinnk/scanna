@@ -27,6 +27,15 @@ pub enum ScannerError {
     /// The transfer thread exited without a result.
     #[error("The scanner stopped responding or the transfer was interrupted")]
     Interrupted,
+    /// A local driver has not returned after the caller stopped waiting.
+    #[error("The scanner driver did not respond in time to {action}")]
+    DriverBlocked {
+        /// Operation still pending in the driver.
+        action: &'static str,
+    },
+    /// A direct transfer stopped after the driver stopped reporting activity.
+    #[error("The scanner stopped responding. No new scan data arrived before the deadline")]
+    DriverIdle,
     /// A driverless discovery or transfer operation failed.
     #[error("AirScan operation failed")]
     Network(#[from] NetworkError),
