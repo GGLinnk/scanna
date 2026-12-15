@@ -81,14 +81,23 @@ pub(in crate::scanner) fn acquire(
     drop(transfer);
     drop(item);
 
+    let (paths, decoded, stopped) = {
+        let mut streams = streams
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let success =
+            downloaded.is_ok() && !cancel.load(Ordering::Relaxed) && streams.issue.is_none();
+        (
+            streams.paths(success),
+            std::mem::take(&mut streams.decoded),
+            streams.issue.take(),
+        )
+    };
     let canceled = cancel.load(Ordering::Relaxed)
-        || downloaded
-            .as_ref()
-            .is_err_and(|error| error.code() == ERROR_CANCELLED.to_hresult());
-    let paths = streams
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .paths(downloaded.is_ok() && !canceled);
+        || (stopped.is_none()
+            && downloaded
+                .as_ref()
+                .is_err_and(|error| error.code() == ERROR_CANCELLED.to_hresult()));
     let mut issue = match downloaded {
         Err(error) if !canceled && error.code() == WIA_ERROR_PAPER_EMPTY => {
             paths.is_empty().then_some(ScannerError::FeederEmpty)
@@ -100,16 +109,10 @@ pub(in crate::scanner) fn acquire(
         issue = Some(ScannerError::EmptyScan);
     }
 
-    let decoded = std::mem::take(
-        &mut streams
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .decoded,
-    );
-    let batch = collect(paths, decoded, &preview);
+    let (batch, stopped) = collect(paths, decoded, &preview, stopped);
     Ok(Acquisition {
         batch,
-        issue,
+        issue: stopped.or(issue),
         canceled,
     })
 }
@@ -118,18 +121,60 @@ fn collect(
     paths: Vec<std::path::PathBuf>,
     decoded: Vec<ImportBatch>,
     preview: &ScanPreview,
-) -> ImportBatch {
+    mut stopped: Option<ScannerError>,
+) -> (ImportBatch, Option<ScannerError>) {
     let mut decoded = decoded.into_iter();
     let mut batch = ImportBatch::default();
     for path in paths {
-        let mut scanned = decoded.next().unwrap_or_else(|| {
-            let mut result = ImportBatch::from_paths(vec![path]);
+        if let Some(mut scanned) = decoded.next() {
+            batch.pages.append(&mut scanned.pages);
+            batch.failures.append(&mut scanned.failures);
+        } else if stopped.is_none() {
             let first = preview.received(&batch) + batch.failures.len();
-            preview.accept_file(first, &mut result, false);
-            result
-        });
-        batch.pages.append(&mut scanned.pages);
-        batch.failures.append(&mut scanned.failures);
+            if let Err(error) = read_stream(&path, first, preview, false, &mut batch) {
+                stopped = Some(error);
+            }
+        } else {
+            break;
+        }
     }
-    batch
+    (batch, stopped)
+}
+
+// A driver can put several sides into one stream. Wait for each handoff before
+// checking the next header, including when a locked stream is reopened later.
+fn read_stream(
+    path: &std::path::Path,
+    first: usize,
+    preview: &ScanPreview,
+    live: bool,
+    batch: &mut ImportBatch,
+) -> Result<usize, ScannerError> {
+    use std::ops::ControlFlow;
+    let mut count = 0;
+    let result = crate::document::decode::visit(
+        path,
+        |size| preview.check_decoded(size),
+        |page| {
+            let accepted = preview.accept_at(batch, page, first + count, |page| {
+                if live {
+                    preview.finish_page(|| Some((page.preview(), page.dimensions())));
+                }
+            });
+            if let Err(error) = accepted {
+                return ControlFlow::Break(error);
+            }
+            count += 1;
+            ControlFlow::Continue(())
+        },
+    );
+    match result {
+        Ok(ControlFlow::Continue(())) => Ok(count),
+        Ok(ControlFlow::Break(error)) => Err(error),
+        Err(ScannerError::Snapshot(error)) => {
+            batch.failures.push((path.to_owned(), error));
+            Ok(count)
+        }
+        Err(error) => Err(error),
+    }
 }

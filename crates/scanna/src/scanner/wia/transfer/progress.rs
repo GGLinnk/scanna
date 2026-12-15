@@ -6,6 +6,7 @@ pub(super) struct Streams {
     paths: Vec<PathBuf>,
     complete: usize,
     pub(super) decoded: Vec<ImportBatch>,
+    pub(super) issue: Option<crate::ScannerError>,
     published: usize,
 }
 
@@ -16,6 +17,7 @@ impl Streams {
             paths: Vec::new(),
             complete: 0,
             decoded: Vec::new(),
+            issue: None,
             published: 0,
         }
     }

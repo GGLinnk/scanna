@@ -39,32 +39,35 @@ impl IWiaTransferCallback_Impl for Callback_Impl {
                     .streams
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if streams.issue.is_some() {
+                    return Err(E_ABORT.into());
+                }
                 (streams.complete(), streams.next_face())
             };
-            if let Some(path) = path {
-                if let Some(first) = first.filter(|_| self.preview.observes_pages()) {
-                    let mut batch = crate::document::ImportBatch::from_paths(vec![path]);
-                    if batch.failures.is_empty() && !batch.pages.is_empty() {
-                        let count = batch.pages.len();
-                        self.preview.accept_file(first, &mut batch, true);
+            if let (Some(path), Some(first)) = (path, first) {
+                let mut batch = crate::ImportBatch::default();
+                let result = super::read_stream(&path, first, &self.preview, true, &mut batch);
+                match result {
+                    Ok(0) => {
+                        // The file may remain locked until Download returns.
+                        self.preview.finish_page(|| None);
+                    }
+                    Ok(count) => {
+                        let faces = count + batch.failures.len();
                         self.streams
                             .lock()
                             .unwrap_or_else(std::sync::PoisonError::into_inner)
-                            .published(batch, count);
-                    } else {
-                        // A driver may retain an exclusive file lock until Download returns.
-                        self.preview.finish_page(|| None);
+                            .published(batch, faces);
                     }
-                } else {
-                    self.preview.finish_page(|| {
-                        let image = image::ImageReader::open(path)
-                            .ok()?
-                            .with_guessed_format()
-                            .ok()?
-                            .decode()
-                            .ok()?;
-                        Some(crate::scanner::acquisition::preview::sample_page(&image))
-                    });
+                    Err(error) => {
+                        let mut streams = self
+                            .streams
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        streams.issue = Some(error);
+                        streams.published(batch, 0);
+                        return Err(E_ABORT.into());
+                    }
                 }
             }
         }
@@ -87,6 +90,9 @@ impl IWiaTransferCallback_Impl for Callback_Impl {
             .streams
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if streams.issue.is_some() {
+            return Err(E_ABORT.into());
+        }
         let path = streams.next_path();
         let name: Vec<_> = path.as_os_str().encode_wide().chain([0]).collect();
         let mode = STGM_CREATE | STGM_READWRITE | STGM_SHARE_DENY_WRITE;
@@ -169,7 +175,8 @@ mod tests {
             let mut streams = streams.lock().unwrap();
             (streams.paths(false), std::mem::take(&mut streams.decoded))
         };
-        let batch = super::super::collect(paths, decoded, &preview);
+        let (batch, issue) = super::super::collect(paths, decoded, &preview, None);
+        assert!(issue.is_none());
         assert!(batch.failures.is_empty());
         assert_eq!(receive.try_iter().collect::<Vec<_>>(), [[7, 2], [9, 2]]);
         let pages = if streaming {
@@ -193,6 +200,84 @@ mod tests {
                 .map(crate::Page::dimensions)
                 .eq([[3, 2], [5, 2], [7, 2], [9, 2]])
         );
+    }
+
+    #[test]
+    fn a_multipage_stream_stops_at_the_same_header_before_or_after_unlock() {
+        use std::{fs::OpenOptions, os::windows::fs::OpenOptionsExt};
+        use tiff::encoder::{TiffEncoder, colortype};
+        let _apartment = Apartment::initialize().unwrap();
+        for defer in [false, true] {
+            let directory = tempfile::tempdir().unwrap();
+            let streams = Arc::new(Mutex::new(Streams::new(directory.path().to_owned())));
+            let path = streams.lock().unwrap().next_path();
+            {
+                let mut writer = TiffEncoder::new(std::fs::File::create(&path).unwrap()).unwrap();
+                for shade in [40, 80, 120] {
+                    writer
+                        .write_image::<colortype::Gray8>(8, 6, &[shade; 48])
+                        .unwrap();
+                }
+            }
+            let locked = defer.then(|| {
+                OpenOptions::new()
+                    .read(true)
+                    .share_mode(0)
+                    .open(&path)
+                    .unwrap()
+            });
+            streams.lock().unwrap().begin(path);
+            let limit = crate::ScanLimits {
+                sides: 1.try_into().unwrap(),
+                ..Default::default()
+            };
+            let (send, receive) = std::sync::mpsc::channel();
+            let mut preview = ScanPreview::new(|_| {})
+                .with_limits(limit)
+                .on_page(move |page| {
+                    send.send(page.decoded_bytes()).unwrap();
+                });
+            preview.begin_transfer();
+            let callback: IWiaTransferCallback = Callback {
+                streams: streams.clone(),
+                cancel: Arc::default(),
+                preview: preview.clone(),
+            }
+            .into();
+            // The input parameters remain alive for the synchronous transfer callback.
+            let result = unsafe {
+                callback.TransferCallback(
+                    0,
+                    &WiaTransferParams {
+                        lMessage: WIA_TRANSFER_MSG_END_OF_STREAM as i32,
+                        ..Default::default()
+                    },
+                )
+            };
+            if defer {
+                result.unwrap();
+                assert!(receive.try_recv().is_err());
+            } else {
+                assert_eq!(result.unwrap_err().code(), E_ABORT);
+            }
+            drop(locked);
+            let (paths, decoded, issue) = {
+                let mut state = streams.lock().unwrap();
+                (
+                    state.paths(false),
+                    std::mem::take(&mut state.decoded),
+                    state.issue.take(),
+                )
+            };
+            let (report, issue) = super::super::collect(paths, decoded, &preview, issue);
+            assert!(report.failures.is_empty());
+            assert_eq!(report.pages.len(), 1);
+            assert_eq!(receive.try_iter().collect::<Vec<_>>(), [48]);
+            assert_eq!(
+                issue.unwrap().scan_limit(),
+                Some(crate::ScanLimitExceeded::Sides(limit.sides))
+            );
+        }
     }
 
     #[test]
