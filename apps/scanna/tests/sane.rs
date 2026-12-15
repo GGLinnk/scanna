@@ -372,3 +372,45 @@ fn a_stalled_driver_preserves_the_original_and_recovers_completed_pages() {
         );
     }
 }
+
+#[test]
+#[ignore = "Requires libsane and the SANE test backend"]
+fn the_worker_honors_the_sane_page_limit_before_publishing_a_large_side() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("dll.conf"), b"test\n").unwrap();
+    fs::write(
+        root.join("test.conf"),
+        b"mode Color\ndepth 16\ntest-picture \"Solid white\"\n",
+    )
+    .unwrap();
+    let output = root.join("side.png");
+    fs::write(&output, b"saved document").unwrap();
+    let image = [
+        "--dpi",
+        "254",
+        "--scan-area",
+        "0,0,50,50",
+        "--color",
+        "rgb",
+        "-o",
+        "side.png",
+    ];
+    let rejected = support::client()
+        .current_dir(root)
+        .env("SANE_CONFIG_DIR", root)
+        .env("SCANNA_SANE_PAGE_MIB", "1")
+        .args(["--config", "isolated.json", "scan", "--device", "test:0"])
+        .args(image)
+        .output()
+        .unwrap();
+    let message = String::from_utf8_lossy(&rejected.stderr);
+    assert_eq!(rejected.status.code(), Some(1), "{message}");
+    assert!(message.contains("SANE page exceeds 1 MiB"), "{message}");
+    assert_eq!(fs::read(&output).unwrap(), b"saved document");
+    capture(root, &[&image[..], &["--sane-page-mib", "2"]].concat());
+    let saved = image::open(output).unwrap();
+    assert_eq!(saved.color(), image::ColorType::Rgb16);
+    assert!(saved.width().abs_diff(500) <= 1 && saved.height().abs_diff(500) <= 1);
+    assert!(saved.as_bytes().iter().all(|sample| *sample == u8::MAX));
+}

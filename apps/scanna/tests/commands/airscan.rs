@@ -103,13 +103,15 @@ fn invalid_network_settings_preserve_the_output_and_never_request_a_scan() {
 }
 
 #[test]
-fn airscan_timeouts_require_positive_seconds_and_flags_override_the_environment() {
+fn transfer_limits_require_positive_integers_and_flags_override_the_environment() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     fs::write(root.join("previous.pdf"), b"original").unwrap();
     for (flag, variable) in [
         ("--airscan-header-seconds", "SCANNA_AIRSCAN_HEADER_SECONDS"),
         ("--airscan-page-seconds", "SCANNA_AIRSCAN_PAGE_SECONDS"),
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+        ("--sane-page-mib", "SCANNA_SANE_PAGE_MIB"),
     ] {
         for value in ["0", "1.5", "4294967296"] {
             let response = run(root, &["scan", flag, value, "-o", "previous.pdf"], b"");
