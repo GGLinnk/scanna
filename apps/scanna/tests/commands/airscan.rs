@@ -110,6 +110,8 @@ fn transfer_limits_require_positive_integers_and_flags_override_the_environment(
     for (flag, variable) in [
         ("--airscan-header-seconds", "SCANNA_AIRSCAN_HEADER_SECONDS"),
         ("--airscan-page-seconds", "SCANNA_AIRSCAN_PAGE_SECONDS"),
+        ("--scan-sides", "SCANNA_SCAN_SIDES"),
+        ("--scan-mib", "SCANNA_SCAN_MIB"),
         #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         ("--sane-page-mib", "SCANNA_SANE_PAGE_MIB"),
     ] {

@@ -34,6 +34,8 @@ mod recovery;
 mod reordering;
 #[path = "commands/scan_area.rs"]
 mod scan_area;
+#[path = "commands/scan_limits.rs"]
+mod scan_limits;
 #[path = "commands/series_groups.rs"]
 mod series_groups;
 #[path = "fixtures/airscan.rs"]
