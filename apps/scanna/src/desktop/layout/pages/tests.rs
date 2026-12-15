@@ -426,3 +426,74 @@ fn recorded_sides_and_crops_stay_aligned_below_group_and_scan_names() {
         }
     }
 }
+
+#[test]
+fn the_strip_stays_at_the_new_edge_then_allows_manual_scrolling() {
+    use egui_kittest::{Harness, kittest::Queryable};
+
+    for scale in [1., 1.25, 1.5, 2.] {
+        for width in [568., 860.] {
+            let mut view = Harness::builder()
+                .with_size([width, 150.])
+                .with_pixels_per_point(scale)
+                .with_context_setup(theme::configure)
+                .build_ui_state(
+                    |ui, (workspace, bounds, select)| {
+                        *bounds = ui.available_rect_before_wrap();
+                        if let Some(index) = select.take() {
+                            workspace.select(index, ui.ctx());
+                        }
+                        draw(workspace, ui, true);
+                    },
+                    (Workspace::empty(), Rect::NOTHING, None::<usize>),
+                );
+            let page = |n| {
+                Page::from_image(image::DynamicImage::new_rgb8(48, 36), format!("Page {n}"))
+                    .unwrap()
+            };
+            for batch in [1..=6, 7..=8] {
+                let workspace = &mut view.state_mut().0;
+                let pages = batch.map(page).collect();
+                workspace.document.append(pages);
+                workspace.edits.scroll_to_page = true;
+                view.step();
+            }
+            let bounds = view.state().1;
+            for _ in 0..4 {
+                let selected = view.get_by_label("7   Page 7").rect();
+                let last = view.get_by_label("8   Page 8").rect();
+                if width == 568. {
+                    assert!((selected.center().x - bounds.center().x).abs() <= 1.);
+                } else {
+                    assert!((last.right() - bounds.right()).abs() <= 1.);
+                }
+                view.step();
+            }
+            view.state_mut().2 = Some(7);
+            view.step();
+            let last = view.get_by_label("8   Page 8").rect();
+            assert!((last.right() - bounds.right()).abs() <= 1.);
+            view.state_mut().2 = Some(3);
+            view.step();
+            let tile = view.get_by_label("4   Page 4").rect();
+            assert!((tile.center().x - bounds.center().x).abs() <= 1.);
+            view.hover_at(tile.center());
+            view.event(Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                source: egui::MouseWheelSource::Wheel,
+                delta: vec2(64., 0.),
+                modifiers: egui::Modifiers::NONE,
+                phase: egui::TouchPhase::Move,
+            });
+            view.run_steps(32);
+            let moved = view.get_by_label("4   Page 4").rect();
+            assert!(moved.left() > tile.left());
+            view.step();
+            assert_eq!(view.get_by_label("4   Page 4").rect(), moved);
+            view.state_mut().2 = Some(0);
+            view.step();
+            let first = view.get_by_label("1   Page 1").rect();
+            assert!((first.left() - bounds.left()).abs() <= 1.);
+        }
+    }
+}

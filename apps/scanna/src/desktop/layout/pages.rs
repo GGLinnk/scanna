@@ -79,14 +79,18 @@ pub(super) fn draw(workspace: &mut Workspace, ui: &mut egui::Ui, active: bool) {
     let mut drop_at = None;
     let stride = TILE_WIDTH + ui.spacing().item_spacing.x;
     let extent = count as f32 * stride - ui.spacing().item_spacing.x;
-    let overflow = extent > ui.available_width();
+    let width = ui.available_width();
+    let overflow = extent > width;
     let mut area = egui::ScrollArea::new([overflow, false]);
     if workspace.edits.scroll_to_page
         && let Some(index) = selected
     {
-        area = area.horizontal_scroll_offset(
-            (index as f32 * stride - (ui.available_width() - stride) * 0.5).max(0.),
-        );
+        let middle = f32::midpoint(0., width - TILE_WIDTH);
+        let offset = (index as f32 * stride - middle).clamp(0., (extent - width).max(0.));
+        // A new batch can move the edge past the previous frame's scroll bounds.
+        // Skip the spring for this jump while retaining it for manual scrolling.
+        ui.spacing_mut().scroll.kinetic.rubber_band = false;
+        area = area.horizontal_scroll_offset(offset);
         workspace.edits.scroll_to_page = false;
     }
     area.id_salt(("document-pages", overflow))
