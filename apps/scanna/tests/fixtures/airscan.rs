@@ -3,6 +3,7 @@
 use std::{
     io::{BufRead, BufReader, Read, Write},
     net::TcpListener,
+    sync::mpsc,
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
@@ -126,6 +127,21 @@ fn reply(listener: &TcpListener, expected: &str, status: &str, data: &[u8], dept
 }
 
 pub fn start(depth: Option<u16>, change_resolution: bool) -> (String, JoinHandle<()>) {
+    serve(depth, change_resolution, None)
+}
+
+/// Return the four sides, then wait for the caller before ending the feeder job.
+pub fn paused() -> (String, JoinHandle<()>, mpsc::Sender<()>) {
+    let (release, wait) = mpsc::channel();
+    let (endpoint, server) = serve(Some(8), false, Some(wait));
+    (endpoint, server, release)
+}
+
+fn serve(
+    depth: Option<u16>,
+    change_resolution: bool,
+    pause: Option<mpsc::Receiver<()>>,
+) -> (String, JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let endpoint = format!("http://{}", listener.local_addr().unwrap());
@@ -164,6 +180,9 @@ pub fn start(depth: Option<u16>, change_resolution: bool) -> (String, JoinHandle
             "200 OK",
             &sheets(depth),
         );
+        if let Some(wait) = pause {
+            wait.recv_timeout(Duration::from_secs(20)).unwrap();
+        }
         reply(
             &listener,
             "GET /eSCL/ScanJobs/35/NextDocument ",
