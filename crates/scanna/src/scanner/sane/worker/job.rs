@@ -1,6 +1,6 @@
 use super::{
     Acquisition, ImportBatch, Outcome, SaneWorker, ScanPreview, ScanRequest, ScannerError,
-    defaults::{FRAME, OUTCOME, POLL, REQUEST_BYTES, STOP_GRACE},
+    defaults::{FRAME, INPUT, OUTCOME, POLL, REQUEST_BYTES, STOP_GRACE},
     packets, program,
 };
 use std::{
@@ -120,6 +120,7 @@ impl Job {
         let mut timed_out = false;
         let mut exited = None;
         let report = self.directory.path().join(OUTCOME);
+        let input = self.directory.path().join(INPUT);
         let frame = self.directory.path().join(FRAME);
         loop {
             if exited.is_none() && stop.is_none() && cancel.load(Ordering::Relaxed) {
@@ -156,7 +157,7 @@ impl Job {
                     return Ok(None);
                 }
                 if timed_out {
-                    return Err(ScannerError::Interrupted);
+                    return Err(ScannerError::DriverIdle);
                 }
                 result?;
                 return Outcome::read(&report, preview.received(batch));
@@ -173,10 +174,15 @@ impl Job {
                 exited = Some(self.wait_for_unload());
                 continue;
             }
-            if stop.is_none() && !idle.is_zero() && progress.elapsed() >= idle {
-                timed_out = true;
-                drop(self.child.stdin.take());
-                stop = Some(Instant::now());
+            if stop.is_none() && !idle.is_zero() {
+                // Consume each input notification once, including reads before the first preview.
+                if fs::remove_file(&input).is_ok() {
+                    progress = Instant::now();
+                } else if progress.elapsed() >= idle {
+                    timed_out = true;
+                    drop(self.child.stdin.take());
+                    stop = Some(Instant::now());
+                }
             }
             std::thread::sleep(POLL);
         }
@@ -230,6 +236,7 @@ mod tests {
                     .unwrap();
             }
             fs::write(root.join("unfinished"), b"partial raster").unwrap();
+            packets::input_notifier(root.join(INPUT))();
             let (send, receive) = mpsc::channel();
             let preview = ScanPreview::new(|_| {}).on_page(move |page| {
                 send.send((page.dimensions(), page.dpi())).unwrap();
@@ -250,7 +257,9 @@ mod tests {
             if canceled {
                 assert!(matches!(outcome, Ok(None)));
             } else {
-                assert!(matches!(outcome, Err(ScannerError::Interrupted)));
+                assert!(matches!(outcome, Err(ScannerError::DriverIdle)));
+                assert!(!root.join(INPUT).exists());
+                assert!(!cancel.load(Ordering::Relaxed));
             }
             assert!(job.child.try_wait().unwrap().is_some());
             assert_eq!(batch.pages.len(), 2);

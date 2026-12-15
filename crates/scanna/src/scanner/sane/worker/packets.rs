@@ -1,13 +1,18 @@
 //! The parent consumes only complete, atomically published packets.
 //! A partial write stays inside the job directory until the child is reaped.
 
-use super::{ScannerError, defaults::FRAME};
+use super::{
+    ScannerError,
+    defaults::{FRAME, POLL},
+};
 use crate::scanner::ScanFrame;
 use image::{DynamicImage, ImageFormat, RgbaImage, codecs::png::PngDecoder};
 use std::{
     fs::{self, File},
     io::{self, BufReader, BufWriter, Read, Write},
-    path::Path,
+    path::{Path, PathBuf},
+    sync::Mutex,
+    time::Instant,
 };
 use tempfile::NamedTempFile;
 
@@ -63,6 +68,24 @@ pub(super) fn read_page(path: &Path) -> Result<(DynamicImage, Option<i32>), Scan
     Ok((image, dpi))
 }
 
+// An incomplete row can take longer than the idle limit without producing a preview.
+// Coalesce real input to one empty file per parent poll, independent of the frame slot.
+pub(super) fn input_notifier(path: PathBuf) -> impl Fn() {
+    let last = Mutex::new(None);
+    move || {
+        let mut last = last
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if last.is_some_and(|time: Instant| time.elapsed() < POLL) {
+            return;
+        }
+        *last = Some(Instant::now());
+        // A pending marker already covers this read.
+        // Notification failure must not discard a page.
+        let _ = File::create_new(&path);
+    }
+}
+
 // Only one preview needs to wait for the UI, even during long feeder jobs.
 pub(super) fn send_frame((frame, extent): ScanFrame) -> io::Result<()> {
     let path = Path::new(FRAME);
@@ -103,6 +126,28 @@ fn read_frame(reader: &mut impl Read) -> Option<ScanFrame> {
 mod tests {
     use super::*;
     use image::{ImageBuffer, Rgb};
+
+    #[test]
+    fn input_before_a_complete_row_never_publishes_a_frame_or_page() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let path = root.join(super::super::defaults::INPUT);
+        let preview = crate::ScanPreview::new(|_| panic!("No complete row"))
+            .on_page(|_| panic!("No complete page"))
+            .on_input(input_notifier(path.clone()));
+        assert!(!path.exists());
+        preview.update(|| None);
+        for _ in 0..100 {
+            preview.note_input();
+        }
+        assert_eq!(path.metadata().unwrap().len(), 0);
+        assert_eq!(root.read_dir().unwrap().count(), 1);
+        fs::remove_file(&path).unwrap();
+        std::thread::sleep(POLL);
+        assert!(!path.exists());
+        preview.note_input();
+        assert!(path.exists());
+    }
 
     #[test]
     fn packets_keep_sixteen_bit_samples_and_the_negotiated_resolution() {

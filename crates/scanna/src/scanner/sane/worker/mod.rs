@@ -5,7 +5,7 @@ mod packets;
 
 use super::{Acquisition, ImportBatch, ScanPreview, ScanRequest, ScannerError};
 use crate::document::program;
-use defaults::{OUTCOME, REQUEST_BYTES};
+use defaults::{INPUT, OUTCOME, REQUEST_BYTES};
 use outcome::Outcome;
 use std::{
     io::{self, BufRead, Read},
@@ -37,11 +37,13 @@ impl SaneWorker {
     /// Private command handled by the matching Scanna executable.
     pub const COMMAND: &str = defaults::COMMAND;
 
-    /// Default time without a frame or completed page before requesting cancellation.
+    /// Default time without scan data, a preview or a completed page.
     pub const DEFAULT_IDLE_SECONDS: u64 = crate::scanner::DriverTimeouts::DEFAULT_IDLE_SECONDS;
 
     /// Registers the executable once for all SANE transfers in this process.
     ///
+    /// Nonempty reads count as progress even before the first complete row.
+    /// Inactivity reports [ScannerError::DriverIdle] and retains completed pages.
     /// Pass a zero duration to wait indefinitely until the caller requests cancellation.
     ///
     /// # Errors
@@ -102,7 +104,8 @@ impl SaneWorker {
         let preview = ScanPreview::new(|frame| {
             // Losing a preview must not discard a completed scan.
             let _ = packets::send_frame(frame);
-        });
+        })
+        .on_input(packets::input_notifier(PathBuf::from(INPUT)));
         let mut index = 0;
         // Close the device before publishing. A driver may then hang unloading its libraries.
         let api = super::Api::load();
