@@ -816,3 +816,52 @@ fn keyboard_scrolling_stays_inside_the_first_and_last_file_or_group() {
     assert_eq!(offset(238, 240), 235. * stride);
     assert_eq!(offset(239, 240), 235. * stride);
 }
+
+#[test]
+fn the_file_scanner_keeps_the_group_and_both_series_fields_above_the_actions() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("Book.tiff");
+    std::fs::write(&path, []).unwrap();
+    let device = scanna::Scanner::from_file(&path).unwrap();
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        let ctx = egui::Context::default();
+        ctx.set_theme(appearance);
+        theme::configure(&ctx);
+        for scale in [1., 1.25, 1.5, 2.] {
+            let mut workspace = Workspace::empty();
+            workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
+            workspace.scanner.select_device(device.clone());
+            workspace.scanner.reset_for_source(0);
+            render_at(&mut workspace, &ctx, vec![], scale);
+            let labels = render_at(&mut workspace, &ctx, vec![], scale);
+            assert!(!labels.contains_key("Device default"));
+            for [first, last] in [
+                ["Scan area", "Full page…"],
+                ["Group", "Use file groups"],
+                ["Delay", "Scans"],
+                ["Manual", "Any"],
+            ] {
+                let left = labels
+                    .get(first)
+                    .unwrap_or_else(|| panic!("{first} missing at {scale}"));
+                let right = labels
+                    .get(last)
+                    .unwrap_or_else(|| panic!("{last} missing at {scale}"));
+                assert!(
+                    left.right() + theme::ITEM_SPACE <= right.left(),
+                    "{first} at {scale}"
+                );
+                assert!(
+                    (left.center().y - right.center().y).abs() <= 1.,
+                    "{first} at {scale}"
+                );
+            }
+            let bottom = labels["Manual"].center().y + theme::FIELD_HEIGHT / 2.;
+            let actions = labels["Profiles"].center().y - theme::CONTROL_HEIGHT / 2.;
+            assert!(
+                bottom + theme::SECTION_SPACE <= actions,
+                "{bottom} to {actions} at {scale}"
+            );
+        }
+    }
+}
