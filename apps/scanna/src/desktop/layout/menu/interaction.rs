@@ -203,8 +203,11 @@ fn the_tools_menu_opens_by_click_and_by_alt_in_both_layouts() {
         harness.get_by_label("Tools").click();
         harness.run();
         assert!(!harness.state().menu.keyboard);
-        harness.get_by_label("Image");
-        harness.get_by_label("Analysis");
+        for heading in ["Image", "Areas", "Analysis", "Sources"] {
+            harness.get_by_label(heading);
+        }
+        harness.get_by_label_contains("Use image as scanner");
+        harness.get_by_label("Use sample scanner");
         harness.get_by_label_contains("Adjustments").click();
         harness.run();
         assert!(harness.state().edits.adjusting);

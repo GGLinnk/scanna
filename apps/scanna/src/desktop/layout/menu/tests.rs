@@ -159,6 +159,11 @@ fn access_keys_and_accelerators_are_unique_within_their_scope() {
     let mut shortcuts = Vec::new();
     for (heading, key, entries) in MENUS {
         assert!(keys.insert(key) && heading.to_uppercase().contains(key.name()));
+        assert!(
+            entries.len() <= 12,
+            "{heading} has {} entries",
+            entries.len()
+        );
         let mut letters = std::collections::HashSet::new();
         for &(name, letter, command) in entries {
             assert!(
@@ -676,7 +681,7 @@ fn the_group_finder_and_ungroup_actions_follow_live_membership() {
 
 #[test]
 fn book_areas_follow_rotation_and_split_from_the_menu_and_the_keyboard() {
-    for shortcut in [false, true] {
+    for menu in [Some(Key::T), Some(Key::P), None] {
         let ctx = egui::Context::default();
         let mut w = Workspace::empty();
         assert!(!Book.enabled(&w));
@@ -687,11 +692,11 @@ fn book_areas_follow_rotation_and_split_from_the_menu_and_the_keyboard() {
         let original = w.document.clone();
         let command = Modifiers::COMMAND | Modifiers::CTRL;
         let action = |w: &mut Workspace, key: Key, access: Key| {
-            if shortcut {
-                send(w, &ctx, command | Modifiers::SHIFT, Some(key));
-            } else {
-                send(w, &ctx, Modifiers::ALT, Some(Key::P));
+            if let Some(menu) = menu {
+                send(w, &ctx, Modifiers::ALT, Some(menu));
                 send(w, &ctx, Modifiers::NONE, Some(access));
+            } else {
+                send(w, &ctx, command | Modifiers::SHIFT, Some(key));
             }
         };
         assert!(Book.enabled(&w));
@@ -700,7 +705,7 @@ fn book_areas_follow_rotation_and_split_from_the_menu_and_the_keyboard() {
         assert_eq!(w.page_areas().0, scanna::Page::BOOK_SPREAD);
         assert!(NextArea.enabled(&w));
         for expected in [1, 0, 1] {
-            send(&mut w, &ctx, Modifiers::ALT, Some(Key::P));
+            send(&mut w, &ctx, Modifiers::ALT, Some(menu.unwrap_or(Key::T)));
             send(&mut w, &ctx, Modifiers::NONE, Some(Key::N));
             assert_eq!(w.page_areas().1, expected);
         }
@@ -728,6 +733,23 @@ fn book_areas_follow_rotation_and_split_from_the_menu_and_the_keyboard() {
         }
         assert!(w.document.pages()[1].same_view(&original.pages()[1]));
         assert!(w.page_areas().0.is_empty());
+    }
+}
+
+#[test]
+fn virtual_sources_keep_the_scan_keys_and_open_under_tools() {
+    for menu in [Key::T, Key::S] {
+        let ctx = egui::Context::default();
+        let mut workspace = Workspace::empty();
+        send(&mut workspace, &ctx, Modifiers::ALT, Some(menu));
+        send(&mut workspace, &ctx, Modifiers::NONE, Some(Key::I));
+        assert!(workspace.has_file_window("Choose scanner image"));
+        assert!(!workspace.menu.active());
+        send(&mut workspace, &ctx, Modifiers::ALT, Some(menu));
+        send(&mut workspace, &ctx, Modifiers::NONE, Some(Key::U));
+        let scanner = workspace.scanner.selected_device().unwrap();
+        assert_eq!(scanner.id, scanna::Scanner::sample().id);
+        assert!(!workspace.menu.active());
     }
 }
 
@@ -921,7 +943,7 @@ fn check_menu_layout(size: [f32; 2]) {
                     "{name} at {scale}: {bottom}"
                 );
                 let mut previous = 0.;
-                let mut headings = 0;
+                let mut headings = 0_usize;
                 let first = bounds(entries.first().unwrap().0);
                 assert!(sections::heading(entries[0].2).is_some());
                 for &(label, _, action) in entries {
@@ -942,7 +964,7 @@ fn check_menu_layout(size: [f32; 2]) {
                             "{name} at {scale}: {title} {group:?} {item:?}"
                         );
                         if headings != 0 {
-                            minimum += if roomy { 24. } else { 6. };
+                            minimum += 24.;
                         }
                         headings += 1;
                     }
@@ -951,6 +973,17 @@ fn check_menu_layout(size: [f32; 2]) {
                         "{name} at {scale}: {label}"
                     );
                     previous = item.center().y;
+                    let tinted = |point| {
+                        frame.shapes.iter().any(|item| matches!(
+                            &item.shape, Shape::Rect(rect)
+                                if rect.fill == theme::palette(&ctx).title && rect.rect.contains(point)
+                        ))
+                    };
+                    assert_eq!(
+                        tinted(item.center()),
+                        headings.is_multiple_of(2),
+                        "{name} at {scale}: {label}"
+                    );
                     if let Some(keys) = action.shortcut() {
                         let shortcut = bounds(&ctx.format_shortcut(&keys).replace("Comma", ","));
                         assert!(
@@ -958,6 +991,7 @@ fn check_menu_layout(size: [f32; 2]) {
                             "{name} at {scale}: {label} {item:?} {shortcut:?}"
                         );
                         assert!((item.center().y - shortcut.center().y).abs() <= 1.);
+                        assert_eq!(tinted(shortcut.center()), tinted(item.center()));
                     }
                 }
                 // The title bar also ends in a line. Count only the gaps between commands.
