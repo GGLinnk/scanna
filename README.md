@@ -304,7 +304,12 @@ Apply them to the selection or the whole document to change existing pages.
 | Protect PDF | Enter a password twice and optionally include searchable text. |
 | Save to profile folder | Apply the current output settings without opening another window. |
 
-Watch the status bar for the number of sides received in the current transfer.
+Watch the left side of the status bar for the number of sides received in the current transfer.
+
+The right end keeps **View copies**, **Saved files** or **Details** within reach as the count changes.
+
+A stalled scanner request has its own notice so you can still read the last operation result.
+
 The **Side** strip offers up to four completed sides during capture.
 Click a number or thumbnail to inspect that original side in the main preview.
 The strip keeps **Live preview** within reach at the smallest window size.
@@ -333,7 +338,9 @@ An empty feeder ends the series without adding a batch.
 
 Automatic saving still applies to a completed flatbed series or feeder batch.
 
-To interrupt the transfer instead, press Escape or choose **Cancel scan**.
+Choose **Cancel scan** to interrupt the transfer immediately.
+
+Escape also interrupts a scan when no menu, explanation or active field needs it.
 
 You can still cancel after asking to finish.
 
@@ -667,6 +674,13 @@ Hold Alt in a tool window to reveal the letters for its available actions.
 For example, the underlined **I** in **Image** selects the next format in **Scan with page copies**.
 An **i** beside an invalid entry reveals the explanation on hover or keyboard focus.
 Move the pointer onto the explanation to read or select its text.
+
+Press Escape to hide the explanation and keep the window, draft and active transfer open.
+
+To read it again, leave the **i** and return to it.
+
+Press Enter on a field indicator to reopen its explanation.
+
 Use **Details** for the full operation report or activate the **i** beside **Scanner** for the device report.
 Press the up arrow on a closed menu to reach its last available command.
 Use **Page** to rotate, move or replace a page.
@@ -743,7 +757,7 @@ The previous **Page** keys for image tools and **Scan** keys for virtual scanner
 | `Ctrl+0` | Fit to view. |
 | `Ctrl+B` | Show the scanner bed. |
 | `Ctrl+L` | Show the current page. |
-| `Escape` | Dismiss a menu, close a tool or cancel an acquisition. |
+| `Escape` | Dismiss the open menu or explanation first. Otherwise, leave the current edit, close a tool or cancel a scan. |
 | `Ctrl+Q` | Request to quit. |
 
 Use **View** to follow the system appearance or choose a light or dark theme.
