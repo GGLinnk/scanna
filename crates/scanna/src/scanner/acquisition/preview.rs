@@ -6,6 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use super::{ScanLimits, ScannerError, limits::Usage};
 use crate::{ImportBatch, Page};
 use image::RgbaImage;
 type PageCallback = Arc<dyn Fn(&Page) + Send + Sync>;
@@ -31,6 +32,9 @@ pub struct ScanPreview {
     previous: Arc<Mutex<Option<Instant>>>,
     page: Option<PageCallback>,
     delivery: Option<Arc<Delivery>>,
+    limits: Option<ScanLimits>,
+    count_streamed: bool,
+    usage: Option<Arc<Mutex<Usage>>>,
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     delivered: Arc<std::sync::atomic::AtomicBool>,
 }
@@ -46,9 +50,38 @@ impl ScanPreview {
             previous: Arc::default(),
             page: None,
             delivery: None,
+            limits: None,
+            count_streamed: false,
+            usage: None,
             #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             delivered: Arc::default(),
         }
+    }
+
+    /// Overrides [ScanLimits::current] for transfers using this preview.
+    ///
+    /// Reusing a clone starts a fresh count and leaves process settings unchanged.
+    #[must_use]
+    pub fn with_limits(mut self, limits: ScanLimits) -> Self {
+        self.limits = Some(limits);
+        self
+    }
+
+    /// Counts all streamed pages together when the consumer keeps them for export.
+    ///
+    /// By default [crate::scanner::acquire_with_pages] releases each page's decoded
+    /// allowance at handoff. The side count always covers the entire acquisition.
+    /// Collection and background scans already count all pages.
+    #[must_use]
+    pub fn count_streamed_pages(mut self) -> Self {
+        self.count_streamed = true;
+        self
+    }
+
+    pub(in crate::scanner) fn begin_transfer(&mut self) {
+        let limits = self.limits.unwrap_or_else(ScanLimits::current);
+        let collect = self.delivery.is_none() || self.count_streamed;
+        self.usage = Some(Arc::new(Mutex::new(Usage::new(limits, collect))));
     }
 
     /// Receives each completed physical page before the final batch is returned.
@@ -100,12 +133,24 @@ impl ScanPreview {
         )
     }
 
-    pub(in crate::scanner) fn accept(&self, batch: &mut ImportBatch, mut page: Page) {
+    pub(in crate::scanner) fn accept(
+        &self,
+        batch: &mut ImportBatch,
+        mut page: Page,
+    ) -> Result<(), ScannerError> {
+        // Only the acquisition owns a counter. A local driver relays its pages here.
+        if let Some(usage) = &self.usage {
+            usage
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .admit(&page)?;
+        }
         self.completed(self.received(batch) + batch.failures.len(), &mut page);
         match &self.delivery {
             Some(target) => (target.send)(page),
             None => batch.pages.push(page),
         }
+        Ok(())
     }
 
     #[cfg(windows)]

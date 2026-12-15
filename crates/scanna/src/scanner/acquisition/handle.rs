@@ -162,9 +162,11 @@ impl ScanHandle {
                 let events = preview.guarded(worker.clone());
                 let events = if capture {
                     let received = Arc::clone(&worker.completion.received);
-                    events.into_pages(received, move |page| {
-                        let _ = send.send(page);
-                    })
+                    events
+                        .count_streamed_pages()
+                        .into_pages(received, move |page| {
+                            let _ = send.send(page);
+                        })
                 } else {
                     events
                 };

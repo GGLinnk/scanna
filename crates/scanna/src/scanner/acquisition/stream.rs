@@ -29,6 +29,8 @@ pub struct StreamedAcquisition {
 /// The callback receives a one-based number and an owned [Page] on the calling thread.
 /// The borrowed [ScanPreview::on_page] observer runs first on the transfer side.
 /// The next handoff waits until the callback returns.
+/// [crate::ScanLimits] counts every side and checks each decoded page separately.
+/// Use [ScanPreview::count_streamed_pages] to count the full decoded batch as well.
 /// Set the cancellation flag to stop, and keep the pages already received.
 /// A driver may still supply a side it finished before cancellation.
 /// On macOS keep the main event loop running when calling from a background thread.

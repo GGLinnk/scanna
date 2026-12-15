@@ -29,8 +29,8 @@ use std::sync::{Arc, atomic::AtomicBool};
 
 pub(crate) use acquisition::transfer_pages;
 pub use acquisition::{
-    Acquisition, DuplexBack, ScanArea, ScanFrame, ScanHandle, ScanPreview, ScanRequest, ScanTask,
-    StreamedAcquisition, acquire_with_pages,
+    Acquisition, DuplexBack, ScanArea, ScanFrame, ScanHandle, ScanLimitExceeded, ScanLimits,
+    ScanPreview, ScanRequest, ScanTask, StreamedAcquisition, acquire_with_pages,
 };
 pub use controls::{Control, Values, color_label};
 pub use defaults::{AIRSCAN_GRAY16, AIRSCAN_RGB48};
@@ -144,6 +144,7 @@ fn query_sources(
 
 /// Transfers images directly from the selected scanner source.
 ///
+/// Each call starts a new [ScanLimits] count. Check [ScannerError::scan_limit] on failure.
 /// Duplex jobs record the [crate::SheetSide] before publishing each completed page.
 pub fn acquire(
     request: ScanRequest,
@@ -153,6 +154,7 @@ pub fn acquire(
     if !request.valid_limit() {
         return Err(ScannerError::PageLimit);
     }
+    preview.begin_transfer();
     let limit = request.page_limit;
     let duplex = request.feeder_duplex == Some(true);
     preview.duplex_back =

@@ -73,7 +73,10 @@ impl Acquisition {
         match page {
             Ok(page) => {
                 preview.update(|| Some((page.preview(), page.dimensions())));
-                preview.accept(&mut self.batch, page);
+                if let Err(error) = preview.accept(&mut self.batch, page) {
+                    self.issue = Some(error);
+                    return ControlFlow::Break(());
+                }
                 ControlFlow::Continue(())
             }
             Err(error) => {
