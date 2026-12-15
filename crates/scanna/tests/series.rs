@@ -224,3 +224,57 @@ fn recounting_views_tracks_membership_across_splits_and_source_edits() {
     assert_eq!(series.captures(), 1);
     assert!(other.contains(&document[0]));
 }
+
+#[test]
+fn the_group_choice_survives_profile_storage_and_all_crops_without_authorizing_disclosure() {
+    use scanna::{CaptureGroup, ProfileStore};
+    let (source, mut profile) = settings(false, 12);
+    profile.regions = Page::BOOK_SPREAD.to_vec();
+    profile.cleanup.brightness = 5;
+    let mut original =
+        Page::from_image(image::DynamicImage::new_luma8(80, 60), "Book".into()).unwrap();
+    original.set_group("Original");
+    let mut session = ScanSeries::begin(&source, profile.clone()).unwrap();
+    let mut kept = Vec::new();
+    let now = Instant::now();
+    session.schedule_next(now);
+    session.pause(now + Duration::from_secs(3));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("profiles.json");
+    for (choice, expected) in [
+        (CaptureGroup::FromSource, Some("Original")),
+        (
+            CaptureGroup::Named(GroupName::new("Café, Lyon").unwrap()),
+            Some("Café, Lyon"),
+        ),
+        (CaptureGroup::Ungrouped, None),
+        (CaptureGroup::FromSource, Some("Original")),
+    ] {
+        if choice == CaptureGroup::Ungrouped {
+            session.set_group(None);
+        } else {
+            session.set_capture_group(choice);
+        }
+        let mut store = ProfileStore::default();
+        store
+            .profiles
+            .insert("Book".into(), session.profile().clone());
+        store.save(&path).unwrap();
+        let saved = ProfileStore::load(&path).unwrap();
+        let active = &saved.profiles["Book"];
+        assert_eq!(active.capture_group(), choice);
+        let views = active.process(vec![original.clone()]).unwrap();
+        assert_eq!(views.len(), 2);
+        for view in &views {
+            assert_eq!(view.group(), expected);
+            assert_eq!(view.tiff_group(), None);
+        }
+        kept.extend(views);
+    }
+    assert!(session.paused());
+    assert_eq!(session.remaining(now), Some(Duration::from_secs(9)));
+    assert_eq!(profile.capture_group(), CaptureGroup::FromSource);
+    assert_eq!(original.group(), Some("Original"));
+    assert_eq!(kept[2].group(), Some("Café, Lyon"));
+    assert_eq!(kept[4].group(), None);
+}
