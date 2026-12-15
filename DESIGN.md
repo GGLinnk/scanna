@@ -501,8 +501,18 @@ In **Details**, ask the user to check the last page on the glass or find the fir
 For two-sided scans, ask the user to check both sides of the last sheet before reloading.
 Announce each [status message](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html) politely without moving focus.
 Check once a second while the count is positive and remove the notice when it reaches zero.
-After a failed source lookup, offer **Reload scan sources** for the selected scanner once the driver returns.
+After a failed source lookup, offer **Reload scan sources** once the driver returns or the private lookup process has stopped.
+Keep the selected device and the existing pages available.
 Keep F5 available to refresh the full list and preserve any document report.
+
+Use the information bubble beside **Scanner** to name the recovery action for a timeout.
+Keep the [hover and focus explanation](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html) open while the pointer moves onto it.
+Dismiss it with Escape without starting another lookup.
+Direct the user to **Refresh** for discovery or **Reload scan sources** for the selected device.
+Keep the sample link in place while an empty scanner list is loading.
+Center the progress indicator and information bubble in the same space beside **Scanner**.
+Keep **Refresh** and the scanner and source selectors in place when duplex controls or a scrollbar appear.
+Announce a failed discovery separately from an unavailable scan source.
 
 Clear a stale preview when a selection becomes invalid.
 
