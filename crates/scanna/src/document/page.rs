@@ -19,12 +19,13 @@ mod tiff_side;
 pub(super) use defaults::PAGE_NAME;
 
 use std::{
+    borrow::Cow,
     io::{BufWriter, Write},
     path::Path,
     sync::Arc,
 };
 
-use image::{DynamicImage, ImageFormat, RgbaImage, imageops};
+use image::{DynamicImage, ImageFormat, RgbaImage};
 use tempfile::NamedTempFile;
 
 use super::{DocumentError, PaperFormat, crop::PixelRegion};
@@ -463,10 +464,20 @@ impl Page {
         self.cropped_preview(PREVIEW_EDGE)
     }
 
+    /// Returns the oriented preview in its stored eight-bit channel layout.
+    ///
+    /// The full image is visible even when the page has a crop.
+    /// Opaque gray and RGB scans need no temporary alpha channel.
+    /// Borrowed pixels stay valid until the page is edited.
+    /// Packed or rotated previews allocate their display buffer in memory.
+    /// This operation never opens the full-resolution snapshot.
+    pub fn display_preview(&self) -> Cow<'_, DynamicImage> {
+        self.orient(self.preview.pixels())
+    }
+
     /// Returns the entire oriented preview for interactive cropping.
     pub fn uncropped_preview(&self) -> RgbaImage {
-        self.orient(DynamicImage::ImageRgba8(self.preview.rgba().into_owned()))
-            .into_rgba8()
+        preview::rgba(self.display_preview()).into_owned()
     }
 
     /// Returns a small image for the page list.
@@ -475,33 +486,29 @@ impl Page {
     }
 
     fn cropped_preview(&self, max_edge: u32) -> RgbaImage {
-        let image = self.preview.rgba();
+        let image = self.preview.pixels();
         let size = [image.width(), image.height()];
         let region = self.crop.scaled(self.dimensions, size);
         let longest = region.width.max(region.height);
-        if longest <= max_edge && region == PixelRegion::entire(size) {
-            return self
-                .orient(DynamicImage::ImageRgba8(image.into_owned()))
-                .into_rgba8();
-        }
-        let view = imageops::crop_imm(
-            image.as_ref(),
-            region.x,
-            region.y,
-            region.width,
-            region.height,
-        );
+        // Reduce the stored channels before expanding a small tile to RGBA.
         let preview = if longest > max_edge {
             let scaled = |length| {
                 ((u64::from(length) * u64::from(max_edge) + u64::from(longest / 2))
                     / u64::from(longest))
                 .max(1) as u32
             };
-            imageops::thumbnail(&*view, scaled(region.width), scaled(region.height))
+            Cow::Owned(preview::thumbnail(
+                &image,
+                region,
+                scaled(region.width),
+                scaled(region.height),
+            ))
+        } else if region == PixelRegion::entire(size) {
+            image
         } else {
-            view.to_image()
+            Cow::Owned(image.crop_imm(region.x, region.y, region.width, region.height))
         };
-        self.orient(DynamicImage::ImageRgba8(preview)).into_rgba8()
+        preview::rgba(self.orient(preview)).into_owned()
     }
 
     /// Loads detail from the oriented full page, rounding each normalized edge to its nearest pixel edge.
@@ -560,14 +567,14 @@ impl Page {
         } else {
             image.crop_imm(region.x, region.y, region.width, region.height)
         };
-        Ok(self.orient(cropped))
+        Ok(self.orient(Cow::Owned(cropped)).into_owned())
     }
 
-    fn orient(&self, image: DynamicImage) -> DynamicImage {
+    fn orient<'a>(&self, image: Cow<'a, DynamicImage>) -> Cow<'a, DynamicImage> {
         match self.quarter_turns {
-            1 => image.rotate90(),
-            2 => image.rotate180(),
-            3 => image.rotate270(),
+            1 => Cow::Owned(image.rotate90()),
+            2 => Cow::Owned(image.rotate180()),
+            3 => Cow::Owned(image.rotate270()),
             _ => image,
         }
     }

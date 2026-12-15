@@ -1,6 +1,9 @@
 //! Shared display pixels for retained scans. The full-resolution snapshot stays separate.
 
-use super::defaults::{PREVIEW_EDGE, THUMBNAIL_EDGE};
+use super::{
+    PixelRegion,
+    defaults::{PREVIEW_EDGE, THUMBNAIL_EDGE},
+};
 use image::{ColorType, DynamicImage, RgbaImage, buffer::ConvertBuffer, metadata::Cicp};
 use lz4_flex::block;
 use std::borrow::Cow;
@@ -54,10 +57,9 @@ impl Preview {
         })
     }
 
-    pub(super) fn rgba(&self) -> Cow<'_, RgbaImage> {
+    pub(super) fn pixels(&self) -> Cow<'_, DynamicImage> {
         match self {
-            Self::Pixels(DynamicImage::ImageRgba8(image)) => Cow::Borrowed(image),
-            Self::Pixels(image) => Cow::Owned(expand_channels(image)),
+            Self::Pixels(image) => Cow::Borrowed(image),
             Self::Packed {
                 size: [width, height],
                 color,
@@ -76,22 +78,49 @@ impl Preview {
                     .expect("The private block encodes exactly this immutable preview extent");
                 image.set_rgb_primaries(space.primaries);
                 image.set_transfer_function(space.transfer);
-                Cow::Owned(match image {
-                    DynamicImage::ImageRgba8(pixels) => pixels,
-                    image => expand_channels(&image),
-                })
+                Cow::Owned(image)
             }
         }
     }
 }
 
-// Retained grayscale already has the display depth. Repeat each sample in RGB
-// and copy its alpha directly, without a floating-point color conversion.
-fn expand_channels(image: &DynamicImage) -> RgbaImage {
+// Sample a borrowed rectangle so book halves need no full-size crop buffer.
+pub(super) fn thumbnail(
+    image: &DynamicImage,
+    region: PixelRegion,
+    width: u32,
+    height: u32,
+) -> DynamicImage {
+    fn reduce<I>(pixels: &I, region: PixelRegion, width: u32, height: u32) -> DynamicImage
+    where
+        I: image::GenericImageView,
+        I::Pixel: image::Pixel<Subpixel = u8> + 'static,
+        DynamicImage: From<image::ImageBuffer<I::Pixel, Vec<u8>>>,
+    {
+        let view =
+            image::imageops::crop_imm(pixels, region.x, region.y, region.width, region.height);
+        image::imageops::thumbnail(&*view, width, height).into()
+    }
     match image {
-        DynamicImage::ImageLuma8(gray) => gray.convert(),
-        DynamicImage::ImageLumaA8(gray) => gray.convert(),
-        _ => image.to_rgba8(),
+        DynamicImage::ImageLuma8(gray) => reduce(gray, region, width, height),
+        DynamicImage::ImageLumaA8(gray) => reduce(gray, region, width, height),
+        DynamicImage::ImageRgb8(rgb) => reduce(rgb, region, width, height),
+        DynamicImage::ImageRgba8(rgba) => reduce(rgba, region, width, height),
+        _ => reduce(image, region, width, height),
+    }
+}
+
+// Repeat each grayscale sample in RGB and keep its alpha byte without a
+// floating-point conversion. Existing RGBA storage can pass through unchanged.
+pub(super) fn rgba(image: Cow<'_, DynamicImage>) -> Cow<'_, RgbaImage> {
+    match image {
+        Cow::Borrowed(DynamicImage::ImageRgba8(pixels)) => Cow::Borrowed(pixels),
+        Cow::Owned(DynamicImage::ImageRgba8(pixels)) => Cow::Owned(pixels),
+        other => Cow::Owned(match other.as_ref() {
+            DynamicImage::ImageLuma8(gray) => gray.convert(),
+            DynamicImage::ImageLumaA8(gray) => gray.convert(),
+            image => image.to_rgba8(),
+        }),
     }
 }
 
@@ -107,12 +136,12 @@ mod tests {
         let gray = ImageBuffer::from_pixel(240, 150, Luma([0x8123_u16]));
         let gray_alpha = ImageBuffer::from_pixel(240, 150, LumaA([0xb123_u16, 0x7fff]));
         let rgb = ImageBuffer::from_pixel(240, 150, Rgb([0x11a5_u16, 0xf0b6, 0x673c]));
-        let rgba = ImageBuffer::from_pixel(240, 150, Rgba([0x1234_u16, 0xaaff, 0x00ff, 0]));
+        let rgba16 = ImageBuffer::from_pixel(240, 150, Rgba([0x1234_u16, 0xaaff, 0x00ff, 0]));
         for mut image in [
             DynamicImage::ImageLuma16(gray),
             DynamicImage::ImageLumaA16(gray_alpha),
             DynamicImage::ImageRgb16(rgb),
-            DynamicImage::ImageRgba16(rgba),
+            DynamicImage::ImageRgba16(rgba16),
         ] {
             image.set_rgb_primaries(Cicp::DISPLAY_P3.primaries);
             let expected = image.to_rgba8();
@@ -123,7 +152,7 @@ mod tests {
             };
             assert_eq!(color.channel_count(), channels);
             assert!(bytes.len() < 240 * 150 * usize::from(channels));
-            let actual = stored.rgba();
+            let actual = rgba(stored.pixels());
             assert_eq!(actual.as_ref(), &expected);
             assert_eq!(actual.color_space(), Cicp::DISPLAY_P3);
         }
@@ -138,9 +167,9 @@ mod tests {
             panic!("Distinct grayscale pixels must stay in one byte per sample");
         };
         assert_eq!(image.as_bytes(), samples);
-        let rgba = preview.rgba();
+        let expanded = rgba(preview.pixels());
         for x in 0..95 {
-            assert_eq!(rgba[(x, 0)], Rgba([x as u8, x as u8, x as u8, 255]));
+            assert_eq!(expanded[(x, 0)], Rgba([x as u8, x as u8, x as u8, 255]));
         }
 
         let mut pixels: Vec<_> = samples.iter().flat_map(|&x| [x, 255 - x, x, x]).collect();
@@ -148,8 +177,8 @@ mod tests {
         pixels.extend([0; 4096]);
         let padded = RgbaImage::from_raw(95, 1, pixels).unwrap();
         let stored = Preview::new(padded.into());
-        assert!(matches!(stored.rgba(), Cow::Borrowed(_)));
-        assert_eq!(stored.rgba().as_ref(), &expected);
+        assert!(matches!(rgba(stored.pixels()), Cow::Borrowed(_)));
+        assert_eq!(rgba(stored.pixels()).as_ref(), &expected);
     }
 
     #[test]
@@ -167,12 +196,65 @@ mod tests {
             let packed = Preview::new(source);
             assert!(matches!(packed, Preview::Packed { .. }));
             for stored in [raw, packed] {
-                let actual = stored.rgba();
+                let actual = rgba(stored.pixels());
                 assert_eq!(actual.as_raw(), expected.as_raw());
                 assert_eq!(actual.dimensions(), expected.dimensions());
                 assert_eq!(actual.color_space(), Cicp::DISPLAY_P3);
             }
         }
+    }
+
+    #[test]
+    fn native_channels_match_rgba_for_each_turn_and_book_crop() {
+        let pixels = RgbaImage::from_fn(192, 96, |x, y| {
+            Rgba([x as u8, (y % 4) as u8, 151, (x + y % 4) as u8])
+        });
+        let source = DynamicImage::ImageRgba8(pixels);
+        for mut image in [
+            DynamicImage::ImageLuma8(source.to_luma8()),
+            DynamicImage::ImageLumaA8(source.to_luma_alpha8()),
+            DynamicImage::ImageRgb8(source.to_rgb8()),
+            source,
+        ] {
+            image.set_rgb_primaries(Cicp::DISPLAY_P3.primaries);
+            let mut reference = image.to_rgba8();
+            let channels = image.color();
+            let mut page = Page::from_image(image, "Book".into()).unwrap();
+            let mut halves = page.regions(&Page::BOOK_SPREAD).unwrap();
+            let mut crops =
+                [0, 96].map(|x| imageops::crop_imm(&reference, x, 0, 96, 96).to_image());
+            let mut tiles = crops
+                .each_ref()
+                .map(|crop| imageops::thumbnail(crop, 72, 72));
+            let mut thumbnail = imageops::thumbnail(&reference, 72, 36);
+            for _ in 0..4 {
+                let display = page.display_preview();
+                assert_eq!(display.color(), channels);
+                assert_eq!(display.color_space(), Cicp::DISPLAY_P3);
+                assert_eq!(display.to_rgba8(), reference);
+                assert_eq!(page.thumbnail(), thumbnail);
+                for (i, half) in halves.iter_mut().enumerate() {
+                    assert_eq!(half.preview(), crops[i]);
+                    assert_eq!(half.thumbnail(), tiles[i]);
+                    assert_eq!(half.uncropped_preview(), reference);
+                    half.rotate(true);
+                    crops[i] = imageops::rotate90(&crops[i]);
+                    tiles[i] = imageops::rotate90(&tiles[i]);
+                }
+                page.rotate(true);
+                reference = imageops::rotate90(&reference);
+                thumbnail = imageops::rotate90(&thumbnail);
+            }
+        }
+    }
+
+    #[test]
+    fn unrotated_small_rgb_previews_borrow_the_retained_pixels() {
+        let page = Page::from_image(DynamicImage::new_rgb8(48, 36), "Card".into()).unwrap();
+        assert!(matches!(
+            page.display_preview(),
+            Cow::Borrowed(DynamicImage::ImageRgb8(_))
+        ));
     }
 
     #[test]
@@ -183,7 +265,7 @@ mod tests {
             }));
         let expected = source.thumbnail(PREVIEW_EDGE, PREVIEW_EDGE).into_rgba8();
         let stored = Preview::new(source);
-        assert_eq!(stored.rgba().as_ref(), &expected);
+        assert_eq!(rgba(stored.pixels()).as_ref(), &expected);
         assert_eq!(expected.dimensions(), (PREVIEW_EDGE, 10));
     }
 
