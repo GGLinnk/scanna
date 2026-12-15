@@ -1,5 +1,5 @@
 mod error;
-use super::{Document, Page, PageSelection, PageSelectionError};
+use super::{Document, GroupAssignment, Page, PageSelection, PageSelectionError};
 pub use error::GroupTargetChanged;
 
 /// A group edit tied to the selected positions and their original page views.
@@ -89,15 +89,10 @@ impl GroupTarget {
         if !self.matches(document, current) {
             return Err(GroupTargetChanged);
         }
-        if !self.would_change(name) {
-            return Ok(false);
-        }
-        let indices: Vec<_> = current
-            .indices(document.pages())
-            .map_err(|_| GroupTargetChanged)?
-            .collect();
-        document.assign_group(&indices, name);
-        Ok(true)
+        document
+            .assign_groups([(current, GroupAssignment::from_name(name))])
+            .map(|changed| changed != 0)
+            .map_err(|_| GroupTargetChanged)
     }
 }
 
