@@ -49,7 +49,7 @@ The [Windows archive test](#local-coverage-and-limits-for-0265) illustrates how 
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --page-orientation target/orientation` | Check a mixed series, both target directions, undo and PDF output on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --page-copies target/copies` | Verify saved images at each manual pause on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --copy-progress target/live-copies` | Inspect front, back and live views alongside four saved TIFFs while a loopback feeder waits for release. |
-| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --menus target/menus` | Visit all six menus, compare available page commands and open [export from File](#export-from-an-open-menu) with the platform shortcut. |
+| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --menus target/menus` | Visit all six menus, compare available page commands and open [export from File](#export-from-an-open-menu) with the platform shortcut. Verify [folder recovery](#recovering-an-export-after-a-folder-error). |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --ocr-languages target/recognition` | Check the reader menu, Escape and the language field on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --scan-area target/area` | Check the scan area window, a two-page series and a third scan to the bottom edge on a private display. |
 | `cargo run --release --locked -p scanna-app --example verify_local` | Check formatting, lints, documentation, offscreen interactions and console mode. |
@@ -145,6 +145,99 @@ The script opens the two text export destinations with `Alt+F` followed by `B` o
 It verifies [correction, restoration and undo](#applying-and-restoring-corrections) before the final crop undo.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
+
+## Local verification for 0.2.66
+
+### Recovering an export after a folder error
+
+After a failed directory read, the previous file window could submit the last open folder.
+
+The [folder state](../apps/scanna/src/desktop/layout/files/browser/folder.rs) now requires a successful read of the edited address.
+
+The tests reject late replies, clear pending replacements and preserve the file name.
+
+The [copy window test](../apps/scanna/src/desktop/layout/files/browser/copy_tests.rs) also checks the disabled scan action and Ctrl+Enter.
+
+The [desktop scenario](../apps/scanna/examples/verify_desktop/menus.rs) opens **File**, presses Ctrl+S and enters a missing folder.
+
+Pressing Enter again leaves the original destination untouched.
+
+The pointer opens the explanation beside the address and Escape dismisses it in the same window.
+
+Alt+D selects the address for correction.
+
+After opening `Receipts`, Ctrl+Shift+N starts a new folder.
+
+Trying `Existing` selects the rejected name for correction.
+
+Typing `Sorted` and pressing Enter opens the new folder.
+
+One more Enter saves both pages as `Receipts/Sorted/Scanna.pdf`.
+
+The root, `Receipts` and `Receipts/Existing` received no PDF.
+
+The missing folder stayed absent.
+
+Poppler reopened the three PDFs and compared 36,864 rendered pixels.
+
+Both captures used the same sample on the flatbed, so this comparison cannot establish page order.
+
+### Stable navigation and keyboard cues
+
+The isolated displays used Windows at 1220 by 780 and Ubuntu under WSL at 880 by 580 and 1830 by 1170.
+
+The fifteen comparisons of the parent and child centers differed by at most half a pixel.
+
+The file name, page count and Cancel action were pixel identical before and after the correction.
+
+The first group name, command and shortcut shared a vertical center in the menu captures.
+
+The lowest sampled menu text contrast was 4.98 to 1 in the light theme and 5.65 to 1 in the dark theme.
+
+The layout checks cover both themes at 100%, 125%, 150% and 200%.
+
+### Local coverage and limits for 0.2.66
+
+The first page copy test kept focus in the address field, where Enter retried navigation.
+
+Moving to **Scan series** before Ctrl+Enter exercised the unavailable destination directly.
+
+The corrected library group passed all 263 tests on both hosts.
+
+A dependency check found [egui 0.38.1](https://github.com/emilk/egui/releases/tag/0.38.1) after the first checks.
+
+The application and desktop driver checks ran again with the updated renderer.
+
+All 39 comparable frames matched the earlier captures pixel for pixel.
+
+The dependency trees showed no change to the scanning library or the console binaries.
+
+The totals count only the final result for each group.
+
+| Host | Workspace | Console only | Driver checks | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Windows x64 | 797 | 156 | 1 | 954 |
+| Ubuntu x64 under WSL | 776 | 155 | 14 | 945 |
+
+Formatting, strict Clippy and public and private documentation checks passed on both hosts.
+
+Clippy also checked Linux x64 and macOS ARM64 from Windows.
+
+The four packaged programs completed 40 simulated duplex jobs including 24 recoveries.
+
+Pillow and libtiff checked 19,230,720 pixels across 112 sides including 56 copies.
+
+Poppler reopened 20 PDFs from partial saves and retries and compared 122,880 rendered pixels.
+
+The Windows SDK unpacked the unsigned MSIX without registration and verified 1,359 SHA-256 blocks across eleven entries.
+
+Ubuntu verified the checksums of both ZIPs and the MSIX.
+
+Windows reported no present Image device and no online hardware print queue among the ports checked.
+
+Native macOS, physical scanners and printing, live discovery, spoken feedback, LM Studio and Wayland placement still need direct evidence.
+
+The earlier graphics failure and intermittent SANE stall remain open.
 
 ## Local verification for 0.2.65
 
