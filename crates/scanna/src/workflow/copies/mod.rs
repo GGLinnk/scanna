@@ -13,6 +13,8 @@ use std::{
 
 pub use task::PageCopyTask;
 
+type Publication = Arc<dyn Fn(&Path) + Send + Sync>;
+
 /// One explicit request for unencrypted image copies during acquisition.
 ///
 /// Reuse the same request for every transfer in a series. Clones share a
@@ -25,6 +27,7 @@ pub struct PageCopies {
     sequence: Arc<Mutex<Sequence>>,
     rotation: PageRotation,
     keep_groups: bool,
+    published: Option<Publication>,
 }
 
 impl PageCopies {
@@ -57,7 +60,24 @@ impl PageCopies {
             sequence: Arc::default(),
             rotation: PageRotation::Keep,
             keep_groups: false,
+            published: None,
         })
+    }
+
+    /// Reports each committed image at its actual path, in write order for this transfer.
+    ///
+    /// The image is readable when the callback runs, even before the next side arrives.
+    /// A physical side can produce several images or none.
+    /// This callback replaces any earlier observer on this request.
+    /// Clones retain their current observer and share the numbering sequence.
+    ///
+    /// Return promptly on the writer thread. Send the path to another thread for display.
+    /// A panic stops copying and [PageCopyTask::finish] reports [DocumentError::PageCopyObserver]
+    /// with all committed paths, including the image that triggered the callback.
+    #[must_use]
+    pub fn on_saved(mut self, publish: impl Fn(&Path) + Send + Sync + 'static) -> Self {
+        self.published = Some(Arc::new(publish));
+        self
     }
 
     /// Applies a manual turn to each copy after automatic orientation and cropping.

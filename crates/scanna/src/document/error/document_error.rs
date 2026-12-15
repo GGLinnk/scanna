@@ -14,6 +14,9 @@ pub enum DocumentError {
     /// Capture groups can only be recorded in TIFF page copies.
     #[error("Choose TIFF for page copies that include group names")]
     PageGroupFormat,
+    /// The caller's page copy callback panicked after publication.
+    #[error("The page copy observer stopped after a file was saved")]
+    PageCopyObserver,
     /// The operating system could not supply a random PDF key.
     #[error("Could not generate an encryption key")]
     Random(#[from] getrandom::Error),

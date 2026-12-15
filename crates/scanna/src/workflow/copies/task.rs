@@ -4,6 +4,7 @@ use super::PageCopies;
 use crate::{BatchFailure, DocumentError, Page, ScanPreview, ScanProfile};
 use std::{
     io,
+    panic::{AssertUnwindSafe, catch_unwind},
     path::PathBuf,
     sync::{
         Arc,
@@ -53,8 +54,13 @@ impl PageCopyTask {
                             destination = Some(copies.directory.clone());
                             let path = copies.destination()?;
                             destination = Some(path.clone());
-                            committed.push(copies.write(page, &profile, &path)?);
+                            let saved = copies.write(page, &profile, &path)?;
                             destination = None;
+                            let saved = committed.push_mut(saved);
+                            if let Some(notify) = &copies.published {
+                                catch_unwind(AssertUnwindSafe(|| notify(saved)))
+                                    .map_err(|_| DocumentError::PageCopyObserver)?;
+                            }
                         }
                         // A later region can fail after earlier regions were completed.
                         processed?;
@@ -78,7 +84,8 @@ impl PageCopyTask {
     /// # Errors
     ///
     /// Returns earlier paths and the first processing or publication error.
-    /// A worker panic is reported as an interrupted write.
+    /// An observer panic includes the file it just received in the committed paths.
+    /// A worker panic outside the observer is reported as an interrupted write.
     pub fn finish(self) -> Report {
         drop(self.sender);
         self.worker.join().unwrap_or_else(|_| {
