@@ -21,6 +21,48 @@ fn duplex() -> ScanRequest {
 }
 
 #[test]
+fn inspecting_a_side_does_not_redirect_or_filter_the_next_delivery() {
+    use scanna::{PageNumber, ScanReview};
+    let mut request = duplex();
+    request.page_limit = Some(6);
+    let mut review = ScanReview::default();
+    let first = PageNumber::from_index(0).unwrap();
+    assert_eq!(review.position(), None);
+    assert!(!review.select(Some(first)));
+    let report = scanner::acquire_with_pages(
+        request,
+        Arc::default(),
+        ScanPreview::new(|_| {}),
+        |number, page| {
+            review.extend([page]);
+            assert_eq!(review.sides().len(), number);
+            if number == 1 {
+                assert!(review.select(Some(first)));
+            }
+            assert!(!review.select(PageNumber::from_index(number)));
+            assert_eq!(review.selection(), Some(first));
+            assert_eq!(review.position(), Some(first));
+        },
+    )
+    .unwrap();
+    assert_eq!(report.delivered, 6);
+    assert!(review.select(PageNumber::from_index(1)));
+    assert_eq!(
+        review.sides()[review.position().unwrap().index()].sheet_side(),
+        Some(SheetSide::Back)
+    );
+    assert!(review.select(None));
+    assert_eq!(review.selection(), None);
+    assert_eq!(review.position(), PageNumber::from_index(5));
+    let faces: Vec<_> = review
+        .into_sides()
+        .iter()
+        .map(|page| page.sheet_side().unwrap())
+        .collect();
+    assert_eq!(faces, [SheetSide::Front, SheetSide::Back].repeat(3));
+}
+
+#[test]
 fn the_consumer_controls_the_lifetime_of_each_snapshot_and_the_next_handoff() {
     let mut request = duplex();
     request.page_limit = Some(2);
