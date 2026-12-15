@@ -34,6 +34,7 @@ pub(super) const CONTRAST: &str = "contrast";
 pub(in crate::scanner) fn maintenance(
     id: &str,
     requested: Option<Maintenance>,
+    deadline: Option<std::time::Instant>,
 ) -> Result<Vec<Maintenance>, ScannerError> {
     let api = super::api::Api::load()?;
     let session = Session::open(&api, id)?;
@@ -46,6 +47,8 @@ pub(in crate::scanner) fn maintenance(
         if let Some(index) = button {
             available.push(action);
             if requested == Some(action) {
+                // Opening a device or querying its controls can outlive the caller's deadline.
+                crate::scanner::driver::ensure_pending(deadline)?;
                 // A SANE button has no parameter value. Re-query options after any action.
                 session.control(index, SET, std::ptr::null_mut())?;
                 return Ok(available);

@@ -55,18 +55,37 @@ impl Scanner {
         if self.id == sample::ID {
             return Ok(vec![Maintenance::Calibrate, Maintenance::Focus]);
         }
-        let _reservation = Reservation::claim(&self.id)?;
         if self.id.starts_with(airscan::PREFIX) || self.id.starts_with(super::file::PREFIX) {
             return unsupported(requested);
         }
         #[cfg(target_os = "linux")]
-        return super::sane::maintenance(&self.id, requested);
+        return self.sane_service(&self.id, requested);
         #[cfg(any(windows, target_os = "macos"))]
         if let Some(id) = self.id.strip_prefix(super::sane::PREFIX) {
-            return super::sane::maintenance(id, requested);
+            return self.sane_service(id, requested);
         }
         #[cfg(not(target_os = "linux"))]
         unsupported(requested)
+    }
+
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    fn sane_service(
+        &self,
+        id: &str,
+        requested: Option<Maintenance>,
+    ) -> Result<Vec<Maintenance>, ScannerError> {
+        let reservation = Reservation::claim(&self.id)?;
+        let id = id.to_owned();
+        let limits = super::DriverTimeouts::current();
+        let (action, timeout) = match requested {
+            None => ("list scanner maintenance actions", limits.query),
+            Some(Maintenance::Calibrate) => ("calibrate the scanner", limits.idle),
+            Some(Maintenance::Focus) => ("focus the scanner", limits.idle),
+        };
+        super::driver::query(action, timeout, move |deadline| {
+            let _reservation = reservation;
+            super::sane::maintenance(&id, requested, deadline)
+        })
     }
 }
 
