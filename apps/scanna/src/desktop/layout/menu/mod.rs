@@ -99,6 +99,14 @@ pub(in crate::desktop) fn handle_menu(w: &mut Workspace, ctx: &egui::Context) ->
     let Some((key, mods)) = event else {
         return menu.active();
     };
+    if !menu.active()
+        && key == Key::Escape
+        && mods.is_none()
+        && !super::popup_open(ctx)
+        && theme::dismiss_info(ctx)
+    {
+        return true;
+    }
     // egui releases text focus before menu routing. Keep that Escape local
     // to the page field even while waiting for the next feeder batch.
     if !menu.active() && key == Key::Escape && mods.is_none() && w.edits.navigation.dismissed(ctx) {

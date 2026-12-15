@@ -74,6 +74,7 @@ pub(super) fn owned(
     ctx.show_viewport_immediate(id, builder, |ui, _| {
         let mut close = ui.input(|i| i.viewport().close_requested());
         if !crate::desktop::layout::popup_open(ui.ctx()) {
+            theme::dismiss_info(ui.ctx());
             close |= ui.input_mut(|i| {
                 i.consume_key(Modifiers::NONE, Key::Escape)
                     || i.consume_key(Modifiers::COMMAND, Key::W)

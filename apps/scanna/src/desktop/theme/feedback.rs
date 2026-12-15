@@ -5,6 +5,47 @@ use super::{defaults::*, muted, palette};
 mod tests;
 use eframe::egui::{self, Align2, FontId, Label, Sense, Stroke, Tooltip, Ui, Vec2};
 
+#[derive(Clone, Copy)]
+struct Explanation {
+    target: egui::Id,
+    content: egui::Id,
+    focus: Option<egui::Id>,
+}
+
+fn active(ctx: &egui::Context) -> egui::Id {
+    ctx.viewport_id().0.with("active-explanation")
+}
+
+/// Route Escape to the visible explanation before a window close or scanner cancellation.
+pub(in crate::desktop) fn dismiss_info(ctx: &egui::Context) -> bool {
+    if !ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+        return false;
+    }
+    let key = active(ctx);
+    let Some(shown) = ctx.data(|data| data.get_temp::<Explanation>(key)) else {
+        return false;
+    };
+    if !Tooltip::was_tooltip_open_last_frame(ctx, shown.target)
+        || !ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+    {
+        return false;
+    }
+    ctx.data_mut(|data| {
+        data.remove::<Explanation>(key);
+        data.remove::<egui::Rect>(key.with(shown.target).with("explanation"));
+        data.insert_temp(key.with(shown.target).with("dismissed"), shown.content);
+    });
+    // egui relinquishes keyboard focus at the start of the Escape frame.
+    if let Some(id) = shown.focus {
+        ctx.memory_mut(|memory| {
+            if memory.focused().is_none() && memory.had_focus_last_frame(id) {
+                memory.request_focus(id);
+            }
+        });
+    }
+    true
+}
+
 /// Reserve the same space when a valid field has no explanation to show.
 pub(in crate::desktop) fn info(ui: &mut Ui, message: Option<&str>) -> egui::Response {
     let sense = if message.is_some() {
@@ -13,7 +54,11 @@ pub(in crate::desktop) fn info(ui: &mut Ui, message: Option<&str>) -> egui::Resp
         Sense::hover()
     };
     let (slot, response) = ui.allocate_exact_size(Vec2::splat(FIELD_HEIGHT), sense);
+    let key = active(ui.ctx());
+    let target = key.with(response.id);
+    let dismissed = target.with("dismissed");
     let Some(message) = message else {
+        ui.data_mut(|data| data.remove::<egui::Id>(dismissed));
         return response;
     };
     let colors = palette(ui.ctx());
@@ -39,7 +84,17 @@ pub(in crate::desktop) fn info(ui: &mut Ui, message: Option<&str>) -> egui::Resp
         node.set_live(egui::accesskit::Live::Polite);
         node.set_live_atomic();
     });
-    let bubble = response.id.with("explanation");
+    let content = response.id.with(message);
+    if let Some(hidden) = ui.data(|data| data.get_temp::<egui::Id>(dismissed)) {
+        let hold = hidden == content && !response.clicked();
+        if !hold || !highlighted {
+            ui.data_mut(|data| data.remove::<egui::Id>(dismissed));
+        }
+        if hold {
+            return response;
+        }
+    }
+    let bubble = target.with("explanation");
     let previous = ui.data_mut(|data| {
         let last = data.get_temp::<egui::Rect>(bubble);
         data.remove::<egui::Rect>(bubble);
@@ -66,7 +121,15 @@ pub(in crate::desktop) fn info(ui: &mut Ui, message: Option<&str>) -> egui::Resp
                 });
             })
     {
-        ui.data_mut(|data| data.insert_temp(bubble, shown.response.rect));
+        let explanation = Explanation {
+            target: response.id,
+            content,
+            focus: ui.memory(|memory| memory.focused()),
+        };
+        ui.data_mut(|data| {
+            data.insert_temp(bubble, shown.response.rect);
+            data.insert_temp(key, explanation);
+        });
     }
     response
 }

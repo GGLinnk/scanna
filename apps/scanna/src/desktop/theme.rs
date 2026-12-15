@@ -2,7 +2,7 @@ mod access;
 mod defaults;
 mod feedback;
 pub(super) use access::{caption, cue, heading, mnemonic, primary_cue};
-pub(super) use feedback::{feedback, info};
+pub(super) use feedback::{dismiss_info, feedback, info};
 mod icon;
 mod spacing;
 mod typography;
