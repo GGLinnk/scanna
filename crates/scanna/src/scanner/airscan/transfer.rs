@@ -184,16 +184,32 @@ pub(in crate::scanner) fn acquire(
                 }
                 status => return Err(NetworkError::Status(status)),
             }
-            let bytes = response
+            let page_limits = preview.page_limits();
+            let input_bound = page_limits.bytes.get().min(MAX_PAGE_BYTES);
+            if let Some(length) = response.body().content_length()
+                && let Err(error) = page_limits.check_input(length)
+            {
+                result.issue = Some(error.into());
+                break;
+            }
+            let bytes = match response
                 .body_mut()
                 .with_config()
-                .limit(MAX_PAGE_BYTES)
-                .read_to_vec()?;
+                .limit(input_bound)
+                .read_to_vec()
+            {
+                Ok(bytes) => bytes,
+                Err(ureq::Error::BodyExceedsLimit(_)) if input_bound == page_limits.bytes.get() => {
+                    result.issue = Some(crate::PageLimitExceeded::Input(page_limits.bytes).into());
+                    break;
+                }
+                Err(error) => return Err(error.into()),
+            };
             wait.check_body()?;
             let outcome = crate::document::decode::visit_encoded(
                 &bytes,
                 "Scan",
-                |size| preview.check_decoded(size),
+                |size| preview.check_size(size),
                 |mut page| {
                     let number = preview.received(&result.batch) + 1;
                     let precision = check_precision(color, &page, number);

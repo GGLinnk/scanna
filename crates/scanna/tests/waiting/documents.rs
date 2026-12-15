@@ -172,3 +172,46 @@ fn airscan_rejects_an_oversized_png_before_reading_its_incomplete_pixels() {
         Some(scanna::ScanLimitExceeded::Decoded(limit.mebibytes))
     );
 }
+
+#[test]
+fn airscan_counts_one_response_and_checks_the_pixels_in_each_directory() {
+    use scanna::{PageLimitExceeded, PageLimits};
+    let data = packet(2);
+    let size = data.len() as u64;
+    for (bytes, pixels, expected) in [
+        (
+            size - 1,
+            48,
+            Some(PageLimitExceeded::Input((size - 1).try_into().unwrap())),
+        ),
+        (
+            size,
+            47,
+            Some(PageLimitExceeded::Pixels(47.try_into().unwrap())),
+        ),
+        (size, 48, None),
+    ] {
+        let (mut request, server) = serve_document(data.clone(), release);
+        request.page_limit = Some(2);
+        let page = PageLimits {
+            bytes: bytes.try_into().unwrap(),
+            pixels: pixels.try_into().unwrap(),
+        };
+        let events = ScanPreview::new(|_| {}).with_page_limits(page);
+        let report = scanner::acquire(request, Arc::default(), events).unwrap();
+        server.join().unwrap();
+        assert_eq!(
+            report
+                .issue
+                .as_ref()
+                .and_then(scanna::ScannerError::page_size_limit),
+            expected
+        );
+        assert_eq!(
+            report.batch.pages.len(),
+            if expected.is_some() { 0 } else { 2 }
+        );
+        assert!(!report.canceled && report.batch.failures.is_empty());
+        assert_eq!(report.issue.is_none(), expected.is_none());
+    }
+}
