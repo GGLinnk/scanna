@@ -84,6 +84,23 @@ fn rows(ui: &mut Ui, files: &[PathBuf], selected: &mut usize, scroll: bool) {
     });
 }
 
+pub(super) fn during_capture(ui: &mut Ui, files: &[PathBuf], selected: &mut usize) {
+    egui::ScrollArea::vertical()
+        .id_salt("capture-copies")
+        .show(ui, |ui| {
+            ui.heading("Page copies");
+            ui.label(theme::muted(
+                "Scanning continues. These images are unencrypted.",
+            ));
+            theme::separate_sections(ui);
+            if files.is_empty() {
+                ui.label("Waiting for the first image to be saved.");
+            } else {
+                show(ui, files, selected);
+            }
+        });
+}
+
 pub(super) fn show(ui: &mut Ui, files: &[PathBuf], selected: &mut usize) {
     let scroll = navigate(ui, selected, files.len() - 1);
     if files.len() > 1 {

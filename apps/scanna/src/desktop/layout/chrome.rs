@@ -13,6 +13,7 @@ use crate::{
 
 use super::defaults::{
     COMPACT_WINDOW_WIDTH, DETAILS_SIZE, DETAILS_TITLE, FILE_REPORT_SIZE, QUICK_FORMATS,
+    STATUS_ICON_SIZE, STATUS_SPINNER_SIZE,
 };
 
 pub(super) fn toolbar(w: &mut Workspace, ui: &mut egui::Ui, active: bool) {
@@ -148,16 +149,26 @@ fn status_row(workspace: &mut Workspace, ui: &mut egui::Ui, blocked: usize) {
     ui.horizontal(|ui| {
         driver_notice(ui, blocked);
         if let Some(worker) = &workspace.worker {
-            ui.add(egui::Spinner::new().size(14.0));
-            let progress = workspace
-                .active_scan()
-                .map(|scan| Status::scan_progress(scan, worker.label()));
-            status_message(
-                ui,
-                progress.as_deref().unwrap_or(worker.label()),
-                ui.visuals().text_color(),
-                false,
+            ui.add(egui::Spinner::new().size(STATUS_SPINNER_SIZE));
+            let count = workspace.active_page_copies().map(<[_]>::len);
+            let mut progress = workspace.active_scan().map_or_else(
+                || worker.label().to_owned(),
+                |scan| Status::scan_progress(scan, worker.label()),
             );
+            if let Some(count) = count {
+                let copies = match count {
+                    1 => "1 copy saved".to_owned(),
+                    total => format!("{total} copies saved"),
+                };
+                progress.push_str(&format!("  ·  {copies}"));
+            }
+            status_message(ui, &progress, ui.visuals().text_color(), false);
+            if count.is_some() {
+                ui.add_space(f32::from(theme::PADDING));
+                if details_link(ui, "View copies") {
+                    open_details(workspace, ui.ctx());
+                }
+            }
             return;
         }
         if workspace.edits.navigation.invalid() {
@@ -185,18 +196,14 @@ fn status_row(workspace: &mut Workspace, ui: &mut egui::Ui, blocked: usize) {
             workspace.refresh_sources(ui.ctx());
         }
         if workspace.status.has_report()
-            && ui
-                .link(if workspace.status.success {
+            && details_link(
+                ui,
+                if workspace.status.success {
                     "Saved files"
                 } else {
                     "Details"
-                })
-                .on_hover_text(format!(
-                    "View operation details ({})",
-                    ui.ctx()
-                        .format_shortcut(&super::defaults::details_shortcut())
-                ))
-                .clicked()
+                },
+            )
         {
             open_details(workspace, ui.ctx());
         }
@@ -216,7 +223,8 @@ fn status_row(workspace: &mut Workspace, ui: &mut egui::Ui, blocked: usize) {
             } else {
                 Icon::Alert
             };
-            let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(18.), egui::Sense::hover());
+            let (rect, _) =
+                ui.allocate_exact_size(egui::Vec2::splat(STATUS_ICON_SIZE), egui::Sense::hover());
             indicator.paint(ui, rect, tint);
         }
         let message = if !workspace.status.text.is_empty() {
@@ -234,6 +242,15 @@ fn status_row(workspace: &mut Workspace, ui: &mut egui::Ui, blocked: usize) {
         };
         status_message(ui, message, tint, !workspace.status.details.is_empty());
     });
+}
+
+fn details_link(ui: &mut egui::Ui, label: &str) -> bool {
+    let shortcut = ui
+        .ctx()
+        .format_shortcut(&super::defaults::details_shortcut());
+    ui.link(label)
+        .on_hover_text(format!("View operation details ({shortcut})"))
+        .clicked()
 }
 
 fn driver_notice(ui: &mut egui::Ui, count: usize) {
@@ -282,6 +299,9 @@ pub(super) fn open_details(workspace: &mut Workspace, ctx: &egui::Context) {
     if workspace.operation_details.is_some() {
         super::focus(ctx, DETAILS_TITLE);
     }
+    if workspace.follow_active_copies() {
+        return;
+    }
     let report = if workspace.status.has_report() {
         Some(&workspace.status)
     } else if workspace.operation_details.is_none() {
@@ -297,6 +317,7 @@ pub(super) fn open_details(workspace: &mut Workspace, ctx: &egui::Context) {
         {
             workspace.selected_export = 0;
         }
+        workspace.scanner.follow_report(Some(report));
         workspace.operation_details = Some(report.clone());
     }
 }
@@ -334,43 +355,52 @@ fn details(ui: &mut egui::Ui, status: &Status, selected: &mut usize) {
 }
 
 pub(super) fn dialogs(workspace: &mut Workspace, ui: &mut egui::Ui) {
-    if let Some(report) = &workspace.operation_details
-        && super::auxiliary(
-            ui,
-            DETAILS_TITLE,
-            if report.files.len() <= 1 {
-                DETAILS_SIZE
+    if let Some(report) = &workspace.operation_details {
+        let active = workspace.scanner.followed_copies();
+        let size = if active.is_some() || report.files.len() > 1 || report.saved_title.is_some() {
+            FILE_REPORT_SIZE
+        } else {
+            DETAILS_SIZE
+        };
+        if super::auxiliary(ui, DETAILS_TITLE, size, |ui| {
+            if let Some(files) = active {
+                saved::during_capture(ui, files, &mut workspace.selected_export);
             } else {
-                FILE_REPORT_SIZE
-            },
-            |ui| details(ui, report, &mut workspace.selected_export),
-        )
-    {
-        workspace.operation_details = None;
+                details(ui, report, &mut workspace.selected_export);
+            }
+        }) {
+            workspace.scanner.follow_report(None);
+            workspace.operation_details = None;
+        }
     }
     if workspace.document.pages().is_empty() {
         workspace.close_dialog = false;
     }
     if workspace.close_dialog
-        && super::auxiliary(ui, "Close document", [470., 188.], |ui| {
-            ui.heading("Close without exporting?");
-            ui.label("The current pages and edits will be discarded.");
-            ui.add_space(12.);
-            ui.horizontal_wrapped(|ui| {
-                if ui.add(theme::primary(ui, "Keep editing")).clicked() {
-                    workspace.close_dialog = false;
-                }
-                if ui
-                    .add_enabled(
-                        workspace.worker.is_none(),
-                        theme::quiet("Discard and close"),
-                    )
-                    .clicked()
-                {
-                    workspace.close(ui.ctx());
-                }
-            });
-        })
+        && super::auxiliary(
+            ui,
+            "Close document",
+            super::defaults::CLOSE_DOCUMENT_SIZE,
+            |ui| {
+                ui.heading("Close without exporting?");
+                ui.label("The current pages and edits will be discarded.");
+                ui.add_space(super::defaults::CLOSE_ACTION_GAP);
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add(theme::primary(ui, "Keep editing")).clicked() {
+                        workspace.close_dialog = false;
+                    }
+                    if ui
+                        .add_enabled(
+                            workspace.worker.is_none(),
+                            theme::quiet("Discard and close"),
+                        )
+                        .clicked()
+                    {
+                        workspace.close(ui.ctx());
+                    }
+                });
+            },
+        )
     {
         workspace.close_dialog = false;
     }

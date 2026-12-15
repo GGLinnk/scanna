@@ -156,6 +156,9 @@ impl Command {
         if matches!(self, Appearance(_)) {
             return true;
         }
+        if self == Details && w.active_page_copies().is_some() {
+            return true;
+        }
         if w.worker.is_some() && self != Read {
             return false;
         }

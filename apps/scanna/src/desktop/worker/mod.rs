@@ -67,11 +67,6 @@ impl Worker {
         } else {
             "Scanning"
         };
-        let label = if copies.is_some() && !preview {
-            "Scanning with page copies"
-        } else {
-            label
-        };
         let (worker, sender, pages) = Self::channel(label);
         let mailbox = Arc::clone(&worker.scan_preview);
         let redraw = ctx.clone();
