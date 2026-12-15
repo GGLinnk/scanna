@@ -216,6 +216,143 @@ fn stored_groups_follow_their_original_sides_and_explicit_names_override_them() 
 }
 
 #[test]
+fn existing_groups_can_be_copied_before_filtering_and_expanding_areas() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    success(
+        root,
+        &[
+            "scan",
+            "--device",
+            "sample",
+            "--series",
+            "4",
+            "--group",
+            "A",
+            "--keep-tiff-groups",
+            "-o",
+            "series.tiff",
+        ],
+        "group Juin, Lyon\n\nungroup\n\ngroup B\n\n".as_bytes(),
+    );
+    let before = fs::read(root.join("series.tiff")).unwrap();
+    success(
+        root,
+        &[
+            "convert",
+            "series.tiff",
+            "--group-like",
+            "1,3=2",
+            "--page-group",
+            "2=Été=2026",
+            "--page-group",
+            "4=",
+            "--book-spread",
+            "--keep-tiff-groups",
+            "-o",
+            "book.tiff",
+        ],
+        b"",
+    );
+    assert_eq!(
+        names(root, "book.tiff"),
+        serde_json::json!([
+            "Juin, Lyon",
+            "Juin, Lyon",
+            "Été=2026",
+            "Été=2026",
+            "Juin, Lyon",
+            "Juin, Lyon",
+            null,
+            null
+        ])
+    );
+    success(
+        root,
+        &[
+            "convert",
+            "series.tiff",
+            "--group-like",
+            "4=1",
+            "--group-like",
+            "1=4",
+            "--select-group",
+            "B",
+            "-o",
+            "private.tiff",
+        ],
+        b"",
+    );
+    assert_eq!(names(root, "private.tiff"), serde_json::json!([null]));
+    for command in ["read", "histogram"] {
+        let mut args = vec![
+            command,
+            "series.tiff",
+            "--page-group",
+            "2=New",
+            "--group-like",
+            "1,3=2",
+            "--select-group",
+            "Juin, Lyon",
+        ];
+        if command == "read" {
+            args.push("--json");
+        }
+        let result = run(root, &args, b"");
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let output = String::from_utf8(result.stdout).unwrap();
+        assert_eq!(output.lines().count(), 2);
+        if command == "histogram" {
+            for line in output.lines() {
+                let entry: serde_json::Value = serde_json::from_str(line).unwrap();
+                assert_eq!(entry["group"], "Juin, Lyon");
+            }
+        }
+    }
+    for (extra, diagnostic) in [
+        (vec!["--group-like", "1=3"], "has no group"),
+        (vec!["--group-like", "2=5"], "outside the document"),
+        (
+            vec!["--page-group", "1-3=New", "--group-like", "3=1"],
+            "more than one group",
+        ),
+        (
+            vec!["--page-group", "2=New", "--page-group", "5="],
+            "from 1 to 4",
+        ),
+        (
+            vec!["--page-group", "2=New", "--source-groups", "clear"],
+            "--source-groups clear",
+        ),
+        (vec!["--group-like", "3=1", "--group", "Other"], "--group"),
+        (
+            vec!["--page-group", "3=New", "--groups", "One,Two,Three,Four"],
+            "--groups",
+        ),
+    ] {
+        let mut args = vec![
+            "convert",
+            "series.tiff",
+            "--keep-tiff-groups",
+            "-o",
+            "series.tiff",
+        ];
+        args.extend(extra);
+        let result = run(root, &args, b"");
+        let message = String::from_utf8_lossy(&result.stderr);
+        assert!(
+            !result.status.success() && message.contains(diagnostic),
+            "{message}"
+        );
+        assert_eq!(fs::read(root.join("series.tiff")).unwrap(), before);
+    }
+}
+
+#[test]
 fn a_mismatched_list_recovers_the_scan_without_publishing_partial_names() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
