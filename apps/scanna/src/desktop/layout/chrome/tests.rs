@@ -363,6 +363,145 @@ fn live_progress_counts_physical_sides_before_splitting_and_keeps_keyboard_focus
 }
 
 #[test]
+fn the_report_follows_only_the_requested_copy_session() {
+    use egui::{Key, Modifiers};
+    use egui_kittest::kittest::Queryable;
+
+    let folder = tempfile::tempdir().unwrap();
+    let mut view = egui_kittest::Harness::builder()
+        .with_size([880., 70.])
+        .with_pixels_per_point(1.5)
+        .with_context_setup(theme::configure)
+        .build_ui_state(
+            |ui, workspace: &mut Workspace| {
+                super::super::handle_menu(workspace, ui.ctx());
+                workspace.refresh_scan(ui.ctx());
+                status_row(workspace, ui, 0);
+            },
+            Workspace::empty(),
+        );
+    let ctx = view.ctx.clone();
+    let workspace = view.state_mut();
+    let device = scanna::Scanner::sample();
+    workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
+    workspace.scanner.select_device(device);
+    workspace.scanner.reset_for_source(0);
+    workspace.scanner.options.regions = scanna::Page::BOOK_SPREAD.to_vec();
+    workspace.operation_details = Some(Status::message("Earlier report"));
+    let request = scanna::PageCopies::new(folder.path(), scanna::ExportFormat::Tiff).unwrap();
+    workspace.scan_with_copies(request, true, &ctx);
+    assert!(workspace.active_page_copies().unwrap().is_empty());
+    let wait = |workspace: &Workspace| {
+        assert!(
+            workspace
+                .active_scan()
+                .unwrap()
+                .wait_timeout(std::time::Duration::from_secs(8))
+                .unwrap()
+        );
+    };
+    wait(workspace);
+    view.step();
+    let label = view.get_by_label("Scanning  ·  1 side received  ·  2 copies saved");
+    let link = view.get_by_label("View copies");
+    assert!(
+        label.rect().right() + theme::SECTION_SPACE < link.rect().left()
+            && link.rect().right() < 880.
+    );
+    assert!((link.rect().center().y - label.rect().center().y).abs() <= 1.);
+    assert!(view.state().scanner.followed_copies().is_none());
+    assert_eq!(
+        view.state().operation_details.as_ref().unwrap().text,
+        "Earlier report"
+    );
+    view.event(egui::Event::Key {
+        key: Key::D,
+        physical_key: Some(Key::D),
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::COMMAND | Modifiers::CTRL | Modifiers::SHIFT,
+    });
+    view.step();
+    let workspace = view.state_mut();
+    let first = workspace.scanner.followed_copies().unwrap().to_vec();
+    assert_eq!(first.len(), 2);
+    assert!(first.iter().all(|path| path.is_file()));
+    workspace.selected_export = 1;
+    workspace.finish_pending_for_test(&ctx);
+    assert_eq!(
+        &*workspace.operation_details.as_ref().unwrap().files,
+        &first
+    );
+    assert_eq!(workspace.selected_export, 1);
+    workspace.run_scan(false, &ctx);
+    wait(workspace);
+    view.step();
+    let workspace = view.state_mut();
+    let all = workspace.scanner.followed_copies().unwrap().to_vec();
+    assert_eq!(all.len(), 4);
+    assert!(all.starts_with(&first));
+    assert_eq!(workspace.selected_export, 1);
+    workspace.finish_pending_for_test(&ctx);
+    assert_eq!(workspace.saved_files(), &all);
+    assert_eq!(workspace.selected_export, 1);
+    workspace.end_series(&ctx);
+    let next = scanna::PageCopies::new(folder.path(), scanna::ExportFormat::Tiff).unwrap();
+    workspace.scan_with_copies(next, false, &ctx);
+    wait(workspace);
+    view.step();
+    assert!(view.state().scanner.followed_copies().is_none());
+    assert_eq!(
+        &*view.state().operation_details.as_ref().unwrap().files,
+        &all
+    );
+    view.get_by_label("View copies").click();
+    view.step();
+    view.step();
+    assert_eq!(view.state().scanner.followed_copies().unwrap().len(), 2);
+    assert_eq!(view.state().selected_export, 0);
+    let workspace = view.state_mut();
+    workspace.finish_pending_for_test(&ctx);
+    assert!(workspace.active_page_copies().is_none());
+    workspace.run_scan(false, &ctx);
+    assert!(workspace.active_page_copies().is_none());
+    workspace.finish_pending_for_test(&ctx);
+    assert_eq!(folder.path().read_dir().unwrap().count(), 2);
+}
+
+#[test]
+fn incoming_paths_leave_the_current_file_selected() {
+    use egui_kittest::kittest::Queryable;
+    for scale in [1., 1.25, 1.5, 2.] {
+        let mut view = egui_kittest::Harness::builder()
+            .with_size([MIN_TOOL_WIDTH, FILE_REPORT_SIZE[1]])
+            .with_pixels_per_point(scale)
+            .with_context_setup(theme::configure)
+            .build_ui_state(
+                |ui, (files, selected): &mut (Vec<std::path::PathBuf>, usize)| {
+                    saved::during_capture(ui, files, selected);
+                },
+                (Vec::new(), 0),
+            );
+        view.get_by_label_contains("unencrypted");
+        view.get_by_label("Waiting for the first image to be saved.");
+        assert!(view.query_by_label("Copy path").is_none());
+        view.state_mut().0.push("Series/A.png".into());
+        view.run();
+        view.get_by_label("Series/A.png");
+        view.state_mut().0.push("Series/B.png".into());
+        view.key_press(egui::Key::End);
+        view.run();
+        view.get_by_label("2 of 2");
+        view.state_mut().0.push("Series/C.png".into());
+        view.run();
+        view.get_by_label("2 of 3");
+        view.get_by_label("Series/B.png");
+        view.get_by_label("Copy path");
+        assert_eq!(view.state().1, 1);
+    }
+}
+
+#[test]
 fn a_bed_preview_does_not_contribute_a_physical_side() {
     let context = egui::Context::default();
     let mut workspace = Workspace::empty();
