@@ -13,6 +13,7 @@ pub(super) enum Outcome {
     ScanLimit(crate::ScanLimitExceeded),
     Raster,
     Driver(i32),
+    OperatingSystem(i32),
     Failed(String),
 }
 
@@ -27,13 +28,15 @@ impl Outcome {
                 ScannerError::Area => Self::Area,
                 ScannerError::Raster => Self::Raster,
                 ScannerError::Sane { status, .. } => Self::Driver(status),
-                reason @ ScannerError::Start(_) => {
+                ref reason @ ScannerError::Start(ref source) => {
                     if let Some(limit) = reason.scan_limit() {
                         Self::ScanLimit(limit)
                     } else if let Some(limit) = reason.sane_page_limit() {
                         Self::PageSize(limit)
+                    } else if let Some(code) = source.raw_os_error() {
+                        Self::OperatingSystem(code)
                     } else {
-                        Self::Failed(reason.to_string())
+                        Self::Failed(source.to_string())
                     }
                 }
                 reason => Self::Failed(reason.to_string()),
@@ -72,6 +75,7 @@ impl Outcome {
                 action: "transfer the scan",
                 status,
             },
+            Self::OperatingSystem(code) => ScannerError::Start(io::Error::from_raw_os_error(code)),
             Self::Failed(reason) => ScannerError::Start(io::Error::other(reason)),
         })
     }
@@ -135,6 +139,22 @@ mod tests {
             let issue = Outcome::read(&path, 3).unwrap().unwrap();
             assert_eq!(issue.scan_limit(), Some(rejected));
             assert_eq!(issue.sane_page_limit(), None);
+        }
+    }
+
+    #[test]
+    fn a_worker_io_error_preserves_the_system_code_or_the_original_detail() {
+        let directory = tempfile::tempdir().unwrap();
+        let missing = File::open(directory.path().join("absent")).unwrap_err();
+        assert!(missing.raw_os_error().is_some());
+        for source in [missing, io::Error::other("Cannot encode the side")] {
+            let expected = (source.raw_os_error(), source.to_string());
+            let transfer = Ok(Some(ScannerError::Start(source)));
+            let result = Outcome::from_transfer(transfer).issue();
+            let Some(ScannerError::Start(reported)) = result else {
+                panic!("Missing worker error");
+            };
+            assert_eq!((reported.raw_os_error(), reported.to_string()), expected);
         }
     }
 
