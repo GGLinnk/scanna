@@ -1,11 +1,15 @@
 //! Count physical sides before cleanup or splitting, independently of saved file sizes.
 
 mod exceeded;
+mod page;
+mod page_exceeded;
 mod tracking;
 mod usage;
 pub(in crate::scanner) use tracking::Tracking;
 
 pub use exceeded::ScanLimitExceeded;
+pub use page::PageLimits;
+pub use page_exceeded::PageLimitExceeded;
 use std::{num::NonZeroU32, sync::RwLock};
 pub(in crate::scanner) use usage::Usage;
 

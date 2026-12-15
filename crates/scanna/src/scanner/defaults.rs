@@ -1,7 +1,15 @@
-use super::ScanLimits;
-use std::num::NonZeroU32;
+use super::{PageLimits, ScanLimits};
+use std::num::{NonZeroU32, NonZeroU64};
 
 pub(super) const MEBIBYTE: u64 = 1024 * 1024;
+
+impl PageLimits {
+    /// Allow up to 1,000,000,000 input bytes and 250,000,000 decoded pixels.
+    pub const DEFAULT: Self = Self {
+        bytes: NonZeroU64::new(1_000_000_000).unwrap(),
+        pixels: NonZeroU64::new(250_000_000).unwrap(),
+    };
+}
 
 impl ScanLimits {
     /// Allow up to 500 physical sides and 4 GiB of decoded pages per acquisition.
