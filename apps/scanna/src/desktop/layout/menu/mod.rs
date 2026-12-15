@@ -154,16 +154,20 @@ pub(in crate::desktop) fn handle_menu(w: &mut Workspace, ctx: &egui::Context) ->
                     .iter()
                     .find(|(_, letter, _)| *letter == key)
                     .or_else(|| {
-                        // Keep the original Page mnemonics for commands now under Tools.
-                        if MENUS[index].1 != Key::P {
-                            return None;
-                        }
+                        // Keep the original Page and Scan access keys for commands now under Tools.
+                        let origin = MENUS[index].1;
                         MENUS
                             .iter()
                             .find(|menu| menu.1 == Key::T)?
                             .2
                             .iter()
-                            .find(|entry| entry.1 == key)
+                            .find(|entry| {
+                                let previous = match entry.2 {
+                                    ImageSource | Sample => Key::S,
+                                    _ => Key::P,
+                                };
+                                entry.1 == key && origin == previous
+                            })
                     })
                     .map(|entry| entry.2)
             }
@@ -249,6 +253,7 @@ fn mnemonic(ui: &egui::Ui, label: &str, key: Key, visible: bool) -> egui::text::
     };
     let mut text = egui::text::LayoutJob::default();
     if visible
+        && ui.is_enabled()
         && let Ok(key) = key.name().parse::<char>()
         && let Some(index) = label.find(|letter: char| letter.eq_ignore_ascii_case(&key))
     {
@@ -342,6 +347,7 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                     let sections = Sections::fit(items, height);
                     frame.show(ui, |ui| {
                         ui.set_width(SECTION_WIDTH + SECTION_GAP + menu_width(ui, items));
+                        sections.backgrounds(ui, items);
                         ui.spacing_mut().button_padding.x = MENU_TEXT_PADDING;
                         ui.spacing_mut().item_spacing.y = 0.;
                         if !ui.visuals().dark_mode {

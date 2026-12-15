@@ -21,6 +21,7 @@ pub(super) fn heading(command: Command) -> Option<&'static str> {
         Series => "Series",
         RotateBacks => "Duplex",
         Refresh => "Devices",
+        ImageSource => "Sources",
         Left => "Orientation",
         Book => "Areas",
         Earlier => "Order",
@@ -61,6 +62,36 @@ impl Sections {
             row_height,
             padding,
         }
+    }
+
+    // Paint each group once, before the dividers and selection. Leave the outer inset clear.
+    pub(super) fn backgrounds(&self, ui: &egui::Ui, entries: &[Entry]) {
+        let start = ui.next_widget_position();
+        let mut top = start.y;
+        let mut alternate = false;
+        let mut bottom = top;
+        for (index, entry) in entries.iter().enumerate() {
+            if index != 0 && heading(entry.2).is_some() {
+                bottom += self.padding;
+                if alternate {
+                    Self::shade(ui, top, bottom);
+                }
+                alternate = !alternate;
+                top = bottom;
+                bottom += self.padding;
+            }
+            bottom += self.row_height;
+        }
+        if alternate {
+            Self::shade(ui, top, bottom);
+        }
+    }
+
+    fn shade(ui: &egui::Ui, top: f32, bottom: f32) {
+        let bounds =
+            egui::Rect::from_x_y_ranges(ui.available_rect_before_wrap().x_range(), top..=bottom);
+        ui.painter()
+            .rect_filled(bounds, 0., theme::palette(ui.ctx()).title);
     }
 
     pub(super) fn row(
