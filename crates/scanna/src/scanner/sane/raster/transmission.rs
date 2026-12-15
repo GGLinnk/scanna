@@ -5,12 +5,13 @@ use super::{
     BLUE, Frame, GRAY, GREEN, Parameters, RED, RGB, RGB_CHANNELS, SanePageLimit, ScannerError,
 };
 
-use crate::scanner::{ScanLimitExceeded, acquisition::limits::Usage};
+use crate::scanner::{PageLimitExceeded, ScanLimitExceeded, acquisition::limits::Usage};
 
 #[derive(Clone, Copy)]
 pub(super) enum RowLimit {
     Page(SanePageLimit),
     Scan(ScanLimitExceeded),
+    Image(PageLimitExceeded),
 }
 
 impl RowLimit {
@@ -18,6 +19,7 @@ impl RowLimit {
         match self {
             Self::Page(limit) => limit.exceeded(),
             Self::Scan(limit) => limit.into(),
+            Self::Image(limit) => limit.into(),
         }
     }
 }
@@ -106,9 +108,22 @@ impl Frame {
         // Charge only decoded pixels to the acquisition, even for padded planar input.
         if let Some(usage) = usage {
             let available_rows = usage.remaining()? / decoded_stride;
+            // Each color plane contributes input bytes. They share the same pixel grid.
+            let page = usage.page;
+            let prior = page_limit.bytes() - remaining;
+            let input_rows = page.bytes.get().saturating_sub(prior) / stride;
+            let pixel_rows = page.pixels.get() / width;
+            if input_rows < rows {
+                rows = input_rows;
+                bound = RowLimit::Image(PageLimitExceeded::Input(page.bytes));
+            }
+            if pixel_rows < rows {
+                rows = pixel_rows;
+                bound = RowLimit::Image(PageLimitExceeded::Pixels(page.pixels));
+            }
             if available_rows < rows {
                 rows = available_rows;
-                let (limits, _) = usage.policy();
+                let (limits, _, _) = usage.policy();
                 bound = RowLimit::Scan(ScanLimitExceeded::Decoded(limits.mebibytes));
             }
         }
@@ -352,7 +367,7 @@ mod tests {
             mebibytes: one_mib().mebibytes,
             ..Default::default()
         };
-        let mut usage = Usage::new(limits, true);
+        let mut usage = Usage::new(limits, crate::PageLimits::DEFAULT, true);
         usage.admit(limits.bytes() - 12).unwrap();
         for (format, depth, width, row_bytes) in [(GRAY, 1, 6, 1), (BLUE, 16, 1, 2), (RGB, 8, 2, 6)]
         {
@@ -383,6 +398,73 @@ mod tests {
                 assert_eq!(frame.bytes, bytes);
             }
         }
+    }
+
+    #[test]
+    fn padded_planes_count_bytes_together_and_share_the_same_pixels() {
+        let limits = crate::PageLimits {
+            bytes: 18.try_into().unwrap(),
+            pixels: 4.try_into().unwrap(),
+        };
+        let mut frames = Vec::new();
+        for channel in [GREEN, RED, BLUE] {
+            let start = |limits| {
+                let mut params = header(channel, channel == BLUE);
+                params.bytes_per_line = 3;
+                params.lines = 2;
+                Frame::begin(
+                    params,
+                    &frames,
+                    SanePageLimit::DEFAULT,
+                    Some(Usage::new(Default::default(), limits, true)),
+                )
+            };
+            if channel == BLUE {
+                let smaller = crate::PageLimits {
+                    bytes: 17.try_into().unwrap(),
+                    ..limits
+                };
+                let error = start(smaller).err().unwrap();
+                assert_eq!(
+                    error.page_size_limit(),
+                    Some(PageLimitExceeded::Input(smaller.bytes))
+                );
+            }
+            let mut frame = start(limits).unwrap();
+            frame.append(&[1, 2, 0, 3, 4, 0]).unwrap();
+            frames.push(frame);
+        }
+        assert_eq!(decode(&frames).unwrap().into_rgb8().dimensions(), (2, 2));
+    }
+
+    #[test]
+    fn one_more_row_exceeds_the_pixel_limit_even_for_packed_input() {
+        let limits = crate::PageLimits {
+            pixels: 16.try_into().unwrap(),
+            ..Default::default()
+        };
+        let begin = |lines| {
+            let mut params = header(GRAY, true);
+            params.pixels_per_line = 8;
+            params.depth = 1;
+            params.bytes_per_line = 2;
+            params.lines = lines;
+            Frame::begin(
+                params,
+                &[],
+                SanePageLimit::DEFAULT,
+                Some(Usage::new(Default::default(), limits, true)),
+            )
+        };
+        let expected = Some(PageLimitExceeded::Pixels(limits.pixels));
+        assert_eq!(begin(3).err().unwrap().page_size_limit(), expected);
+        let mut unknown = begin(-1).unwrap();
+        unknown.append(&[1, 0, 2, 0]).unwrap();
+        assert_eq!(
+            unknown.append(&[1]).unwrap_err().page_size_limit(),
+            expected
+        );
+        assert_eq!(unknown.bytes, [1, 0, 2, 0]);
     }
 
     #[test]
