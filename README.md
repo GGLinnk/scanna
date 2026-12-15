@@ -1613,6 +1613,33 @@ The limit applies to transfers, including flatbed previews.
 Discovery and maintenance still run in the calling process.
 Use absolute paths for a custom `SANE_CONFIG_DIR` so the driver sees the same settings in the private job directory.
 
+### SANE page size
+
+Use **Profiles and devices > Devices** to set **SANE limit per side (MiB)**.
+Press `Ctrl+,` in the workspace and `Alt+M` in the profile window to reach it directly.
+Enter a positive whole number and press Enter or leave the field.
+An invalid entry keeps the active limit.
+Choose **Revert** to restore its value.
+The change lasts for this session and applies to subsequent transfers.
+
+The default is 512 MiB per physical side, including previews.
+Each MiB is 1,048,576 bytes.
+The driver input must fit with all color planes and any padding at the end of each row.
+The decoded image must fit separately.
+For example, one-bit input expands to a byte per channel and pixel.
+Both representations can be in memory together.
+Allow additional space for previews, other pages and processing.
+
+If the scanner does not know the height, Scanna checks each incoming block.
+When a side exceeds the limit, Scanna stops the transfer and keeps all previous sides.
+Check the front and back of the last sheet before starting another job.
+Lower the resolution, reduce the physical scan area or raise the limit if the computer has enough memory.
+
+Start either program with `--sane-page-mib 768` to allow a larger page.
+The option overrides `SCANNA_SANE_PAGE_MIB`.
+For example, `scanna scan --device test:0 --sane-page-mib 64 -o page.tiff` sets a 64 MiB limit on a Linux test scanner.
+The [inactivity timeout](#sane-transfers) and the number of feeder sides have separate controls.
+
 ### Windows scanner compatibility
 
 Scanna lists registered WIA scanners without a system dialog.
@@ -2110,6 +2137,12 @@ Check `Acquisition::canceled` separately for an explicit cancellation.
 Keep the pages in the report even when it contains an issue.
 Call [stuck_driver_threads](crates/scanna/src/scanner/driver/call.rs) to count outstanding calls in this process.
 A driver returning late releases its reservation without publishing more pages to the caller.
+
+Set [SanePageLimit](crates/scanna/src/scanner/sane/page_limit.rs) with `apply()` before starting a transfer.
+Use `SanePageLimit::current().check_bytes(size)` to check a known input or decoded size in bytes.
+The direct driver and the isolated worker keep one setting through the last side.
+When `ScannerError::sane_page_limit()` returns a limit, that value belongs to the interrupted job.
+The [size control](#sane-page-size) leaves completed sides available.
 
 To isolate SANE transfers in a library client, call `SaneWorker::enable` once with an absolute path to the matching Scanna executable and an idle duration.
 Pass `std::time::Duration::ZERO` for manual cancellation only.

@@ -12,7 +12,7 @@ Scanna keeps acquisition settings beside the document so the operator can check 
 | Preview | 16 outer margin, 20 at heights of 720 or more | Keep crop handles, area numbers and the image inside the document surface. |
 | Pages | 8 vertical margin, 12 at heights of 720 or more | Keep removal separate from movement and use **Page actions** when space is limited. |
 | Print | 864 × 516 | Reserve 484 for settings and at least 248 for the preview with 32 between them. |
-| Profiles and devices | 600 × 580, minimum 500 × 370 | Keep feedback at a constant height and allow scrolling in shorter windows. |
+| Profiles and devices | 600 × 660, minimum 500 × 370 | Cap the opening height at the parent height and preserve subsequent changes. |
 | Narrow print window | Below 764 available points | Switch between settings and preview with `Alt+V` without losing the range. |
 
 The [workspace dimensions](apps/scanna/src/desktop/layout/defaults.rs) and [print dimensions](apps/scanna/src/desktop/layout/peripherals/print/defaults.rs) govern these layouts.
@@ -112,6 +112,19 @@ Move focus to **Response (s)** with Alt+W and keep the pair in view.
 Show invalid input and a way to restore the previous limits in place.
 Reserve the same row for the error so maintenance stays in place.
 Explain unsupported maintenance where the query would otherwise appear.
+
+## SANE page size
+
+Keep the label and unit visible beside the [page limit](apps/scanna/src/desktop/layout/tools/profiles/sane.rs) in **Devices**.
+Show both the AirScan address and the SANE page limit at the full height.
+Bring the requested field and its feedback into view immediately in shorter windows.
+Use the same field width as the AirScan settings.
+Bring the field into view with Alt+M without changing either timeout.
+Keep the session scope, pending edit or error below the value.
+Apply a valid edit when leaving **Devices** by tab or shortcut.
+Leave the other limit unchanged when its own input is invalid.
+Return focus to the number when **Revert** restores it.
+Keep [recovery guidance](https://fluent2.microsoft.design/components/web/react/core/messagebar/usage) in **Details** beside the error and the number of retained pages.
 
 ## Scanner controls
 
