@@ -114,7 +114,9 @@ impl Workspace {
 
     /// Refreshes the selected scanner's sources without discovering other devices.
     ///
-    /// Keeps the current settings and crops while the scanner responds.
+    /// Keeps the last confirmed settings visible while the scanner responds.
+    /// Capture stays disabled until the device confirms the mode or you choose another source.
+    /// Restoring that mode also restores the active crop area and keeps newer filing and paper edits.
     /// If its previous mode is unavailable, choose a replacement or refresh again.
     /// Returns true when the asynchronous read starts.
     pub fn refresh_sources(&mut self, ctx: &egui::Context) -> bool {

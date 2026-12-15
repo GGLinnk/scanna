@@ -1,3 +1,5 @@
+mod retained;
+
 use std::time::{Duration, Instant};
 
 use eframe::egui;
@@ -23,6 +25,7 @@ pub(in crate::desktop) struct ScanPanel {
     pub(in crate::desktop) devices: Vec<Scanner>,
     pub(in crate::desktop) device: Option<usize>,
     pub(in crate::desktop::workspace) missing: Option<String>,
+    retained: Option<retained::RetainedSource>,
     pub(in crate::desktop) sources: Vec<Source>,
     pub(in crate::desktop) source: Option<usize>,
     pub(in crate::desktop) area: Option<scanna::ScanArea>,
@@ -57,6 +60,7 @@ impl Default for ScanPanel {
             devices: Vec::new(),
             device: None,
             missing: None,
+            retained: None,
             sources: Vec::new(),
             source: None,
             area: None,
@@ -308,6 +312,7 @@ impl ScanPanel {
     }
 
     pub(in crate::desktop) fn reset_for_source(&mut self, index: usize) {
+        self.forget_source();
         self.source = self.sources.get(index).map(|_| index);
         self.area = None;
         self.fixed_dimensions = None;

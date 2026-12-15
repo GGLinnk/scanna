@@ -31,7 +31,7 @@ impl Workspace {
                 profile,
                 active,
             }));
-            if active {
+            if active && !self.scanner.source_pending() {
                 prefs.pending = None;
             }
             prefs.name.clear();

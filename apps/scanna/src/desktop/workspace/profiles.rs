@@ -176,6 +176,7 @@ impl Workspace {
                 .iter()
                 .position(|d| d.id == r.scanner_id)
         });
+        self.scanner.forget_source();
         self.preferences.name = name.to_owned();
         self.preferences.pending = Some(profile.clone());
         self.export_format = profile.format;
@@ -205,6 +206,7 @@ impl Workspace {
 
     pub(super) fn remember_source(&mut self) {
         if self.preferences.pending.is_none() && self.scanner.selected_source().is_some() {
+            self.scanner.retain_source();
             self.preferences.pending = Some(self.scanner.profile());
         }
     }
@@ -248,8 +250,8 @@ impl Workspace {
             self.scanner.settings = std::array::from_fn(|i| stored[i].or(defaults[i]));
         }
         if let Some(profile) = self.preferences.pending.take() {
-            self.scanner.paper_format = profile.paper;
-            self.scanner.use_regions(profile.regions, 0);
+            // Paper changes made during a lookup supersede the original profile.
+            self.scanner.restore_regions(profile.regions);
         }
     }
 

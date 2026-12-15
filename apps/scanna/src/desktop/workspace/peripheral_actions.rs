@@ -77,6 +77,7 @@ impl Workspace {
             && request.scanner_id != device.id
         {
             self.preferences.pending = None;
+            self.scanner.forget_source();
         }
         self.scanner.select_device(device.clone());
         self.scanner.unload_sources();
