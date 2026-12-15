@@ -42,6 +42,7 @@ pub(super) const TOOL_DIVIDER_HEIGHT: f32 = 20.;
 pub(super) const GROUP_PADDING: f32 = 12.;
 pub(in crate::desktop) const CLOSE_HOVER: Color32 = Color32::from_rgb(181, 54, 71);
 pub(in crate::desktop) const CLOSE_INK: Color32 = Color32::WHITE;
+pub(super) const INFO_RADIUS: f32 = 10.;
 pub(super) const RADIUS: u8 = 6;
 pub(in crate::desktop) const MENU_LIST_WIDTH: f32 = 228.;
 pub(in crate::desktop) const ACTION_PADDING: f32 = 4.0;

@@ -1,4 +1,8 @@
+mod access;
 mod defaults;
+mod feedback;
+pub(super) use access::{caption, cue, heading, mnemonic, primary_cue};
+pub(super) use feedback::{feedback, info};
 mod icon;
 mod spacing;
 mod typography;
@@ -146,7 +150,7 @@ pub(super) fn field(value: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
     egui::TextEdit::singleline(value).align(egui::Align2::LEFT_CENTER)
 }
 
-pub(super) fn quiet(label: &str) -> egui::Button<'_> {
+pub(super) fn quiet<'a>(label: impl egui::IntoAtoms<'a>) -> egui::Button<'a> {
     egui::Button::new(label).frame_when_inactive(false)
 }
 
@@ -162,6 +166,11 @@ pub(super) fn primary(ui: &egui::Ui, label: &str) -> egui::Button<'static> {
         "Export" => egui::Button::new((Icon::Save.atom(), text)),
         _ => egui::Button::new(text),
     };
+    primary_style(ui, button)
+}
+
+fn primary_style(ui: &egui::Ui, button: egui::Button<'static>) -> egui::Button<'static> {
+    let colors = palette(ui.ctx());
     button
         .fill(colors.accent)
         .stroke(Stroke::new(LINE_WEIGHT, colors.accent))
@@ -169,7 +178,7 @@ pub(super) fn primary(ui: &egui::Ui, label: &str) -> egui::Button<'static> {
         .min_size(egui::vec2(0.0, CONTROL_HEIGHT))
 }
 
-pub(super) fn tool(icon: Icon, label: &str) -> egui::Button<'_> {
+pub(super) fn tool<'a>(icon: Icon, label: impl egui::IntoAtoms<'a>) -> egui::Button<'a> {
     egui::Button::new((icon.atom(), label)).frame_when_inactive(false)
 }
 
