@@ -11,11 +11,15 @@ use std::sync::{
 };
 
 fn duplex() -> ScanRequest {
+    feeder("duplex")
+}
+
+fn feeder(id: &str) -> ScanRequest {
     let device = Scanner::sample();
     let feeder = scanner::sources(&device)
         .unwrap()
         .into_iter()
-        .find(|source| source.id == "duplex")
+        .find(|source| source.id == id)
         .unwrap();
     feeder.request(&device, feeder.defaults(), false).unwrap()
 }
@@ -23,7 +27,7 @@ fn duplex() -> ScanRequest {
 #[test]
 fn inspecting_a_side_does_not_redirect_or_filter_the_next_delivery() {
     use scanna::{PageNumber, ScanReview};
-    let mut request = duplex();
+    let mut request = feeder("duplex-mixed");
     request.page_limit = Some(6);
     let mut review = ScanReview::default();
     let first = PageNumber::from_index(0).unwrap();
