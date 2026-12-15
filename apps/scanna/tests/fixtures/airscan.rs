@@ -23,10 +23,18 @@ const CAPS: &str = r#"<scan:ScannerCapabilities xmlns:scan="urn:scanner" xmlns:p
         <scan:XResolution>600</scan:XResolution><scan:YResolution>600</scan:YResolution>
       </scan:DiscreteResolution></scan:SupportedResolutions>
     </scan:SettingProfile>
+    <scan:SettingProfile>
+      <scan:ColorModes><scan:ColorMode>Grayscale16</scan:ColorMode></scan:ColorModes>
+      <pwg:DocumentFormat>image/jpeg</pwg:DocumentFormat>
+      <scan:DocumentFormatExt>image/tiff</scan:DocumentFormatExt>
+      <scan:SupportedResolutions><scan:DiscreteResolution>
+        <scan:XResolution>450</scan:XResolution><scan:YResolution>450</scan:YResolution>
+      </scan:DiscreteResolution></scan:SupportedResolutions>
+    </scan:SettingProfile>
   </scan:SettingProfiles></scan:AdfDuplexInputCaps></scan:Adf>
 </scan:ScannerCapabilities>"#;
 
-fn sheets() -> Vec<u8> {
+fn sheets(depth: u16) -> Vec<u8> {
     let source = image::load_from_memory(include_bytes!(
         "../../../../crates/scanna/assets/sample.png"
     ))
@@ -38,7 +46,14 @@ fn sheets() -> Vec<u8> {
             for x in 0..face {
                 pixels.put_pixel(x, 0, image::Luma([face as u8]));
             }
-            scanna::Page::from_image(pixels.into(), "Sheet".into()).unwrap()
+            let image = if depth == 16 {
+                let mut gray = image::DynamicImage::ImageLuma8(pixels).into_luma16();
+                gray.put_pixel(0, 0, image::Luma([face as u16 * 257 + 17]));
+                image::DynamicImage::ImageLuma16(gray)
+            } else {
+                image::DynamicImage::ImageLuma8(pixels)
+            };
+            scanna::Page::from_image(image, "Sheet".into()).unwrap()
         })
         .collect();
     let directory = tempfile::tempdir().unwrap();
@@ -47,7 +62,7 @@ fn sheets() -> Vec<u8> {
     std::fs::read(file).unwrap()
 }
 
-fn reply(listener: &TcpListener, expected: &str, status: &str, data: &[u8]) {
+fn reply(listener: &TcpListener, expected: &str, status: &str, data: &[u8], depth: Option<u16>) {
     let start = Instant::now();
     let mut stream = loop {
         match listener.accept() {
@@ -85,14 +100,20 @@ fn reply(listener: &TcpListener, expected: &str, status: &str, data: &[u8]) {
         let mut body = vec![0; size];
         reader.read_exact(&mut body).unwrap();
         let body = String::from_utf8(body).unwrap();
+        let (mode, dpi) = match depth {
+            Some(16) => ("Grayscale16", 450),
+            Some(8) => ("Grayscale8", 600),
+            _ => panic!("Unexpected scan request"),
+        };
         for field in [
-            "<scan:ColorMode>Grayscale8",
-            "<pwg:DocumentFormat>image/tiff",
-            "<scan:XResolution>600",
-            "<scan:YResolution>600",
-            "<scan:Duplex>true",
+            format!("<scan:ColorMode>{mode}<"),
+            "<pwg:DocumentFormat>image/tiff<".to_owned(),
+            "<scan:DocumentFormatExt>image/tiff<".to_owned(),
+            format!("<scan:XResolution>{dpi}<"),
+            format!("<scan:YResolution>{dpi}<"),
+            "<scan:Duplex>true<".to_owned(),
         ] {
-            assert!(body.contains(field), "{body}");
+            assert!(body.contains(&field), "{body}");
         }
     }
     write!(
@@ -104,11 +125,14 @@ fn reply(listener: &TcpListener, expected: &str, status: &str, data: &[u8]) {
     stream.write_all(data).unwrap();
 }
 
-pub fn start(probe_only: bool) -> (String, JoinHandle<()>) {
+pub fn start(depth: Option<u16>) -> (String, JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let endpoint = format!("http://{}", listener.local_addr().unwrap());
     let server = thread::spawn(move || {
+        let reply = |listener: &TcpListener, expected: &str, status: &str, data: &[u8]| {
+            reply(listener, expected, status, data, depth);
+        };
         let capabilities = || {
             reply(
                 &listener,
@@ -118,9 +142,7 @@ pub fn start(probe_only: bool) -> (String, JoinHandle<()>) {
             )
         };
         capabilities();
-        if probe_only {
-            return;
-        }
+        let Some(depth) = depth else { return };
         capabilities();
         reply(
             &listener,
@@ -132,7 +154,7 @@ pub fn start(probe_only: bool) -> (String, JoinHandle<()>) {
             &listener,
             "GET /eSCL/ScanJobs/35/NextDocument ",
             "200 OK",
-            &sheets(),
+            &sheets(depth),
         );
         reply(
             &listener,
@@ -150,7 +172,7 @@ pub fn start(probe_only: bool) -> (String, JoinHandle<()>) {
     (endpoint, server)
 }
 
-pub fn check(pages: &[scanna::Page]) {
+pub fn check(pages: &[scanna::Page], depth: u16) {
     assert_eq!(pages.len(), 4);
     for (index, page) in pages.iter().enumerate() {
         let front = index % 2 == 0;
@@ -162,13 +184,22 @@ pub fn check(pages: &[scanna::Page]) {
                 scanna::SheetSide::Back
             })
         );
-        assert_eq!(page.dpi(), Some([600., 600.]));
-        let pixels = page.render().unwrap().to_luma8();
+        let dpi = if depth == 16 { 450. } else { 600. };
+        assert_eq!(page.dpi(), Some([dpi; 2]));
+        assert_eq!(page.bits_per_channel(), depth);
+        let raster = page.render().unwrap();
+        let pixels = raster.to_luma8();
         let (x, y) = if front {
             (0, 0)
         } else {
             (pixels.width() - 1, pixels.height() - 1)
         };
         assert_eq!(pixels.get_pixel(x, y)[0], index as u8 + 1);
+        if depth == 16 {
+            assert_eq!(
+                raster.as_luma16().unwrap()[(x, y)][0],
+                (index as u16 + 1) * 257 + 17
+            );
+        }
     }
 }

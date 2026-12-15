@@ -13,8 +13,8 @@ impl Scenario {
     ) -> Result<bool> {
         match self.step {
             3 => ensure!(
-                self.workspace.configure_feeder_series("duplex-2", 0, None),
-                "Missing grayscale duplex mode"
+                self.workspace.configure_feeder_series("duplex-3", 0, None),
+                "Missing 16-bit grayscale duplex mode"
             ),
             4 => self.send_main(input, command | Modifiers::SHIFT, Key::U),
             5 => {
@@ -26,7 +26,7 @@ impl Scenario {
             }
             6 => self.send_main(input, command, Key::N),
             7 => {
-                service::check(self.workspace.document().pages());
+                service::check(self.workspace.document().pages(), 16);
                 self.capture(ctx, "airscan-pages", ViewportId::ROOT);
             }
             8 => self.send_main(input, Modifiers::NONE, Key::PageDown),
@@ -43,18 +43,18 @@ impl Scenario {
                 let pages = self.workspace.document().pages();
                 let mut expected = pages.to_vec();
                 expected[1].rotate_half_turn();
-                service::check(&expected);
+                service::check(&expected, 16);
                 if self.step == 12 {
                     self.capture(ctx, "back-turned", ViewportId::ROOT);
                 }
             }
             13 | 16 | 19 => self.send_main(input, command, Key::Z),
             14 => {
-                service::check(self.workspace.document().pages());
+                service::check(self.workspace.document().pages(), 16);
                 self.send_main(input, command, Key::Num2);
             }
             17 => {
-                service::check(self.workspace.document().pages());
+                service::check(self.workspace.document().pages(), 16);
                 self.send_main(input, command, Key::R);
             }
             18 => {
@@ -67,7 +67,7 @@ impl Scenario {
                 self.capture(ctx, "mixed-orientation", ViewportId::ROOT);
             }
             20 => {
-                service::check(self.workspace.document().pages());
+                service::check(self.workspace.document().pages(), 16);
                 ensure!(
                     self.workspace.document().selection() == Some(1),
                     "Undo moved the focus"
