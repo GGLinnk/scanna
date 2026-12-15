@@ -185,6 +185,10 @@ Center the area label, its linked value and the checkbox on the same row.
 Use **Scan area** when the full row is available.
 Keep the document's **Paper size** separate from the physical size requested from the scanner.
 Show the active 180 degree correction beside the resolution and color mode during a series.
+
+Use one line for the selected mode and keep the full scanner and source names available on hover.
+
+Show each setting once when an AirScan source name also lists its capabilities.
 Keep the feeder setting in **Scan** and the reversible edit for marked pages in **Page**.
 
 Keep sheet count, batch count and delay in three labeled columns when they fit.
@@ -196,7 +200,19 @@ At 720 through 755 points, retain the group boundary and give the heading's spac
 
 Below 720 points of window height, use the feeder preview slot for the group field and keep **Profiles** on its own side of the row.
 
-Keep **Scan now** and **Finish series** in the same positions for glass and feeder sessions.
+Keep **Scan now** and **Finish series** in the same positions for flatbed and feeder sessions.
+
+Keep [progress and controls together](https://developer.gnome.org/hig/patterns/feedback/progress-bars.html) and count completed captures separately from retained pages.
+
+Reserve one action row for the timer, the pending group edit or the transfer state.
+
+During capture, label the finish action **Finish after scan** or **Finish after batch** in both the panel and the Scan menu.
+
+Confirm the request in the same row with **Last scan** or **Last batch** and keep **Cancel scan** within reach.
+
+Disable **Scan now** while the next group is being edited.
+
+After a recoverable flatbed error, keep the controls in place, explain the failure through the information target and require an explicit resume for timed scans.
 
 Show **Next group** above the locked settings and align **Change…** with its label.
 
@@ -324,6 +340,8 @@ Reserve the selection highlight for the command the user can activate.
 Underline available [access keys](https://learn.microsoft.com/en-us/windows/apps/develop/input/access-keys) during keyboard navigation.
 Use the same [letter rendering](apps/scanna/src/desktop/theme/access.rs) in tool windows while Alt is held.
 Keep font, spacing and hit areas stable when the underline changes.
+
+Keep the same text sections with and without Alt so shaping preserves each letter position.
 Reserve shortcut columns for command menus.
 Expose each letter on the control it operates and omit permanent Alt badges.
 Leave the underlines out when opening a menu with the pointer.
