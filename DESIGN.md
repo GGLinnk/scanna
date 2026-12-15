@@ -273,6 +273,16 @@ Keep the image format and the optional [series checkbox](https://learn.microsoft
 
 Leave the checkbox clear on opening and after a scanner change.
 
+Offer **Include group names** with `Alt+G` only for TIFF copies of the current scan settings.
+
+Keep the [label and shortcut](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html) next to the unencrypted file notice without moving the folder list or the start action.
+
+Keep the warning about blank backs visible at minimum width.
+
+Clear the choice when leaving TIFF or changing scanner settings.
+
+Keep this choice independent of the final document.
+
 Name the primary action for the selected operation and show its keyboard shortcut beside it.
 
 Reserve Enter for navigation and require `Ctrl+Enter` or explicit activation to scan.

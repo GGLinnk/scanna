@@ -349,9 +349,11 @@ The folder window opens independently so you can still adjust the scanner.
 1. Choose a folder you can write to.
 2. Select an image format or press `Alt+I` to cycle through the list.
 3. For more than one capture, check **Scan series** on the flatbed or **Repeat batches** on the feeder with `Alt+S`.
-4. Check the destination and press `Ctrl+Enter` to start.
+4. For TIFF, check **Include group names** with `Alt+G` if you want to recover groups from the copies.
+5. Check the destination and press `Ctrl+Enter` to start.
 
-If you change the scanner settings, press `Alt+U` to review them and choose the series option again.
+If you change the scanner settings, press `Alt+U` to review them and choose the series and group options again.
+Switching away from TIFF clears **Include group names**.
 A single scan uses **Scan now**.
 A series uses the delay and limits on the main screen.
 
@@ -365,7 +367,11 @@ Review those pages before exporting the document.
 **The images are unencrypted.**
 They include any backs later removed by **Skip blank backs**.
 Later edits and PDF protection leave the image files unchanged.
-Scanna omits group names from these TIFF files and skips post-save commands for the copies.
+TIFF copies omit names by default.
+Anyone with a named copy can read the group assigned at capture, including a name from the source file.
+Use `Ctrl+Shift+J` between scans to change the group for future copies.
+Choose separately whether the finished TIFF includes names.
+Scanna skips post-save commands for page copies.
 The next ordinary scan starts without copies.
 
 ### Set a page orientation
@@ -771,6 +777,7 @@ A configured external program can still open its own windows.
 | `scanna scan --device sample --source duplex --pages 2 --progress --book-spread -o views.pdf` | Report two sides and export four pages. |
 | `scanna scan --device sample --series 2 --book-spread -o book.pdf` | Capture two spreads as four pages. Press Enter for the second spread. |
 | `scanna scan --device sample --series 2 --book-spread --page-folder . --page-format tiff -o book.pdf` | Save two TIFF images per spread in a numbered folder and finish with one four-page PDF. |
+| `scanna scan --device sample --series 0 --page-folder . --page-format tiff --keep-page-groups --group Orders -o desk.tiff` | Save named copies as you scan. Type `q` and press Enter to finish a TIFF without names. |
 | `scanna convert spread.tiff --book-spread --rotate 270 -o halves.tiff` | Turn each half left and keep both pages in reading order. |
 | `scanna scan --device sample --source duplex --batches 2 --folder scans` | Save two four-page sample documents. |
 | `scanna scan --profile Feeder --repeat --folder archive` | Keep saving feeder batches until interrupted. |
@@ -891,13 +898,21 @@ Set `SCANNA_PLUGIN_SCAN_WIDTH` and `SCANNA_PLUGIN_SCAN_HEIGHT` for `plugin`.
 
 The `groups` command accepts several inputs and prints `null` for each ungrouped page.
 An unreadable input stops the command before it prints the list.
-The `--keep-tiff-groups` choice requires TIFF output, either directly or through a folder with a TIFF copy.
-Use `--keep-tiff-groups=false` to override a setting inherited from the environment.
+
+| Option | Files that include readable names |
+| --- | --- |
+| `--keep-tiff-groups` | Final TIFF documents, including TIFF copies of finished groups in a folder. |
+| `--keep-page-groups` | Individual TIFF images saved during capture with `--page-folder` and `--page-format tiff`. |
+
+Names are omitted by default.
+Set both options to include names in both places.
+Use `--keep-tiff-groups=false` or `--keep-page-groups=false` to override the corresponding environment setting.
 
 | Command | Environment settings |
 | --- | --- |
 | `groups` | `SCANNA_GROUP_IMAGES` |
 | `scan` and `convert` | `SCANNA_KEEP_TIFF_GROUPS`, `SCANNA_GROUP`, `SCANNA_GROUPS` |
+| `scan` | `SCANNA_KEEP_PAGE_GROUPS` |
 | `convert` | `SCANNA_INPUT_GROUP`, `SCANNA_SELECT_GROUP` |
 | `read` | `SCANNA_READ_INPUT_GROUP`, `SCANNA_READ_SELECT_GROUP` |
 
@@ -1056,15 +1071,21 @@ Read both streams when redirecting output.
 Closing the diagnostic pipe leaves capture and recovery active.
 Check the exit status and the saved document to confirm the export.
 
-Use `--page-folder` with an existing directory to [save images during a scan](#save-images-during-a-scan).
+To [save images during a scan](#save-images-during-a-scan), choose an existing directory.
 The directory and the numbered session folder must be real directories.
-Choose `--page-format` from `png` (default), `tiff`, `jpeg`, `webp`, `jxl`, `bmp` or `gif`.
+
+| Option | Environment setting | Effect |
+| --- | --- | --- |
+| `--page-folder` | `SCANNA_PAGE_FOLDER` | Save each processed area in a numbered subfolder. |
+| `--page-format` | `SCANNA_PAGE_FORMAT` | Choose `png` (default), `tiff`, `jpeg`, `webp`, `jxl`, `bmp` or `gif`. |
+| `--keep-page-groups` | `SCANNA_KEEP_PAGE_GROUPS=true` | Record the [capture group](#keep-and-select-tiff-groups) in each TIFF image. |
+
 The copies reflect the scan regions, cleanup and `--rotate`.
+Later changes and the final `--groups` list leave these files untouched.
 Each transfer reports its saved paths on standard error before the next manual prompt.
 Use `--also` for additional formats of the finished groups.
 Scanna rejects `--page-folder` with `--password-stdin` or `--password-file`.
-The environment variables `SCANNA_PAGE_FOLDER` and `SCANNA_PAGE_FORMAT` apply to every scan that inherits them.
-Unset both to turn copies off.
+Unset all three variables to turn inherited copies off.
 
 Use `--series 0` for an open-ended flatbed session.
 End of input finishes manual, open-ended flatbed and paused sessions.
@@ -1123,7 +1144,7 @@ These choices override the group in a saved profile for one scan or conversion.
 The command line takes precedence over `SCANNA_SOURCE_GROUPS`, which accepts `keep` or `clear`.
 Choose only one of `--source-groups`, `--group` and `--groups`.
 
-To change groups between scans, choose `--keep-tiff-groups` for a TIFF or split the output folder by group.
+To change groups between scans, keep names in TIFF copies or the finished TIFF, or split the output folder by group.
 Use `--split-by-group`, `SCANNA_SPLIT_BY_GROUP=true` or a profile that separates groups to split a folder.
 On a timer, send `p` and Enter before you start typing a name.
 Scanna reads each command only after Enter.
@@ -1131,8 +1152,8 @@ The command `group July, Paris` assigns one name including the comma and space.
 The name can contain Unicode characters.
 Changing or clearing the name leaves the next scan waiting for Enter or an explicit resume.
 
-Printing and fixed `--groups` lists disable group changes during capture.
-A single output file requires `--keep-tiff-groups` to accept group changes.
+When printing or using a fixed `--groups` list, group commands are available only with `--keep-page-groups`.
+The fixed list still determines the final group of each page.
 For a fixed list, supply one `--groups` name per output page, in order.
 An early finish uses only the names for completed pages.
 A completed job still requires an exact match.
@@ -1953,6 +1974,9 @@ Build a compact page list from zero-based positions with `PageSelection::from_in
 Create [`PageCopies`](crates/scanna/src/workflow/copies/mod.rs) once per session.
 Call `check_directory` before capture to detect a missing parent directory.
 Use `with_turn` for a manual rotation after cropping.
+Call `PageCopies::with_tiff_groups(true)` to record capture groups in TIFF copies for this session.
+The method rejects other formats when enabled.
+It leaves the document's own disclosure setting unchanged.
 Pass the preview returned by `PageCopies::attach` to each acquisition.
 The writer processes one side at a time and queues at most one more.
 Call [`PageCopyTask::finish`](crates/scanna/src/workflow/copies/task.rs) off the interface thread after each transfer, including cancellation.
