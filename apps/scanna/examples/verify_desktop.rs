@@ -956,7 +956,7 @@ impl Scenario {
             return self.check_copy_progress(ctx, input, command);
         }
         if self.menus && self.step >= menus::FIRST_STEP {
-            return self.check_menus(ctx, input);
+            return self.check_menus(ctx, input, command);
         }
         if self.batch_report && self.step >= 4 {
             return self.check_batch_report(ctx, input, command);
