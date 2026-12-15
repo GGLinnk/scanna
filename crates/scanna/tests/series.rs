@@ -20,6 +20,59 @@ fn settings(feeder: bool, interval_seconds: u32) -> (Source, ScanProfile) {
 }
 
 #[test]
+fn finishing_during_delivery_counts_the_last_transfer_once_and_retains_the_original_limit() {
+    for feeder in [true, false] {
+        let (source, mut profile) = settings(feeder, 30);
+        profile.batch.feeder_limit = 5;
+        let mut series = if feeder {
+            ScanSeries::begin_feeder(&source, profile)
+        } else {
+            ScanSeries::begin_flatbed(&source, profile, NonZeroU32::new(5))
+        }
+        .unwrap();
+        let now = Instant::now();
+        series.record(2);
+        assert!(series.finish_capture());
+        series.schedule_next(now);
+        series.pause(now);
+        series.start_transfer();
+        assert!(!series.finish_requested());
+        series.finish_after_current();
+        series.finish_after_current();
+        assert!(series.finish_requested());
+        assert_eq!(series.captures(), 1);
+        assert_eq!(series.completed(), 2);
+        assert_eq!(series.remaining(now), None);
+        series.record(4);
+        assert!(!series.finish_capture());
+        series.finish_after_current();
+        assert!(!series.finish_capture());
+        assert_eq!(series.captures(), 2);
+        assert_eq!(series.completed(), 6);
+        assert_eq!(series.capture_limit(), NonZeroU32::new(5));
+        series.schedule_next(now);
+        series.resume(now);
+        assert_eq!(series.remaining(now), None);
+    }
+}
+
+#[test]
+fn an_empty_last_poll_leaves_an_open_ended_feeder_disarmed() {
+    let (source, mut profile) = settings(true, 0);
+    profile.batch.feeder_limit = 0;
+    let mut series = ScanSeries::begin_feeder(&source, profile).unwrap();
+    let now = Instant::now();
+    series.start_transfer();
+    series.finish_after_current();
+    series.schedule_next(now);
+    assert!(series.finish_requested());
+    assert_eq!(series.capture_limit(), None);
+    assert_eq!(series.batches(), Some(0));
+    assert_eq!(series.completed(), 0);
+    assert_eq!(series.remaining(now), None);
+}
+
+#[test]
 fn the_scan_limit_counts_two_spreads_even_when_cleanup_removes_one() {
     let (source, profile) = settings(false, 5);
     let mut series = ScanSeries::begin_flatbed(&source, profile, NonZeroU32::new(2)).unwrap();
