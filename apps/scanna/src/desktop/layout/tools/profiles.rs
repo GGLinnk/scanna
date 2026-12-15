@@ -4,6 +4,7 @@ mod defaults;
 mod recognition;
 #[cfg(test)]
 mod tests;
+mod timing;
 
 use crate::desktop::{
     Workspace,
@@ -18,6 +19,7 @@ use eframe::egui;
 pub(super) fn show(w: &mut Workspace, ui: &mut egui::Ui) {
     if !w.preferences.visible {
         w.preferences.languages = Default::default();
+        w.preferences.timeouts = None;
         return;
     }
     let close = auxiliary(ui, "Profiles and devices", WINDOW_SIZE, |ui| content(w, ui));
@@ -28,30 +30,32 @@ pub(super) fn show(w: &mut Workspace, ui: &mut egui::Ui) {
 
 fn content(w: &mut Workspace, ui: &mut egui::Ui) {
     let editable = !w.scanner_busy() && w.scanner.series_pages().is_none();
-    let focus_reader = editable
-        && !crate::desktop::layout::popup_open(ui.ctx())
-        && ui.input_mut(|input| input.consume_key(egui::Modifiers::ALT, egui::Key::R));
+    let focus_reader = editable && alt_shortcut(ui, egui::Key::R);
+    let focus_timeouts = editable && alt_shortcut(ui, egui::Key::W);
     if focus_reader {
         w.preferences.section = ProfileSection::Recognition;
     }
-    if editable && !crate::desktop::layout::popup_open(ui.ctx()) {
-        if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::O)) {
+    if focus_timeouts {
+        w.preferences.section = ProfileSection::Devices;
+    }
+    if editable {
+        if alt_shortcut(ui, egui::Key::O) {
             w.preferences.section = ProfileSection::Filing;
             w.open_files(FileMode::Folder, ui.ctx());
         }
-        if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::H)) {
+        if alt_shortcut(ui, egui::Key::H) {
             w.preferences.section = ProfileSection::Devices;
             w.open_files(FileMode::Authorities, ui.ctx());
         }
-        if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::C)) {
+        if alt_shortcut(ui, egui::Key::C) {
             w.preferences.section = ProfileSection::Devices;
             w.open_files(FileMode::Calibration, ui.ctx());
         }
-        if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::T)) {
+        if alt_shortcut(ui, egui::Key::T) {
             w.preferences.section = ProfileSection::Recognition;
             w.open_files(FileMode::Reader, ui.ctx());
         }
-        if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::P)) {
+        if alt_shortcut(ui, egui::Key::P) {
             w.preferences.section = ProfileSection::Automation;
             w.open_files(FileMode::Program, ui.ctx());
         }
@@ -69,6 +73,10 @@ fn content(w: &mut Workspace, ui: &mut egui::Ui) {
             let tab = theme::tab(ui, w.preferences.section == section, title);
             if section == ProfileSection::Recognition {
                 tab.clone().on_hover_text("Choose the text reader (Alt+R)");
+            }
+            if section == ProfileSection::Devices {
+                tab.clone()
+                    .on_hover_text("Connect a scanner or edit AirScan timeouts (Alt+W)");
             }
             if tab.clicked() {
                 w.preferences.section = section;
@@ -90,7 +98,7 @@ fn content(w: &mut Workspace, ui: &mut egui::Ui) {
                     recognition::show(w, ui, focus_reader);
                 }
                 ProfileSection::Automation => automation(w, ui),
-                ProfileSection::Devices => devices(w, ui),
+                ProfileSection::Devices => devices(w, ui, focus_timeouts),
             });
     });
     let status = if !editable {
@@ -347,30 +355,30 @@ fn automation(w: &mut Workspace, ui: &mut egui::Ui) {
     }
 }
 
-fn devices(w: &mut Workspace, ui: &mut egui::Ui) {
-    ui.label(theme::emphasis("AirScan"));
+fn devices(w: &mut Workspace, ui: &mut egui::Ui, focus_timeouts: bool) {
+    let mut connect = false;
+    let mut discover = false;
+    let title = ui.label(theme::emphasis("AirScan address"));
     theme::action_row(ui, |ui| {
+        let address_width = ui.available_width()
+            - theme::button_width(ui, "Connect")
+            - theme::button_width(ui, "Discover")
+            - ui.spacing().item_spacing.x;
         ui.add(
             theme::field(&mut w.preferences.address)
                 .hint_text("https://scanner.local/eSCL")
-                .desired_width(262.),
-        );
-        if ui
+                .desired_width(address_width),
+        )
+        .labelled_by(title.id);
+        connect = ui
             .add_enabled(
                 !w.scanner_busy() && !w.preferences.address.trim().is_empty(),
                 theme::button("Connect"),
             )
-            .clicked()
-        {
-            w.add_endpoint(ui.ctx());
-        }
-        if ui
+            .clicked();
+        discover = ui
             .add_enabled(!w.scanner_busy(), theme::quiet("Discover"))
-            .clicked()
-        {
-            w.preferences.visible = false;
-            w.discover_network(ui.ctx());
-        }
+            .clicked();
     });
     ui.horizontal(|ui| {
         let path = scanna::Scanner::airscan_trust();
@@ -418,6 +426,20 @@ fn devices(w: &mut Workspace, ui: &mut egui::Ui) {
     }
 
     theme::separate_sections(ui);
+    let active = scanna::AirScanTimeouts::current();
+    let draft = w.preferences.timeouts.get_or_insert_with(|| active.into());
+    if let Some(limits) = timing::show(ui, draft, active, focus_timeouts) {
+        limits.apply();
+    }
+    // A click can commit a pending time limit and start a query in the same frame.
+    if connect {
+        w.add_endpoint(ui.ctx());
+    } else if discover {
+        w.preferences.visible = false;
+        w.discover_network(ui.ctx());
+    }
+
+    theme::separate_sections(ui);
     ui.label(theme::emphasis("Scanner color correction"));
     ui.horizontal_wrapped(|ui| {
         let loaded = w.scanner.options.cleanup.color_profile.is_some();
@@ -445,6 +467,12 @@ fn devices(w: &mut Workspace, ui: &mut egui::Ui) {
         ui.label(theme::muted("Choose a scanner on the Capture tab."));
         return;
     };
+    if !scanner.can_query_maintenance() {
+        ui.label(theme::muted(
+            "Maintenance is unavailable for this connection.",
+        ));
+        return;
+    }
     let mut request = None;
     ui.horizontal_wrapped(|ui| {
         ui.label(&scanner.label);

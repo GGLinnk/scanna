@@ -1,6 +1,8 @@
 mod languages;
 mod removal;
+mod timeout_fields;
 pub(in crate::desktop) use languages::Languages;
+pub(in crate::desktop) use timeout_fields::TimeoutFields;
 
 use eframe::egui;
 use scanna::{ProfileStore, ScanProfile, Scanner, ScannerError};
@@ -23,6 +25,7 @@ pub(in crate::desktop) struct Preferences {
     discovered: Vec<Scanner>,
     pub name: String,
     pub address: String,
+    pub timeouts: Option<TimeoutFields>,
     pub visible: bool,
     pub pending: Option<ScanProfile>,
     pub read_only: bool,
