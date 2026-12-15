@@ -1,25 +1,25 @@
 mod command;
 #[cfg(test)]
 mod interaction;
+mod sections;
 pub(super) mod window;
 
 use crate::desktop::{Workspace, theme};
 use command::Command::{self, *};
-use eframe::egui::{self, Key, Modifiers};
+use eframe::egui::{self, Key, Modifiers, class::HasClasses};
 
 type Entry = (&'static str, Key, Command);
 mod defaults;
 #[cfg(test)]
 pub(super) use defaults::CONTROL_WIDTH;
-use defaults::{
-    COMPACT_MENU_ROW_GAP, MENU_ACCELERATOR_GAP, MENU_INSET, MENU_ROW_GAP, MENU_TEXT_PADDING,
-    MENU_WIDTH, MENUS,
-};
+use defaults::*;
+use sections::Sections;
 
 #[derive(Default)]
 pub(in crate::desktop) struct MenuState {
     alt_down: bool,
     alt_used: bool,
+    keyboard: bool,
     focus: Option<usize>,
     open: bool,
     row: usize,
@@ -30,11 +30,20 @@ impl MenuState {
         self.focus.is_some()
     }
     fn close(&mut self) {
+        self.keyboard = false;
         self.focus = None;
         self.open = false;
         self.row = 0;
     }
     fn show(&mut self, index: usize) {
+        self.keyboard = true;
+        self.open_at(index);
+    }
+    fn point_at(&mut self, index: usize) {
+        self.keyboard = false;
+        self.open_at(index);
+    }
+    fn open_at(&mut self, index: usize) {
         self.focus = Some(index);
         self.open = true;
         self.row = 0;
@@ -55,6 +64,7 @@ pub(in crate::desktop) fn handle_menu(w: &mut Workspace, ctx: &egui::Context) ->
         if menu.active() {
             menu.close();
         } else {
+            menu.keyboard = true;
             menu.focus = Some(0);
         }
     }
@@ -63,6 +73,7 @@ pub(in crate::desktop) fn handle_menu(w: &mut Workspace, ctx: &egui::Context) ->
         if menu.active() {
             menu.close();
         } else {
+            menu.keyboard = true;
             menu.focus = Some(0);
         }
         return true;
@@ -106,6 +117,7 @@ pub(in crate::desktop) fn handle_menu(w: &mut Workspace, ctx: &egui::Context) ->
     }
     let was_active = menu.active();
     if let Some(index) = menu.focus {
+        menu.keyboard = true;
         let entries = MENUS[index].2;
         match key {
             Key::Escape | Key::Tab => menu.close(),
@@ -225,28 +237,49 @@ fn consume(ctx: &egui::Context, key: Key) {
 }
 
 fn mnemonic(ui: &egui::Ui, label: &str, key: Key, visible: bool) -> egui::text::LayoutJob {
+    let colors = theme::palette(ui.ctx());
+    let mut format = egui::TextFormat {
+        font_id: egui::TextStyle::Button.resolve(ui.style()),
+        color: if ui.is_enabled() {
+            colors.text
+        } else {
+            colors.muted
+        },
+        ..Default::default()
+    };
     let mut text = egui::text::LayoutJob::default();
-    let mut found = false;
-    for ch in label.chars() {
-        let mark = visible && !found && key.name().eq_ignore_ascii_case(&ch.to_string());
-        found |= mark;
-        let format = egui::TextFormat {
-            font_id: egui::TextStyle::Button.resolve(ui.style()),
-            color: if ui.is_enabled() {
-                theme::palette(ui.ctx()).text
-            } else {
-                theme::palette(ui.ctx()).muted
-            },
-            underline: if mark {
-                egui::Stroke::new(1.0, theme::palette(ui.ctx()).accent)
-            } else {
-                egui::Stroke::NONE
-            },
-            ..Default::default()
-        };
-        text.append(&ch.to_string(), 0., format);
+    if visible
+        && let Ok(key) = key.name().parse::<char>()
+        && let Some(index) = label.find(|letter: char| letter.eq_ignore_ascii_case(&key))
+    {
+        let (prefix, rest) = label.split_at(index);
+        let (letter, suffix) = rest.split_at(key.len_utf8());
+        text.append(prefix, 0., format.clone());
+        format.underline = egui::Stroke::new(MNEMONIC_WEIGHT, colors.accent);
+        text.append(letter, 0., format.clone());
+        format.underline = egui::Stroke::NONE;
+        text.append(suffix, 0., format);
+    } else {
+        text.append(label, 0., format);
     }
     text
+}
+
+// A parked pointer must not look like a second selection while moving with the arrow keys.
+fn highlight<'a>(
+    ui: &egui::Ui,
+    button: egui::Button<'a>,
+    keyboard: bool,
+    selected: bool,
+) -> egui::Button<'a> {
+    let mut button = button.frame_when_inactive(selected);
+    button.set_class(egui::Button::CLASS_SELECTED, selected);
+    if keyboard && !selected {
+        let mut stroke = ui.visuals().widgets.hovered.bg_stroke;
+        stroke.color = egui::Color32::TRANSPARENT;
+        button = button.fill(egui::Color32::TRANSPARENT).stroke(stroke);
+    }
+    button
 }
 
 fn menu_width(ui: &egui::Ui, entries: &[Entry]) -> f32 {
@@ -258,7 +291,7 @@ fn menu_width(ui: &egui::Ui, entries: &[Entry]) -> f32 {
                 .map(|keys| ui.ctx().format_shortcut(&keys))
                 .unwrap_or_default();
             let columns = theme::label_width(ui, label) + theme::label_width(ui, &shortcut);
-            width.max(columns + MENU_ACCELERATOR_GAP + 2. * MENU_TEXT_PADDING)
+            width.max(columns + MENU_ACCELERATOR_GAP + MENU_TEXT_PADDING + MENU_TEXT_PADDING)
         })
 }
 
@@ -266,28 +299,24 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
     let mut action = None;
     let mut inside = false;
     ui.horizontal_centered(|ui| {
-        ui.spacing_mut().item_spacing.x = 2.;
-        ui.add_space(10.);
-        super::preview::scanner_mark(ui, 24.);
-        ui.add_space(4.);
+        ui.spacing_mut().item_spacing.x = TITLE_ITEM_GAP;
+        ui.add_space(BRAND_INSET);
+        super::preview::scanner_mark(ui, BRAND_MARK_SIZE);
+        ui.add_space(BRAND_MARK_GAP);
         ui.label(theme::emphasis("Scanna").heading());
-        ui.add_space(16.);
-        ui.spacing_mut().button_padding.x = MENU_TEXT_PADDING;
+        ui.add_space(BRAND_MENU_GAP);
+        ui.spacing_mut().button_padding.x = TITLE_TEXT_PADDING;
         ui.spacing_mut().item_spacing.x = theme::ITEM_SPACE;
         for (index, &(label, key, items)) in MENUS.iter().enumerate() {
             let selected = w.menu.focus == Some(index);
-            let name = mnemonic(ui, label, key, w.menu.active() || w.menu.alt_down);
-            let anchor = ui.add(
-                egui::Button::new(name)
-                    .frame_when_inactive(selected)
-                    .selected(selected),
-            );
+            let name = mnemonic(ui, label, key, w.menu.keyboard || w.menu.alt_down);
+            let anchor = ui.add(highlight(ui, egui::Button::new(name).selected(selected), w.menu.keyboard, selected));
             inside |= anchor.contains_pointer();
             if anchor.clicked() {
                 if selected && w.menu.open {
                     w.menu.close();
                 } else {
-                    w.menu.show(index);
+                    w.menu.point_at(index);
                     select_enabled(w, false);
                 }
             } else if anchor.hovered()
@@ -295,7 +324,7 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                 && !selected
                 && ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO)
             {
-                w.menu.show(index);
+                w.menu.point_at(index);
                 select_enabled(w, false);
             }
             if w.menu.focus != Some(index) || !w.menu.open {
@@ -307,50 +336,23 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                 .movable(false)
                 .fade_in(false)
                 .show(ui.ctx(), |ui| {
-                    egui::Frame::popup(ui.style()).inner_margin(MENU_INSET).show(ui, |ui| {
-                        ui.set_width(menu_width(ui, items));
+                    let frame = egui::Frame::popup(ui.style()).inner_margin(MENU_INSET);
+                    let height = ui.ctx().viewport_rect().bottom() - anchor.rect.bottom()
+                        - frame.total_margin().sum().y - theme::ACTION_PADDING;
+                    let sections = Sections::fit(items, height);
+                    frame.show(ui, |ui| {
+                        ui.set_width(SECTION_WIDTH + SECTION_GAP + menu_width(ui, items));
                         ui.spacing_mut().button_padding.x = MENU_TEXT_PADDING;
-                        let height = ui.ctx().viewport_rect().height();
-                        let compact_page = height < defaults::PAGE_MENU_MIN_HEIGHT
-                            && items.iter().any(|entry| entry.2 == HalfTurn);
-                        let tight = compact_page && height < defaults::PAGE_MENU_TIGHT_HEIGHT
-                            || height < defaults::SCAN_MENU_MIN_HEIGHT && items.iter().any(|entry| entry.2 == ScanArea);
-                        ui.spacing_mut().item_spacing.y = if tight {
-                            0.
-                        } else if height < super::ROOMY_HEIGHT {
-                            COMPACT_MENU_ROW_GAP
-                        } else {
-                            MENU_ROW_GAP
-                        };
+                        ui.spacing_mut().item_spacing.y = 0.;
+                        if !ui.visuals().dark_mode {
+                            ui.visuals_mut().disabled_alpha = LIGHT_UNAVAILABLE_OPACITY;
+                        }
+                        let font = egui::TextStyle::Body.resolve(ui.style());
+                        ui.style_mut().text_styles.insert(egui::TextStyle::Button, font);
                         for (row, &(title, access, command)) in items.iter().enumerate() {
-                            if matches!(
-                                command,
-                                Export
-                                    | Print
-                                    | Profiles
-                                    | SelectAll
-                                    | Group
-                                    | Refresh
-                                    | Remove
-                                    | Book
-                                    | Earlier
-                                    | Insert
-                                    | Read
-                                    | GoToPage
-                                    | Details
-                                    | Appearance(egui::ThemePreference::System)
-                            ) {
-                                if tight && compact_page {
-                                    theme::group_boundary(ui, defaults::PAGE_GROUP_PADDING);
-                                } else if tight || compact_page {
-                                    theme::group_boundary(ui, theme::ITEM_SPACE);
-                                } else {
-                                    theme::separate_groups(ui);
-                                }
-                            }
                             let enabled = command.enabled(w);
-                            let response = ui
-                                .add_enabled_ui(enabled, |ui| {
+                            let response = sections.row(ui, row, command, |ui, height| {
+                                ui.add_enabled_ui(enabled, |ui| {
                                     let area_label;
                                     let keep_backs = command == RotateBacks && w.duplex_back() == scanna::DuplexBack::Rotate180;
                                     let keep_blanks = command == SkipBlankBacks && w.skips_blank_backs();
@@ -366,21 +368,22 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                     } else {
                                         title
                                     };
-                                    let title = mnemonic(ui, title, access, true);
+                                    let title = mnemonic(ui, title, access, w.menu.keyboard || w.menu.alt_down);
+                                    let selected = w.menu.keyboard && w.menu.row == row && enabled;
                                     let mut button = egui::Button::new(title)
-                                        .frame_when_inactive(w.menu.row == row && enabled)
-                                        .selected(w.menu.row == row && enabled)
                                         .min_size(egui::vec2(
                                             ui.available_width(),
-                                            theme::CONTROL_HEIGHT,
+                                            height,
                                         ));
-                                    if let Appearance(preference) = command
-                                        && ui
-                                            .ctx()
-                                            .options(|opts| opts.theme_preference == preference)
-                                    {
-                                        button = button.shortcut_text("✓");
+                                    // Only the theme is a persistent choice. Keyboard focus is transient.
+                                    if let Appearance(preference) = command {
+                                        let current = ui.ctx().options(|opts| opts.theme_preference == preference);
+                                        button = button.selected(current);
+                                        if current {
+                                            button = button.shortcut_text("✓");
+                                        }
                                     }
+                                    button = highlight(ui, button, w.menu.keyboard, selected);
                                     if let Some(shortcut) = command.shortcut() {
                                         button = button.shortcut_text(
                                             ui.ctx()
@@ -454,10 +457,12 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                                         response
                                     }
                                 })
-                                .inner;
+                                .inner
+                            });
                             if response.hovered()
                                 && ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO)
                             {
+                                w.menu.keyboard = false;
                                 w.menu.row = row;
                             }
                             if response.clicked() {
@@ -468,7 +473,7 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
                 });
             inside |= popup.response.contains_pointer();
         }
-        ui.spacing_mut().item_spacing.x = 2.;
+        ui.spacing_mut().item_spacing.x = TITLE_ITEM_GAP;
         let caption = w
             .document
             .page()
