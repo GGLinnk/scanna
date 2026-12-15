@@ -284,6 +284,23 @@ impl Page {
         Ok(None)
     }
 
+    /// Reports whether the stored samples have separate color channels.
+    ///
+    /// An RGB scan of a gray document still has color channels.
+    /// The alpha channel does not affect the result.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let page = scanna::Page::from_image(image::DynamicImage::new_luma_a16(2, 1), "Gray".into())?;
+    /// assert!(!page.has_color_channels());
+    /// assert_eq!(page.bits_per_channel(), 16);
+    /// # Ok::<(), scanna::DocumentError>(())
+    /// ```
+    pub fn has_color_channels(&self) -> bool {
+        self.color.has_color()
+    }
+
     /// Returns the number of bits in each stored color or grayscale channel.
     ///
     /// The display preview always uses eight bits per channel.
