@@ -60,6 +60,13 @@ If the selected scanner or the one named in a profile is missing, choose another
 Scanna keeps completed pages and waits for your choice.
 Updating a loaded profile while its scanner is offline preserves its source and crop areas.
 
+If a refresh cannot restore your source or its settings, the **Source** list shows **Choose a source**.
+Scan, preview and series commands wait for your choice.
+Use **Refresh** when the original mode returns to recover its scan area, crop regions and sheet limit.
+You can still change the filing group and update your profile while waiting.
+Choosing another source starts with its defaults and clears the old framing.
+The saved profile changes only when you update it.
+
 HTTP prefers a reported IPv4 address, then an IPv6 address that works without an interface identifier.
 
 HTTPS and link-local IPv6 use the advertised host name.
@@ -704,6 +711,7 @@ A configured external program can still open its own windows.
 | `scanna scan --profile Book --document book.tiff --rescan-page 3 --rescan-region 2 -o corrected.pdf` | Use only the second area of the saved spread. |
 | `scanna scan --device sample --source duplex --pages 2 --document book.tiff --insert-after 1 -o extended.pdf` | Insert both faces of one sheet after the first page. |
 | `scanna scan --profile Book --series 10 -o chapter.pdf` | Make up to ten flatbed scans with the saved settings. |
+| `scanna scan --profile Book --dpi 300 -o chapter.tiff` | Choose 300 dpi for this job if the saved resolution is unavailable. Leave the stored profile unchanged. |
 | `scanna scan --device sample --series 0 --region 0,0,0.5,1 --region 0.5,0,1,1 -o book.pdf` | Keep two pages per scan until the series ends. |
 | `scanna scan --device file:/absolute/path/book.tif -o book.pdf` | Read all TIFF pages as a scan source. |
 | `scanna scan --device sample --scan-area 5,7,50,25 -o label.png` | Read a 50 by 25 mm area starting 5 mm from the left and 7 mm from the top. |
@@ -1845,6 +1853,9 @@ Process each new batch with the current `ScanSeries::profile`.
 The setter leaves the timer unchanged, so pause it before requesting input.
 Use [`Scanner::source_index`](crates/scanna/src/scanner/device.rs) on the results of `scanner::sources` to match an AirScan input, resolution and color.
 Pass the selected mode to `Source::request` for a capture or preview.
+Use `Scanner::restore_source` with a saved request to check the device, source, recorded feeder type and each specified control.
+If the result is `None`, offer the current choices before trying to scan.
+[`ScanRequest::settings`](crates/scanna/src/scanner/acquisition/request.rs) returns the four values in the order expected by `Source::request`.
 Set `ScanRequest::area` to `Some(ScanArea::from_paper(PaperFormat::A6)?.transposed())` to scan A6 in landscape.
 Set it to `None` to read the entire source.
 Use `ScanArea::from_pixels` with the original horizontal and vertical DPI for a pixel rectangle.
@@ -1858,6 +1869,8 @@ A request can return `None` from `area_pixels` until the device reports its limi
 The driver checks its own limits when it receives the request.
 Desktop hosts can open a single known scanner with [`Workspace::for_scanner`](apps/scanna/src/desktop/workspace/mod.rs).
 It loads the controls asynchronously and leaves stored preferences alone.
+Call `Workspace::refresh_sources` to query that device again without enumerating other scanners.
+Process frames while `Workspace::busy` is true.
 Desktop hosts can use `Workspace::configure_feeder_series` with an advertised feeder ID, delay and optional batch count.
 Use `Document::group_counts` for group names and sizes in order of first appearance.
 Call [`Page::include_group_in_tiff(true)`](crates/scanna/src/document/page/tiff_group.rs) on the final export copies after processing.
