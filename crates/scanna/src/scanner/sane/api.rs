@@ -74,11 +74,7 @@ pub(super) struct Api {
 
 impl Api {
     pub(super) fn load() -> Result<Self, ScannerError> {
-        let guard = match SESSION.try_lock() {
-            Ok(guard) => guard,
-            Err(std::sync::TryLockError::WouldBlock) => return Err(ScannerError::Busy),
-            Err(std::sync::TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
-        };
+        let guard = crate::scanner::driver::exclusive(&SESSION)?;
         // All symbols below use the SANE public C ABI.
         unsafe {
             #[cfg(windows)]

@@ -38,7 +38,7 @@ impl SaneWorker {
     pub const COMMAND: &str = defaults::COMMAND;
 
     /// Default time without a frame or completed page before requesting cancellation.
-    pub const DEFAULT_IDLE_SECONDS: u64 = defaults::DEFAULT_IDLE_SECONDS;
+    pub const DEFAULT_IDLE_SECONDS: u64 = crate::scanner::DriverTimeouts::DEFAULT_IDLE_SECONDS;
 
     /// Registers the executable once for all SANE transfers in this process.
     ///

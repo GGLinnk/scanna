@@ -4,6 +4,10 @@ pub use airscan::{AirScanModeMismatch, NetworkError, discover_airscan};
 mod controls;
 mod defaults;
 mod device;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod driver;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+pub use driver::{DriverTimeouts, stuck_driver_threads};
 mod error;
 pub use error::{ScanWaitError, ScannerError};
 mod file;
@@ -39,17 +43,30 @@ pub const AVAILABLE: bool = cfg!(any(windows, target_os = "linux", target_os = "
 /// Discovers scanners without opening an operating-system window.
 pub fn discover() -> Result<Vec<Scanner>, ScannerError> {
     #[cfg(target_os = "linux")]
-    return sane::discover();
+    return driver::query(
+        "list SANE scanners",
+        DriverTimeouts::current().query,
+        |_| sane::discover(),
+    );
     #[cfg(any(windows, target_os = "macos"))]
     {
         #[cfg(windows)]
-        let primary = wia::discover();
+        let primary = driver::query("list WIA scanners", DriverTimeouts::current().query, |_| {
+            wia::discover()
+        });
         #[cfg(target_os = "macos")]
         let primary = image_capture::discover();
         if !sane::installed() {
             return primary;
         }
-        merge_devices(primary, sane::discover())
+        merge_devices(
+            primary,
+            driver::query(
+                "list SANE scanners",
+                DriverTimeouts::current().query,
+                |_| sane::discover(),
+            ),
+        )
     }
     #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     Err(ScannerError::Unsupported)
@@ -89,15 +106,12 @@ pub fn sources(scanner: &Scanner) -> Result<Vec<Source>, ScannerError> {
     }
     #[cfg(any(windows, target_os = "macos"))]
     if let Some(id) = scanner.id.strip_prefix(sane::PREFIX) {
-        return sane::sources(&Scanner {
-            id: id.to_owned(),
-            label: scanner.label.clone(),
-        });
+        return query_sources(scanner, id, sane::sources);
     }
     #[cfg(windows)]
-    return wia::sources(scanner);
+    return query_sources(scanner, &scanner.id, wia::sources);
     #[cfg(target_os = "linux")]
-    return sane::sources(scanner);
+    return query_sources(scanner, &scanner.id, sane::sources);
     #[cfg(target_os = "macos")]
     return image_capture::sources(scanner);
     #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
@@ -105,6 +119,27 @@ pub fn sources(scanner: &Scanner) -> Result<Vec<Source>, ScannerError> {
         let _ = scanner;
         Err(ScannerError::Unsupported)
     }
+}
+
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+fn query_sources(
+    scanner: &Scanner,
+    id: &str,
+    read: fn(&Scanner) -> Result<Vec<Source>, ScannerError>,
+) -> Result<Vec<Source>, ScannerError> {
+    let reservation = acquisition::Reservation::claim(&scanner.id)?;
+    let device = Scanner {
+        id: id.to_owned(),
+        label: scanner.label.clone(),
+    };
+    driver::query(
+        "read the scan sources",
+        DriverTimeouts::current().query,
+        move |_| {
+            let _reservation = reservation;
+            read(&device)
+        },
+    )
 }
 
 /// Transfers images directly from the selected scanner source.
@@ -153,6 +188,7 @@ fn transfer(
     #[cfg(any(windows, target_os = "macos"))]
     if let Some(id) = request.scanner_id.strip_prefix(sane::PREFIX) {
         return sane::acquire(
+            _reservation,
             ScanRequest {
                 scanner_id: id.to_owned(),
                 ..request
@@ -162,9 +198,11 @@ fn transfer(
         );
     }
     #[cfg(windows)]
-    return wia::acquire(request, cancel, preview);
+    return driver::acquire(_reservation, &cancel, preview, move |stop, events| {
+        wia::acquire(request, stop, events)
+    });
     #[cfg(target_os = "linux")]
-    return sane::acquire(request, &cancel, preview);
+    return sane::acquire(_reservation, request, &cancel, preview);
     #[cfg(target_os = "macos")]
     return image_capture::acquire(request, &cancel, preview);
     #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]

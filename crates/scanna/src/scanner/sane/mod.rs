@@ -149,6 +149,7 @@ fn source_controls(
 }
 
 pub(super) fn acquire(
+    reservation: super::acquisition::Reservation,
     request: ScanRequest,
     cancel: &AtomicBool,
     preview: ScanPreview,
@@ -156,12 +157,14 @@ pub(super) fn acquire(
     if let Some(worker) = worker::configured() {
         return worker.acquire(request, cancel, preview);
     }
-    let mut batch = ImportBatch::default();
-    let api = Api::load()?;
-    let issue = transfer(&api, &request, cancel, &preview, |image, dpi| {
-        append(&mut batch, &preview, image, dpi)
-    })?;
-    Ok(finish(batch, &preview, cancel, issue))
+    super::driver::acquire(reservation, cancel, preview, move |stop, events| {
+        let mut batch = ImportBatch::default();
+        let api = Api::load()?;
+        let issue = transfer(&api, &request, &stop, &events, |image, dpi| {
+            append(&mut batch, &events, image, dpi)
+        })?;
+        Ok(finish(batch, &events, &stop, issue))
+    })
 }
 
 fn append(

@@ -16,6 +16,9 @@ use super::{apartment::Apartment, driver_error, duplex, legacy, manager, propert
 const STI_DEVICE_TYPE_SCANNER: u16 = 1;
 
 pub(in crate::scanner) fn discover() -> Result<Vec<Scanner>, ScannerError> {
+    // A second refresh must not accumulate threads in the same stalled enumerator.
+    static SEARCH: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _search = crate::scanner::driver::exclusive(&SEARCH)?;
     let _apartment = Apartment::initialize()?;
     let modern = manager().and_then(|manager| {
         // Both versions return the same device information enumerator.

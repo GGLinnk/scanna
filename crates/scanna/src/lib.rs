@@ -52,9 +52,9 @@ pub use printer::{
     Orientation, PrintPage, PrintPreview, PrintQueue, PrintRequest, Printer, PrinterError,
     QueueState,
 };
-#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-pub use scanner::SaneWorker;
 pub use scanner::{
     Acquisition, DuplexBack, Maintenance, ScanArea, ScanHandle, ScanPreview, ScanRequest, ScanTask,
     ScanWaitError, Scanner, ScannerError, Source, StreamedAcquisition,
 };
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+pub use scanner::{DriverTimeouts, SaneWorker, stuck_driver_threads};
