@@ -220,3 +220,133 @@ fn a_rejected_sample_never_publishes_a_full_preview() {
         Some(ScanLimitExceeded::Decoded(ceiling.mebibytes))
     );
 }
+
+#[test]
+fn each_directory_has_its_own_area_and_one_input_size_covers_the_file() {
+    use scanna::{PageLimitExceeded, PageLimits};
+    let (dir, request) = stack(&[1, 1, 2]);
+    let input = dir.path().join("input.tiff");
+    let size = input.metadata().unwrap().len();
+    let limits = PageLimits {
+        pixels: 1024.try_into().unwrap(),
+        bytes: size.try_into().unwrap(),
+    };
+    // Another test changes the process defaults while it receives a duplex scan.
+    let preview = ScanPreview::new(|_| {})
+        .with_limits(ScanLimits::DEFAULT)
+        .with_page_limits(limits);
+    let mut delivered = Vec::new();
+    let report = scanner::acquire_with_pages(
+        request.clone(),
+        Arc::default(),
+        preview.clone(),
+        |i, page| {
+            delivered.push((i, page.decoded_bytes()));
+        },
+    )
+    .unwrap();
+    assert_eq!(delivered, [(1, 2048), (2, 2048)]);
+    assert!(!report.canceled && report.failures.is_empty());
+    assert_eq!(
+        report.issue.unwrap().page_size_limit(),
+        Some(PageLimitExceeded::Pixels(limits.pixels))
+    );
+
+    let smaller = PageLimits {
+        bytes: (size - 1).try_into().unwrap(),
+        ..limits
+    };
+    let rejected = scanner::acquire(
+        request.clone(),
+        Arc::default(),
+        preview.clone().with_page_limits(smaller),
+    )
+    .err()
+    .unwrap();
+    assert_eq!(
+        rejected.page_size_limit(),
+        Some(PageLimitExceeded::Input(smaller.bytes))
+    );
+    assert_eq!(rejected.scan_limit(), None);
+    let relaxed = PageLimits {
+        pixels: 2048.try_into().unwrap(),
+        ..limits
+    };
+    let report =
+        scanner::acquire(request, Arc::default(), preview.with_page_limits(relaxed)).unwrap();
+    assert_eq!(report.batch.pages.len(), 3);
+    assert!(report.issue.is_none());
+    assert_eq!(scanna::ImportBatch::from_paths(vec![input]).pages.len(), 3);
+}
+
+#[test]
+fn page_area_rejects_an_incomplete_color_image_before_reading_its_pixels() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("large.ppm");
+    std::fs::write(&path, b"P6\n16 17\n65535\n").unwrap();
+    let device = Scanner::from_file(&path).unwrap();
+    let source = &scanner::sources(&device).unwrap()[0];
+    let request = source.request(&device, source.defaults(), false).unwrap();
+    let limits = scanna::PageLimits {
+        pixels: 271.try_into().unwrap(),
+        ..Default::default()
+    };
+    let events = ScanPreview::new(|_| panic!("No preview on rejection"))
+        .with_limits(ScanLimits::DEFAULT)
+        .with_page_limits(limits);
+    let error = scanner::acquire(request, Arc::default(), events)
+        .err()
+        .unwrap();
+    assert_eq!(
+        error.page_size_limit(),
+        Some(scanna::PageLimitExceeded::Pixels(limits.pixels))
+    );
+}
+
+#[test]
+fn big_tiff_without_an_extension_checks_both_directories_and_preserves_input_order() {
+    use scanna::{ImportBatch, PageLimitExceeded, PageLimits};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("capture");
+    {
+        let mut writer = TiffEncoder::new_big(std::fs::File::create(&path).unwrap()).unwrap();
+        writer
+            .write_image::<colortype::Gray8>(3, 2, &[5; 6])
+            .unwrap();
+        writer
+            .write_image::<colortype::Gray8>(4, 2, &[6; 8])
+            .unwrap();
+    }
+    let bytes = std::fs::read(&path).unwrap();
+    let mut sizes = Vec::new();
+    let visited = ImportBatch::visit_encoded(&bytes, "Capture", |page| {
+        sizes.push(page.dimensions());
+        std::ops::ControlFlow::<()>::Continue(())
+    })
+    .unwrap();
+    assert!(visited.is_continue());
+    assert_eq!(sizes, [[3, 2], [4, 2]]);
+    assert_eq!(
+        scanna::Page::from_encoded(&bytes, "Front".into())
+            .unwrap()
+            .dimensions(),
+        [3, 2]
+    );
+    let device = Scanner::from_file(&path).unwrap();
+    let source = &scanner::sources(&device).unwrap()[0];
+    let request = source.request(&device, source.defaults(), false).unwrap();
+    let limits = PageLimits {
+        bytes: (bytes.len() as u64).try_into().unwrap(),
+        pixels: 6.try_into().unwrap(),
+    };
+    let events = ScanPreview::new(|_| {})
+        .with_limits(ScanLimits::DEFAULT)
+        .with_page_limits(limits);
+    let result = scanner::acquire(request, Arc::default(), events).unwrap();
+    assert_eq!(result.batch.pages.len(), 1);
+    assert_eq!(result.batch.pages[0].dimensions(), [3, 2]);
+    assert_eq!(
+        result.issue.unwrap().page_size_limit(),
+        Some(PageLimitExceeded::Pixels(limits.pixels))
+    );
+}
