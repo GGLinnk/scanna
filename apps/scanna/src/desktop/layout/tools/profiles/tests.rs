@@ -574,18 +574,7 @@ fn the_compact_window_shows_an_invalid_limit_and_revert_on_the_first_scrolled_fr
                 workspace.preferences.section = ProfileSection::Devices;
                 workspace.preferences.sane_page_mib = Some("0".into());
                 tool_labels(&context, scale, size, |ui| content(&mut workspace, ui));
-                tool_labels(&context, scale, size, |ui| {
-                    ui.input_mut(|input| {
-                        input.events.push(egui::Event::Key {
-                            key: egui::Key::M,
-                            physical_key: None,
-                            pressed: true,
-                            repeat: false,
-                            modifiers: egui::Modifiers::ALT,
-                        })
-                    });
-                    content(&mut workspace, ui);
-                });
+                focus_device_field(&context, scale, size, &mut workspace, egui::Key::M);
                 let labels = tool_labels(&context, scale, size, |ui| content(&mut workspace, ui));
                 for key in [
                     "SANE limit per side (MiB)",
@@ -601,4 +590,145 @@ fn the_compact_window_shows_an_invalid_limit_and_revert_on_the_first_scrolled_fr
             }
         }
     }
+}
+
+#[test]
+fn the_scan_limit_shortcut_reaches_both_fields_without_changing_the_reader() {
+    use egui::{Key, Modifiers};
+    use egui_kittest::kittest::Queryable;
+    let mut view = reader_profile(scanna::SystemOcr::Available {
+        languages: Vec::new(),
+    });
+    view.run();
+    view.key_press_modifiers(Modifiers::ALT, Key::S);
+    view.run();
+    assert!(view.get_by_label("Sides").is_focused());
+    view.key_press(Key::Tab);
+    view.run();
+    assert!(view.get_by_label("Total (MiB)").is_focused());
+    view.key_press_modifiers(Modifiers::ALT, Key::W);
+    view.run();
+    assert!(view.get_by_label("Response (s)").is_focused());
+}
+
+#[test]
+fn invalid_scan_limits_restore_as_a_pair_and_never_change_a_busy_scan() {
+    use crate::desktop::workspace::ScanFields;
+    use egui::{Key, Modifiers};
+    use egui_kittest::{Harness, kittest::Queryable};
+    use scanna::ScanLimits;
+    let active = ScanLimits::DEFAULT;
+    let mut view = Harness::builder()
+        .with_size([MIN_TOOL_WIDTH, MIN_TOOL_HEIGHT])
+        .with_context_setup(theme::configure)
+        .build_ui_state(
+            |ui, (fields, limits, enabled)| {
+                ui.add_enabled_ui(*enabled, |ui| {
+                    if let Some(new) = scan_limits::show(ui, fields, *limits, false) {
+                        *limits = new;
+                    }
+                });
+            },
+            (ScanFields::from(active), active, true),
+        );
+    view.run();
+    for (field, value, message) in [
+        ("Sides", "0", "Sides must be greater than zero."),
+        ("Total (MiB)", "0.5", "Use a whole number for Total (MiB)."),
+        ("Sides", "4294967296", "Sides cannot exceed 4294967295."),
+        ("Sides", "42", ""),
+    ] {
+        view.get_by_label(field).click();
+        view.run();
+        view.key_press_modifiers(Modifiers::COMMAND, Key::A);
+        view.run();
+        view.get_by_label(field).type_text(value);
+        view.run();
+        assert_eq!(view.state().1, active);
+        view.key_press(Key::Enter);
+        view.run();
+        if !message.is_empty() {
+            view.get_by_label(message);
+            assert_eq!(view.state().1, active);
+            view.get_by_label("Restore limits").click();
+            view.run();
+            assert_eq!(view.state().0.limits().unwrap(), active);
+            assert!(view.get_by_label(field).is_focused());
+        }
+    }
+    assert_eq!(view.state().1.sides.get(), 42);
+    assert_eq!(view.state().1.mebibytes, active.mebibytes);
+    view.state_mut().2 = false;
+    view.run();
+    view.get_by_label("Total (MiB)").click();
+    view.run();
+    assert!(!view.get_by_label("Total (MiB)").is_focused());
+}
+
+#[test]
+fn the_scan_limits_and_their_inline_error_fit_after_the_first_scroll() {
+    use crate::desktop::workspace::ScanFields;
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            for size in [WINDOW_SIZE, [MIN_TOOL_WIDTH, MIN_TOOL_HEIGHT], [600., 580.]] {
+                let context = egui::Context::default();
+                context.set_theme(appearance);
+                theme::configure(&context);
+                let mut workspace = Workspace::empty();
+                workspace.preferences.section = ProfileSection::Devices;
+                tool_labels(&context, scale, size, |ui| content(&mut workspace, ui));
+                focus_device_field(&context, scale, size, &mut workspace, egui::Key::S);
+                let initial = tool_labels(&context, scale, size, |ui| content(&mut workspace, ui));
+                let description = "Per scan, including blank sides. Size uses decoded pixels.";
+                assert!(
+                    initial.contains_key(description),
+                    "{scale} {size:?} {initial:?}"
+                );
+                assert!(initial[description].top() > initial["Sides"].bottom());
+                workspace.preferences.scan_limits = Some(ScanFields {
+                    sides: "4294967295".into(),
+                    mebibytes: "4294967294".into(),
+                });
+                let labels = tool_labels(&context, scale, size, |ui| content(&mut workspace, ui));
+                assert_eq!(initial["Sides"], labels["Sides"]);
+                let row = ["Sides", "4294967295", "Total (MiB)", "4294967294"];
+                for pair in row.windows(2) {
+                    let first = labels[pair[0]];
+                    let next = labels[pair[1]];
+                    assert!(first.right() < next.left());
+                    assert!((first.center().y - next.center().y).abs() <= 1.);
+                }
+                let prompt = labels["Press Enter or leave the field to apply for this session."];
+                assert!(prompt.top() > labels["Sides"].bottom());
+                workspace.preferences.scan_limits.as_mut().unwrap().sides = "0".into();
+                let invalid = tool_labels(&context, scale, size, |ui| content(&mut workspace, ui));
+                let error = invalid["Sides must be greater than zero."];
+                let revert = invalid["Restore limits"];
+                assert_eq!(invalid["Sides"], labels["Sides"]);
+                assert!(error.right() < revert.left() && error.top() > invalid["Sides"].bottom());
+                assert!((error.center().y - revert.center().y).abs() <= 1.);
+            }
+        }
+    }
+}
+
+fn focus_device_field(
+    context: &egui::Context,
+    scale: f32,
+    size: [f32; 2],
+    workspace: &mut Workspace,
+    key: egui::Key,
+) {
+    tool_labels(context, scale, size, |ui| {
+        ui.input_mut(|input| {
+            input.events.push(egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::ALT,
+            })
+        });
+        content(workspace, ui);
+    });
 }

@@ -1,4 +1,4 @@
-//! Check a four-face transfer, AirScan timeouts, SANE page size and export quality.
+//! Check a four-face transfer, scan limits, driver settings and export quality.
 
 use super::{PROFILES, Scenario, check_center, service};
 use anyhow::{Result, ensure};
@@ -232,7 +232,7 @@ impl Scenario {
                 );
                 self.capture(ctx, "sane-invalid", ViewportId::from_hash_of(PROFILES));
             }
-            65 | 70 | 74 | 78 => self.send_to(PROFILES, command, Key::A),
+            65 | 70 | 74 | 78 | 87 | 90 => self.send_to(PROFILES, command, Key::A),
             66 => self.enter_text(PROFILES, "768"),
             68 => {
                 check_center(input, PROFILES)?;
@@ -248,7 +248,7 @@ impl Scenario {
                 self.capture(ctx, "sane-applied", ViewportId::from_hash_of(PROFILES));
             }
             71 => self.enter_text(PROFILES, "0"),
-            72 | 76 | 80 => self.send_to(PROFILES, Modifiers::ALT, Key::Q),
+            72 | 76 | 80 | 92 => self.send_to(PROFILES, Modifiers::ALT, Key::Q),
             73 => {
                 ensure!(
                     scanna::SanePageLimit::current().mebibytes.get() == 768,
@@ -268,9 +268,53 @@ impl Scenario {
                     scanna::SanePageLimit::current().mebibytes.get() == 704,
                     "A shortcut lost the SANE edit"
                 );
-                self.send_to(PROFILES, Modifiers::NONE, Key::Escape);
+                self.send_to(PROFILES, Modifiers::ALT, Key::S);
             }
             82 => {
+                check_center(input, PROFILES)?;
+                self.capture(ctx, "scan-limits", ViewportId::from_hash_of(PROFILES));
+                self.send_to(PROFILES, command, Key::A);
+            }
+            83 => self.enter_text(PROFILES, "0"),
+            84 => self.send_to(PROFILES, Modifiers::NONE, Key::Enter),
+            85 => {
+                ensure!(
+                    scanna::ScanLimits::current() == scanna::ScanLimits::DEFAULT,
+                    "Zero changed the active scan limits"
+                );
+                self.capture(
+                    ctx,
+                    "scan-limits-invalid",
+                    ViewportId::from_hash_of(PROFILES),
+                );
+            }
+            86 => self.send_to(PROFILES, Modifiers::ALT, Key::S),
+            88 => self.enter_text(PROFILES, "24"),
+            89 => self.send_to(PROFILES, Modifiers::NONE, Key::Tab),
+            91 => self.enter_text(PROFILES, "512"),
+            93 => {
+                let active = scanna::ScanLimits::current();
+                ensure!(
+                    (active.sides.get(), active.mebibytes.get()) == (24, 512),
+                    "A shortcut lost the scan limits {active:?}"
+                );
+                ensure!(
+                    scanna::SanePageLimit::current().mebibytes.get() == 704
+                        && scanna::AirScanTimeouts::current().header_seconds.get() == 90,
+                    "Editing scan limits changed an unrelated driver setting"
+                );
+                self.send_to(PROFILES, Modifiers::ALT, Key::S);
+            }
+            94 => {
+                check_center(input, PROFILES)?;
+                self.capture(
+                    ctx,
+                    "scan-limits-applied",
+                    ViewportId::from_hash_of(PROFILES),
+                );
+            }
+            95 => self.send_to(PROFILES, Modifiers::NONE, Key::Escape),
+            96 => {
                 ensure!(
                     !input
                         .viewports
