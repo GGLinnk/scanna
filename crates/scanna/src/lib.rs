@@ -58,4 +58,4 @@ pub use scanner::{
     ScanRequest, ScanTask, ScanWaitError, Scanner, ScannerError, Source, StreamedAcquisition,
 };
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-pub use scanner::{DriverTimeouts, SaneWorker, stuck_driver_threads};
+pub use scanner::{DriverTimeouts, SanePageLimit, SaneWorker, stuck_driver_threads};

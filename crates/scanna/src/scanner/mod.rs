@@ -21,7 +21,7 @@ mod image_capture;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod sane;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-pub use sane::SaneWorker;
+pub use sane::{SanePageLimit, SaneWorker};
 #[cfg(windows)]
 mod wia;
 

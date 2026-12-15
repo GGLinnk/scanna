@@ -21,7 +21,7 @@ pub enum ScannerError {
     /// A transfer already owns this device.
     #[error("The scanner is busy")]
     Busy,
-    /// The operating system could not run the acquisition thread or driver process.
+    /// An I/O failure prevented the acquisition thread or driver process from completing.
     #[error("Could not run scanner acquisition")]
     Start(#[source] std::io::Error),
     /// The transfer thread exited without a result.
