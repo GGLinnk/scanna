@@ -345,10 +345,23 @@ fn grouping_and_naming_are_available_before_expanding_advanced_output() {
 }
 
 #[test]
+fn the_initial_height_fits_the_parent_even_at_the_top_of_the_desktop() {
+    assert_eq!(opening_size(580.), [600., 580.]);
+    assert_eq!(opening_size(623.), [600., 623.]);
+    assert_eq!(opening_size(780.), WINDOW_SIZE);
+    assert_eq!(opening_size(0.)[1], MIN_TOOL_HEIGHT);
+}
+
+#[test]
 fn the_airscan_address_and_both_limits_fit_the_narrowest_window() {
     for appearance in [egui::Theme::Light, egui::Theme::Dark] {
         for scale in [1., 1.25, 1.5, 2.] {
-            for size in [WINDOW_SIZE, [MIN_TOOL_WIDTH, WINDOW_SIZE[1]]] {
+            for size in [
+                WINDOW_SIZE,
+                [MIN_TOOL_WIDTH, WINDOW_SIZE[1]],
+                [600., 580.],
+                [MIN_TOOL_WIDTH, 580.],
+            ] {
                 let context = egui::Context::default();
                 context.set_theme(appearance);
                 theme::configure(&context);
@@ -371,6 +384,12 @@ fn the_airscan_address_and_both_limits_fit_the_narrowest_window() {
                 let notice = "Maintenance is unavailable for this connection.";
                 assert!(!labels.contains_key("Check available actions"));
                 let maintenance = labels[notice];
+                #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+                if size[1] == WINDOW_SIZE[1] {
+                    let field = labels["SANE limit per side (MiB)"];
+                    let hint = labels["This session only. Input and decoded pixels must each fit."];
+                    assert!(maintenance.bottom() < field.top() && field.bottom() < hint.top());
+                }
                 workspace.preferences.timeouts.as_mut().unwrap().headers = "0".into();
                 let invalid = tool_labels(&context, scale, size, |ui| content(&mut workspace, ui));
                 assert!(invalid.contains_key("Revert"));
@@ -474,4 +493,112 @@ fn invalid_seconds_keep_both_limits_and_a_valid_edit_commits_only_on_exit() {
     view.get_by_label(label).click();
     view.run();
     assert!(!view.get_by_label(label).is_focused());
+}
+
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+#[test]
+fn the_sane_shortcut_reaches_the_field_and_returns_to_airscan_without_an_edit() {
+    use egui::{Key, Modifiers};
+    use egui_kittest::kittest::Queryable;
+    let mut view = reader_profile(scanna::SystemOcr::Available {
+        languages: Vec::new(),
+    });
+    view.run();
+    view.key_press_modifiers(Modifiers::ALT, Key::M);
+    view.run();
+    assert!(view.get_by_label("SANE limit per side (MiB)").is_focused());
+    view.key_press_modifiers(Modifiers::ALT, Key::W);
+    view.run();
+    assert!(view.get_by_label("Response (s)").is_focused());
+    assert_eq!(
+        view.state().preferences.sane_page_mib.as_deref(),
+        Some(
+            scanna::SanePageLimit::current()
+                .mebibytes
+                .to_string()
+                .as_str()
+        )
+    );
+}
+
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+#[test]
+fn the_full_sane_limit_and_shortcut_are_aligned_above_inline_feedback() {
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            for size in [WINDOW_SIZE, [MIN_TOOL_WIDTH, MIN_TOOL_HEIGHT]] {
+                let context = egui::Context::default();
+                context.set_theme(appearance);
+                theme::configure(&context);
+                let mut draft = u32::MAX.to_string();
+                let mut draw = |ui: &mut egui::Ui| {
+                    let _ = sane::show(ui, &mut draft, scanna::SanePageLimit::DEFAULT, false);
+                };
+                tool_labels(&context, scale, size, &mut draw);
+                let labels = tool_labels(&context, scale, size, &mut draw);
+                let caption = labels["SANE limit per side (MiB)"];
+                let number = labels["4294967295"];
+                let shortcut = labels[&context.format_shortcut(&egui::KeyboardShortcut::new(
+                    egui::Modifiers::ALT,
+                    egui::Key::M,
+                ))];
+                assert!(caption.right() < number.left() && number.right() < shortcut.left());
+                for rect in [caption, shortcut] {
+                    assert!((rect.center().y - number.center().y).abs() <= 1.);
+                }
+                draft = "0".into();
+                let invalid = tool_labels(&context, scale, size, |ui| {
+                    let _ = sane::show(ui, &mut draft, scanna::SanePageLimit::DEFAULT, false);
+                });
+                assert_eq!(invalid["SANE limit per side (MiB)"], caption);
+                assert!(invalid["Revert"].top() > number.bottom());
+                let error = invalid["Use whole MiB above zero. Limit unchanged."];
+                let revert = invalid["Revert"];
+                assert!(error.right() < revert.left(), "{error:?} {revert:?}");
+                assert!((error.center().y - revert.center().y).abs() <= 1.);
+            }
+        }
+    }
+}
+
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+#[test]
+fn the_compact_window_shows_an_invalid_limit_and_revert_on_the_first_scrolled_frame() {
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        for scale in [1., 1.25, 1.5, 2.] {
+            for size in [[600., 580.], [MIN_TOOL_WIDTH, MIN_TOOL_HEIGHT]] {
+                let context = egui::Context::default();
+                context.set_theme(appearance);
+                theme::configure(&context);
+                let mut workspace = Workspace::empty();
+                workspace.preferences.section = ProfileSection::Devices;
+                workspace.preferences.sane_page_mib = Some("0".into());
+                tool_labels(&context, scale, size, |ui| content(&mut workspace, ui));
+                tool_labels(&context, scale, size, |ui| {
+                    ui.input_mut(|input| {
+                        input.events.push(egui::Event::Key {
+                            key: egui::Key::M,
+                            physical_key: None,
+                            pressed: true,
+                            repeat: false,
+                            modifiers: egui::Modifiers::ALT,
+                        })
+                    });
+                    content(&mut workspace, ui);
+                });
+                let labels = tool_labels(&context, scale, size, |ui| content(&mut workspace, ui));
+                for key in [
+                    "SANE limit per side (MiB)",
+                    "0",
+                    "Use whole MiB above zero. Limit unchanged.",
+                    "Revert",
+                ] {
+                    assert!(
+                        labels.contains_key(key),
+                        "{key} clipped at {scale} in {size:?}. Visible {labels:?}"
+                    );
+                }
+            }
+        }
+    }
 }

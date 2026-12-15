@@ -1,4 +1,4 @@
-//! Check a four-face transfer, AirScan limits and export quality in the same window.
+//! Check a four-face transfer, AirScan timeouts, SANE page size and export quality.
 
 use super::{PROFILES, Scenario, check_center, service};
 use anyhow::{Result, ensure};
@@ -201,8 +201,76 @@ impl Scenario {
                 );
                 self.capture(ctx, "quality-restored", ViewportId::from_hash_of(PROFILES));
             }
-            59 => self.send_to(PROFILES, Modifiers::NONE, Key::Escape),
+            59 | 64 | 69 | 77 => self.send_to(PROFILES, Modifiers::ALT, Key::M),
             60 => {
+                let profile = ViewportId::from_hash_of(PROFILES);
+                let bounds = |id| {
+                    let info = input.viewports.get(&id)?;
+                    let pixels = info.native_pixels_per_point.unwrap_or(1.);
+                    let rect = info.outer_rect.or(info.inner_rect)?;
+                    Some(egui::Rect::from_min_max(
+                        rect.min * pixels,
+                        rect.max * pixels,
+                    ))
+                };
+                if let (Some(parent), Some(child)) = (bounds(ViewportId::ROOT), bounds(profile)) {
+                    println!("Device settings bounds {child:?} within {parent:?}");
+                    ensure!(
+                        parent.expand(1.).contains_rect(child),
+                        "Profile window extends outside its parent"
+                    );
+                }
+                self.capture(ctx, "sane-limit", profile);
+                self.send_to(PROFILES, command, Key::A);
+            }
+            61 => self.enter_text(PROFILES, "0"),
+            62 | 67 => self.send_to(PROFILES, Modifiers::NONE, Key::Enter),
+            63 => {
+                ensure!(
+                    scanna::SanePageLimit::current() == scanna::SanePageLimit::DEFAULT,
+                    "Zero changed the active SANE page limit"
+                );
+                self.capture(ctx, "sane-invalid", ViewportId::from_hash_of(PROFILES));
+            }
+            65 | 70 | 74 | 78 => self.send_to(PROFILES, command, Key::A),
+            66 => self.enter_text(PROFILES, "768"),
+            68 => {
+                check_center(input, PROFILES)?;
+                ensure!(
+                    scanna::SanePageLimit::current().mebibytes.get() == 768,
+                    "The valid SANE limit did not apply"
+                );
+                let active = scanna::AirScanTimeouts::current();
+                ensure!(
+                    (active.header_seconds.get(), active.page_seconds.get()) == (75, 135),
+                    "The SANE limit changed the AirScan settings"
+                );
+                self.capture(ctx, "sane-applied", ViewportId::from_hash_of(PROFILES));
+            }
+            71 => self.enter_text(PROFILES, "0"),
+            72 | 76 | 80 => self.send_to(PROFILES, Modifiers::ALT, Key::Q),
+            73 => {
+                ensure!(
+                    scanna::SanePageLimit::current().mebibytes.get() == 768,
+                    "Changing tabs applied an invalid SANE limit"
+                );
+                self.send_to(PROFILES, Modifiers::ALT, Key::W);
+            }
+            75 => self.enter_text(PROFILES, "90"),
+            79 => self.enter_text(PROFILES, "704"),
+            81 => {
+                let active = scanna::AirScanTimeouts::current();
+                ensure!(
+                    (active.header_seconds.get(), active.page_seconds.get()) == (90, 135),
+                    "A shortcut lost the AirScan edit"
+                );
+                ensure!(
+                    scanna::SanePageLimit::current().mebibytes.get() == 704,
+                    "A shortcut lost the SANE edit"
+                );
+                self.send_to(PROFILES, Modifiers::NONE, Key::Escape);
+            }
+            82 => {
                 ensure!(
                     !input
                         .viewports
