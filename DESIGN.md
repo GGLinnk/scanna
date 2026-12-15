@@ -470,6 +470,14 @@ Keep the field and the next action in place when the explanation changes.
 Reveal the explanation on [hover or keyboard focus](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html).
 Let the pointer enter the bubble and expose the message to assistive technology without taking focus.
 
+Give each native window its own accessible title and keep focus and actions with that window.
+
+Remove the window from the [accessibility tree](apps/scanna/src/desktop/accessibility/linux/mod.rs) when it closes.
+
+Announce a correction once when it changes in the focused field.
+
+Keep the explanation available on demand without repeating its text when the bubble appears.
+
 Use [Escape to dismiss an explanation](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/) in the window where it appears.
 
 Keep focus on the original control and preserve the draft.
@@ -535,6 +543,17 @@ Open menus immediately and keep essential status readable without motion.
 Keep the output folder, filename preview, grouping choice and page limit visible before the advanced settings.
 Underline the access letter within its label and align the page limit with its unit.
 
+Place **Insert field** beside the filename label.
+Group entries by their source and align the template expressions in a second column.
+Replace only the selected characters and return the cursor to the end of the insertion.
+Keep the draft and selection when the user dismisses the picker.
+
+Reserve a separate information target beside each affected [field](https://fluent2.microsoft.design/components/web/react/core/field/usage).
+Keep the example at the same position while the user corrects either issue.
+Show the relative filename even when automatic saving still needs a destination.
+Give a [specific correction](https://www.w3.org/WAI/WCAG22/Understanding/error-suggestion.html) when a field or width is invalid.
+Make each explanation [dismissible and reachable on hover and focus](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html).
+
 Use the status bar for a [nonblocking result](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/infobar).
 Leave the document focused until the user requests **Operation details**.
 Keep an open report stable while the user works in another window.
@@ -560,4 +579,8 @@ Check [rendered layouts and interactions](docs/verification.md#desktop-readabili
 
 Record compositor limitations separately from measured placement.
 
-Screen reader speech and system reduced motion behavior still require native checks.
+Check both the controls a screen reader can reach and the words it speaks.
+
+The [Orca check](docs/verification.md#screen-reader-navigation-on-linux) covers the output window on Linux.
+
+Verify other platforms and system reduced motion behavior independently.
