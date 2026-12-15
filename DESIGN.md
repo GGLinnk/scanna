@@ -175,6 +175,19 @@ Clear obsolete counts while the new area loads.
 
 ## Page strip
 
+Keep the [page number](apps/scanna/src/desktop/layout/pages/navigation.rs) beside the total and separate from the group menu.
+
+- Use the [source position](https://helpx.adobe.com/acrobat/desktop/get-started/learn-the-basics/navigation.html) for navigation.
+- Show the export count separately when one source contributes several pages.
+- Align the field, its labels and the action controls on the same vertical center.
+
+Select the number on entry so the first digit replaces it.
+
+- [Wait for confirmation](https://www.w3.org/WAI/WCAG22/Understanding/on-input.html) before changing pages.
+- Keep the marked range when the user cancels or enters an invalid number.
+- [Explain the valid range](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html) in the live status bar.
+- Restore the operation message when editing resumes or the field loses focus.
+
 Use [thumbnail tiles](apps/scanna/src/desktop/layout/pages.rs) of 184 by 46 points.
 Center each preview in a 32 point square and leave 12 points before the caption.
 Keep the caption on a common left edge for portrait and landscape pages.

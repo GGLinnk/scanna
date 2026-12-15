@@ -279,6 +279,24 @@ The series counter tracks scans and retained pages separately.
 One scanned spread can add two pages and one blank side can leave no pages after cleanup.
 Press Escape or choose **Cancel scan** to stop and keep completed sides.
 
+### Go to a page
+
+With two or more pages, the strip shows the current source page and the total.
+
+1. Click the number or press `F6` to select it.
+2. Enter a source page number.
+3. Press Enter to show that page and clear any marks.
+
+Press Escape or leave the field to keep your current page and marks.
+
+If the number is invalid, the status bar shows the valid range and the number stays selected for correction.
+
+For example, five scans with two crops on one scan give six output pages.
+
+Enter `5` to visit the last scan because both crops share a source number until you split them into separate pages.
+
+### Mark pages
+
 Use Ctrl-click to toggle pages.
 Click a starting page, then Shift-click an endpoint or press Shift+Left or Shift+Right.
 The starting page stays fixed when you extend, shorten or reverse the range.
@@ -615,7 +633,9 @@ The previous **Page** mnemonics for these tools still work.
 | `Ctrl+Shift+M` or `Alt+P`, then `P` | Move the selection beside a numbered page. |
 | `Alt+B`, `Alt+A` in Move pages | Place the selection before or after the destination. |
 | `Alt+U` in Move pages | Review the current document and clear a stale destination. |
-| `Page Up`, `Page Down` | Navigate the document. |
+| `F6` or `Alt+V`, then `G` | Select the current page number for editing. |
+| `Ctrl+Home`, `Ctrl+End` | Show the first or last source page outside a text field. |
+| `Page Up`, `Page Down` | Show the previous or next source page. |
 | `Ctrl+E` | Switch between capture and adjustments. |
 | `Ctrl+T` or `Alt+T`, then `H` | Open the [histogram](#inspect-a-crop) for the active crop. |
 | `Ctrl+Shift+E` or `Alt+T`, then `C` | Open the tone curve and focus **Add point** when a free input remains. |
@@ -1970,7 +1990,18 @@ Keeping a crop, an edit or a clone keeps the underlying source available.
 The [display preview](crates/scanna/src/document/page/preview.rs) keeps the source's channel count at eight bits per channel.
 Scanna reduces the size at the original depth before converting to display values.
 It keeps an LZ4 block only when the block is smaller than the preview pixels.
-`Page::preview`, `Page::uncropped_preview` and `Page::thumbnail` return RGBA images without reading the snapshot file.
+
+Choose a preview without reading the snapshot file.
+
+| Method | Result |
+| --- | --- |
+| `Page::display_preview` | Entire oriented page in its stored eight-bit channels. |
+| `Page::uncropped_preview` | Entire oriented page in RGBA. |
+| `Page::preview` | Current oriented crop in RGBA. |
+| `Page::thumbnail` | Small RGBA image sampled from the crop before expanding channels. |
+
+`Page::display_preview` borrows unpacked pixels at the original orientation and returns an owned image for packed or rotated previews.
+
 A driver can still use its own transfer files, and recognition can hold a snapshot while reading it.
 
 Check `StreamedAcquisition::delivered` for the physical count.
