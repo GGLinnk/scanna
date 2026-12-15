@@ -10,6 +10,7 @@ use auxiliary::auxiliary;
 pub(in crate::desktop) use auxiliary::focus;
 pub(in crate::desktop) use files::{FileMode, FilePicker};
 mod chrome;
+mod existing_groups;
 mod menu;
 mod pages;
 pub(in crate::desktop) use menu::{MenuState, handle_menu};

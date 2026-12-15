@@ -1,6 +1,6 @@
 //! Assign future scans separately from edits to existing document pages.
 
-use super::defaults::{EXISTING_GROUP_ROWS, FILE_GROUP_SIZE, NEXT_GROUP_SIZE, NEXT_GROUP_WINDOW};
+use super::defaults::{FILE_GROUP_SIZE, NEXT_GROUP_SIZE, NEXT_GROUP_WINDOW};
 use crate::desktop::{Workspace, layout, theme, workspace::GroupDraft};
 use eframe::egui;
 use scanna::{CaptureGroup, ScanProfile};
@@ -161,39 +161,12 @@ fn content(workspace: &mut Workspace, ui: &mut egui::Ui, draft: &mut GroupDraft)
     let mut cancel = false;
     ui.add_space((ui.available_height() - theme::CONTROL_HEIGHT).max(0.));
     theme::action_row(ui, |ui| {
-        if workspace
-            .document
-            .pages()
-            .iter()
-            .any(|page| page.group().is_some())
+        let current = (!draft.from_file).then(|| draft.name.trim());
+        if let Some(name) = layout::existing_groups::pick(ui, &workspace.document, current, &field)
         {
-            ui.menu_button("Existing groups", |ui| {
-                theme::menu_list(ui);
-                ui.set_max_width(NEXT_GROUP_SIZE[0] - 4. * f32::from(theme::PADDING));
-                let row_height = theme::CONTROL_HEIGHT + ui.spacing().item_spacing.y;
-                egui::ScrollArea::vertical()
-                    .max_height(EXISTING_GROUP_ROWS * row_height - ui.spacing().item_spacing.y)
-                    .show(ui, |ui| {
-                        for (name, _) in workspace.document.group_counts() {
-                            if ui
-                                .add(
-                                    egui::Button::selectable(
-                                        !draft.from_file && draft.name.trim() == name,
-                                        name,
-                                    )
-                                    .truncate(),
-                                )
-                                .on_hover_text(name)
-                                .clicked()
-                            {
-                                name.clone_into(&mut draft.name);
-                                draft.from_file = false;
-                                ui.close();
-                                field.request_focus();
-                            }
-                        }
-                    });
-            });
+            name.clone_into(&mut draft.name);
+            draft.from_file = false;
+            apply = false;
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             apply |= ui
