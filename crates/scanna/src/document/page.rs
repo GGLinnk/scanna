@@ -131,6 +131,7 @@ impl Page {
 
     pub(crate) fn inherit_origin(&mut self, original: &Self) {
         self.series.clone_from(&original.series);
+        self.set_group(original.group().unwrap_or_default());
         self.side = original.side;
         self.rotation_locked = original.rotation_locked;
         // A processed crop cannot establish that its whole source was blank.

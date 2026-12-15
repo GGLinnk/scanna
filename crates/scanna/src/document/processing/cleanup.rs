@@ -250,7 +250,6 @@ impl Cleanup {
         result.set_dpi(dpi);
         result.set_paper_format(page.paper_format());
         result.inherit_origin(page);
-        result.set_group(page.group().unwrap_or_default());
         Ok(Some(result))
     }
 
