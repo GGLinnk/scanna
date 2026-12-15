@@ -30,6 +30,13 @@ impl Maintenance {
 }
 
 impl Scanner {
+    /// Checks support for maintenance queries without contacting the scanner.
+    ///
+    /// Call [Self::maintenance] to find the actions currently available.
+    pub fn can_query_maintenance(&self) -> bool {
+        self.id == sample::ID || self.maintenance_source().is_some()
+    }
+
     /// Lists available maintenance actions without activating one.
     ///
     /// The sample scanner simulates both actions.
@@ -55,17 +62,23 @@ impl Scanner {
         if self.id == sample::ID {
             return Ok(vec![Maintenance::Calibrate, Maintenance::Focus]);
         }
-        if self.id.starts_with(airscan::PREFIX) || self.id.starts_with(super::file::PREFIX) {
-            return unsupported(requested);
-        }
-        #[cfg(target_os = "linux")]
-        return self.sane_service(&self.id, requested);
-        #[cfg(any(windows, target_os = "macos"))]
-        if let Some(id) = self.id.strip_prefix(super::sane::PREFIX) {
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+        if let Some(id) = self.maintenance_source() {
             return self.sane_service(id, requested);
         }
-        #[cfg(not(target_os = "linux"))]
         unsupported(requested)
+    }
+
+    fn maintenance_source(&self) -> Option<&str> {
+        if self.id.starts_with(airscan::PREFIX) || self.id.starts_with(super::file::PREFIX) {
+            return None;
+        }
+        #[cfg(target_os = "linux")]
+        return Some(&self.id);
+        #[cfg(any(windows, target_os = "macos"))]
+        return self.id.strip_prefix(super::sane::PREFIX);
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+        None
     }
 
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -102,12 +115,14 @@ mod tests {
     #[test]
     fn only_a_simulated_device_accepts_actions_without_a_driver() {
         let sample = Scanner::sample();
+        assert!(sample.can_query_maintenance());
         assert_eq!(
             sample.maintenance().unwrap(),
             [Maintenance::Calibrate, Maintenance::Focus]
         );
         sample.perform(Maintenance::Focus).unwrap();
         let device = Scanner::airscan("http://127.0.0.1:1").unwrap();
+        assert!(!device.can_query_maintenance());
         assert!(device.maintenance().unwrap().is_empty());
         assert!(matches!(
             device.perform(Maintenance::Calibrate),
