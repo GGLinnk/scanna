@@ -39,3 +39,17 @@ fn field(ui: &mut egui::Ui, (label, draft, help): (&str, &mut String, &str)) -> 
     .labelled_by(caption.id)
     .on_hover_text(help)
 }
+
+pub(super) fn guidance(
+    error: std::num::ParseIntError,
+    field: &str,
+    maximum: impl std::fmt::Display,
+) -> String {
+    use std::num::IntErrorKind;
+    match error.kind() {
+        IntErrorKind::PosOverflow => format!("{field} cannot exceed {maximum}."),
+        IntErrorKind::Empty => format!("Enter a value for {field}."),
+        IntErrorKind::Zero => format!("{field} must be greater than zero."),
+        _ => format!("Use a whole number for {field}."),
+    }
+}

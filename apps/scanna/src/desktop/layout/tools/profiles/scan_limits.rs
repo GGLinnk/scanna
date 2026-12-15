@@ -46,8 +46,10 @@ pub(super) fn show(
         Ok(limits) => limits,
         Err(error) => {
             let (field, message) = match error {
-                InvalidScanField::Sides(e) => (&sides, guidance(e, "Sides")),
-                InvalidScanField::Mebibytes(e) => (&total, guidance(e, "Total (MiB)")),
+                InvalidScanField::Sides(e) => (&sides, super::pair::guidance(e, "Sides", u32::MAX)),
+                InvalidScanField::Mebibytes(e) => {
+                    (&total, super::pair::guidance(e, "Total (MiB)", u32::MAX))
+                }
             };
             ui.horizontal(|ui| {
                 ui.colored_label(theme::palette(ui.ctx()).error, message);
@@ -68,14 +70,4 @@ pub(super) fn show(
         }));
     });
     (changed && confirm).then_some(limits)
-}
-
-fn guidance(error: std::num::ParseIntError, field: &str) -> String {
-    use std::num::IntErrorKind;
-    match error.kind() {
-        IntErrorKind::PosOverflow => format!("{field} cannot exceed {}.", u32::MAX),
-        IntErrorKind::Empty => format!("Enter a value for {field}."),
-        IntErrorKind::Zero => format!("{field} must be greater than zero."),
-        _ => format!("Use a whole number for {field}."),
-    }
 }
