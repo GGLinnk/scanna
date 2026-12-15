@@ -1757,10 +1757,13 @@ Use `--no-model` to retry with built-in rules.
 
 If the status bar reports a stalled scanner request, save the pages you have.
 Wait for the count to disappear before retrying that scanner.
-Use **Scanner details** for a failed lookup or **Details** for an interrupted scan.
-Choose **Reload scan sources** in the status bar to retry the selected scanner after a failed lookup.
-This reads its settings without taking a page.
-Press F5 to refresh the entire list of scanners.
+Hover over the **i** beside **Scanner** or focus it with Tab to read the explanation.
+Activate it to open the scanner report.
+Use **Details** for an interrupted scan.
+
+If discovery times out, check the connection and choose **Refresh** or press F5.
+If only the selected scanner failed to report its settings, choose **Reload scan sources** in the status bar.
+This reads that device again without taking a page.
 Check the last sheet and both faces before reloading the feeder.
 Scanna never starts a replacement scan automatically after a timeout.
 
@@ -1782,11 +1785,24 @@ It waits up to two more seconds for the driver.
 A slow page consumer can take longer to return.
 Completed pages stay available in capture order.
 
-A driver running in the application can remain blocked until the process exits.
+### SANE lookups
+
+Scanna runs each search for SANE devices, source query and list of maintenance actions in a separate local process.
+
+If that process stops responding, Scanna stops it before releasing the scanner.
+
+Retry in the same window after checking the device.
+
+A complete reply remains available if the library stalls while unloading after the scanner closes.
+That final wait lasts at most two seconds, even when the query deadline is disabled.
+
+Listing maintenance options never activates a scanner control.
+An explicit calibration or focus command still runs in the application.
+Check the device before repeating an action that may already have started.
+
+A driver running directly in the application can remain blocked until the process exits.
 Scanna keeps the device reserved while that call runs.
-A blocked SANE call also holds the local SANE session.
 The console reports any remaining count on standard error at exit.
-Check the device before repeating a maintenance action that may already have started.
 
 ### SANE transfers
 
@@ -2386,8 +2402,20 @@ When using [SaneWorker](crates/scanna/src/scanner/sane/worker/mod.rs), run the e
 When `ScannerError::sane_page_limit()` returns a limit, that value belongs to the interrupted job.
 The [size control](#sane-page-size) leaves completed sides available.
 
-To isolate SANE transfers in a library client, call `SaneWorker::enable` once with an absolute path to the matching Scanna executable and an idle duration.
-Pass `std::time::Duration::ZERO` for manual cancellation only.
+Choose one worker registration at startup.
+
+| Method | Private process |
+| --- | --- |
+| [`SaneWorker::enable_with_queries`](crates/scanna/src/scanner/sane/worker/mod.rs) | Device discovery, source queries, maintenance listings and scan transfers |
+| `SaneWorker::enable` | Scan transfers only |
+
+Both methods take the absolute path to the matching executable and the transfer idle duration.
+Pass `std::time::Duration::ZERO` for manual transfer cancellation only.
+Use `DriverTimeouts::query` to set the lookup deadline independently.
+
+A private lookup that expires reports `ScannerError::SaneQueryTimeout`.
+A library loading failure in that process reports `ScannerError::SaneWorkerLibrary`.
+Check `ScannerError::Sane` for the failed driver operation and status code.
 An isolated SANE transfer with no new scan data reports `ScannerError::DriverIdle` when the deadline expires.
 An unexpected exit or missing result reports `ScannerError::Interrupted`.
 Direct SANE access remains available without registration.
