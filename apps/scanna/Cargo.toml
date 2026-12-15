@@ -15,7 +15,7 @@ doc = false
 
 [features]
 default = ["desktop"]
-desktop = ["dep:eframe", "dep:directories"]
+desktop = ["dep:eframe", "dep:directories", "dep:accesskit_unix"]
 
 [dependencies]
 anyhow.workspace = true
@@ -36,6 +36,9 @@ tempfile.workspace = true
 [dev-dependencies]
 egui_kittest.workspace = true
 lopdf.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+accesskit_unix = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 procfs.workspace = true

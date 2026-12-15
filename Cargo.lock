@@ -4524,6 +4524,7 @@ dependencies = [
 name = "scanna-app"
 version = "0.2.68"
 dependencies = [
+ "accesskit_unix",
  "anyhow",
  "clap",
  "ctrlc",
