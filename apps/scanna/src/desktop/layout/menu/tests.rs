@@ -751,8 +751,101 @@ fn tools_keep_the_original_page_mnemonics_and_open_directly() {
 }
 
 #[test]
+fn keyboard_navigation_leaves_only_the_active_title_highlighted() {
+    use egui::{Event, Pos2, Rect, Shape};
+
+    let ctx = egui::Context::default();
+    theme::configure(&ctx);
+    let mut workspace = Workspace::empty();
+    let mut input = egui::RawInput {
+        screen_rect: Some(Rect::from_min_size(
+            Pos2::ZERO,
+            crate::desktop::MIN_WINDOW_SIZE.into(),
+        )),
+        ..Default::default()
+    };
+    let mut draw_title = |ui: &mut egui::Ui| {
+        handle_menu(&mut workspace, ui.ctx());
+        egui::Panel::top("test-title-bar")
+            .frame(egui::Frame::NONE)
+            .exact_size(super::super::TITLE_HEIGHT)
+            .show(ui, |ui| {
+                ui.set_height(super::super::TITLE_HEIGHT);
+                draw(&mut workspace, ui);
+            });
+    };
+    let first = ctx.run_ui(input.clone(), &mut draw_title);
+    let titles = MENUS.map(|(name, key, _)| {
+        let center = first
+            .shapes
+            .iter()
+            .find_map(|item| match &item.shape {
+                Shape::Text(text) if text.galley.text() == name => {
+                    Some(text.visual_bounding_rect().center())
+                }
+                _ => None,
+            })
+            .unwrap();
+        (key, center)
+    });
+    let title = |key| titles.iter().find(|t| t.0 == key).unwrap().1;
+    let page = title(Key::P);
+    first.drop_without_applying_deltas();
+    input.events.push(Event::PointerMoved(page));
+    ctx.run_ui(input.clone(), &mut draw_title)
+        .drop_without_applying_deltas();
+    input.events = vec![Event::Key {
+        key: Key::V,
+        physical_key: Some(Key::V),
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::ALT,
+    }];
+    ctx.run_ui(input.clone(), &mut draw_title)
+        .drop_without_applying_deltas();
+    input.events.clear();
+    let frame = ctx.run_ui(input, &mut draw_title);
+    let style = ctx.global_style();
+    let bar = style.visuals.selection.bg_fill;
+    let highlighted: Vec<_> = frame
+        .shapes
+        .iter()
+        .filter_map(|item| match &item.shape {
+            Shape::Rect(rect)
+                if titles.iter().any(|(_, center)| rect.rect.contains(*center))
+                    && (rect.fill == bar
+                        || rect.fill == theme::palette(&ctx).surface
+                        || rect.fill == style.visuals.widgets.hovered.weak_bg_fill) =>
+            {
+                Some(rect.rect)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        highlighted.len(),
+        1,
+        "Expected one highlighted title {highlighted:?}"
+    );
+    assert!(!highlighted[0].contains(page));
+    assert!(highlighted[0].contains(title(Key::V)));
+    assert!(frame.shapes.iter().any(
+        |item| matches!(&item.shape, Shape::Text(text) if text.galley.text() == "Navigation")
+    ));
+    frame.drop_without_applying_deltas();
+}
+
+#[test]
 fn every_menu_keeps_groups_and_accelerators_apart_at_the_smallest_window() {
-    use crate::desktop::MIN_WINDOW_SIZE;
+    check_menu_layout(crate::desktop::MIN_WINDOW_SIZE);
+}
+
+#[test]
+fn every_menu_uses_the_extra_height_for_targets_and_group_spacing() {
+    check_menu_layout(crate::desktop::WINDOW_SIZE);
+}
+
+fn check_menu_layout(size: [f32; 2]) {
     use egui::{Pos2, Rect, Shape};
 
     for appearance in [egui::Theme::Light, egui::Theme::Dark] {
@@ -762,7 +855,7 @@ fn every_menu_keeps_groups_and_accelerators_apart_at_the_smallest_window() {
             theme::configure(&ctx);
             let mut workspace = Workspace::empty();
             workspace.receive_test_scan(&ctx);
-            let screen = Rect::from_min_size(Pos2::ZERO, MIN_WINDOW_SIZE.into());
+            let screen = Rect::from_min_size(Pos2::ZERO, size.into());
             let mut input = egui::RawInput {
                 screen_rect: Some(screen),
                 ..Default::default()
@@ -814,7 +907,9 @@ fn every_menu_keeps_groups_and_accelerators_apart_at_the_smallest_window() {
                         .next()
                         .unwrap_or_else(|| panic!("Missing {label} in {name} at {scale}"))
                 };
-                let inset = f32::from(MENU_INSET) + theme::CONTROL_HEIGHT * 0.5;
+                let roomy = size == crate::desktop::WINDOW_SIZE;
+                let target = if roomy { 44. } else { theme::CONTROL_HEIGHT };
+                let inset = f32::from(MENU_INSET) + target * 0.5;
                 let top = bounds(entries.first().unwrap().0).center().y - inset;
                 let bottom = bounds(entries.last().unwrap().0).center().y + inset;
                 assert!(
@@ -826,10 +921,33 @@ fn every_menu_keeps_groups_and_accelerators_apart_at_the_smallest_window() {
                     "{name} at {scale}: {bottom}"
                 );
                 let mut previous = 0.;
+                let mut headings = 0;
+                let first = bounds(entries.first().unwrap().0);
+                assert!(sections::heading(entries[0].2).is_some());
                 for &(label, _, action) in entries {
                     let item = bounds(label);
                     assert!(
-                        item.center().y - previous >= theme::CONTROL_HEIGHT,
+                        (item.left() - first.left()).abs() <= 1.,
+                        "{name} at {scale}: {label} {item:?} {first:?}"
+                    );
+                    let mut minimum = target;
+                    if let Some(title) = sections::heading(action) {
+                        let group = bounds(title);
+                        assert!(
+                            (item.center().y - group.center().y).abs() <= 1.,
+                            "{name} at {scale}: {group:?} {item:?}"
+                        );
+                        assert!(
+                            item.left() - group.right() >= 24.,
+                            "{name} at {scale}: {title} {group:?} {item:?}"
+                        );
+                        if headings != 0 {
+                            minimum += if roomy { 24. } else { 6. };
+                        }
+                        headings += 1;
+                    }
+                    assert!(
+                        item.center().y - previous >= minimum,
                         "{name} at {scale}: {label}"
                     );
                     previous = item.center().y;
@@ -842,8 +960,27 @@ fn every_menu_keeps_groups_and_accelerators_apart_at_the_smallest_window() {
                         assert!((item.center().y - shortcut.center().y).abs() <= 1.);
                     }
                 }
-                let groups = frame.shapes.iter().filter(|item| matches!(&item.shape, Shape::LineSegment {points: [a, b], stroke} if stroke.color == theme::palette(&ctx).divider && a.y == b.y && a.distance(*b) > MENU_WIDTH * 0.8)).count();
+                // The title bar also ends in a line. Count only the gaps between commands.
+                let groups = frame
+                    .shapes
+                    .iter()
+                    .filter(|item| {
+                        let Shape::LineSegment {
+                            points: [a, b],
+                            stroke,
+                        } = &item.shape
+                        else {
+                            return false;
+                        };
+                        stroke.color == theme::palette(&ctx).divider
+                            && a.y == b.y
+                            && first.bottom() < a.y
+                            && a.y < previous
+                            && a.distance(*b) > MENU_WIDTH * 0.8
+                    })
+                    .count();
                 assert!(groups > 0, "Missing section boundaries for {name}");
+                assert_eq!(groups + 1, headings, "Heading count for {name}");
                 frame.drop_without_applying_deltas();
             }
         }

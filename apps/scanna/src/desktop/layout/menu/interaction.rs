@@ -202,12 +202,16 @@ fn the_tools_menu_opens_by_click_and_by_alt_in_both_layouts() {
         harness.run();
         harness.get_by_label("Tools").click();
         harness.run();
+        assert!(!harness.state().menu.keyboard);
+        harness.get_by_label("Image");
+        harness.get_by_label("Analysis");
         harness.get_by_label_contains("Adjustments").click();
         harness.run();
         assert!(harness.state().edits.adjusting);
         harness.get_by_label("Color treatment");
         harness.key_press_modifiers(Modifiers::ALT, Key::T);
         harness.run();
+        assert!(harness.state().menu.keyboard);
         harness.get_by_label_contains("Tone curve");
         harness.key_press(Key::Escape);
         harness.run();
