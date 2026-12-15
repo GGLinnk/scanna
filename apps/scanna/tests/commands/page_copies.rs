@@ -133,6 +133,15 @@ fn a_protected_scan_or_invalid_copy_request_never_starts_the_device() {
         vec!["--password-stdin", "--page-folder", "."],
         vec!["--password-file", "secret", "--page-folder", "."],
         vec!["--page-format", "jpeg"],
+        vec!["--keep-page-groups"],
+        vec!["--keep-page-groups", "--page-folder", "."],
+        vec![
+            "--keep-page-groups",
+            "--page-folder",
+            ".",
+            "--page-format",
+            "jpeg",
+        ],
         vec!["--page-folder", ".", "--page-format", "pdf"],
         vec!["--page-folder", ".", "--page-format", "file.png"],
         vec!["--page-folder", "missing"],
@@ -164,6 +173,89 @@ fn a_protected_scan_or_invalid_copy_request_never_starts_the_device() {
         );
         assert_eq!(dir.path().read_dir().unwrap().count(), 0);
     }
+}
+
+#[test]
+fn page_copies_use_the_group_at_capture_even_if_the_final_tiff_omits_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = root.join("incoming.tif");
+    let mut page =
+        scanna::Page::from_image(image::DynamicImage::new_luma8(32, 16), "Source".into()).unwrap();
+    page.set_group("Original");
+    page.include_group_in_tiff(true);
+    scanna::ExportFormat::Tiff
+        .write_new(&[page], &path)
+        .unwrap();
+    let device = scanna::Scanner::from_file(&path).unwrap();
+    let scan = [
+        "scan",
+        "--device",
+        &device.id,
+        "--page-folder",
+        ".",
+        "--page-format",
+        "tiff",
+    ];
+    let result = run(
+        root,
+        &[
+            &scan[..],
+            &["--keep-page-groups", "--series", "0", "-o", "final.tiff"],
+        ]
+        .concat(),
+        "group Café, Lyon\n\nungroup\n\nsource\n\nq\n".as_bytes(),
+    );
+    let log = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        result.status.success() && !log.contains("Unknown series command"),
+        "{log}"
+    );
+    let copies = scanna::ImportBatch::from_paths(
+        (1..=4)
+            .map(|index| root.join(format!("Scan 0001/Page {index:04}.tiff")))
+            .collect(),
+    );
+    assert!(copies.failures.is_empty());
+    assert!(copies.pages.iter().map(scanna::Page::group).eq([
+        Some("Original"),
+        Some("Café, Lyon"),
+        None,
+        Some("Original")
+    ]));
+    let finished = scanna::ImportBatch::from_paths(vec![root.join("final.tiff")]);
+    assert!(finished.failures.is_empty());
+    assert_eq!(finished.pages.len(), 4);
+    assert!(finished.pages.iter().all(|page| page.group().is_none()));
+
+    let result = support::client()
+        .current_dir(root)
+        .env("SCANNA_KEEP_PAGE_GROUPS", "true")
+        .args(scan)
+        .args([
+            "--keep-page-groups=false",
+            "--keep-tiff-groups",
+            "-o",
+            "named.tiff",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let read = scanna::ImportBatch::from_paths(vec![
+        root.join("Scan 0002/Page 0001.tiff"),
+        root.join("named.tiff"),
+    ]);
+    assert!(read.failures.is_empty());
+    assert!(
+        read.pages
+            .iter()
+            .map(scanna::Page::group)
+            .eq([None, Some("Original")])
+    );
 }
 
 #[test]
