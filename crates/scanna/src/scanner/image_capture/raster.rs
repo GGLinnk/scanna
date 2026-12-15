@@ -39,6 +39,14 @@ pub(super) struct Band {
     pub(super) bytes: Vec<u8>,
 }
 
+impl Band {
+    pub(super) fn decoded_bytes(&self) -> u64 {
+        let pixels = u64::from(self.size[0]) * u64::from(self.size[1]);
+        let pixel_bytes = self.layout.channels * self.layout.depth.div_ceil(BYTE_BITS);
+        pixels.saturating_mul(pixel_bytes as u64)
+    }
+}
+
 pub(super) struct Raster {
     size: [u32; 2],
     layout: Layout,
@@ -190,6 +198,16 @@ mod tests {
             big_endian: true,
             bytes,
         }
+    }
+
+    #[test]
+    fn the_first_band_describes_the_whole_unpacked_page() {
+        assert_eq!(band(MONOCHROME, 1, 0, vec![0]).decoded_bytes(), 4);
+        assert_eq!(band(GRAYSCALE, 16, 0, vec![]).decoded_bytes(), 8);
+        let mut color = band(RGB, 16, 0, vec![]);
+        assert_eq!(color.decoded_bytes(), 24);
+        color.size = [u32::MAX; 2];
+        assert_eq!(color.decoded_bytes(), u64::MAX);
     }
 
     #[test]

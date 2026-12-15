@@ -50,7 +50,10 @@ impl<'a> Transfer<'a> {
                 let band = band.map_err(band_error)?;
                 let page = match &mut self.page {
                     Some(page) => page,
-                    None => self.page.insert(Raster::new(&band).map_err(band_error)?),
+                    None => {
+                        self.preview.check_decoded(band.decoded_bytes())?;
+                        self.page.insert(Raster::new(&band).map_err(band_error)?)
+                    }
                 };
                 page.append(band).map_err(band_error)?;
                 self.preview.update(|| Some(page.preview()));
@@ -82,22 +85,27 @@ impl<'a> Transfer<'a> {
                         continue;
                     }
                 };
-                let visit = ImportBatch::visit_path(&path, |page| {
-                    self.preview
-                        .update(|| Some((page.preview(), page.uncropped_dimensions())));
-                    if let Err(error) = self.preview.accept(&mut self.batch, page) {
-                        return std::ops::ControlFlow::Break(error);
-                    }
-                    self.page_number += 1;
-                    std::ops::ControlFlow::Continue(())
-                });
+                let visit = crate::document::decode::visit(
+                    &path,
+                    |size| self.preview.check_decoded(size),
+                    |page| {
+                        self.preview
+                            .update(|| Some((page.preview(), page.uncropped_dimensions())));
+                        if let Err(error) = self.preview.accept(&mut self.batch, page) {
+                            return std::ops::ControlFlow::Break(error);
+                        }
+                        self.page_number += 1;
+                        std::ops::ControlFlow::Continue(())
+                    },
+                );
                 match visit {
                     Ok(std::ops::ControlFlow::Break(error)) => return Err(error),
                     Ok(std::ops::ControlFlow::Continue(())) => {}
-                    Err(error) => {
+                    Err(ScannerError::Snapshot(error)) => {
                         self.page_number += 1;
                         self.batch.failures.push((path, error));
                     }
+                    Err(error) => return Err(error),
                 }
             }
         }
