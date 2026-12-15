@@ -1,7 +1,10 @@
 //! Share the access-key spelling and font metrics between native menus and tools.
 
 use super::{defaults::*, palette};
-use eframe::egui::{self, Key, TextStyle, text::LayoutJob};
+use eframe::egui::{
+    self, Key, TextStyle,
+    text::{ByteIndex, LayoutJob, LayoutSection},
+};
 
 fn alt(ui: &egui::Ui) -> bool {
     ui.input(|input| input.modifiers == egui::Modifiers::ALT)
@@ -67,27 +70,36 @@ fn marked(
     font_id: egui::FontId,
     color: egui::Color32,
 ) -> LayoutJob {
-    let mut format = egui::TextFormat {
+    let format = egui::TextFormat {
         font_id,
         color,
         ..Default::default()
     };
-    let mut text = LayoutJob::default();
-    // Keep the same runs with Alt up or down so kerning and hit targets cannot change.
-    if let Ok(key) = key.name().parse::<char>()
-        && let Some(index) = label.find(|letter: char| letter.eq_ignore_ascii_case(&key))
-    {
-        let (prefix, rest) = label.split_at(index);
-        let (letter, suffix) = rest.split_at(key.len_utf8());
-        text.append(prefix, 0., format.clone());
-        if visible && ui.is_enabled() {
-            format.underline = egui::Stroke::new(LINE_WEIGHT, color);
+    let Some((start, letter)) = key.name().parse::<char>().ok().and_then(|letter| {
+        label
+            .char_indices()
+            .find(|(_, ch)| ch.eq_ignore_ascii_case(&letter))
+    }) else {
+        return LayoutJob::single_section(label.to_owned(), format);
+    };
+    // LayoutJob::append merges identical neighbors, changing kerning when Alt toggles.
+    let mut job = LayoutJob {
+        text: label.to_owned(),
+        ..Default::default()
+    };
+    let end = start + letter.len_utf8();
+    for span in [0..start, start..end, end..label.len()] {
+        if span.is_empty() {
+            continue;
         }
-        text.append(letter, 0., format.clone());
-        format.underline = egui::Stroke::NONE;
-        text.append(suffix, 0., format);
-    } else {
-        text.append(label, 0., format);
+        let mut style = format.clone();
+        if span.start == start && visible && ui.is_enabled() {
+            style.underline = egui::Stroke::new(LINE_WEIGHT, color);
+        }
+        job.sections.push(LayoutSection::new(
+            ByteIndex(span.start)..ByteIndex(span.end),
+            style,
+        ));
     }
-    text
+    job
 }
