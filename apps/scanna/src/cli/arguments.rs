@@ -96,6 +96,11 @@ pub(crate) struct Arguments {
         value_name = "SECONDS"
     )]
     pub sane_idle_seconds: Option<u64>,
+    /// Maximum MiB per SANE side for padded input and decoded pixels separately.
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    #[arg(long, global = true, env = "SCANNA_SANE_PAGE_MIB", hide_env_values = true,
+        default_value_t = scanna::SanePageLimit::DEFAULT.mebibytes.to_string(), value_name = "MIB")]
+    sane_page_mib: String,
     #[command(subcommand)]
     pub command: Option<Command>,
     /// Export ordered input images without opening the desktop.
@@ -132,19 +137,35 @@ pub(crate) struct Arguments {
 impl Arguments {
     // Clap merges global options after parsing the environment for each command.
     // Validate the winning values so an invalid fallback cannot mask a valid flag.
-    pub(crate) fn airscan_timeouts(&self) -> Result<scanna::AirScanTimeouts, clap::Error> {
+    fn positive(value: &str, flag: &str, unit: &str) -> Result<std::num::NonZeroU32, clap::Error> {
         use clap::CommandFactory;
-        let seconds = |value: &str, flag: &str| {
-            value.parse::<std::num::NonZeroU32>().map_err(|error| {
-                Self::command().error(
-                    clap::error::ErrorKind::ValueValidation,
-                    format!("{flag} requires positive whole seconds. {error}"),
-                )
-            })
-        };
+        value.parse().map_err(|error| {
+            Self::command().error(
+                clap::error::ErrorKind::ValueValidation,
+                format!("{flag} requires positive whole {unit}. {error}"),
+            )
+        })
+    }
+
+    pub(crate) fn airscan_timeouts(&self) -> Result<scanna::AirScanTimeouts, clap::Error> {
         Ok(scanna::AirScanTimeouts {
-            header_seconds: seconds(&self.airscan_header_seconds, "--airscan-header-seconds")?,
-            page_seconds: seconds(&self.airscan_page_seconds, "--airscan-page-seconds")?,
+            header_seconds: Self::positive(
+                &self.airscan_header_seconds,
+                "--airscan-header-seconds",
+                "seconds",
+            )?,
+            page_seconds: Self::positive(
+                &self.airscan_page_seconds,
+                "--airscan-page-seconds",
+                "seconds",
+            )?,
+        })
+    }
+
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    pub(crate) fn sane_page_limit(&self) -> Result<scanna::SanePageLimit, clap::Error> {
+        Ok(scanna::SanePageLimit {
+            mebibytes: Self::positive(&self.sane_page_mib, "--sane-page-mib", "mebibytes")?,
         })
     }
 }

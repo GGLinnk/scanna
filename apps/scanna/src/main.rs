@@ -49,6 +49,10 @@ fn run() -> anyhow::Result<()> {
     scanna::ModelWorker::enable(&executable)?;
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     {
+        arguments
+            .sane_page_limit()
+            .unwrap_or_else(|error| error.exit())
+            .apply();
         let (direct, isolated) = arguments.scanner_timeouts();
         direct.install()?;
         scanna::SaneWorker::enable(&executable, isolated)?;
