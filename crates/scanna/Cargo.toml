@@ -16,6 +16,7 @@ getrandom.workspace = true
 hex.workspace = true
 httpdate.workspace = true
 lopdf.workspace = true
+lz4_flex.workspace = true
 zeroize.workspace = true
 jxl-oxide.workspace = true
 zune-core.workspace = true

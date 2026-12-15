@@ -26,6 +26,7 @@ image = { version = "0.25.10", default-features = false, features = ["bmp", "jpe
 imageproc = { version = "0.27.0", default-features = false }
 getrandom = { version = "0.4.4", features = ["std"] }
 lopdf = { version = "0.48.0", default-features = false }
+lz4_flex = { version = "0.14.2", default-features = false, features = ["std", "safe-encode", "safe-decode", "checked-decode"] }
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 zeroize = "1.9.2"
 jxl-oxide = { version = "0.12.6", default-features = false, features = ["image"] }
