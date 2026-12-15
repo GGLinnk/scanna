@@ -62,18 +62,19 @@ fn select(storage: &IWiaPropertyStorage, mode: Mode) -> Result<(), ScannerError>
     Ok(())
 }
 
-fn decode(data: &[u8], index: usize) -> Result<Page, DocumentError> {
+fn decode(data: &[u8], index: usize, preview: &ScanPreview) -> Result<Page, ScannerError> {
     let name = format!("Scan {index:03}");
     if data.starts_with(b"BM") {
-        return Page::from_encoded(data, name);
+        return Page::from_encoded_checked(data, name, |size| preview.check_decoded(size));
     }
     let mut decoder =
         BmpDecoder::new_without_file_header(Cursor::new(data)).map_err(DocumentError::Decode)?;
     decoder
         .set_limits(image::Limits::default())
         .map_err(DocumentError::Decode)?;
+    preview.check_decoded(decoder.total_bytes())?;
     let pixels = DynamicImage::from_decoder(decoder).map_err(DocumentError::Decode)?;
-    Page::from_image(pixels, name)
+    Ok(Page::from_image(pixels, name)?)
 }
 
 pub(super) fn append(
@@ -82,7 +83,7 @@ pub(super) fn append(
     preview: &ScanPreview,
     batch: &mut ImportBatch,
 ) -> Result<(), ScannerError> {
-    let mut page = decode(bytes, preview.received(batch) + 1)?;
+    let mut page = decode(bytes, preview.received(batch) + 1, preview)?;
     page.set_dpi(dpi.map(|value| [value as f32; 2]));
     preview.finish_page(|| Some((page.preview(), page.dimensions())));
     preview.accept(batch, page)
@@ -207,9 +208,23 @@ mod tests {
             .write_to(&mut bytes, image::ImageFormat::Bmp)
             .unwrap();
         let image = bytes.into_inner();
+        let mut preview = ScanPreview::new(|_| {});
+        preview.begin_transfer();
+        let limits = crate::ScanLimits::current();
+        preview
+            .record_decoded(limits.bytes() - 48 * 24 * 3)
+            .unwrap();
         for data in [&image[..], &image[14..]] {
-            assert_eq!(decode(data, 1).unwrap().dimensions(), [48, 24]);
+            assert_eq!(decode(data, 1, &preview).unwrap().dimensions(), [48, 24]);
         }
-        assert!(decode(&image[14..20], 1).is_err());
+        assert!(decode(&image[14..20], 1, &preview).is_err());
+        preview.record_decoded(1).unwrap();
+        for data in [&image[..], &image[14..]] {
+            let failure = decode(data, 1, &preview).err().unwrap();
+            assert_eq!(
+                failure.scan_limit(),
+                Some(crate::ScanLimitExceeded::Decoded(limits.mebibytes))
+            );
+        }
     }
 }
