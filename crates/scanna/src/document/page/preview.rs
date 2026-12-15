@@ -1,7 +1,7 @@
 //! Shared display pixels for retained scans. The full-resolution snapshot stays separate.
 
 use super::defaults::{PREVIEW_EDGE, THUMBNAIL_EDGE};
-use image::{ColorType, DynamicImage, RgbaImage, metadata::Cicp};
+use image::{ColorType, DynamicImage, RgbaImage, buffer::ConvertBuffer, metadata::Cicp};
 use lz4_flex::block;
 use std::borrow::Cow;
 
@@ -57,7 +57,7 @@ impl Preview {
     pub(super) fn rgba(&self) -> Cow<'_, RgbaImage> {
         match self {
             Self::Pixels(DynamicImage::ImageRgba8(image)) => Cow::Borrowed(image),
-            Self::Pixels(image) => Cow::Owned(image.to_rgba8()),
+            Self::Pixels(image) => Cow::Owned(expand_channels(image)),
             Self::Packed {
                 size: [width, height],
                 color,
@@ -76,9 +76,22 @@ impl Preview {
                     .expect("The private block encodes exactly this immutable preview extent");
                 image.set_rgb_primaries(space.primaries);
                 image.set_transfer_function(space.transfer);
-                Cow::Owned(image.into_rgba8())
+                Cow::Owned(match image {
+                    DynamicImage::ImageRgba8(pixels) => pixels,
+                    image => expand_channels(&image),
+                })
             }
         }
+    }
+}
+
+// Retained grayscale already has the display depth. Repeat each sample in RGB
+// and copy its alpha directly, without a floating-point color conversion.
+fn expand_channels(image: &DynamicImage) -> RgbaImage {
+    match image {
+        DynamicImage::ImageLuma8(gray) => gray.convert(),
+        DynamicImage::ImageLumaA8(gray) => gray.convert(),
+        _ => image.to_rgba8(),
     }
 }
 
@@ -137,6 +150,29 @@ mod tests {
         let stored = Preview::new(padded.into());
         assert!(matches!(stored.rgba(), Cow::Borrowed(_)));
         assert_eq!(stored.rgba().as_ref(), &expected);
+    }
+
+    #[test]
+    fn gray_previews_keep_every_intensity_and_opacity_with_or_without_compression() {
+        // Repeat rows so the packed case covers the same gray and alpha pairs.
+        let gray = GrayImage::from_fn(256, 512, |x, _| Luma([x as u8]));
+        let transparent = ImageBuffer::from_fn(256, 512, |x, y| LumaA([x as u8, (y / 2) as u8]));
+        for mut source in [
+            DynamicImage::ImageLuma8(gray),
+            DynamicImage::ImageLumaA8(transparent),
+        ] {
+            source.set_rgb_primaries(Cicp::DISPLAY_P3.primaries);
+            let expected = source.to_rgba8();
+            let raw = Preview::Pixels(source.clone());
+            let packed = Preview::new(source);
+            assert!(matches!(packed, Preview::Packed { .. }));
+            for stored in [raw, packed] {
+                let actual = stored.rgba();
+                assert_eq!(actual.as_raw(), expected.as_raw());
+                assert_eq!(actual.dimensions(), expected.dimensions());
+                assert_eq!(actual.color_space(), Cicp::DISPLAY_P3);
+            }
+        }
     }
 
     #[test]
