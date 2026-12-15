@@ -23,11 +23,16 @@ pub(super) fn write(args: HistogramArgs) -> Result<()> {
         &args.page_rotate,
         &args.page_region,
     )?;
+    super::arguments::assign_input_groups(
+        &mut pages,
+        &args.input_group,
+        &args.page_group,
+        &args.group_like,
+    )?;
     select_views(
         &mut pages,
         args.select_pages,
         args.select_side,
-        args.input_group,
         args.select_group,
     )?;
     let profile = ScanProfile {

@@ -21,6 +21,22 @@ pub(crate) struct HistogramArgs {
         value_name = "NAME"
     )]
     pub input_group: Vec<String>,
+    /// Assign a name to original pages before selection. Use LIST= to clear it.
+    #[arg(
+        long,
+        env = "SCANNA_HISTOGRAM_PAGE_GROUP",
+        hide_env_values = true,
+        value_name = "LIST=NAME"
+    )]
+    pub page_group: Vec<super::PageGroup<String>>,
+    /// Copy the original group of a numbered page to a disjoint list of targets.
+    #[arg(
+        long,
+        env = "SCANNA_HISTOGRAM_GROUP_LIKE",
+        hide_env_values = true,
+        value_name = "LIST=PAGE"
+    )]
+    pub group_like: Vec<super::PageGroup<scanna::PageNumber>>,
     /// Keep a named group within the selected pages.
     #[arg(
         long,

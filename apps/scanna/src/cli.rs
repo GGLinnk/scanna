@@ -252,6 +252,8 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
         Some(Command::Read(arguments::ReadArgs {
             images,
             input_group,
+            page_group,
+            group_like,
             select_group,
             select_pages,
             select_side,
@@ -284,13 +286,8 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 skip_blank_backs,
                 skip_selected_blank_backs,
             )?;
-            select_views(
-                &mut pages,
-                select_pages,
-                select_side,
-                input_group,
-                select_group,
-            )?;
+            arguments::assign_input_groups(&mut pages, &input_group, &page_group, &group_like)?;
+            select_views(&mut pages, select_pages, select_side, select_group)?;
             skipped.remove(&mut pages)?;
             let profile = ScanProfile {
                 regions: if book_spread {
@@ -378,6 +375,8 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
             page_region,
             ocr_edits,
             input_group,
+            page_group,
+            group_like,
             select_group,
             select_pages,
             select_side,
@@ -405,14 +404,16 @@ pub(crate) fn run(args: Arguments) -> Result<()> {
                 options.skip_blank_backs,
                 skip_selected_blank_backs,
             )?;
+            if !page_group.is_empty() || !group_like.is_empty() {
+                if options.source_groups.as_deref() == Some("clear") {
+                    bail!("Choose either --source-groups clear or individual page groups");
+                }
+                // A saved scan group must not overwrite edits to individual inputs.
+                profile.set_capture_group(scanna::CaptureGroup::FromSource);
+            }
             profile.batch.per_group |= !input_group.is_empty();
-            select_views(
-                &mut pages,
-                select_pages,
-                select_side,
-                input_group,
-                select_group,
-            )?;
+            arguments::assign_input_groups(&mut pages, &input_group, &page_group, &group_like)?;
+            select_views(&mut pages, select_pages, select_side, select_group)?;
             if let (Some(selection), Some(movement)) = (move_pages, move_to) {
                 selection.reorder(&mut pages, movement)?;
             }
@@ -594,17 +595,8 @@ fn select_views(
     pages: &mut Vec<Page>,
     selection: Option<scanna::PageSelection>,
     side: Option<scanna::SheetSide>,
-    input_group: Vec<String>,
     select_group: Option<String>,
 ) -> Result<()> {
-    if !input_group.is_empty() {
-        if input_group.len() != pages.len() {
-            bail!("Supply one --input-group per imported page");
-        }
-        for (page, group) in pages.iter_mut().zip(input_group) {
-            page.set_group(&group);
-        }
-    }
     if selection.is_some() || side.is_some() {
         let mut selection = match selection {
             Some(choice) => choice,
