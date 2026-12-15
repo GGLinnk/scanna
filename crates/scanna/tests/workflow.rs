@@ -257,6 +257,93 @@ fn recovery_keeps_capture_order_and_skips_automatic_filing() {
 }
 
 #[test]
+fn filename_diagnostics_distinguish_fields_and_preserve_the_output_policy() {
+    use scanna::TemplateError;
+    use std::error::Error;
+
+    let mut plan = OutputPlan {
+        automatic: true,
+        ..Default::default()
+    };
+    assert!(plan.needs_directory());
+    assert!(plan.validate_template().is_ok());
+    assert!(!plan.valid());
+    let issue = |template: &str| {
+        let output = OutputPlan {
+            template: template.to_owned(),
+            ..Default::default()
+        };
+        assert!(!output.valid(), "{template}");
+        output.validate_template().unwrap_err()
+    };
+    assert!(matches!(issue(""), TemplateError::Empty));
+    assert!(matches!(
+        issue("Études//Page"),
+        TemplateError::MissingName { part: 2 }
+    ));
+    assert!(matches!(
+        issue("../Page"),
+        TemplateError::DotsOrSpaces { part: 1 }
+    ));
+    assert!(matches!(
+        issue("été/x:y"),
+        TemplateError::Character {
+            part: 2,
+            character: ':'
+        }
+    ));
+    assert!(matches!(
+        issue("x?"),
+        TemplateError::Character {
+            part: 1,
+            character: '?'
+        }
+    ));
+    assert!(matches!(issue("x}"), TemplateError::UnexpectedClose));
+    assert!(matches!(issue("{group"), TemplateError::MissingClose));
+    assert!(matches!(
+        issue("{date:%Y/%m}"),
+        TemplateError::SeparatorInField
+    ));
+    assert!(matches!(issue("{date:{year}}"), TemplateError::NestedField));
+    assert!(matches!(issue("{}"), TemplateError::EmptyField));
+    assert!(
+        matches!(issue("Été/{groups}"), TemplateError::UnknownField { field } if field == "groups")
+    );
+    assert!(matches!(
+        issue("{counter:13}"),
+        TemplateError::CounterWidth { width: 13 }
+    ));
+    assert!(matches!(
+        issue("{time:Hours}"),
+        TemplateError::MissingDirective { .. }
+    ));
+    let counter = issue("{counter:counter:03}");
+    assert!(matches!(counter, TemplateError::CounterNumber(_)));
+    assert!(counter.source().is_some());
+    let date = issue("{date:%}");
+    assert!(matches!(date, TemplateError::DateSyntax { .. }));
+    assert!(date.source().is_some());
+
+    let folder = tempfile::tempdir().unwrap();
+    plan.directory = folder.path().to_owned();
+    assert!(!plan.needs_directory());
+    for template in ["{counter:1}", "{counter:012}", "{doc_date:%D}/{time:%H:%M}"] {
+        plan.template = template.into();
+        plan.validate_template().unwrap();
+        assert!(plan.can_save());
+    }
+    let profile = ScanProfile {
+        output: plan,
+        ..Default::default()
+    };
+    let relative = profile.preview_path([], "Été").unwrap();
+    assert_eq!(relative.components().count(), 2);
+    assert!(!relative.to_string_lossy().contains(':'));
+    assert!(folder.path().read_dir().unwrap().next().is_none());
+}
+
+#[test]
 fn scanned_text_cannot_supply_extra_template_components() {
     let dir = tempfile::tempdir().unwrap();
     let mut plan = OutputPlan {
