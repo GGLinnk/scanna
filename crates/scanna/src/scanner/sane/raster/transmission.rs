@@ -5,6 +5,23 @@ use super::{
     BLUE, Frame, GRAY, GREEN, Parameters, RED, RGB, RGB_CHANNELS, SanePageLimit, ScannerError,
 };
 
+use crate::scanner::{ScanLimitExceeded, acquisition::limits::Usage};
+
+#[derive(Clone, Copy)]
+pub(super) enum RowLimit {
+    Page(SanePageLimit),
+    Scan(ScanLimitExceeded),
+}
+
+impl RowLimit {
+    fn exceeded(self) -> ScannerError {
+        match self {
+            Self::Page(limit) => limit.exceeded(),
+            Self::Scan(limit) => limit.into(),
+        }
+    }
+}
+
 impl Parameters {
     pub(super) fn channels(&self) -> usize {
         if self.format == RGB { RGB_CHANNELS } else { 1 }
@@ -58,6 +75,7 @@ impl Frame {
         params: Parameters,
         previous: &[Self],
         page_limit: SanePageLimit,
+        usage: Option<Usage>,
     ) -> Result<Self, ScannerError> {
         params.validate(previous)?;
         let stride = params.bytes_per_line as u64;
@@ -83,19 +101,29 @@ impl Frame {
                     .ok_or_else(|| page_limit.exceeded())
             })?;
         // Reserve only whole rows. A partial read of the next row is already too large.
-        let rows = decoded_rows.min(remaining / stride);
+        let mut rows = decoded_rows.min(remaining / stride);
+        let mut bound = RowLimit::Page(page_limit);
+        // Charge only decoded pixels to the acquisition, even for padded planar input.
+        if let Some(usage) = usage {
+            let available_rows = usage.remaining()? / decoded_stride;
+            if available_rows < rows {
+                rows = available_rows;
+                let (limits, _) = usage.policy();
+                bound = RowLimit::Scan(ScanLimitExceeded::Decoded(limits.mebibytes));
+            }
+        }
         let expected = if let Some(first) = previous.first() {
             u64::from(first.dimensions()?.1)
         } else {
             u64::try_from(params.lines).unwrap_or(1)
         };
         if rows < expected {
-            return Err(page_limit.exceeded());
+            return Err(bound.exceeded());
         }
         Ok(Self {
             params,
             bytes: Vec::new(),
-            page_limit,
+            bound,
             capacity: rows * stride,
         })
     }
@@ -113,7 +141,7 @@ impl Frame {
             }
         }
         if size as u64 > self.capacity {
-            return Err(self.page_limit.exceeded());
+            return Err(self.bound.exceeded());
         }
         if size > self.bytes.capacity() {
             let ceiling = usize::try_from(self.capacity).unwrap_or(usize::MAX);
@@ -150,7 +178,7 @@ mod tests {
         for (format, value) in [(GREEN, 7), (BLUE, 9), (RED, 3)] {
             let mut params = header(format, format == RED);
             params.lines = -1;
-            let mut frame = Frame::begin(params, &frames, SanePageLimit::DEFAULT).unwrap();
+            let mut frame = Frame::begin(params, &frames, SanePageLimit::DEFAULT, None).unwrap();
             frame.append(&[value]).unwrap();
             frame.append(&[value + 1]).unwrap();
             frames.push(frame);
@@ -167,7 +195,8 @@ mod tests {
             check_frame_start(NO_DOCS, &[]),
             Err(ScannerError::FeederEmpty)
         ));
-        let mut frame = Frame::begin(header(BLUE, false), &[], SanePageLimit::DEFAULT).unwrap();
+        let mut frame =
+            Frame::begin(header(BLUE, false), &[], SanePageLimit::DEFAULT, None).unwrap();
         frame.append(&[8, 7]).unwrap();
         assert!(matches!(
             check_frame_start(NO_DOCS, &[frame]),
@@ -209,7 +238,7 @@ mod tests {
             },
         ] {
             assert!(matches!(
-                Frame::begin(params, &[], SanePageLimit::DEFAULT),
+                Frame::begin(params, &[], SanePageLimit::DEFAULT, None),
                 Err(ScannerError::Raster)
             ));
         }
@@ -217,7 +246,7 @@ mod tests {
 
     #[test]
     fn a_plane_cannot_change_shape_or_repeat_a_channel() {
-        let mut red = Frame::begin(header(RED, false), &[], SanePageLimit::DEFAULT).unwrap();
+        let mut red = Frame::begin(header(RED, false), &[], SanePageLimit::DEFAULT, None).unwrap();
         red.append(&[1, 2]).unwrap();
         assert!(matches!(red.append(&[3]), Err(ScannerError::Raster)));
         let frames = [red];
@@ -239,19 +268,20 @@ mod tests {
             },
         ] {
             assert!(matches!(
-                Frame::begin(params, &frames, SanePageLimit::DEFAULT),
+                Frame::begin(params, &frames, SanePageLimit::DEFAULT, None),
                 Err(ScannerError::Raster)
             ));
         }
-        let mut blue = Frame::begin(header(BLUE, false), &frames, SanePageLimit::DEFAULT).unwrap();
+        let mut blue =
+            Frame::begin(header(BLUE, false), &frames, SanePageLimit::DEFAULT, None).unwrap();
         blue.append(&[8, 7]).unwrap();
         let [red] = frames;
         let frames = [red, blue];
         assert!(matches!(
-            Frame::begin(header(GREEN, false), &frames, SanePageLimit::DEFAULT),
+            Frame::begin(header(GREEN, false), &frames, SanePageLimit::DEFAULT, None),
             Err(ScannerError::Raster)
         ));
-        assert!(Frame::begin(header(GREEN, true), &frames, SanePageLimit::DEFAULT).is_ok());
+        assert!(Frame::begin(header(GREEN, true), &frames, SanePageLimit::DEFAULT, None).is_ok());
     }
 
     fn one_mib() -> SanePageLimit {
@@ -302,7 +332,7 @@ mod tests {
                 ..header(GRAY, true)
             },
         ] {
-            assert_too_large(Frame::begin(params, &[], one_mib()));
+            assert_too_large(Frame::begin(params, &[], one_mib(), None));
         }
         let edge = Parameters {
             lines: 512,
@@ -311,9 +341,48 @@ mod tests {
             depth: 16,
             ..header(GRAY, true)
         };
-        let frame = Frame::begin(edge, &[], one_mib()).unwrap();
+        let frame = Frame::begin(edge, &[], one_mib(), None).unwrap();
         assert_eq!(frame.capacity, 1_048_576);
         assert!(frame.bytes.is_empty());
+    }
+
+    #[test]
+    fn scan_allowance_uses_the_unpacked_depth_of_the_next_row() {
+        let limits = crate::ScanLimits {
+            mebibytes: one_mib().mebibytes,
+            ..Default::default()
+        };
+        let mut usage = Usage::new(limits, true);
+        usage.admit(limits.bytes() - 12).unwrap();
+        for (format, depth, width, row_bytes) in [(GRAY, 1, 6, 1), (BLUE, 16, 1, 2), (RGB, 8, 2, 6)]
+        {
+            let make = |height| {
+                Frame::begin(
+                    Parameters {
+                        pixels_per_line: width,
+                        bytes_per_line: row_bytes,
+                        depth,
+                        lines: height,
+                        ..header(format, format != BLUE)
+                    },
+                    &[],
+                    SanePageLimit::DEFAULT,
+                    Some(usage),
+                )
+            };
+            let expected = Some(ScanLimitExceeded::Decoded(limits.mebibytes));
+            assert_eq!(make(3).err().unwrap().scan_limit(), expected);
+            for height in [2, -1] {
+                let mut frame = make(height).unwrap();
+                let bytes = vec![2; row_bytes as usize * 2];
+                frame.append(&bytes).unwrap();
+                assert_eq!(frame.capacity, bytes.len() as u64);
+                if height == -1 {
+                    assert_eq!(frame.append(&[1]).unwrap_err().scan_limit(), expected);
+                }
+                assert_eq!(frame.bytes, bytes);
+            }
+        }
     }
 
     #[test]
@@ -326,7 +395,7 @@ mod tests {
                 depth,
                 ..header(GRAY, true)
             };
-            let mut frame = Frame::begin(params, &[], one_mib()).unwrap();
+            let mut frame = Frame::begin(params, &[], one_mib(), None).unwrap();
             let rows = if stride == 2048 { 512 } else { 1024 };
             let length = rows * stride as usize;
             frame.append(&vec![19; length - 1]).unwrap();
@@ -348,7 +417,7 @@ mod tests {
                 lines: -1,
                 ..header(channel, false)
             };
-            let mut frame = Frame::begin(params, &frames, one_mib()).unwrap();
+            let mut frame = Frame::begin(params, &frames, one_mib(), None).unwrap();
             frame.append(&vec![70; 262144]).unwrap();
             frames.push(frame);
         }
@@ -357,8 +426,8 @@ mod tests {
             lines: -1,
             ..header(BLUE, true)
         };
-        assert_too_large(Frame::begin(blue(524289), &frames, one_mib()));
-        let mut last = Frame::begin(blue(524288), &frames, one_mib()).unwrap();
+        assert_too_large(Frame::begin(blue(524289), &frames, one_mib(), None));
+        let mut last = Frame::begin(blue(524288), &frames, one_mib(), None).unwrap();
         last.append(&vec![255; 524288]).unwrap();
         assert_too_large(last.append(&[71]));
         frames.push(last);
@@ -378,7 +447,7 @@ mod tests {
                 depth: 16,
                 ..header(channel, channel == GREEN)
             };
-            let mut frame = Frame::begin(params, &frames, one_mib()).unwrap();
+            let mut frame = Frame::begin(params, &frames, one_mib(), None).unwrap();
             for offset in [0, 2] {
                 for addition in [offset, offset + 1] {
                     frame.append(&(base + addition).to_ne_bytes()).unwrap();

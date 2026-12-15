@@ -303,7 +303,7 @@ fn read_page(
             "read scan dimensions",
         )?;
         let last = params.last_frame != 0;
-        frames.push(Frame::begin(params, &frames, limit)?);
+        frames.push(Frame::begin(params, &frames, limit, preview.usage())?);
         loop {
             if cancel.load(Ordering::Relaxed) {
                 return Ok(None);

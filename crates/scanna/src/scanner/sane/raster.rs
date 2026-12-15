@@ -15,7 +15,7 @@ use super::{SanePageLimit, api::Parameters};
 pub(super) struct Frame {
     params: Parameters,
     bytes: Vec<u8>,
-    page_limit: SanePageLimit,
+    bound: transmission::RowLimit,
     capacity: u64,
 }
 
@@ -175,7 +175,7 @@ mod tests {
                 last_frame: 0,
             },
             bytes: vec![sample],
-            page_limit: SanePageLimit::DEFAULT,
+            bound: transmission::RowLimit::Page(SanePageLimit::DEFAULT),
             capacity: SanePageLimit::DEFAULT.bytes(),
         }
     }
@@ -204,7 +204,7 @@ mod tests {
                 last_frame: 1,
             },
             bytes,
-            page_limit: SanePageLimit::DEFAULT,
+            bound: transmission::RowLimit::Page(SanePageLimit::DEFAULT),
             capacity: SanePageLimit::DEFAULT.bytes(),
         }
     }
@@ -258,7 +258,7 @@ mod tests {
                 ..Default::default()
             },
             bytes: vec![0b1010_0000, 0xff, 0b0100_0000, 0xff],
-            page_limit: SanePageLimit::DEFAULT,
+            bound: transmission::RowLimit::Page(SanePageLimit::DEFAULT),
             capacity: SanePageLimit::DEFAULT.bytes(),
         };
         assert_eq!(
@@ -278,7 +278,7 @@ mod tests {
                 ..Default::default()
             },
             bytes: vec![20, 200, 17],
-            page_limit: SanePageLimit::DEFAULT,
+            bound: transmission::RowLimit::Page(SanePageLimit::DEFAULT),
             capacity: SanePageLimit::DEFAULT.bytes(),
         };
         let (image, extent) = preview(&[frame]).unwrap();
