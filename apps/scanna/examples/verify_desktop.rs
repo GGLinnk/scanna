@@ -2641,6 +2641,16 @@ fn main() -> Result<()> {
         "Scanna verification",
         options,
         Box::new(move |creation| {
+            if let Some(renderer) = &creation.wgpu_render_state {
+                let adapter = renderer.adapter.get_info();
+                println!(
+                    "Verification renderer {:?} on {}",
+                    adapter.backend, adapter.name
+                );
+                renderer.device.set_device_lost_callback(|reason, message| {
+                    eprintln!("Verification graphics device lost ({reason:?}): {message}");
+                });
+            }
             let child_key: ChildKey = Arc::default();
             creation
                 .egui_ctx
