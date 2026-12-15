@@ -205,6 +205,27 @@ The two regions measured 30 by 59 and 29 by 59 pixels.
 All 128 comparisons passed across the grouped and ordinary copies.
 The ordinary copies contained no group tags.
 
+The first 128 crops covered a white margin.
+That check alone cannot detect an offset within the margin.
+
+A second TIFF stored position and side in every pixel.
+Both pages measured 96 by 72 pixels at 254 dpi.
+Each pixel used the one-based column as red and the one-based row as green.
+Blue was 51 for the front and 201 for the back.
+
+The four programs repeated the group changes with `--scan-area 0.7,0.9,5.9,5.1 --book-spread`.
+The physical area starts at zero-based column 7 and row 9.
+The extra column of the odd width belongs to the left page.
+
+| Region | Columns in the source, starting at zero | Rows in the source, starting at zero | Size in pixels |
+| --- | --- | --- | --- |
+| Left | 7 through 36 | 9 through 59 | 30 by 51 |
+| Right | 37 through 65 | 9 through 59 | 29 by 51 |
+
+Pillow verified all 96,288 pixel values in 64 regions against the coordinate formula.
+Each directory retained the expected group, side and resolution.
+The input TIFF remained byte-identical.
+
 Each program also selected **Café**, turned the page 90 degrees, cropped it and turned it another 270 degrees before recognition.
 MuPDF read the Windows files and Poppler inspected all eight PDFs.
 All 96 expected word boxes contained ink.
