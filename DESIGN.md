@@ -343,6 +343,9 @@ Keep stalled scanner requests separate from the current operation in the status 
 Use a text count, the error color and a section gap.
 Replace **Ready** with retry guidance while requests remain stalled.
 Keep the last scan result and its **Details** link available.
+After a timeout, name the problem and show how many pages Scanna kept.
+In **Details**, ask the user to check the last page on the glass or find the first missing sheet in a feeder.
+For two-sided scans, ask the user to check both sides of the last sheet before reloading.
 Announce each [status message](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html) politely without moving focus.
 Check once a second while the count is positive and remove the notice when it reaches zero.
 After a failed source lookup, offer **Reload scan sources** for the selected scanner once the driver returns.

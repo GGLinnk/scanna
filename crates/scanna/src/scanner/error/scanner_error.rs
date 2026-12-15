@@ -33,7 +33,7 @@ pub enum ScannerError {
         /// Operation still pending in the driver.
         action: &'static str,
     },
-    /// A direct transfer stopped after the driver stopped reporting activity.
+    /// A local transfer stopped after the driver stopped reporting activity.
     #[error("The scanner stopped responding. No new scan data arrived before the deadline")]
     DriverIdle,
     /// A driverless discovery or transfer operation failed.

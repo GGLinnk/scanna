@@ -81,7 +81,9 @@ pub(crate) struct Arguments {
     #[arg(long, global = true, env = "SCANNA_DRIVER_IDLE_SECONDS", hide_env_values = true,
         default_value_t = scanna::DriverTimeouts::DEFAULT_IDLE_SECONDS, value_name = "SECONDS")]
     pub driver_idle_seconds: u64,
-    /// Override the idle limit for isolated SANE transfers. Zero disables this deadline.
+    /// Override the idle limit for isolated SANE transfers.
+    /// Incoming data resets the limit even before the first preview.
+    /// Zero disables this deadline.
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     #[arg(
         long,

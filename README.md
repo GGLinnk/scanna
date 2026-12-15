@@ -1558,7 +1558,10 @@ A missing or inconsistent result interrupts the transfer.
 A failed transfer never triggers another feed attempt.
 Review the completed pages and check the paper before starting another job.
 
-The default inactivity limit is 300 seconds without a preview or a completed page.
+The default inactivity limit is 300 seconds without new scan data.
+Even part of a scan line counts as progress before the first preview appears.
+An empty read does not restart the wait.
+If the limit expires, Scanna reports a timeout and keeps the completed pages.
 Increase it for a slow device or set it to zero to wait until you cancel.
 Use the [driver settings](#when-a-scanner-stops-responding) to change the limit for either application.
 For example, `scanna --sane-idle-seconds 600` starts the desktop with a ten-minute limit.
@@ -2054,8 +2057,8 @@ Use `QueueState::rejects_jobs` to check for an explicit refusal.
 Use `QueueState::delayed` to distinguish possible output delays.
 Configure [DriverTimeouts](crates/scanna/src/scanner/driver/timeouts.rs) once with `install()` before calling WIA or SANE.
 Read the effective values with `DriverTimeouts::current()`.
-A cooperative inactivity stop reports `ScannerError::DriverIdle`.
-A call that outlives the wait reports `ScannerError::DriverBlocked`.
+An inactivity stop reports `ScannerError::DriverIdle` when the transfer has ended.
+A direct driver call that outlives the wait reports `ScannerError::DriverBlocked`.
 Check `Acquisition::canceled` separately for an explicit cancellation.
 Keep the pages in the report even when it contains an issue.
 Call [stuck_driver_threads](crates/scanna/src/scanner/driver/call.rs) to count outstanding calls in this process.
@@ -2063,6 +2066,8 @@ A driver returning late releases its reservation without publishing more pages t
 
 To isolate SANE transfers in a library client, call `SaneWorker::enable` once with an absolute path to the matching Scanna executable and an idle duration.
 Pass `std::time::Duration::ZERO` for manual cancellation only.
+An isolated SANE transfer with no new scan data reports `ScannerError::DriverIdle` when the deadline expires.
+An unexpected exit or missing result reports `ScannerError::Interrupted`.
 Direct SANE access remains available without registration.
 Use `ScanTask::start` and poll it from a running event loop for non-blocking acquisition.
 Cloning `ScanTask::handle()` shares progress and cancellation.
