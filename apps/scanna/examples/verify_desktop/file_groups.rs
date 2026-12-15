@@ -45,38 +45,52 @@ impl Scenario {
                 );
                 self.send_main(input, command | Modifiers::SHIFT, Key::N);
             }
-            4 | 10 | 16 => {
+            4 | 14 | 20 => {
                 ensure!(
                     pages.iter().all(|p| p.tiff_group().is_none()),
                     "Imported disclosure choice"
                 );
                 self.send_main(input, command | Modifiers::SHIFT, Key::J);
             }
-            5 | 11 | 17 => {
+            5 | 15 | 21 => {
                 check_center(input, NEXT_GROUP)?;
                 ensure!(
                     self.workspace.series().is_some_and(|s| s.paused()),
                     "Timer still running"
                 );
-                if self.step == 11 {
+                if self.step == 15 {
                     self.enter_text(NEXT_GROUP, SHARED);
-                } else if self.step == 17 {
+                } else if self.step == 21 {
                     self.send_to(NEXT_GROUP, Modifiers::ALT, Key::G);
                 } else {
                     self.send_to(NEXT_GROUP, Modifiers::ALT, Key::F);
                 }
             }
             6 => self.capture(ctx, "ungrouped", group),
-            7 | 13 | 22 => self.send_to(NEXT_GROUP, Modifiers::ALT, Key::A),
-            8 | 14 | 23 => {
+            7 => self.capture(ctx, "editing", ViewportId::ROOT),
+            8 => self.send_main(input, Modifiers::NONE, Key::Enter),
+            9 => self.send_main(input, command, Key::N),
+            10 => {
+                ensure!(
+                    self.workspace
+                        .series()
+                        .is_some_and(|session| session.captures() == 1 && session.paused())
+                        && input.viewports.contains_key(&group)
+                        && pages.len() == 2,
+                    "Main window input bypassed the group edit"
+                );
+                self.capture(ctx, "protected", ViewportId::ROOT);
+            }
+            11 | 17 | 26 => self.send_to(NEXT_GROUP, Modifiers::ALT, Key::A),
+            12 | 18 | 27 => {
                 let series = self.workspace.series().expect("Series ended early");
                 ensure!(
                     !input.viewports.contains_key(&group) && series.paused(),
                     "Apply did not keep timer paused"
                 );
                 let expected = match self.step {
-                    8 => CaptureGroup::Ungrouped,
-                    14 => CaptureGroup::Named(scanna::GroupName::new(SHARED).unwrap()),
+                    12 => CaptureGroup::Ungrouped,
+                    18 => CaptureGroup::Named(scanna::GroupName::new(SHARED).unwrap()),
                     _ => CaptureGroup::FromSource,
                 };
                 ensure!(
@@ -84,15 +98,15 @@ impl Scenario {
                     "Wrong group after step {}",
                     self.step
                 );
-                if self.step == 23 {
+                if self.step == 27 {
                     self.capture(ctx, "source-summary", ViewportId::ROOT);
                 }
             }
-            9 | 15 | 24 => self.send_main(input, Modifiers::NONE, Key::Enter),
-            12 => self.capture(ctx, "named", group),
-            18 => self.capture(ctx, "future-groups", group),
-            19 => self.send_to(NEXT_GROUP, Modifiers::NONE, Key::Escape),
-            20 => {
+            13 | 19 | 28 => self.send_main(input, Modifiers::NONE, Key::Enter),
+            16 => self.capture(ctx, "named", group),
+            22 => self.capture(ctx, "future-groups", group),
+            23 => self.send_to(NEXT_GROUP, Modifiers::NONE, Key::Escape),
+            24 => {
                 ensure!(
                     input.viewports.contains_key(&group)
                         && self
@@ -103,8 +117,8 @@ impl Scenario {
                 );
                 self.send_to(NEXT_GROUP, Modifiers::ALT, Key::F);
             }
-            21 => self.capture(ctx, "from-file", group),
-            25 => {
+            25 => self.capture(ctx, "from-file", group),
+            29 => {
                 ensure!(
                     self.workspace.series().is_none(),
                     "Series did not end after four captures"
@@ -124,24 +138,24 @@ impl Scenario {
                 );
                 self.capture(ctx, "finished", ViewportId::ROOT);
             }
-            26 => self.send_main(input, command, Key::A),
-            27 => self.send_main(input, command, Key::G),
-            28 => {
+            30 => self.send_main(input, command, Key::A),
+            31 => self.send_main(input, command, Key::G),
+            32 => {
                 check_center(input, GROUP)?;
                 self.capture(ctx, "group-pages", ViewportId::from_hash_of(GROUP));
             }
-            29 => self.send_to(GROUP, Modifiers::ALT, Key::G),
-            30 | 31 => self.send_to(GROUP, Modifiers::NONE, Key::ArrowDown),
-            32 => self.capture(ctx, "existing", ViewportId::from_hash_of(GROUP)),
-            33 | 35 => self.send_to(GROUP, Modifiers::NONE, Key::Enter),
-            34 => {
+            33 => self.send_to(GROUP, Modifiers::ALT, Key::G),
+            34 | 35 => self.send_to(GROUP, Modifiers::NONE, Key::ArrowDown),
+            36 => self.capture(ctx, "existing", ViewportId::from_hash_of(GROUP)),
+            37 | 39 => self.send_to(GROUP, Modifiers::NONE, Key::Enter),
+            38 => {
                 ensure!(
                     document.group_counts() == [(FIRST, 2), (SECOND, 2), (SHARED, 2)],
                     "Picking a name changed the pages before confirmation"
                 );
                 self.capture(ctx, "chosen", ViewportId::from_hash_of(GROUP));
             }
-            36 => {
+            40 => {
                 ensure!(
                     document.group_counts() == [(SHARED, 8)]
                         && !input
@@ -151,7 +165,7 @@ impl Scenario {
                 );
                 self.send_main(input, command, Key::Z);
             }
-            37 => {
+            41 => {
                 ensure!(
                     document.group_counts() == [(FIRST, 2), (SECOND, 2), (SHARED, 2)]
                         && pages[2..4].iter().all(|page| page.group().is_none()),
@@ -159,7 +173,7 @@ impl Scenario {
                 );
                 self.capture(ctx, "restored", ViewportId::ROOT);
             }
-            38 => return self.finish_captures(),
+            42 => return self.finish_captures(),
             _ => anyhow::bail!("Unexpected file group step"),
         }
         self.started = std::time::Instant::now();
