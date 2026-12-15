@@ -145,22 +145,22 @@ fn scan_recovery_instructions_fit_both_window_sizes() {
         (
             scanna::PageLimitExceeded::Input(scanna::PageLimits::DEFAULT.bytes).into(),
             Some(true),
-            "Alt+U",
+            "Page limits",
         ),
         (
             scanna::PageLimitExceeded::Pixels(scanna::PageLimits::DEFAULT.pixels).into(),
             None,
-            "Alt+U",
+            "Page limits",
         ),
         (
             scanna::ScanLimitExceeded::Sides(scanna::ScanLimits::DEFAULT.sides).into(),
             Some(true),
-            "Alt+S",
+            "Scan limits",
         ),
         (
             scanna::ScanLimitExceeded::Decoded(scanna::ScanLimits::DEFAULT.mebibytes).into(),
             None,
-            "Alt+S",
+            "Scan limits",
         ),
         #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         (
@@ -168,7 +168,7 @@ fn scan_recovery_instructions_fit_both_window_sizes() {
                 .check_bytes(u64::MAX)
                 .unwrap_err(),
             Some(true),
-            "Alt+M",
+            "SANE limit",
         ),
         (
             scanna::ScannerError::DriverIdle,
@@ -183,7 +183,7 @@ fn scan_recovery_instructions_fit_both_window_sizes() {
         (
             scanna::ScannerError::Network(scanna::scanner::NetworkError::PageTimeout),
             Some(true),
-            "AirScan timeouts",
+            "AirScan wait times",
         ),
         (
             scanna::ScannerError::IncompleteDuplex,

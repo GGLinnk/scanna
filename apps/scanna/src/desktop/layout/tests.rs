@@ -14,10 +14,41 @@ pub(super) fn tool_labels(
     size: [f32; 2],
     content: impl FnMut(&mut egui::Ui),
 ) -> BTreeMap<String, egui::Rect> {
+    tool_frame(context, scale, size, vec![], content)
+}
+
+/// Move the pointer onto a visible indicator and check that its entire explanation fits.
+pub(super) fn check_explanation(
+    context: &egui::Context,
+    scale: f32,
+    size: [f32; 2],
+    icon: Rect,
+    message: &str,
+    mut content: impl FnMut(&mut egui::Ui),
+) {
+    let pointer = Event::PointerMoved(icon.center());
+    tool_frame(context, scale, size, vec![pointer.clone()], &mut content);
+    tool_frame(context, scale, size, vec![pointer.clone()], &mut content);
+    let shown = tool_frame(context, scale, size, vec![pointer], &mut content);
+    assert!(
+        shown.contains_key(message),
+        "Missing explanation {message} at {scale} in {size:?}. Visible labels {shown:?}"
+    );
+    tool_frame(context, scale, size, vec![Event::PointerGone], &mut content);
+}
+
+fn tool_frame(
+    context: &egui::Context,
+    scale: f32,
+    size: [f32; 2],
+    events: Vec<Event>,
+    content: impl FnMut(&mut egui::Ui),
+) -> BTreeMap<String, egui::Rect> {
     let margin = 2. * f32::from(theme::PADDING);
     let extent = egui::vec2(size[0] - margin, size[1] - margin - TITLE_HEIGHT);
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, extent);
     let mut input = egui::RawInput {
+        events,
         screen_rect: Some(screen),
         ..Default::default()
     };
@@ -440,6 +471,51 @@ fn long_page_titles_leave_the_menu_and_window_controls_visible() {
         assert!((caption.center().y - labels["View"].center().y).abs() <= 1.);
         assert!(labels["File format"].right() < labels["PDF"].left());
         assert!(labels["PDF + OCR"].right() < labels["Export"].left());
+    }
+}
+
+#[test]
+fn discovery_errors_leave_the_source_and_actions_in_place() {
+    use crate::desktop::workspace::Status;
+    for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+        let ctx = egui::Context::default();
+        ctx.set_theme(appearance);
+        theme::configure(&ctx);
+        for scale in [1., 1.25, 1.5, 2.] {
+            let mut workspace = Workspace::empty();
+            let device = scanna::Scanner::sample();
+            workspace.scanner.sources = scanna::scanner::sources(&device).unwrap();
+            workspace.scanner.select_device(device);
+            workspace.scanner.reset_for_source(0);
+            render_at(&mut workspace, &ctx, vec![], scale);
+            let normal = render_at(&mut workspace, &ctx, vec![], scale);
+            workspace.scanner.status =
+                Status::failure("Scanner discovery failed.", &scanna::ScannerError::Busy);
+            let failed = render_at(&mut workspace, &ctx, vec![], scale);
+            assert!(failed.contains_key("i"));
+            assert!(!failed.contains_key("Scanner discovery failed."));
+            workspace.scanner.status = Status::default();
+            let restored = render_at(&mut workspace, &ctx, vec![], scale);
+            for name in [
+                "Scanner",
+                "Refresh",
+                "Sample scanner",
+                "Source",
+                "Flatbed",
+                "Group",
+                "Scan",
+                "Scan series",
+            ] {
+                assert_eq!(
+                    normal[name], failed[name],
+                    "{name} moved on error at {scale}"
+                );
+                assert_eq!(
+                    normal[name], restored[name],
+                    "{name} moved on recovery at {scale}"
+                );
+            }
+        }
     }
 }
 
