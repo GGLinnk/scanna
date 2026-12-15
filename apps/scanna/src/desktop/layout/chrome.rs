@@ -275,6 +275,8 @@ fn operation_status(workspace: &Workspace, ui: &mut egui::Ui, lookup_failed: boo
         "Wait for the driver before retrying."
     } else if let Some(worker) = &workspace.scanner_worker {
         worker.label()
+    } else if lookup_failed && workspace.scanner.selected_device().is_none() {
+        "Scanner discovery failed."
     } else if lookup_failed {
         "Could not load the scan sources."
     } else if workspace.scanner.needs_source_choice() {

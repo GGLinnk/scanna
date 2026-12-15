@@ -35,6 +35,8 @@ pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui:
         }
     });
     theme::separate_sections(ui);
+    // A longer list of controls can introduce a scrollbar after a lookup.
+    let settings_width = ui.available_width() - ui.spacing().scroll.allocated_width();
     egui::ScrollArea::vertical()
         .id_salt("scanner-settings")
         .animated(!workspace.edits.focus_curve)
@@ -50,23 +52,23 @@ pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui:
                 }
                 return;
             }
+            ui.set_width(settings_width);
             let tall = ui.ctx().viewport_rect().height() >= ROOMY_HEIGHT;
             ui.spacing_mut().item_spacing = egui::vec2(
                 theme::SECTION_SPACE + theme::ACTION_PADDING,
                 theme::ACTION_PADDING,
             );
             device(workspace, ui, settings_enabled);
-            if settings_enabled
-                && workspace.scanner.devices.is_empty()
-                && ui.link("Try a sample scan").clicked()
+            if workspace.scanner.devices.is_empty()
+                && ui
+                    .add_enabled(settings_enabled, egui::Link::new("Try a sample scan"))
+                    .clicked()
             {
                 workspace.choose_sample(ui.ctx());
             }
             ui.add_enabled_ui(settings_enabled, |ui| {
                 if tall {
                     ui.add_space(theme::SECTION_SPACE + theme::ACTION_PADDING);
-                } else if !workspace.scanner.can_edit_duplex() {
-                    ui.add_space(theme::ITEM_SPACE);
                 }
                 settings(workspace, ui);
                 ui.add_space(if tall {
@@ -250,10 +252,19 @@ fn device(workspace: &mut Workspace, ui: &mut egui::Ui, enabled: bool) {
             let label = ui.label(theme::emphasis("Scanner").heading());
             let status = &workspace.scanner.status;
             if let Some(worker) = &workspace.scanner_worker {
-                ui.add(egui::Spinner::new().size(BUSY_INDICATOR))
-                    .on_hover_text(worker.label());
+                let slot = theme::info(ui, None).on_hover_text(worker.label());
+                let bounds = egui::Rect::from_center_size(
+                    slot.rect.center(),
+                    egui::Vec2::splat(BUSY_INDICATOR),
+                );
+                egui::Spinner::new().paint_at(ui, bounds);
             } else if !status.details.is_empty() {
-                let help = format!("{}\nActivate for scanner details.", status.text);
+                let mut help = status.text.clone();
+                if !status.guidance.is_empty() {
+                    help.push('\n');
+                    help.push_str(status.guidance);
+                }
+                help.push_str("\nActivate for scanner details.");
                 if theme::info(ui, Some(&help)).clicked() {
                     chrome::scanner_details(workspace, ui.ctx());
                 }
@@ -300,9 +311,6 @@ fn device(workspace: &mut Workspace, ui: &mut egui::Ui, enabled: bool) {
 }
 
 fn source_label(workspace: &mut Workspace, ui: &mut egui::Ui) -> egui::Response {
-    if !workspace.scanner.can_edit_duplex() {
-        return ui.label(theme::emphasis("Source"));
-    }
     let height = if ui.ctx().viewport_rect().height() < ROOMY_HEIGHT {
         COMPACT_SOURCE_HEIGHT
     } else {
@@ -314,6 +322,9 @@ fn source_label(workspace: &mut Workspace, ui: &mut egui::Ui) -> egui::Response 
         |ui| {
             ui.spacing_mut().interact_size.y = height;
             let label = ui.label(theme::emphasis("Source"));
+            if !workspace.scanner.can_edit_duplex() {
+                return label;
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if workspace.scanner.options.cleanup.skip_blank {
                     ui.label(theme::muted("All blanks skipped"))
@@ -452,11 +463,16 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
             }
         }
     }
+    if tall {
+        theme::separate_sections(ui);
+    }
     if source.is_some() {
-        if tall {
-            theme::separate_sections(ui);
-        }
         area::control(workspace, ui);
+    } else {
+        ui.horizontal(|ui| {
+            ui.label(theme::emphasis("Scan area"));
+            ui.label(theme::muted("Unavailable"));
+        });
     }
     if changed {
         workspace.scan_settings_changed();

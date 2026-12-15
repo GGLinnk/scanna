@@ -12,6 +12,16 @@ use crate::desktop::worker::Outcome;
 
 const PREVIEW_DEBOUNCE: Duration = Duration::from_millis(450);
 
+fn lookup_failure(summary: &'static str, error: &ScannerError, retry: &'static str) -> Status {
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    if matches!(error, ScannerError::SaneQueryTimeout { .. }) {
+        let mut status = Status::failure("The scanner did not respond in time.", error);
+        status.guidance = retry;
+        return status;
+    }
+    Status::failure(summary, error)
+}
+
 impl Workspace {
     pub(in crate::desktop) fn scanner_busy(&self) -> bool {
         self.worker.is_some() || self.scanner_worker.is_some()
@@ -237,7 +247,11 @@ impl Workspace {
                     self.scanner.disconnect(id);
                 }
                 self.scanner.devices.clear();
-                self.scanner.status = Status::failure("Scanner discovery failed.", &error);
+                self.scanner.status = lookup_failure(
+                    "Scanner discovery failed.",
+                    &error,
+                    "Check the connection and choose Refresh.",
+                );
             }
         }
     }
@@ -261,7 +275,11 @@ impl Workspace {
                 }
             }
             Err(error) => {
-                self.scanner.status = Status::failure("Could not read the scan sources.", &error)
+                self.scanner.status = lookup_failure(
+                    "Could not read the scan sources.",
+                    &error,
+                    "Check the connection and choose Reload scan sources.",
+                );
             }
         }
     }
