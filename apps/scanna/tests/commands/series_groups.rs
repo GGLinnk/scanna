@@ -55,6 +55,77 @@ fn a_stopped_series_reuses_groups_and_keeps_every_protected_spread() {
 }
 
 #[test]
+fn finishing_while_the_feeder_is_open_saves_the_last_group_without_polling_again() {
+    use std::{
+        io::{BufRead, BufReader, Write},
+        process::Stdio,
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let (endpoint, server, release) = super::service::paused();
+    let mut child = support::client()
+        .current_dir(root)
+        .args([
+            "scan",
+            "--device",
+            &endpoint,
+            "--source",
+            "duplex",
+            "--color",
+            "gray",
+            "--dpi",
+            "600",
+            "--batches",
+            "3",
+            "--interval",
+            "1",
+            "--rotate-backs",
+            "--side-details",
+            "--group",
+            "Orders",
+            "--keep-tiff-groups",
+            "--folder",
+            "reports",
+            "--format",
+            "tiff",
+            "--name",
+            "{group}",
+        ])
+        .stdin(Stdio::piped())
+        .stderr(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut progress = BufReader::new(child.stderr.take().unwrap());
+    let mut log = String::new();
+    while !log.contains("Received side 4 ") {
+        assert!(progress.read_line(&mut log).unwrap() > 0, "{log}");
+    }
+    child.stdin.take().unwrap().write_all(b"q\n").unwrap();
+    assert!(child.try_wait().unwrap().is_none());
+    let output = root.join("reports/Orders.tiff");
+    assert!(!output.exists());
+    release.send(()).unwrap();
+    child.stderr = Some(progress.into_inner());
+    let result = child.wait_with_output().unwrap();
+    server.join().unwrap();
+    log.push_str(&String::from_utf8_lossy(&result.stderr));
+    assert!(result.status.success(), "{log}");
+    assert_eq!(log.matches("Received side ").count(), 4);
+    assert_eq!(fs::read_dir(root.join("reports")).unwrap().count(), 1);
+    let batch = scanna::ImportBatch::from_paths(vec![output]);
+    assert!(batch.failures.is_empty());
+    super::service::check(&batch.pages, 8);
+    assert!(
+        batch
+            .pages
+            .iter()
+            .all(|page| page.group() == Some("Orders"))
+    );
+}
+
+#[test]
 fn changing_the_next_batch_preserves_duplex_pairs_and_the_pause() {
     let dir = tempfile::tempdir().unwrap();
     let result = run(
