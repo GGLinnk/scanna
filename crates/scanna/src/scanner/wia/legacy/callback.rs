@@ -18,7 +18,7 @@ use windows::{
 pub(super) struct Bands {
     pub(super) finished: Vec<Vec<u8>>,
     pub(super) published: usize,
-    pub(super) issue: Option<crate::DocumentError>,
+    pub(super) issue: Option<crate::ScannerError>,
     current: Vec<u8>,
 }
 

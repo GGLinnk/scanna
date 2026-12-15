@@ -81,12 +81,11 @@ pub(super) fn append(
     dpi: Option<i32>,
     preview: &ScanPreview,
     batch: &mut ImportBatch,
-) -> Result<(), DocumentError> {
+) -> Result<(), ScannerError> {
     let mut page = decode(bytes, preview.received(batch) + 1)?;
     page.set_dpi(dpi.map(|value| [value as f32; 2]));
     preview.finish_page(|| Some((page.preview(), page.dimensions())));
-    preview.accept(batch, page);
-    Ok(())
+    preview.accept(batch, page)
 }
 
 pub(in crate::scanner::wia) fn acquire(
@@ -152,7 +151,7 @@ pub(in crate::scanner::wia) fn acquire(
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             if let Some(error) = bands.issue.take() {
-                issue = Some(error.into());
+                issue = Some(error);
                 break 'sheets;
             }
             if result.is_ok() && !canceled {
@@ -163,7 +162,7 @@ pub(in crate::scanner::wia) fn acquire(
         let received = faces.len() + published;
         for bytes in faces {
             if let Err(error) = append(&bytes, request.resolution, &preview, &mut batch) {
-                issue = Some(error.into());
+                issue = Some(error);
                 break 'sheets;
             }
         }
