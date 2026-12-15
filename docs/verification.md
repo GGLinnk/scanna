@@ -15,7 +15,7 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` | Check every target on the host. |
 | `cargo test --locked --workspace --release` | Exercise library, CLI, GUI state and documentation examples. |
 | `cargo test --locked --release -p scanna-app --no-default-features` | Run console tests without linking the desktop. |
-| `cargo test --manifest-path Cargo.toml --release --locked -p scanna --test streaming --test airscan` | Check ownership, delivery order, cancellation and partial transfers with local sources. |
+| `cargo test --manifest-path Cargo.toml --release --locked -p scanna --test streaming --test airscan --test airscan_limits` | Check ownership, delivery order, cancellation and partial transfers with local sources. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --lib -- desktop::workspace::tests::airscan::` | Exercise offline profile edits, discovery changes and explicit scanner selection. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna --test duplex_back` | Check physical pairing, page callbacks, cropping and interruption. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --test commands -- duplex_back::` | Compare selected pairs, feeder groups, host output and recognition. |
@@ -137,6 +137,107 @@ The script opens the two text export destinations with `Alt+F` followed by `B` o
 It verifies [correction, restoration and undo](#applying-and-restoring-corrections) before the final crop undo.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
+
+## Local verification for 0.2.52
+
+### AirScan response and page deadlines
+
+The [AirScan limits](../crates/scanna/src/scanner/airscan/timeouts.rs) default to 60 seconds for response headers and 90 seconds for a whole page.
+The [loopback test](../crates/scanna/tests/airscan_limits.rs) withheld the headers for the back of a sheet, then tried a partial body in a separate job.
+Each stalled phase had a one-second limit.
+Restoring the defaults during the transfer left both active limits intact.
+Each interruption kept one front and the next job delivered both sides.
+
+The [retry checks](../crates/scanna/src/scanner/airscan/retry.rs) counted the wait suggested by the scanner against both limits.
+The [CLI checks](../apps/scanna/tests/commands/airscan.rs) rejected zero, fractional and overflowing values while preserving an existing output.
+An invalid environment value initially blocked a valid option after the subcommand.
+Validating the chosen value after Clap merged the sources fixed both option positions.
+
+### Cancellation during a stalled page
+
+The [cancellation check](../crates/scanna/tests/airscan.rs) kept the response open after the scanner accepted the release request.
+A blocking Windows read initially outlived the three-second check.
+[Winsock shutdown](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-shutdown) prevents subsequent reads.
+In a separate loopback measurement, the pending receive still waited 3.001 seconds for its socket timeout.
+
+The [Windows transport](../crates/scanna/src/scanner/airscan/windows/socket.rs) uses a nonblocking socket and [Mio readiness notifications](https://docs.rs/mio/latest/mio/struct.Poll.html).
+A [wake request](../crates/scanna/src/scanner/airscan/windows/interrupt.rs) interrupts the wait.
+The previous connection pool closes before the release request uses a fresh pool with the same TLS settings.
+Windows and Ubuntu delivered one completed front before the server closed the body.
+An HTTP 500 response to a release during a stalled header remained visible to the caller.
+
+### AirScan over private HTTPS
+
+On Windows and Ubuntu, each private HTTPS fixture rejected an unknown issuer, a mismatched port, an incorrect fingerprint and a mismatched server name.
+With the intended origin and authority, the service delivered the expected image.
+An immediate header followed by 1.2 seconds of waiting for the body succeeded with a one-second header limit.
+
+| Stalled response | Page connection on Windows | Entire command on Ubuntu |
+| --- | ---: | ---: |
+| No headers, one-second response limit | 1.003 s | 1.043 s |
+| Partial body, one-second page limit | 1.001 s | 1.050 s |
+| One-second retry followed by a partial body, two-second page limit | 2.001 s | 2.052 s |
+
+The two columns measure different intervals.
+Windows measured the time from the job creation reply to the closing of the page socket.
+An earlier measurement included startup, scanner queries, TLS and cleanup and reached 2.272 seconds for the one-second body limit.
+Ubuntu measured the entire command.
+Every stalled job made one release request.
+The retry case made two page requests under the same job.
+
+### AirScan timing controls
+
+The [native scenario](../apps/scanna/examples/verify_desktop/airscan.rs) opened **Profiles and devices** after a four-face TIFF.
+Alt+W moved to **Response (s)**.
+Entering zero left both original limits intact.
+Tab and Enter committed 75 and 135 seconds respectively.
+Escape closed the window with the document unchanged.
+
+The first 600 × 534 rendering clipped a maintenance action at the lower edge of the scrolling area.
+Validation moved the next heading by 12 points.
+At 600 × 580 the error and the normal hint used the same space.
+The section below remained pixel-identical in both states.
+The [profile checks](../apps/scanna/src/desktop/layout/tools/profiles/tests.rs) covered 500 and 600 points of width at 100%, 125%, 150% and 200% in both themes.
+The sample offered a maintenance query and the AirScan endpoint showed a short explanation.
+
+| Native rendering | Offset from parent center | Center of capital letters and digits | Error contrast |
+| --- | ---: | ---: | ---: |
+| Windows, dark, 100% | 0 px | 315.5 pt | 8.51:1 |
+| X11, light, 100% | 0 px | 315.5 pt | 6.91:1 |
+| X11, dark, 150% | 0 px | 316.33 pt | 8.51:1 |
+
+The measurements used the capital R and F of the labels and the digits of each value.
+Including the label descenders moved the overall ink center down by up to 1.5 points.
+The timing labels and values reached at least 13.33:1 contrast.
+
+### Local checks for 0.2.52
+
+| Configuration | Windows x64 | Ubuntu x64 under WSL |
+| --- | ---: | ---: |
+| Workspace with all features | 694 | 676 |
+| Console | 145 | 144 |
+| Driver checks | 1 | 10 |
+| Total | 840 | 830 |
+
+The totals count each case once per configuration.
+After each correction, the relevant cases and the remaining checks ran locally.
+Windows ran on a private desktop and the Linux window scenarios used a private Xvfb display.
+The runner supplied all keyboard input internally.
+
+Formatting, strict Clippy and Rust documentation passed with [Rust 1.100.1](https://blog.rust-lang.org/releases/).
+Cross-target Clippy covered macOS ARM64.
+The refreshed index matched all 50 direct dependencies with stable releases.
+Only a prerelease was available for `rustls-rustcrypto`.
+Mio 1.2.6 was already in the lockfile.
+
+The Windows SDK unpacked the unsigned MSIX without registration.
+Its application files matched the Windows ZIP and all 1,327 block hashes matched.
+Both clients on both systems processed two grouped captures of a 509 × 251 image with 16-bit samples.
+Pillow and libtiff checked the four rotated pages per TIFF, their groups and 1,022,072 samples across the four files.
+
+Network fixtures exercised local HTTP and HTTPS.
+Physical scanner behavior, network discovery, printer output, native macOS, spoken feedback and live LM Studio remain unverified.
+The [intermittent SANE stall](#sane-recovery) and absolute window placement under Wayland remain open.
 
 ## Local verification for 0.2.51
 
@@ -2523,6 +2624,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 | [Open Scanline OCR models](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#ocr) | Install a local OCR pair, inspect it and pin its hashes in a profile | [Command tests](../apps/scanna/tests/commands.rs) cover first use, invalid updates, two-sided PDF export, damage detection and repair. [Profile tests](../crates/scanna/tests/recognition.rs) verify a saved pair after the current selection changes. |
 | [Open Scanline offline OCR](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md#ocr) | Separate 5 by 7 capitals and digits, word positions and searchable output | A rotated label reads as two words in JSON and PDF. Fonts outside the [fixed alphabet](../crates/scanna/src/document/glyph.rs) require another reader. |
 | [Open Scanline network scanning](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | eSCL status polling, cancellation during a blocked transfer and a private CA list | HTTP tests cover [withdrawn scan modes](#when-an-airscan-mode-disappears), delays and interrupted duplex capture, including a [change of sample depth](#portable-airscan-exports). HTTPS tests use a private authority for a single origin. Pinning a device certificate with an invalid hostname is unsupported. |
+| [Open Scanline network timeouts](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Set separate header and whole page limits | [Deadline checks](#airscan-response-and-page-deadlines) cover the process settings, CLI precedence and in-flight changes. [Native controls](#airscan-timing-controls) cover keyboard editing. [Private HTTPS](#airscan-over-private-https) covers waiting for the body after a retry. |
 | [Open Scanline model workers](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Application-managed child processes for local ONNX files, OCR pair installation and recognition | [Worker tests](../apps/scanna/tests/worker.rs) check crop isolation, text direction, malformed requests, model rejection and recovery. The worker runs with the operator's permissions. |
 | [Open Scanline extensions](https://github.com/sebastianspicker/open-scanline/blob/main/docs/usage.md) | Local printed-text recognition with bundled ONNX models | [Inference tests](../crates/scanna/tests/inference.rs) cover user-selected models and numeric samples. JPEG XL round trips through a separate decoder. The optional Tesseract interface read the sample on Ubuntu with French and English data. |
 | [pagescan acquisition](https://docs.rs/pagescan/latest/pagescan/) | Discovery, capability checks, synchronous acquisition, background task, cancellation and device reservations | [Legacy WIA](../crates/scanna/src/scanner/wia/legacy/) tests cover source capabilities, memory bitmaps, rewritten bands and cancellation. Physical drivers still need testing. |
@@ -2559,7 +2661,7 @@ See [saved profiles in the portable packages](#saved-profiles-in-the-portable-pa
 The [loopback scanner](../crates/scanna/tests/airscan.rs) accepts one job and controls when each page becomes available.
 The client handles status 202, 429 and 503 with [Retry-After](https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3) in seconds or HTTP date form.
 Without a valid header the delay grows from 250 milliseconds to two seconds.
-The one-minute readiness budget resets on each page.
+The [configured limits](#airscan-response-and-page-deadlines) reset for each new page response.
 The server can withhold the second side until it receives a cancellation.
 The test checks that the release request arrives once and the first side survives.
 
