@@ -12,6 +12,7 @@ Scanna keeps acquisition settings beside the document so the operator can check 
 | Preview | 16 outer margin, 20 at heights of 720 or more | Keep crop handles, area numbers and the image inside the document surface. |
 | Pages | 8 vertical margin, 12 at heights of 720 or more | Keep removal separate from movement and use **Page actions** when space is limited. |
 | Print | 864 × 516 | Reserve 484 for settings and at least 248 for the preview with 32 between them. |
+| Profiles and devices | 600 × 580, minimum 500 × 370 | Keep feedback at a constant height and allow scrolling in shorter windows. |
 | Narrow print window | Below 764 available points | Switch between settings and preview with `Alt+V` without losing the range. |
 
 The [workspace dimensions](apps/scanna/src/desktop/layout/defaults.rs) and [print dimensions](apps/scanna/src/desktop/layout/peripherals/print/defaults.rs) govern these layouts.
@@ -86,6 +87,18 @@ Keep the selected tag editable beside the list of system languages.
 State which reader will run when the system has no usable languages.
 Show the reason and a recovery option in place when **System only** cannot run.
 Let the open list handle Escape before the surrounding tool window or a document shortcut.
+
+## AirScan timeouts
+
+Group the two [numeric fields](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/number-box) below the AirScan connection settings.
+Keep [labels and units](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html) visible during editing.
+Reserve room for both full values before the scanner maintenance section.
+Use the space left by **Connect** and **Discover** for the address.
+Keep the session scope and retry rule beside the fields.
+Move focus to **Response (s)** with Alt+W and keep the pair in view.
+Show invalid input and a way to restore the previous limits in place.
+Reserve the same row for the error so maintenance stays in place.
+Explain unsupported maintenance where the query would otherwise appear.
 
 ## Scanner controls
 

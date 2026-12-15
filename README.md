@@ -118,13 +118,40 @@ The face limit stops decoding before the next image, but the scanner may already
 Transfer order determines the side and your active job determines the group.
 An ordinary TIFF import still restores its saved sides and group names.
 
-### AirScan and private HTTPS authorities
+### AirScan timeouts
 
 Open **Profiles and devices > Devices** and enter a service URL or choose **Discover**.
 The default path is `/eSCL`.
-When a scanner asks for more time, Scanna respects its [Retry-After](https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3) delay within a one-minute wait for the next page.
-Canceling a job sends a release request even during a stalled page transfer.
+Press `Alt+W` in the profile window to edit the waiting times in seconds.
+Use Tab to move to **Full page (s)** and Enter to finish editing.
+Changes apply to subsequent AirScan jobs for this session.
+They stay out of saved profiles.
+
+| Field | Default | Command-line option | Environment variable |
+| --- | ---: | --- | --- |
+| Response (s) | 60 | `--airscan-header-seconds` | `SCANNA_AIRSCAN_HEADER_SECONDS` |
+| Full page (s) | 90 | `--airscan-page-seconds` | `SCANNA_AIRSCAN_PAGE_SECONDS` |
+
+Increase **Response** if the scanner needs longer to prepare a sheet.
+Increase **Full page** for a large image that starts promptly but takes longer to arrive.
+The response limit applies to HTTP headers, including device queries.
+The full page limit covers the wait for headers and the entire transfer.
+Both count retries and [Retry-After](https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3) delays.
+A delay that cannot fit ends the wait without another request.
+Each new page response starts both timers again.
+A TIFF containing several sides shares one transfer limit.
+
+Use positive whole seconds from 1 to 4294967295.
+The command-line option overrides the corresponding environment variable at startup.
+For example, `scanna scan --device http://scanner.local --airscan-header-seconds 75 --airscan-page-seconds 135 -o scan.pdf` allows 135 seconds in total per page.
+In Rust, adjust the fields of [`AirScanTimeouts::current()`](crates/scanna/src/scanner/airscan/timeouts.rs) and call `apply()` before starting a job.
+
+Canceling a job closes its data connection and sends one release request.
+Name resolution, connection setup and the release request each have an eight-second limit.
+Check the last sheet and both faces before resuming.
 Already received pages stay available.
+
+### AirScan and private HTTPS authorities
 
 For a scanner with a private certificate authority, obtain its PEM certificate and confirm the SHA-256 fingerprint with the administrator.
 Place the PEM file beside a JSON file such as `scanners.json`.
@@ -1480,7 +1507,7 @@ Use zero to disable the corresponding deadline.
 | `--sane-idle-seconds` | `SCANNA_SANE_IDLE_SECONDS` | Inherit the idle limit | Override for transfers in the private SANE process |
 
 A search using both WIA and SANE has a separate allowance for each driver.
-AirScan and Image Capture use their own waiting rules.
+[AirScan](#airscan-timeouts) and Image Capture use their own waiting rules.
 
 For direct transfers, Scanna asks the driver to stop after inactivity or cancellation.
 It waits up to two more seconds for the driver.
@@ -1538,6 +1565,8 @@ Linux uses the driver's original ID.
 ### Scanner maintenance
 
 Open **Profiles and devices > Devices** and choose **Check available actions** for the selected scanner.
+If the connection cannot list maintenance actions, Scanna explains this in place.
+The library exposes the same check as `Scanner::can_query_maintenance()`.
 Scanna lists calibration and focus only when SANE advertises active, writable controls for those operations.
 Follow the device instructions before activating an action.
 The sample scanner simulates both operations without touching a device.
