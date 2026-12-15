@@ -665,10 +665,10 @@ impl Options {
             config,
         )?;
         if let Some(value) = self.quality {
-            profile.export.jpeg_quality = match value {
-                arguments::Quality::Automatic => None,
-                arguments::Quality::Jpeg(level) => Some(level),
-            };
+            profile.export.jpeg_quality = value.level;
+        }
+        if let Some(value) = self.jxl_quality.or(self.quality) {
+            profile.export.jpeg_xl_quality = value.level;
         }
         if self.no_after_save {
             profile.export.after_save = None;
@@ -764,6 +764,7 @@ impl Options {
             profile.format = ExportFormat::Pdf;
             profile.export.after_save = None;
             profile.export.jpeg_quality = None;
+            profile.export.jpeg_xl_quality = None;
             profile.naming_model = None;
             profile.batch.copies.clear();
         }

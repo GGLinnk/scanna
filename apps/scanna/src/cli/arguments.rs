@@ -1,5 +1,5 @@
 mod quality;
-pub(super) use quality::Quality;
+use quality::Quality;
 mod placement;
 pub(super) use placement::PlacementArgs;
 mod scan;
@@ -393,7 +393,9 @@ pub(crate) struct Options {
     /// Prefer a system language tag or a Tesseract language list.
     #[arg(env = "SCANNA_OCR_LANG", hide_env_values = true, long)]
     pub ocr_lang: Option<String>,
-    /// Use auto for per-page compression or 1 through 100 for lossy 8-bit JPEG in PDF and JPEG exports.
+    /// Use auto for per-page PDF and JPEG compression and lossless JPEG XL.
+    /// Levels 1 through 100 force lossy 8-bit JPEG in PDFs and JPEG files.
+    /// JPEG XL is lossless at 100.
     #[arg(
         env = "SCANNA_QUALITY",
         hide_env_values = true,
@@ -401,6 +403,14 @@ pub(crate) struct Options {
         value_name = "auto|1..100"
     )]
     pub(super) quality: Option<Quality>,
+    /// Override --quality for JPEG XL only. Use auto or 100 for lossless output.
+    #[arg(
+        env = "SCANNA_JXL_QUALITY",
+        hide_env_values = true,
+        long,
+        value_name = "auto|1..100"
+    )]
+    pub(super) jxl_quality: Option<Quality>,
     #[command(flatten)]
     pub(super) corrections: super::color::Color,
     /// Physical output paper or a custom width and height in millimeters.
@@ -488,7 +498,7 @@ pub(crate) struct Options {
         hide_env_values = true,
         long,
         requires = "output",
-        conflicts_with_all = ["print_to", "after_save", "ocr", "quality"]
+        conflicts_with_all = ["print_to", "after_save", "ocr", "quality", "jxl_quality"]
     )]
     pub print_preview: bool,
     /// Native printer queue name.
