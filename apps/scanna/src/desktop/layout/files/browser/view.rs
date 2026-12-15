@@ -36,7 +36,7 @@ impl Browser {
             }
             if (ui
                 .add(theme::quiet("↑"))
-                .on_hover_text("Parent folder (Alt+Up)")
+                .on_hover_text("Parent folder")
                 .clicked()
                 || up)
                 && let Some(path) = self.directory.parent()
@@ -379,18 +379,12 @@ impl Browser {
                 if review == Review::Changed {
                     let shortcut = layout::alt_shortcut(ui, Key::U);
                     let (action, help) = if copies {
-                        (
-                            "Review settings",
-                            "Use the updated scanner settings (Alt+U)",
-                        )
+                        ("Update settings", "Use the updated scanner settings")
                     } else {
-                        (
-                            "Update pages",
-                            "Use the current selection and crops (Alt+U)",
-                        )
+                        ("Update pages", "Use the current selection and crops")
                     };
                     update = ui
-                        .add_enabled(active, theme::primary(ui, action))
+                        .add_enabled(active, theme::primary_cue(ui, action, Key::U))
                         .on_hover_text(help)
                         .clicked()
                         || (active && shortcut);
@@ -404,11 +398,6 @@ impl Browser {
                 } else if ui.add_enabled(enabled, theme::primary(ui, label)).clicked() {
                     enter = true;
                 }
-                if copies && review == Review::Current {
-                    let shortcut = egui::KeyboardShortcut::new(Modifiers::COMMAND, Key::Enter);
-                    ui.label(theme::muted(ui.ctx().format_shortcut(&shortcut)));
-                    ui.add_space(theme::SECTION_SPACE);
-                }
                 if ui.add(theme::quiet("Cancel")).clicked() {
                     if self.creating.take().is_none() && self.conflict.take().is_none() {
                         self.cancelled = true;
@@ -419,24 +408,16 @@ impl Browser {
                 }
                 let guidance = match review {
                     Review::Current => None,
-                    Review::Changed if copies => Some("Scanner settings changed. Alt+U"),
-                    Review::Changed => Some("Pages changed. Press Alt+U to update."),
+                    Review::Changed if copies => Some("Scanner settings changed."),
+                    Review::Changed => Some("Pages changed."),
                     Review::Empty => Some("Add pages in the main window to save."),
                     Review::NeedsFolder => {
                         Some("Multiple images need a folder. Cancel and reopen Export.")
                     }
                 };
-                if let Some(message) = guidance {
-                    ui.label(message);
-                } else if !self.message.is_empty() {
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(&self.message).color(theme::palette(ui.ctx()).error),
-                        )
-                        .truncate(),
-                    )
-                    .on_hover_text(&self.message);
-                }
+                let issue = guidance
+                    .or_else(|| (!self.message.is_empty()).then_some(self.message.as_str()));
+                theme::info(ui, issue);
             },
         );
         if update && !self.cancelled {

@@ -6,7 +6,7 @@ mod listing;
 mod review;
 
 use super::{auxiliary::owned, focus};
-use crate::desktop::{Workspace, worker::Operation, workspace::Status};
+use crate::desktop::{Workspace, theme, worker::Operation, workspace::Status};
 use browser::Browser;
 use eframe::egui;
 use scanna::{ExportFormat, Page, ScanProfile};
@@ -18,8 +18,9 @@ const IMAGE_EXTENSIONS: &[&str] = &[
 
 fn group_option(ui: &mut egui::Ui, include: &mut bool, label: &str, help: &str) -> bool {
     let shortcut = super::alt_shortcut(ui, egui::Key::G);
-    let check = ui.checkbox(include, label).on_hover_text(help);
-    ui.label(crate::desktop::theme::muted("Alt+G"));
+    let check = ui
+        .checkbox(include, theme::cue(ui, label, egui::Key::G))
+        .on_hover_text(help);
     if shortcut && !check.changed() {
         *include = !*include;
     }

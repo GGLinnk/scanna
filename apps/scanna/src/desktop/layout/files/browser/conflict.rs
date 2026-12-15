@@ -95,18 +95,19 @@ impl Conflict {
         let conflict = slot.as_ref()?;
         let replace_allowed = enabled && matches!(conflict, Self::Ready(_));
         let copy = ui
-            .add_enabled(enabled, theme::primary(ui, "Keep both"))
-            .on_hover_text("Save a numbered copy (Alt+K)")
+            .add_enabled(enabled, theme::primary_cue(ui, "Keep both", Key::K))
+            .on_hover_text("Save a numbered copy")
             .clicked()
             || enabled && layout::alt_shortcut(ui, Key::K);
-        ui.label(theme::muted("Alt+K"));
         ui.add_space(theme::SECTION_SPACE);
         let replace = ui
-            .add_enabled(replace_allowed, theme::quiet("Replace file"))
-            .on_hover_text("Replace only if the checked file is unchanged (Alt+R)")
+            .add_enabled(
+                replace_allowed,
+                theme::quiet(theme::cue(ui, "Replace file", Key::R)),
+            )
+            .on_hover_text("Replace only if the checked file is unchanged")
             .clicked()
             || replace_allowed && layout::alt_shortcut(ui, Key::R);
-        ui.label(theme::muted("Alt+R"));
         ui.add_space(theme::SECTION_SPACE);
         if copy {
             return Some(ExportTarget::keep_both(conflict.path()));

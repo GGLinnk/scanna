@@ -89,7 +89,7 @@ impl CopyDraft {
 
     pub(super) fn show(&mut self, ui: &mut egui::Ui, current: bool) -> bool {
         theme::action_row(ui, |ui| {
-            let label = ui.label("Image");
+            let label = ui.label(theme::caption(ui, "Image", Key::I));
             if layout::alt_shortcut(ui, Key::I) {
                 let formats = PageCopies::FORMATS;
                 let index = formats
@@ -109,19 +109,17 @@ impl CopyDraft {
                 })
                 .response
                 .labelled_by(label.id)
-                .on_hover_text("Next image format (Alt+I)");
-            ui.label(theme::muted("Alt+I"));
+                .on_hover_text("Next image format");
             ui.add_space(theme::SECTION_SPACE);
             let name = if self.feeder() {
                 "Repeat batches"
             } else {
                 "Scan series"
             };
-            let toggle = ui.checkbox(&mut self.series, name);
+            let toggle = ui.checkbox(&mut self.series, theme::cue(ui, name, Key::S));
             if layout::alt_shortcut(ui, Key::S) && !toggle.changed() {
                 self.series = !self.series;
             }
-            ui.label(theme::muted("Alt+S"));
             if ui.available_width() > FORMAT_WIDTH {
                 ui.add_space(theme::SECTION_SPACE);
                 ui.add(egui::Label::new(theme::muted(&self.source)).truncate())

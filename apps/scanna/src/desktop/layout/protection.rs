@@ -72,8 +72,11 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
             form.per_group = !form.per_group;
         }
         ui.horizontal(|ui| {
-            ui.checkbox(&mut form.per_group, "Split by group")
-                .on_hover_text("One PDF per group (Alt+G)");
+            ui.checkbox(
+                &mut form.per_group,
+                theme::cue(ui, "Split by group", egui::Key::G),
+            )
+            .on_hover_text("One PDF per group");
             ui.add_space(theme::SECTION_SPACE);
             ui.label("Pages per PDF");
             ui.add(egui::DragValue::new(&mut form.max_pages).range(0..=99999));
@@ -82,20 +85,19 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
         let batch = form.per_group || form.max_pages != 0;
         let valid = ExportFormat::valid_password(&form.password);
         let same = form.password == form.confirmation;
-        if !valid && !form.password.is_empty() {
-            ui.colored_label(
-                theme::palette(ui.ctx()).error,
-                "Use 1 to 127 UTF-8 bytes after normalization.",
-            );
+        let message = if !valid && !form.password.is_empty() {
+            Some("Use 1 to 127 UTF-8 bytes after normalization.")
         } else if !form.confirmation.is_empty() && !same {
-            ui.colored_label(theme::palette(ui.ctx()).error, "The passwords differ.");
+            Some("The passwords differ.")
         } else {
-            ui.label(theme::muted(if batch {
-                "Only protected PDFs will be saved. File names remain visible."
-            } else {
-                "Extra copies and contact sheets are excluded."
-            }));
-        }
+            None
+        };
+        let hint = if batch {
+            "Only protected PDFs will be saved. File names remain visible."
+        } else {
+            "Extra copies and contact sheets are excluded."
+        };
+        theme::feedback(ui, hint, message);
         let ready = valid
             && same
             && !w.has_file_window(DESTINATION)
