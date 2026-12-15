@@ -11,6 +11,7 @@ pub(super) enum Outcome {
     PageLimit,
     PageSize(SanePageLimit),
     ScanLimit(crate::ScanLimitExceeded),
+    ImageLimit(crate::PageLimitExceeded),
     Raster,
     Driver(i32),
     OperatingSystem(i32),
@@ -31,6 +32,8 @@ impl Outcome {
                 ref reason @ ScannerError::Start(ref source) => {
                     if let Some(limit) = reason.scan_limit() {
                         Self::ScanLimit(limit)
+                    } else if let Some(limit) = reason.page_size_limit() {
+                        Self::ImageLimit(limit)
                     } else if let Some(limit) = reason.sane_page_limit() {
                         Self::PageSize(limit)
                     } else if let Some(code) = source.raw_os_error() {
@@ -70,6 +73,7 @@ impl Outcome {
             Self::PageLimit => ScannerError::PageLimit,
             Self::PageSize(limit) => limit.exceeded(),
             Self::ScanLimit(limit) => limit.into(),
+            Self::ImageLimit(limit) => limit.into(),
             Self::Raster => ScannerError::Raster,
             Self::Driver(status) => ScannerError::Sane {
                 action: "transfer the scan",
@@ -139,6 +143,26 @@ mod tests {
             let issue = Outcome::read(&path, 3).unwrap().unwrap();
             assert_eq!(issue.scan_limit(), Some(rejected));
             assert_eq!(issue.sane_page_limit(), None);
+        }
+    }
+
+    #[test]
+    fn page_limits_survive_the_worker_report_separately_from_sane_and_scan_limits() {
+        use crate::{PageLimitExceeded, PageLimits};
+        let limits = PageLimits::DEFAULT;
+        for failure in [
+            PageLimitExceeded::Input(limits.bytes),
+            PageLimitExceeded::Pixels(limits.pixels),
+        ] {
+            let directory = tempfile::tempdir().unwrap();
+            let report = directory.path().join("report");
+            Outcome::from_transfer(Ok(Some(failure.into())))
+                .publish(&report, 1)
+                .unwrap();
+            let issue = Outcome::read(&report, 1).unwrap().unwrap();
+            assert_eq!(issue.page_size_limit(), Some(failure));
+            assert_eq!(issue.sane_page_limit(), None);
+            assert_eq!(issue.scan_limit(), None);
         }
     }
 

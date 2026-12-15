@@ -69,7 +69,7 @@ pub(super) fn read_page(
     let dpi = i32::try_from(dpi).ok().filter(|&value| value > 0);
     let decoder = PngDecoder::new(reader).map_err(|_| ScannerError::Raster)?;
     limit.check_bytes(decoder.total_bytes())?;
-    preview.check_decoded(decoder.total_bytes())?;
+    preview.check_raster(decoder.dimensions().into(), decoder.total_bytes())?;
     let image = DynamicImage::from_decoder(decoder).map_err(|_| ScannerError::Raster)?;
     Ok((image, dpi))
 }
@@ -169,6 +169,17 @@ mod tests {
         .unwrap();
         assert_eq!(dpi, Some(600));
         assert_eq!(decoded, image);
+        let limits = crate::PageLimits {
+            pixels: 107.try_into().unwrap(),
+            ..Default::default()
+        };
+        let mut preview = crate::ScanPreview::new(|_| {}).with_page_limits(limits);
+        preview.begin_transfer();
+        let error = read_page(&path, SanePageLimit::DEFAULT, &preview).unwrap_err();
+        assert_eq!(
+            error.page_size_limit(),
+            Some(crate::PageLimitExceeded::Pixels(limits.pixels))
+        );
         assert!(send_page(&path, DynamicImage::new_luma8(2, 2), None).is_err());
         assert_eq!(
             read_page(

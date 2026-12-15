@@ -55,7 +55,7 @@ impl Job {
         worker: &SaneWorker,
         request: &ScanRequest,
         limit: SanePageLimit,
-        policy: (crate::ScanLimits, bool),
+        policy: (crate::ScanLimits, crate::PageLimits, bool),
     ) -> io::Result<Self> {
         let mut bytes = serde_json::to_vec(&(request, limit, policy))?;
         bytes.push(b'\n');
