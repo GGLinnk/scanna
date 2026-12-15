@@ -41,7 +41,7 @@ pub(super) fn owned(
     let opening = ctx.input(|i| !i.raw.viewports.contains_key(&id));
     let placement = egui::Id::unique(("opening-position", id));
     let mut builder = ViewportBuilder::default()
-        .with_title(format!("{title} · Scanna"))
+        .with_title(format!("{title} · {}", crate::desktop::APPLICATION_NAME))
         .with_decorations(false)
         .with_inner_size(size)
         .with_min_inner_size([size[0].min(MIN_TOOL_WIDTH), size[1].min(MIN_TOOL_HEIGHT)]);

@@ -296,7 +296,7 @@ pub(super) fn draw(w: &mut Workspace, ui: &mut egui::Ui) {
         ui.add_space(BRAND_INSET);
         super::preview::scanner_mark(ui, BRAND_MARK_SIZE);
         ui.add_space(BRAND_MARK_GAP);
-        ui.label(theme::emphasis("Scanna").heading());
+        ui.label(theme::emphasis(crate::desktop::APPLICATION_NAME).heading());
         ui.add_space(BRAND_MENU_GAP);
         ui.spacing_mut().button_padding.x = TITLE_TEXT_PADDING;
         ui.spacing_mut().item_spacing.x = theme::ITEM_SPACE;

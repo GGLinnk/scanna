@@ -92,7 +92,7 @@ fn run() -> anyhow::Result<()> {
             ..Default::default()
         };
         eframe::run_native(
-            "Scanna",
+            desktop::APPLICATION_NAME,
             options,
             Box::new(move |creation| {
                 Ok(Box::new(desktop::Workspace::with_config(

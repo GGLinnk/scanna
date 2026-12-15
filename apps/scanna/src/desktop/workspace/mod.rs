@@ -40,6 +40,9 @@ const WORKER_REFRESH: Duration = Duration::from_millis(100);
 
 /// An editable document with native capture, independent tools and background processing.
 pub struct Workspace {
+    // Keep callbacks alive only as long as this workspace, outside the egui plugin.
+    #[cfg(target_os = "linux")]
+    reader_context: Option<std::sync::Arc<egui::Context>>,
     pub(super) document: Document,
     pub(super) preview: Option<egui::TextureHandle>,
     pub(super) thumbnails: HashMap<usize, egui::TextureHandle>,
@@ -81,8 +84,7 @@ impl Workspace {
         images: Vec<PathBuf>,
         config: Option<PathBuf>,
     ) -> Self {
-        theme::configure(&creation.egui_ctx);
-        let mut workspace = Self::empty();
+        let mut workspace = Self::attached(&creation.egui_ctx);
         workspace.preferences.config = config;
         workspace.load_preferences();
         if crate::scanner::AVAILABLE {
@@ -105,8 +107,7 @@ impl Workspace {
     /// Keep processing frames while [Self::busy] is true.
     /// The operator can still choose another scanner in the main window.
     pub fn for_scanner(ctx: &egui::Context, scanner: scanna::Scanner) -> Self {
-        theme::configure(ctx);
-        let mut workspace = Self::empty();
+        let mut workspace = Self::attached(ctx);
         workspace.preferences.read_only = true;
         workspace.choose_virtual(scanner, ctx);
         workspace
@@ -347,8 +348,23 @@ impl Workspace {
         }
     }
 
+    fn attached(ctx: &egui::Context) -> Self {
+        theme::configure(ctx);
+        ctx.add_plugin(super::accessibility::Windows::default());
+        #[cfg(target_os = "linux")]
+        {
+            let mut workspace = Self::empty();
+            workspace.reader_context = Some(super::accessibility::connect(ctx));
+            workspace
+        }
+        #[cfg(not(target_os = "linux"))]
+        Self::empty()
+    }
+
     pub(in crate::desktop) fn empty() -> Self {
         Self {
+            #[cfg(target_os = "linux")]
+            reader_context: None,
             document: Document::default(),
             preview: None,
             thumbnails: HashMap::new(),
