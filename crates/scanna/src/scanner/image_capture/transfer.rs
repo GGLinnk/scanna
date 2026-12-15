@@ -12,6 +12,7 @@ pub(super) struct Transfer<'a> {
     pub(super) use_bands: bool,
     preview: ScanPreview,
     page: Option<Raster>,
+    input_bytes: u64,
     batch: ImportBatch,
     page_number: usize,
     limit: Option<u32>,
@@ -29,6 +30,7 @@ impl<'a> Transfer<'a> {
             preview,
             use_bands,
             page: None,
+            input_bytes: 0,
             batch: ImportBatch::default(),
             page_number: 0,
             limit,
@@ -48,18 +50,22 @@ impl<'a> Transfer<'a> {
         if self.use_bands {
             for band in bands {
                 let band = band.map_err(band_error)?;
+                let total = self.input_bytes.saturating_add(band.bytes.len() as u64);
+                self.preview.page_limits().check_input(total)?;
                 let page = match &mut self.page {
                     Some(page) => page,
                     None => {
-                        self.preview.check_decoded(band.decoded_bytes())?;
+                        self.preview.check_raster(band.size, band.decoded_bytes())?;
                         self.page.insert(Raster::new(&band).map_err(band_error)?)
                     }
                 };
                 page.append(band).map_err(band_error)?;
+                self.input_bytes = total;
                 self.preview.update(|| Some(page.preview()));
                 if page.complete()
                     && let Some(page) = self.page.take()
                 {
+                    self.input_bytes = 0;
                     self.page_number += 1;
                     let name = format!("Scan {:03}", self.page_number);
                     let image = page.into_image().map_err(band_error)?;
@@ -87,7 +93,7 @@ impl<'a> Transfer<'a> {
                 };
                 let visit = crate::document::decode::visit(
                     &path,
-                    |size| self.preview.check_decoded(size),
+                    |size| self.preview.check_size(size),
                     |page| {
                         self.preview
                             .update(|| Some((page.preview(), page.uncropped_dimensions())));
