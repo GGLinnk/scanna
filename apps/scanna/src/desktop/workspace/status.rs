@@ -97,6 +97,9 @@ impl Status {
         series: Option<usize>,
     ) -> Self {
         let summary = match error {
+            ScannerError::Network(network) if network.is_timeout() => {
+                "AirScan timed out.".to_owned()
+            }
             ScannerError::Network(network) if network.mode_mismatch().is_some() => {
                 "Unexpected scan format.".to_owned()
             }
@@ -120,6 +123,9 @@ impl Status {
             }
             ScannerError::DriverIdle => {
                 "Check the scanner and the last page before starting another scan."
+            }
+            ScannerError::Network(network) if network.is_timeout() => {
+                "Check the last sheet. Review AirScan timeouts in Profiles and devices."
             }
             ScannerError::Network(network) if network.mode_mismatch().is_some() => {
                 "Check the received pages and choose a supported color mode."
