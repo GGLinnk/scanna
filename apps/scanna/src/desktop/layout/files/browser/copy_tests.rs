@@ -81,7 +81,7 @@ fn starting_a_scan_requires_confirmation_with_the_current_source() {
     view.run();
     view.state_mut().0.scanner.capture_limit += 1;
     view.run();
-    view.get_by_label("Review settings");
+    view.get_by_label("Update settings");
     assert!(view.query_by_label(OPTION).is_none());
     assert!(!draft(&view.state().1).keep_groups);
     view.key_press_modifiers(Modifiers::COMMAND, Key::Enter);
@@ -95,7 +95,7 @@ fn starting_a_scan_requires_confirmation_with_the_current_source() {
     assert!(!draft(&view.state().1).keep_groups);
     view.state_mut().0.export_format = ExportFormat::Jpeg;
     view.run();
-    view.get_by_label("Review settings").click();
+    view.get_by_label("Update settings").click();
     view.run();
     view.get_by_label(OPTION).click();
     view.run();
@@ -131,8 +131,8 @@ fn source_options_and_privacy_notice_fit_above_the_actions() {
                         } else {
                             "Scan series"
                         };
-                        let row = ["Image", format.label(), "Alt+I", checkbox, "Alt+S"]
-                            .map(|key| labels[key]);
+                        assert!(!labels.keys().any(|label| label.starts_with("Alt+")));
+                        let row = ["Image", format.label(), checkbox].map(|key| labels[key]);
                         for pair in row.windows(2) {
                             assert!(pair[0].right() < pair[1].left(), "{pair:?}");
                             assert!(
@@ -140,7 +140,7 @@ fn source_options_and_privacy_notice_fit_above_the_actions() {
                                 "{pair:?}"
                             );
                         }
-                        assert!(row[4].right() < size[0], "{row:?}");
+                        assert!(row[2].right() < size[0], "{row:?}");
                         assert!(labels["Folder"].bottom() < row[0].top());
                         let notice = labels["Unencrypted"];
                         let start = labels["Scan now"];
@@ -150,14 +150,8 @@ fn source_options_and_privacy_notice_fit_above_the_actions() {
                         );
                         if format == ExportFormat::Tiff {
                             let group = labels[OPTION];
-                            let key = labels["Alt+G"];
-                            assert!(notice.right() < group.left() && group.right() < key.left());
-                            for label in [group, key] {
-                                assert!(
-                                    (label.center().y - notice.center().y).abs() <= 1.,
-                                    "{label:?} {notice:?}"
-                                );
-                            }
+                            assert!(notice.right() < group.left());
+                            assert!((group.center().y - notice.center().y).abs() <= 1.);
                             if feeder {
                                 let backs = labels
                                     .get("All backs kept")
@@ -166,8 +160,8 @@ fn source_options_and_privacy_notice_fit_above_the_actions() {
                                         panic!("Missing back notice at {size:?} and {scale}: {labels:?}")
                                     });
                                 assert!(
-                                    key.right() < backs.left()
-                                        && (backs.center().y - key.center().y).abs() <= 1.
+                                    group.right() < backs.left()
+                                        && (backs.center().y - group.center().y).abs() <= 1.
                                 );
                             }
                         } else {

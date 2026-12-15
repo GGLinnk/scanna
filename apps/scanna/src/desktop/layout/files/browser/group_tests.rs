@@ -111,14 +111,13 @@ fn tiff_consent_stays_between_the_destination_and_the_actions() {
                 tool_labels(&context, scale, size, &mut draw);
                 let labels = tool_labels(&context, scale, size, &mut draw);
                 let check = labels[OPTION];
-                let key = labels["Alt+G"];
+                assert!(!labels.keys().any(|label| label.starts_with("Alt+")));
                 let notice = labels
                     .get("Anyone with the file can read them.")
                     .or_else(|| labels.get("Public in the file."))
                     .unwrap();
-                assert!(check.right() < key.left() && key.right() < notice.left());
-                assert!((check.center().y - key.center().y).abs() <= 1.);
-                assert!((key.center().y - notice.center().y).abs() <= 1.);
+                assert!(check.right() < notice.left());
+                assert!((check.center().y - notice.center().y).abs() <= 1.);
                 let name = labels["scan.tiff"];
                 let summary = labels["TIFF  ·  1 page"];
                 assert!(labels["File name"].right() < name.left() && name.right() < summary.left());
@@ -226,7 +225,8 @@ fn conflict_actions_stay_visible_below_tiff_consent_at_every_scale() {
                 let notice = labels["File already exists"];
                 assert!(labels[OPTION].bottom() < notice.top());
                 let mut right = 0.;
-                for caption in ["Cancel", "Alt+R", "Replace file", "Alt+K", "Keep both"] {
+                assert!(!labels.keys().any(|label| label.starts_with("Alt+")));
+                for caption in ["Cancel", "Replace file", "Keep both"] {
                     let rect = labels.get(caption).unwrap_or_else(|| {
                         panic!("{caption} missing at {size:?} and {scale}: {labels:?}")
                     });
