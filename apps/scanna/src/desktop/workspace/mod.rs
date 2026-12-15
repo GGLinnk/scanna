@@ -172,6 +172,14 @@ impl Workspace {
         self.scanner.transfer.as_ref()
     }
 
+    /// Returns the physical side currently held in the preview during capture.
+    ///
+    /// The number counts completed sides before local cropping, splitting or blank removal.
+    /// The live view and a finished acquisition both return `None`.
+    pub fn reviewed_side(&self) -> Option<scanna::PageNumber> {
+        self.worker.as_ref()?.review.selection()
+    }
+
     /// Returns the page count in the open print window before multiplying by copies.
     ///
     /// An invalid range or a missing group returns zero while the window is open.

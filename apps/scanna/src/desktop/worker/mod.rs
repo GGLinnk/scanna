@@ -1,6 +1,7 @@
 mod defaults;
 mod operation;
 mod outcome;
+mod review;
 pub(super) mod snapshot;
 #[cfg(test)]
 mod tests;
@@ -20,8 +21,10 @@ pub(super) struct Worker {
     label: &'static str,
     result: Option<Receiver<Outcome>>,
     incoming: Receiver<scanna::Page>,
-    pub(super) recent: std::collections::VecDeque<egui::TextureHandle>,
-    completed: Vec<scanna::Page>,
+    pub(super) recent: std::collections::BTreeMap<usize, egui::TextureHandle>,
+    pub(super) review: scanna::ScanReview,
+    pub(super) side_texture: Option<egui::TextureHandle>,
+    pub(super) side_canvas: super::layout::CanvasView,
     scan_preview: Arc<Mutex<Option<ScanFrame>>>,
 }
 
@@ -35,7 +38,9 @@ impl Worker {
             scan_preview: Arc::default(),
             incoming,
             recent: Default::default(),
-            completed: Vec::new(),
+            review: Default::default(),
+            side_texture: None,
+            side_canvas: Default::default(),
         };
         (worker, sender, pages)
     }
@@ -113,23 +118,7 @@ impl Worker {
     }
 
     pub(super) fn received(&self) -> usize {
-        self.completed.len()
-    }
-
-    /// Retains completed snapshots while bounding the number of GPU textures.
-    pub(super) fn receive_pages(&mut self, ctx: &egui::Context) {
-        const LIMIT: usize = 4;
-        for page in self.incoming.try_iter() {
-            if self.recent.len() >= LIMIT {
-                self.recent.pop_front();
-            }
-            self.recent.push_back(super::theme::texture(
-                ctx,
-                "incoming-page",
-                &page.thumbnail(),
-            ));
-            self.completed.push(page);
-        }
+        self.review.sides().len()
     }
 
     /// Takes the newest scan frame, discarding frames superseded before the UI could draw them.
@@ -150,15 +139,15 @@ impl Worker {
             Err(TryRecvError::Empty) => return None,
             Err(TryRecvError::Disconnected) => {
                 // A page may arrive between the last thumbnail refresh and disconnection.
-                self.completed.extend(self.incoming.try_iter());
-                if self.completed.is_empty() {
+                self.review.extend(self.incoming.try_iter());
+                if self.review.sides().is_empty() {
                     Outcome::Interrupted
                 } else {
                     Outcome::Scanned {
                         preview: false,
                         copies: None,
                         result: Acquisition::interrupted(
-                            std::mem::take(&mut self.completed),
+                            std::mem::take(&mut self.review).into_sides(),
                             false,
                         ),
                     }
@@ -166,7 +155,9 @@ impl Worker {
             }
         };
         self.result = None;
-        self.completed.clear();
+        self.review = Default::default();
+        self.side_texture = None;
+        self.recent.clear();
         Some(outcome)
     }
 }
