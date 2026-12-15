@@ -190,7 +190,11 @@ impl Capture {
         }
         let append = profile.prepare_processing()?;
         let writer = if let Some(copies) = &self.copies {
-            let (observed, task) = copies.attach(profile, events)?;
+            let watched = self
+                .progress
+                .as_ref()
+                .map(|progress| progress.observe_copies(copies));
+            let (observed, task) = watched.as_ref().unwrap_or(copies).attach(profile, events)?;
             events = observed;
             Some(task)
         } else {
@@ -210,7 +214,9 @@ impl Capture {
                     cancel.store(true, Ordering::Relaxed);
                 }
             });
-        let copies = writer.map(progress::finish_copies).transpose();
+        let copies = writer
+            .map(|task| progress::finish_copies(task, self.progress.as_ref()))
+            .transpose();
         if let Some(error) = failed {
             return Err(error.into());
         }

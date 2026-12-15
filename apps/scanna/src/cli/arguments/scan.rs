@@ -76,6 +76,7 @@ pub(crate) struct ScanArgs {
     #[arg(env = "SCANNA_PAGES", hide_env_values = true, long, value_parser = clap::value_parser!(u32).range(0..=2147483647))]
     pub pages: Option<u32>,
     /// Report each side on standard error with its dimensions before software cropping.
+    /// With --page-folder, also report each copy as soon as the image is saved.
     #[arg(env = "SCANNA_PROGRESS", hide_env_values = true, long)]
     pub progress: bool,
     /// Keep unencrypted image copies of each processed area in a new numbered subfolder.
