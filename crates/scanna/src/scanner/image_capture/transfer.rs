@@ -61,7 +61,7 @@ impl<'a> Transfer<'a> {
                     let name = format!("Scan {:03}", self.page_number);
                     let image = page.into_image().map_err(band_error)?;
                     match Page::from_image(image, name.clone()) {
-                        Ok(page) => self.preview.accept(&mut self.batch, page),
+                        Ok(page) => self.preview.accept(&mut self.batch, page)?,
                         Err(error) => self.batch.failures.push((PathBuf::from(name), error)),
                     }
                 }
@@ -82,15 +82,22 @@ impl<'a> Transfer<'a> {
                         continue;
                     }
                 };
-                if let Err(error) = ImportBatch::visit_path(&path, |page| {
+                let visit = ImportBatch::visit_path(&path, |page| {
                     self.preview
                         .update(|| Some((page.preview(), page.uncropped_dimensions())));
-                    self.preview.accept(&mut self.batch, page);
+                    if let Err(error) = self.preview.accept(&mut self.batch, page) {
+                        return std::ops::ControlFlow::Break(error);
+                    }
                     self.page_number += 1;
-                    std::ops::ControlFlow::<()>::Continue(())
-                }) {
-                    self.page_number += 1;
-                    self.batch.failures.push((path, error));
+                    std::ops::ControlFlow::Continue(())
+                });
+                match visit {
+                    Ok(std::ops::ControlFlow::Break(error)) => return Err(error),
+                    Ok(std::ops::ControlFlow::Continue(())) => {}
+                    Err(error) => {
+                        self.page_number += 1;
+                        self.batch.failures.push((path, error));
+                    }
                 }
             }
         }
