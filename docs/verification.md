@@ -28,14 +28,14 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop --example verify_local` | Check input routing and desktop isolation without opening windows. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --ignored verify_private_display_without_opening_windows` | Check a private Linux display without opening a window. |
 | `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --lib -- pages::selection` | Exercise side choices, arrow keys, focus, invalid ranges, pairing and undo offscreen. |
-| `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --lib -- interaction::` | Drive the menu, document history and print range through egui_kittest. |
+| `cargo test --manifest-path Cargo.toml --release --locked -p scanna-app --lib -- interaction::` | Drive the menu, page number field, document history and print range through egui_kittest. |
 | `cargo test --locked --release -p scanna --test large_tiff -- --ignored --nocapture` | Write and reopen a real BigTIFF with a directory beyond 4 GiB. Keep at least 5 GiB free in the local temporary directory. |
 | `cargo test --locked --release -p scanna-app --no-default-features --test cups -- --ignored` | Exercise an isolated print queue as an unprivileged user on Linux with cups-daemon and cups-client. |
 | `cargo doc --locked --workspace --no-deps --document-private-items` | Build the workspace reference. |
 | `cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/native-wide` | Exercise native windows at 1220 by 780 in dark mode. |
 | `cargo run --locked --release -p scanna-app --example verify_desktop -- --isolated-desktop target/native-compact --compact` | Exercise the minimum size of 880 by 580 in light mode. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --tiff-groups target/tiff` | Limit the isolated desktop run to grouped TIFF export and reopening. |
-| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --airscan target/airscan` | Withdraw a saved mode, choose a replacement and check four simulated faces, page turns and undo on a private display. |
+| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --airscan target/airscan` | Check mode changes, four simulated faces, rotation, undo and page jumps on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --batch-report target/reports` | Exercise partial grouped export and retry on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --save-conflict target/conflicts` | Verify file conflicts and concurrent edits on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --file-groups target/file-groups` | Change groups between four file scans on a private display and check the eight pages. |
@@ -138,6 +138,125 @@ It verifies [correction, restoration and undo](#applying-and-restoring-correctio
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
 
+## Local verification for 0.2.50
+
+### Jumping to a source page
+
+The [number field](../apps/scanna/src/desktop/layout/pages/navigation.rs) shows the position of the selected source in document order.
+
+The [interaction checks](../apps/scanna/src/desktop/layout/menu/interaction.rs) used a five-page document and a group containing pages one and three.
+
+- Enter the field by clicking it, pressing F6 or using the **View** mnemonic.
+- Reject zero, a range, an overflowing integer and a number past the last source.
+- Keep the page and marks while editing and after Escape.
+- Accept a corrected number without adding a history entry.
+- Reach both ends from the menu and keyboard while keeping Ctrl+End inside a focused field.
+
+A five-source document with two crops on one source showed six pages on export and rejected a jump to page six.
+
+The [geometry check](../apps/scanna/src/desktop/layout/pages/tests.rs) initially measured the digit 1.5 points above **Groups** at 100%.
+
+The updated insets kept the heading, number, total and action label within one point of **Groups** at 100%, 125%, 150% and 200% in both themes.
+
+### Native page navigation
+
+The [AirScan scenario](../apps/scanna/examples/verify_desktop/airscan.rs) used four synthetic 16-bit faces.
+
+After undoing a rotation, it visited the last and first pages, opened **View**, selected the field and rejected page five.
+
+The current page stayed at one until Enter confirmed the corrected value of three.
+
+| Private display | Image size in pixels | Theme and scale | Largest text center difference | Minimum strip contrast | Error contrast |
+| --- | --- | --- | ---: | ---: | ---: |
+| Windows x64 | 1220 × 780 | Dark at 100% | 0.50 pt | 9.59 to 1 | 9.72 to 1 |
+| Ubuntu x64 under WSL with Xvfb | 880 × 580 | Light at 100% | 0.50 pt | 8.51 to 1 | 6.49 to 1 |
+| Ubuntu x64 under WSL with Xvfb | 1830 × 1170 | Dark at 150% | 0.67 pt | 9.59 to 1 | 9.72 to 1 |
+
+The measurements used **Pages**, the digit, the total and **Groups** after the jump.
+
+Text centers use the top and bottom ink pixels above 2 to 1 contrast, divided by the display scale.
+
+The contrast column uses the strongest text pixel against the local background for each label and reports the lowest of the four values.
+
+The separate error sample uses the range message on the status bar.
+
+Xvfb reported missing optional XF86 key symbols.
+
+### Retained channels and page textures
+
+The [preview checks](../crates/scanna/src/document/page/preview.rs) covered grayscale and RGB with and without alpha.
+
+- Compare each full page and both book halves with an RGBA reference at all four quarter turns.
+- Preserve Display P3 metadata on the oriented display image.
+- Borrow the unrotated pixels of a small RGB scan.
+- Compare [desktop textures](../apps/scanna/src/desktop/theme.rs) with the previous unmultiplied RGBA path on four 256 by 256 inputs.
+
+The native comparison used the [0.2.48 frames](#when-an-airscan-mode-disappears) for the initial document, a half turn and a quarter turn.
+
+All eighteen preview and thumbnail regions matched pixel for pixel across the three display configurations.
+
+### Comparing the same long documents
+
+The [previous navigation test](#navigating-long-grayscale-documents) showed a 5.105 ms increase on the first traversal of 64 color reports under Ubuntu.
+
+A comparison in release order 0.2.48, 0.2.49, 0.2.49, 0.2.48 gave median times of 6.061 and 6.561 ms on Ubuntu and 7.369 and 7.360 ms on Windows.
+
+The earlier increase did not recur at the same magnitude and its cause remains unknown.
+
+The second comparison used the same offscreen program with versions 0.2.49, 0.2.50, 0.2.50 and 0.2.49 in that order.
+
+Each input comprised 960 by 960 TIFF images.
+
+The table reports median elapsed milliseconds per key-down frame over both traversals for each version, excluding acquisition, key release, GPU rendering and presentation.
+
+| Input | Direction | Steps per traversal | Windows 0.2.49 | Windows 0.2.50 | Ubuntu 0.2.49 | Ubuntu 0.2.50 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 64 RGB reports | Forward | 63 | 7.096 | 5.731 | 5.348 | 4.226 |
+| 64 RGB reports | Return | 63 | 3.600 | 2.837 | 2.514 | 1.964 |
+| 24 grayscale noise pages | Forward | 23 | 3.656 | 1.433 | 2.788 | 1.103 |
+| 24 grayscale noise pages | Return | 23 | 1.826 | 0.883 | 1.284 | 0.494 |
+| 16 RGB noise pages | Forward | 15 | 4.093 | 2.074 | 2.777 | 1.937 |
+| 16 RGB noise pages | Return | 15 | 1.934 | 1.038 | 1.244 | 0.632 |
+
+The first traversal of the reports had a 95th percentile of 8.489 then 7.503 ms on Windows and 6.126 then 4.802 ms on Ubuntu.
+
+Each document started with five thumbnails and reached one per page on the forward pass.
+
+Every selection matched the requested position and no return step loaded another thumbnail.
+
+The Ubuntu process used one guest CPU and no display.
+
+Windows ran on a private desktop with no compiler or linker observed at either endpoint, although the number of Cargo processes changed from one to two.
+
+These measurements describe this host and these files.
+
+### Local checks for 0.2.50
+
+| Configuration | Windows x64 | Ubuntu x64 under WSL |
+| --- | ---: | ---: |
+| Workspace with all features | 676 | 659 |
+| Console | 143 | 142 |
+| Driver checks | 1 | 10 |
+| Total | 820 | 811 |
+
+The totals count each passing case once per configuration across the initial run and the checks following the alignment fix.
+
+Only the four affected interaction checks ran again before the remaining suites continued.
+
+Formatting, strict Clippy and Rust documentation passed with Rust 1.100.1.
+
+The macOS ARM64 check covered cross-target Clippy only.
+
+The Windows SDK unpacked the unsigned MSIX without registering it.
+
+All 1,317 SHA-256 blocks across eleven entries matched the package map and the packaged executables matched the Windows ZIP.
+
+The four ZIP clients scanned a 509 by 251 grayscale spread twice, changed groups and rotated all four crops by 90 degrees.
+
+Pillow and libtiff recovered the same 1,022,072 sixteen-bit samples across the four byte-identical TIFF documents.
+
+The physical devices, native macOS, Wayland placement, spoken feedback, live LM Studio and the intermittent SANE stall still need independent confirmation.
+
 ## Local verification for 0.2.49
 
 ### Navigating long grayscale documents
@@ -196,7 +315,7 @@ Each cell gives the median of 24 measurements in milliseconds.
 All 132,710,400 pixels per system matched.
 The grayscale cases took less time on both systems.
 The largest difference for either RGB path was under 0.1 ms in this comparison.
-The cause of the slower RGB report traversal on Ubuntu remains open.
+The [paired follow-up](#comparing-the-same-long-documents) measured a smaller difference on the same reports.
 
 ### Grouped grayscale exports
 
