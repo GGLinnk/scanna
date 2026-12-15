@@ -89,6 +89,11 @@ fn the_panel_reports_an_obsolete_pair_before_capture() {
             .contains("Saved source unavailable")
     );
     assert!(!workspace.busy());
+    assert!(workspace.scanner.request(false).is_none());
+    assert!(workspace.scanner.request(true).is_none());
+    assert!(!workspace.scanner.begin_feeder());
+    assert!(!workspace.scanner.begin_series());
+    assert!(workspace.preferences.pending.is_some());
 }
 
 #[test]
@@ -293,4 +298,145 @@ fn a_change_of_precision_explains_how_to_review_the_received_pages() {
         1
     );
     assert!(status.guidance.contains("color mode"));
+}
+
+#[test]
+fn choosing_the_first_remaining_source_is_explicit_and_never_starts_a_scan() {
+    use egui::{Key, Modifiers, accesskit::Role};
+    use egui_kittest::kittest::NodeT;
+
+    for scale in [1., 1.25, 1.5, 2.] {
+        let device = Scanner::sample();
+        let sources = scanna::scanner::sources(&device).unwrap();
+        let mut workspace = Workspace::empty();
+        workspace.receive_test_scan(&egui::Context::default());
+        workspace.scanner.select_device(device.clone());
+        let mut request = sources[0]
+            .request(&device, sources[0].defaults(), false)
+            .unwrap();
+        request.resolution = Some(600);
+        workspace.preferences.pending = Some(ScanProfile {
+            request: Some(request),
+            ..Default::default()
+        });
+        workspace.found_sources(Ok(sources));
+        let mut view = Harness::builder()
+            .with_size(MIN_WINDOW_SIZE)
+            .with_pixels_per_point(scale)
+            .with_context_setup(theme::configure)
+            .build_ui_state(
+                |ui, workspace| {
+                    layout::handle_menu(workspace, ui.ctx());
+                    layout::draw(workspace, ui);
+                },
+                workspace,
+            );
+        view.run();
+        view.get_by_label_contains("Saved source unavailable");
+        assert!(view.state().scanner.status.text.contains("600 DPI"));
+        let result = &view.state().status.text;
+        assert!(!result.is_empty());
+        view.get_by_role_and_label(Role::Status, result.as_str());
+        view.state_mut().status = Default::default();
+        view.run();
+        view.get_by_role_and_label(Role::Status, "Waiting for source selection");
+        for name in ["Scan series", "Preview scan"] {
+            assert!(
+                view.get_by_label(name).accesskit_node().is_disabled(),
+                "{name}"
+            );
+        }
+        let source = view.get_by_role_and_label(Role::ComboBox, "Source");
+        assert!(!source.accesskit_node().is_disabled());
+        assert!(source.rect().bottom() < view.get_by_label("Group").rect().top());
+        for command in [Modifiers::COMMAND, Modifiers::COMMAND | Modifiers::SHIFT] {
+            view.key_press_modifiers(command | Modifiers::CTRL, Key::N);
+            view.run();
+            assert!(!view.state().busy());
+            assert!(view.state().scanner.request(false).is_none());
+        }
+        view.get_by_role_and_label(Role::ComboBox, "Source").click();
+        view.run();
+        view.get_by_label("Flatbed").click();
+        view.run();
+        assert!(
+            view.query_by_label_contains("Saved source unavailable")
+                .is_none()
+        );
+        assert!(view.state().preferences.pending.is_none());
+        view.get_by_role_and_label(Role::Status, "Ready");
+        assert_eq!(
+            view.state().scanner.request(false).unwrap().resolution,
+            Some(150)
+        );
+        assert!(view.state().scanner.request(true).is_some());
+        assert!(
+            !view
+                .get_by_label("Scan series")
+                .accesskit_node()
+                .is_disabled()
+        );
+        assert_eq!(view.state().document.pages().len(), 1);
+        assert!(!view.state().busy());
+    }
+}
+
+#[test]
+fn a_refresh_preserves_the_original_profile_until_the_saved_mode_returns() {
+    let device = Scanner::airscan("https://scanner.local").unwrap();
+    let gray = mode(
+        "duplex",
+        "Duplex · Gray 16 · 450 DPI",
+        450,
+        scanna::scanner::AIRSCAN_GRAY16,
+    );
+    let rgb = mode("duplex", "Duplex · RGB · 300 DPI", 300, 3);
+    let mut workspace = Workspace::empty();
+    workspace.scanner.select_device(device);
+    workspace.found_sources(Ok(vec![gray.clone()]));
+    workspace.scanner.page_limit = 4;
+    workspace.scanner.area = Some(ScanArea {
+        left: 2.,
+        top: 3.,
+        width: 25.,
+        height: 45.,
+    });
+    workspace.scanner.use_regions(vec![[0.1, 0.2, 0.9, 0.7]], 0);
+    assert!(workspace.set_duplex_back(DuplexBack::Rotate180));
+    assert!(workspace.set_skip_blank_backs(true));
+    let before = workspace.scanner.profile();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("profiles.json");
+    workspace.preferences.config = Some(path.clone());
+    workspace.preferences.name = "Receipts".into();
+    workspace.remember_source();
+    workspace.scanner.unload_sources();
+    workspace.found_sources(Ok(vec![rgb.clone()]));
+    workspace.scanner.options.group = "May".into();
+    workspace.save_profile();
+    let store = scanna::ProfileStore::load(&path).unwrap();
+    let saved = &store.profiles["Receipts"];
+    assert_eq!(saved.group, "May");
+    assert_eq!(saved.request, before.request);
+    assert_eq!(saved.regions, before.regions);
+    assert!(workspace.scanner.request(false).is_none());
+    workspace.remember_source();
+    workspace.scanner.unload_sources();
+    workspace.found_sources(Ok(Vec::new()));
+    assert!(workspace.scanner.request(false).is_none());
+    let mut returned = gray;
+    returned.id = "duplex-2".into();
+    workspace.found_sources(Ok(vec![rgb, returned]));
+    let mut expected = before.request.unwrap();
+    expected.source_id = "duplex-2".into();
+    assert_eq!(workspace.scanner.request(false), Some(expected));
+    assert_eq!(workspace.scanner.profile().regions, before.regions);
+    assert_eq!(workspace.scanner.options.group, "May");
+    assert_eq!(workspace.duplex_back(), DuplexBack::Rotate180);
+    assert!(workspace.skips_blank_backs());
+    assert!(workspace.preferences.pending.is_none());
+    workspace.select_source(0);
+    assert_eq!(workspace.duplex_back(), DuplexBack::AsScanned);
+    assert!(!workspace.skips_blank_backs());
+    assert!(workspace.scanner.profile().regions.is_empty());
 }
