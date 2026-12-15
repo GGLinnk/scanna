@@ -129,13 +129,13 @@ fn collect(
         if let Some(mut scanned) = decoded.next() {
             batch.pages.append(&mut scanned.pages);
             batch.failures.append(&mut scanned.failures);
-        } else if stopped.is_none() {
+        } else {
+            // A locked earlier stream can still be complete when the next write fails.
             let first = preview.received(&batch) + batch.failures.len();
             if let Err(error) = read_stream(&path, first, preview, false, &mut batch) {
                 stopped = Some(error);
+                break;
             }
-        } else {
-            break;
         }
     }
     (batch, stopped)
@@ -154,7 +154,7 @@ fn read_stream(
     let mut count = 0;
     let result = crate::document::decode::visit(
         path,
-        |size| preview.check_decoded(size),
+        |size| preview.check_size(size),
         |page| {
             let accepted = preview.accept_at(batch, page, first + count, |page| {
                 if live {

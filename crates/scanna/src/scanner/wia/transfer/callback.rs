@@ -100,7 +100,7 @@ impl IWiaTransferCallback_Impl for Callback_Impl {
         let stream =
             unsafe { SHCreateStreamOnFileEx(PCWSTR(name.as_ptr()), mode.0, 0, true, None) }?;
         streams.begin(path.clone());
-        PreviewStream::wrap(&stream, path, self.preview.clone())
+        PreviewStream::wrap(&stream, path, self.preview.clone(), self.streams.clone())
     }
 }
 
@@ -276,6 +276,51 @@ mod tests {
             assert_eq!(
                 issue.unwrap().scan_limit(),
                 Some(crate::ScanLimitExceeded::Sides(limit.sides))
+            );
+        }
+    }
+
+    #[test]
+    fn preallocation_and_writes_never_exceed_the_input_limit() {
+        let _apartment = Apartment::initialize().unwrap();
+        for preallocate in [true, false] {
+            let directory = tempfile::tempdir().unwrap();
+            let streams = Arc::new(Mutex::new(Streams::new(directory.path().to_owned())));
+            let limits = crate::PageLimits {
+                bytes: 8.try_into().unwrap(),
+                ..Default::default()
+            };
+            let mut preview = ScanPreview::new(|_| {}).with_page_limits(limits);
+            preview.begin_transfer();
+            let callback: IWiaTransferCallback = Callback {
+                streams: streams.clone(),
+                cancel: Arc::default(),
+                preview,
+            }
+            .into();
+            let name = BSTR::from("page");
+            // Both the input and byte count remain live during the synchronous write.
+            unsafe {
+                let stream = callback.GetNextStream(0, &name, &name).unwrap();
+                stream.SetSize(8).unwrap();
+                let data = [0u8; 8];
+                stream.Write(data.as_ptr().cast(), 8, None).ok().unwrap();
+                if preallocate {
+                    assert_eq!(stream.SetSize(9).unwrap_err().code(), E_ABORT);
+                } else {
+                    let mut written = 1;
+                    assert_eq!(
+                        stream.Write(data.as_ptr().cast(), 1, Some(&mut written)),
+                        E_ABORT
+                    );
+                    assert_eq!(written, 0);
+                }
+            }
+            let state = streams.lock().unwrap();
+            assert!(state.paths(false).is_empty());
+            assert_eq!(
+                state.issue.as_ref().unwrap().page_size_limit(),
+                Some(crate::PageLimitExceeded::Input(limits.bytes))
             );
         }
     }

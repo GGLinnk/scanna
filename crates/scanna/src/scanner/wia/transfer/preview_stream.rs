@@ -14,24 +14,49 @@ use windows::{
 
 use crate::scanner::ScanPreview;
 
-use super::bitmap::Bitmap;
+use super::{bitmap::Bitmap, progress::Streams};
+use windows::Win32::Foundation::E_ABORT;
 
 #[implement(IStream)]
 pub(super) struct PreviewStream {
     stream: AgileReference<IStream>,
     raster: Arc<Mutex<Bitmap>>,
     preview: ScanPreview,
+    streams: Arc<Mutex<Streams>>,
 }
 
 impl PreviewStream {
-    pub(super) fn wrap(stream: &IStream, path: PathBuf, preview: ScanPreview) -> Result<IStream> {
+    pub(super) fn wrap(
+        stream: &IStream,
+        path: PathBuf,
+        preview: ScanPreview,
+        streams: Arc<Mutex<Streams>>,
+    ) -> Result<IStream> {
         // WIA can write from a different COM apartment.
         Ok(Self {
             stream: AgileReference::new(stream)?,
             raster: Arc::new(Mutex::new(Bitmap::new(path))),
             preview,
+            streams,
         }
         .into())
+    }
+}
+
+impl PreviewStream {
+    fn check_extent(&self, size: u64) -> Result<()> {
+        let mut streams = self
+            .streams
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if streams.issue.is_some() {
+            return Err(E_ABORT.into());
+        }
+        if let Err(error) = self.preview.page_limits().check_input(size) {
+            streams.issue = Some(error.into());
+            return Err(E_ABORT.into());
+        }
+        Ok(())
     }
 }
 
@@ -51,16 +76,21 @@ impl ISequentialStream_Impl for PreviewStream_Impl {
         let mut start = 0;
         let mut accepted = 0;
         // The driver can seek backwards or preallocate a bottom-up BMP before writing its rows.
-        let positioned = unsafe { stream.Seek(0, STREAM_SEEK_CUR, Some(&mut start)) }.is_ok();
+        if !written.is_null() {
+            // WIA supplies the optional output pointer for this call.
+            unsafe { written.write(0) };
+        }
+        if let Err(error) = unsafe { stream.Seek(0, STREAM_SEEK_CUR, Some(&mut start)) } {
+            return error.code();
+        }
+        if let Err(error) = self.check_extent(start.saturating_add(u64::from(count))) {
+            return error.code();
+        }
         let status = unsafe { stream.Write(buffer, count, Some(&mut accepted)) };
         if !written.is_null() {
             unsafe { written.write(accepted) };
         }
         if status.is_ok() && accepted > 0 {
-            if !positioned {
-                self.preview.note_input();
-                return status;
-            }
             let mut raster = self
                 .raster
                 .lock()
@@ -81,6 +111,7 @@ impl IStream_Impl for PreviewStream_Impl {
     }
 
     fn SetSize(&self, size: u64) -> Result<()> {
+        self.check_extent(size)?;
         unsafe { self.stream.resolve()?.SetSize(size)? };
         self.raster
             .lock()
@@ -128,6 +159,7 @@ impl IStream_Impl for PreviewStream_Impl {
             stream: AgileReference::new(&unsafe { self.stream.resolve()?.Clone()? })?,
             raster: self.raster.clone(),
             preview: self.preview.clone(),
+            streams: self.streams.clone(),
         }
         .into())
     }
