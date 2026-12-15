@@ -147,6 +147,7 @@ pub(super) fn status(workspace: &mut Workspace, ui: &mut egui::Ui) {
 
 fn status_row(workspace: &mut Workspace, ui: &mut egui::Ui, blocked: usize) {
     ui.horizontal(|ui| {
+        ui.set_height(theme::FIELD_HEIGHT);
         driver_notice(ui, blocked);
         if let Some(worker) = &workspace.worker {
             ui.add(egui::Spinner::new().size(STATUS_SPINNER_SIZE));
@@ -162,23 +163,13 @@ fn status_row(workspace: &mut Workspace, ui: &mut egui::Ui, blocked: usize) {
                 };
                 progress.push_str(&format!("  ·  {copies}"));
             }
-            status_message(ui, &progress, ui.visuals().text_color(), false);
+            status_message(ui, &progress, ui.visuals().text_color());
             if count.is_some() {
                 ui.add_space(f32::from(theme::PADDING));
                 if details_link(ui, "View copies") {
                     open_details(workspace, ui.ctx());
                 }
             }
-            return;
-        }
-        if workspace.edits.navigation.invalid() {
-            let count = workspace.document.pages().len();
-            status_message(
-                ui,
-                &format!("Enter a page number from 1 to {count}."),
-                theme::palette(ui.ctx()).error,
-                false,
-            );
             return;
         }
         let lookup_failed = workspace.scanner.status.has_report()
@@ -217,15 +208,18 @@ fn status_row(workspace: &mut Workspace, ui: &mut egui::Ui, blocked: usize) {
         } else {
             theme::palette(ui.ctx()).muted
         };
-        if workspace.status.success || !workspace.status.details.is_empty() {
-            let indicator = if workspace.status.success {
-                Icon::Done
-            } else {
-                Icon::Alert
-            };
+        if workspace.status.success {
             let (rect, _) =
                 ui.allocate_exact_size(egui::Vec2::splat(STATUS_ICON_SIZE), egui::Sense::hover());
-            indicator.paint(ui, rect, tint);
+            Icon::Done.paint(ui, rect, tint);
+        } else if !workspace.status.details.is_empty() {
+            let report = &workspace.status;
+            let explanation = if report.guidance.is_empty() {
+                report.text.clone()
+            } else {
+                format!("{}\n{}", report.text, report.guidance)
+            };
+            theme::info(ui, Some(&explanation));
         }
         let message = if !workspace.status.text.is_empty() {
             &workspace.status.text
@@ -240,7 +234,7 @@ fn status_row(workspace: &mut Workspace, ui: &mut egui::Ui, blocked: usize) {
         } else {
             "Ready"
         };
-        status_message(ui, message, tint, !workspace.status.details.is_empty());
+        status_message(ui, message, tint);
     });
 }
 
@@ -260,10 +254,11 @@ fn driver_notice(ui: &mut egui::Ui, count: usize) {
     let scope = egui::UiBuilder::new().scope_id(egui::Id::unique("blocked-scanner-drivers"));
     ui.scope_builder(scope, |ui| {
         let message = Status::quantity(count, "stalled scanner request");
-        let label = ui.label(RichText::new(&message).color(theme::palette(ui.ctx()).error));
+        let label = ui.label(theme::emphasis(&message));
         announce(ui, label.id, &message);
-        label.on_hover_text(
-            "Wait for the driver to return before retrying. You can still save your pages.",
+        theme::info(
+            ui,
+            Some("Wait for the driver to return before retrying. You can still save your pages."),
         );
     });
     theme::separate_sections(ui);
@@ -282,17 +277,24 @@ fn announce(ui: &egui::Ui, id: egui::Id, message: &str) {
     });
 }
 
-fn status_message(ui: &mut egui::Ui, message: &str, tint: egui::Color32, wrap: bool) {
+fn status_message(ui: &mut egui::Ui, message: &str, tint: egui::Color32) {
     // Keep the live region stable as the spinner, error link and undo action come and go.
     let scope = egui::UiBuilder::new().scope_id(egui::Id::unique("operation-status"));
     ui.scope_builder(scope, |ui| {
         let label = egui::Label::new(RichText::new(message).color(tint));
-        let response = ui.add(if wrap { label.wrap() } else { label.truncate() });
+        let response = ui.add(label.truncate());
         announce(ui, response.id, message);
-        if !wrap {
-            response.on_hover_text(message);
-        }
+        response.on_hover_text(message);
     });
+}
+
+pub(super) fn scanner_details(workspace: &mut Workspace, ctx: &egui::Context) {
+    if workspace.operation_details.is_some() {
+        super::focus(ctx, DETAILS_TITLE);
+    }
+    workspace.scanner.follow_report(None);
+    workspace.selected_export = 0;
+    workspace.operation_details = Some(workspace.scanner.status.clone());
 }
 
 pub(super) fn open_details(workspace: &mut Workspace, ctx: &egui::Context) {

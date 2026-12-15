@@ -8,7 +8,7 @@ mod series;
 use crate::desktop::theme::Icon;
 use defaults::*;
 
-use eframe::egui::{self, RichText};
+use eframe::egui;
 
 use crate::{
     desktop::{
@@ -55,32 +55,7 @@ pub(in crate::desktop::layout) fn draw(workspace: &mut Workspace, ui: &mut egui:
                 theme::SECTION_SPACE + theme::ACTION_PADDING,
                 theme::ACTION_PADDING,
             );
-            ui.add_enabled_ui(settings_enabled, |ui| device(workspace, ui));
-            if let Some(worker) = &workspace.scanner_worker {
-                ui.horizontal(|ui| {
-                    ui.add(egui::Spinner::new().size(BUSY_INDICATOR));
-                    ui.label(theme::muted(worker.label()));
-                });
-            } else if !scanner::AVAILABLE {
-                ui.label(theme::muted(
-                    "Direct scanning is unavailable on this platform.",
-                ));
-            } else if !workspace.scanner.status.text.is_empty() {
-                let status = &workspace.scanner.status;
-                let message = if status.details.is_empty() {
-                    theme::muted(&status.text)
-                } else {
-                    RichText::new(&status.text).color(theme::palette(ui.ctx()).error)
-                };
-                ui.label(message);
-                if !status.details.is_empty() {
-                    egui::CollapsingHeader::new("Scanner details").show(ui, |ui| {
-                        for detail in &status.details {
-                            ui.add(egui::Label::new(detail).selectable(true).wrap());
-                        }
-                    });
-                }
-            }
+            device(workspace, ui, settings_enabled);
             if settings_enabled
                 && workspace.scanner.devices.is_empty()
                 && ui.link("Try a sample scan").clicked()
@@ -268,14 +243,28 @@ fn count_label(value: f64, empty: &str) -> String {
     }
 }
 
-fn device(workspace: &mut Workspace, ui: &mut egui::Ui) {
+fn device(workspace: &mut Workspace, ui: &mut egui::Ui, enabled: bool) {
     let mut refresh = false;
     let label = ui
         .horizontal(|ui| {
             let label = ui.label(theme::emphasis("Scanner").heading());
+            let status = &workspace.scanner.status;
+            if let Some(worker) = &workspace.scanner_worker {
+                ui.add(egui::Spinner::new().size(BUSY_INDICATOR))
+                    .on_hover_text(worker.label());
+            } else if !status.details.is_empty() {
+                let help = format!("{}\nActivate for scanner details.", status.text);
+                if theme::info(ui, Some(&help)).clicked() {
+                    chrome::scanner_details(workspace, ui.ctx());
+                }
+            } else if !scanner::AVAILABLE {
+                theme::info(ui, Some("Direct scanning is unavailable on this platform."));
+            } else if !status.text.is_empty() && !workspace.scanner.needs_source_choice() {
+                theme::info(ui, Some(&status.text));
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 refresh = ui
-                    .add(theme::quiet("Refresh"))
+                    .add_enabled(enabled, theme::quiet("Refresh"))
                     .on_hover_text("Find connected scanners")
                     .clicked();
             });
@@ -286,7 +275,7 @@ fn device(workspace: &mut Workspace, ui: &mut egui::Ui) {
         workspace.refresh_scanners(ui.ctx());
     }
     let mut selected = workspace.scanner.device;
-    ui.add_enabled_ui(!workspace.scanner.devices.is_empty(), |ui| {
+    ui.add_enabled_ui(enabled && !workspace.scanner.devices.is_empty(), |ui| {
         let device = workspace.scanner.selected_device();
         let name = device.map_or("No scanner selected", |device| device.label.as_str());
         egui::ComboBox::from_id_salt("scanner-device")
@@ -391,6 +380,7 @@ fn settings(workspace: &mut Workspace, ui: &mut egui::Ui) {
         .source
         .and_then(|index| workspace.scanner.sources.get(index));
     if workspace.scanner.needs_source_choice() {
+        ui.label(theme::muted(&workspace.scanner.status.text));
         return;
     }
     let [resolution, color, brightness, contrast] = &mut workspace.scanner.settings;

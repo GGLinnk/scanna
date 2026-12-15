@@ -129,20 +129,20 @@ impl Status {
                 "Check the scanner and the last page before starting another scan."
             }
             ScannerError::Network(network) if network.is_timeout() => {
-                "Check the last sheet. Review AirScan timeouts in Profiles and devices."
+                "Check the last sheet. Review AirScan wait times in Profiles and devices."
             }
             ScannerError::Network(network) if network.mode_mismatch().is_some() => {
                 "Check the received pages and choose a supported color mode."
             }
             #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             error if error.sane_page_limit().is_some() => {
-                "Check the last sheet. Lower the resolution or adjust the limit in Profiles and devices (Alt+M)."
+                "Check the last sheet. Lower the resolution or adjust the SANE limit in Profiles and devices."
             }
             error if error.page_size_limit().is_some() => {
-                "Check the last sheet. Lower the resolution or edit Page limits in Profiles and devices (Alt+U)."
+                "Check the last sheet. Lower the resolution or edit Page limits in Profiles and devices."
             }
             error if error.scan_limit().is_some() => {
-                "Check the last sheet. Use a smaller batch or edit Scan limits in Profiles and devices (Alt+S)."
+                "Check the last sheet. Use a smaller batch or edit Scan limits in Profiles and devices."
             }
             ScannerError::Area => "Choose a smaller scan area or reduce the resolution.",
             ScannerError::PageLimit => "Use an even page limit for two-sided scans.",

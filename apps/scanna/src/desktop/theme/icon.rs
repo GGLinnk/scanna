@@ -15,7 +15,6 @@ pub(in crate::desktop) enum Icon {
     Save,
     Preview,
     Done,
-    Alert,
 }
 
 impl Icon {
@@ -30,7 +29,6 @@ impl Icon {
         let colors = palette(ui.ctx());
         let ink = match self {
             Self::Done => colors.success,
-            Self::Alert => colors.error,
             Self::Save | Self::Scan => colors.accent_ink,
             _ => tint,
         };
@@ -123,11 +121,6 @@ impl Icon {
             Self::Done => {
                 paint.circle_stroke(p(9., 9.), 7., stroke);
                 path(&[(5.5, 9.), (8., 11.5), (12.5, 6.5)]);
-            }
-            Self::Alert => {
-                paint.circle_stroke(p(9., 9.), 7., stroke);
-                line(9., 5., 9., 9.);
-                paint.circle_filled(p(9., 12.), 0.9, ink);
             }
         }
     }

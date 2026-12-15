@@ -124,16 +124,16 @@ pub(super) fn show(ui: &mut Ui, files: &[PathBuf], selected: &mut usize) {
     path_label(ui, &files[*selected]);
     theme::action_row(ui, |ui| {
         let copy = ui
-            .link("Copy path")
-            .on_hover_text("Copy the selected path (Alt+P)");
+            .link(theme::caption(ui, "Copy path", Key::P))
+            .on_hover_text("Copy the selected path");
         if copy.clicked() || alt_shortcut(ui, Key::P) {
             ui.ctx().copy_text(files[*selected].display().to_string());
         }
         if files.len() > 1 {
             ui.add_space(theme::SECTION_SPACE);
             let all = ui
-                .link("Copy all paths")
-                .on_hover_text("Copy one saved path per line (Alt+C)");
+                .link(theme::caption(ui, "Copy all paths", Key::C))
+                .on_hover_text("Copy one saved path per line");
             if all.clicked() || alt_shortcut(ui, Key::C) {
                 let paths = files
                     .iter()
