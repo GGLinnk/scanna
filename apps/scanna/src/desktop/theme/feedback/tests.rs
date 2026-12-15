@@ -59,6 +59,54 @@ fn the_explanation_is_reachable_without_moving_or_covering_the_next_field() {
 }
 
 #[test]
+fn escape_hides_only_the_explanation_until_the_target_is_activated_again() {
+    const ISSUE: &str = "Check the last sheet.";
+    for keyboard in [false, true] {
+        let mut view = Harness::builder()
+            .with_size([460., 240.])
+            .with_context_setup(theme::configure)
+            .build_ui_state(
+                |ui, dismissed: &mut usize| {
+                    if dismiss_info(ui.ctx()) {
+                        *dismissed += 1;
+                    }
+                    info(ui, Some(ISSUE));
+                    ui.label("Next field");
+                },
+                0,
+            );
+        if keyboard {
+            view.get_by_label(ISSUE).focus();
+        } else {
+            view.get_by_label(ISSUE).hover();
+        }
+        view.run_steps(4);
+        let text = painted(view.output(), ISSUE).expect("Explanation hidden");
+        let next = painted(view.output(), "Next field");
+        view.key_press(egui::Key::Escape);
+        view.run_steps(4);
+        assert_eq!(*view.state(), 1);
+        assert!(painted(view.output(), ISSUE).is_none());
+        assert_eq!(painted(view.output(), "Next field"), next);
+        if keyboard {
+            assert!(view.get_by_label(ISSUE).is_focused());
+            view.key_press(egui::Key::Enter);
+        } else {
+            view.hover_at(egui::pos2(430., 215.));
+            view.run_steps(3);
+            view.get_by_label(ISSUE).hover();
+        }
+        view.run_steps(4);
+        assert_eq!(painted(view.output(), ISSUE), Some(text));
+        view.key_press(egui::Key::Escape);
+        view.run_steps(4);
+        view.key_press(egui::Key::Escape);
+        view.run_steps(3);
+        assert_eq!(*view.state(), 2);
+    }
+}
+
+#[test]
 fn menu_access_letters_leave_every_glyph_in_place() {
     for appearance in [egui::Theme::Light, egui::Theme::Dark] {
         for scale in [1., 1.25, 1.5, 2.] {
