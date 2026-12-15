@@ -88,17 +88,17 @@ Align both formats on the same caption and value columns.
 Give each slider a [visible name](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html) that also identifies it to assistive technology.
 Show whether the current JPEG XL level discards detail and offer a direct return to 100.
 Explain the 8-bit conversion next to the JPEG setting.
-Keep the format shortcuts visible and return focus to the control after a keyboard change.
+Underline the format access keys while Alt is held and return focus to the control after a keyboard change.
 
 ## Text recognition
 
 Use one [reader list](apps/scanna/src/desktop/layout/tools/profiles/recognition.rs) for the six mutually exclusive options.
-Keep each label and its shortcut on one line in the [combo box](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/combo-box).
+Keep each label on one line in the [combo box](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/combo-box).
 Leave space before the two entries that load external files.
 Align the reader and language fields on the same left edge.
 Keep the selected tag editable beside the list of system languages.
 State which reader will run when the system has no usable languages.
-Show the reason and a recovery option in place when **System only** cannot run.
+Expose the reason and recovery through the fixed information target when **System only** cannot run.
 Let the open list handle Escape before the surrounding tool window or a document shortcut.
 
 ## AirScan timeouts
@@ -150,7 +150,7 @@ Explain the difference between one input stream and one decoded side below the f
 
 Use the same [row alignment and focus handling](apps/scanna/src/desktop/layout/tools/profiles/pair.rs) for both pairs.
 
-Replace the explanation with the first error and **Restore page limits** on the same line when space permits.
+Keep the information target and **Restore page limits** on the same row as the field help.
 
 Preserve both active settings until the pair is valid and keep the scan limits independent.
 
@@ -240,6 +240,18 @@ Support [keyboard inspection](https://www.w3.org/WAI/ARIA/apg/patterns/slider/) 
 
 Clear obsolete counts while the new area loads.
 
+## Inspection during capture
+
+Keep [received sides](apps/scanna/src/desktop/layout/pages/incoming.rs) separate from the document.
+Use physical numbers and the recorded face before processing.
+Keep four slots at most and let the number field reach every completed side.
+Reserve the width of **Live preview** before sizing the slots.
+Show numbers at compact widths and add thumbnails when both fit.
+Keep an unusually long number in the tooltip if only the image fits.
+Use the existing preview for inspection with a separate zoom, pan and detail view.
+Keep the inspected side stationary on arrival and leave cancellation available.
+Return to live capture in one action.
+
 ## Page strip
 
 Keep the [page number](apps/scanna/src/desktop/layout/pages/navigation.rs) beside the total and separate from the group menu.
@@ -252,8 +264,8 @@ Select the number on entry so the first digit replaces it.
 
 - [Wait for confirmation](https://www.w3.org/WAI/WCAG22/Understanding/on-input.html) before changing pages.
 - Keep the marked range when the user cancels or enters an invalid number.
-- [Explain the valid range](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html) in the live status bar.
-- Restore the operation message when editing resumes or the field loses focus.
+- [Explain the valid range](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html) through the information target beside the total.
+- Preserve the operation message throughout number entry.
 
 Use [thumbnail tiles](apps/scanna/src/desktop/layout/pages.rs) of 184 by 46 points.
 Center each preview in a 32 point square and leave 12 points before the caption.
@@ -272,7 +284,7 @@ Keep the full description available on hover and in the accessibility tree.
 ## Page selection
 
 Open **Select pages** at 464 by 324 points.
-Keep the page count aligned with the field label and the validation message below the field.
+Keep the page count aligned with the field label and reserve space for the validation target below the field.
 Group **All**, **Fronts** and **Backs** in one [radio group](https://learn.microsoft.com/en-us/windows/apps/design/controls/radio-button).
 Keep arrow keys local to the focused group.
 Use the space below the choices for the number of matches, their page numbers and the pairing rule.
@@ -309,7 +321,11 @@ Keep up to [twelve commands](https://developer.gnome.org/hig/patterns/controls/m
 Keep physical acquisition under **Scan**, page order and orientation under **Page**, and area editing and virtual sources under **Tools**.
 Reserve the selection highlight for the command the user can activate.
 
-Underline available access keys during keyboard navigation.
+Underline available [access keys](https://learn.microsoft.com/en-us/windows/apps/develop/input/access-keys) during keyboard navigation.
+Use the same [letter rendering](apps/scanna/src/desktop/theme/access.rs) in tool windows while Alt is held.
+Keep font, spacing and hit areas stable when the underline changes.
+Reserve shortcut columns for command menus.
+Expose each letter on the control it operates and omit permanent Alt badges.
 Leave the underlines out when opening a menu with the pointer.
 
 Highlight only the current menu and command while the pointer rests over a different title.
@@ -336,7 +352,7 @@ Leave the checkbox clear on opening and after a scanner change.
 
 Offer **Include group names** with `Alt+G` only for TIFF copies of the current scan settings.
 
-Keep the [label and shortcut](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html) next to the unencrypted file notice without moving the folder list or the start action.
+Keep the [option label](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html) next to the unencrypted file notice without moving the folder list or the start action.
 
 Keep the warning about blank backs visible at minimum width.
 
@@ -344,7 +360,7 @@ Clear the choice when leaving TIFF or changing scanner settings.
 
 Keep this choice independent of the final document.
 
-Name the primary action for the selected operation and show its keyboard shortcut beside it.
+Name the primary action for the selected operation.
 
 Reserve Enter for navigation and require `Ctrl+Enter` or explicit activation to scan.
 
@@ -352,7 +368,7 @@ Identify page copies separately from a finished document in the file report.
 
 Show **Include group names in TIFF** below the destination only for TIFF exports with named pages.
 
-Align the unchecked option, `Alt+G` and a visible privacy notice on one control row.
+Align the unchecked option and a visible privacy notice on one control row.
 
 Reserve the row height from the file list so the save and cancel actions stay in place.
 
@@ -368,7 +384,7 @@ Enable **Replace file** only after reading the destination successfully.
 
 Keep the two [keyboard choices](apps/scanna/src/desktop/layout/files/browser/conflict.rs) distinct from **Save** so repeated Enter cannot confirm replacement.
 
-Align the shortcut hints with the action labels and leave a section gap between choices.
+Underline the access letters on request and leave a section gap between choices.
 
 Open **Scan area** at 500 by 430 points.
 Use a 144 point list of sizes and leave 20 points before the dimensions.
@@ -403,6 +419,12 @@ Respect subsequent moves and never add a modal overlay.
 ## Feedback
 
 Describe the action, its result and any recovery step in plain language.
+Keep the [error explanation](apps/scanna/src/desktop/theme/feedback.rs) in a bubble anchored to a visible **i**.
+Reserve the same row before, during and after a validation error.
+Keep the field and the next action in place when the explanation changes.
+Reveal the explanation on [hover or keyboard focus](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html).
+Let the pointer enter the bubble and expose the message to assistive technology without taking focus.
+Keep longer diagnostic reports selectable in an independent window.
 
 Show progress while a scan or preview is pending.
 
@@ -425,7 +447,7 @@ Open menus immediately and keep essential status readable without motion.
 ## Folder exports
 
 Keep the output folder, filename preview, grouping choice and page limit visible before the advanced settings.
-Pair each accelerator with its label and align the page limit with its unit.
+Underline the access letter within its label and align the page limit with its unit.
 
 Use the status bar for a [nonblocking result](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/infobar).
 Leave the document focused until the user requests **Operation details**.
