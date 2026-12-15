@@ -1397,7 +1397,18 @@ If the next side would exceed either setting, Scanna stops before adding it, rep
 Earlier pages follow the [recovery rules](#failed-scan-exports).
 The scanner may already have moved the last sheet.
 Check both faces before resuming with a smaller stack, a lower resolution or higher limits.
-A size check happens after decoding and cannot bound temporary buffers, the entire document or process memory.
+Scanna checks the remaining allowance when the decoder reports the size of the next side.
+For a multipage TIFF, it checks each directory before reading the pixels.
+If a SANE driver omits the height, even the first byte of a row beyond the allowance stops the scan.
+A file source or the sample must fit before Scanna applies a local scan area.
+Only the resulting area counts toward the next side.
+A device that crops before transmission supplies just the area it scanned.
+
+Scanna checks the actual size again before marking a side complete.
+The allowance covers decoded page data.
+It does not cap compressed input, driver or decoder buffers, preview frames, the whole document or process memory.
+Use **Scan limits** for acquisitions.
+Opening an ordinary document uses its own decoder checks.
 
 ### Protect a single output file
 
@@ -2184,6 +2195,11 @@ Pass `ScanPreview::count_streamed_pages()` when keeping the streamed pages for a
 Set [SanePageLimit](crates/scanna/src/scanner/sane/page_limit.rs) with `apply()` before starting a transfer.
 Use `SanePageLimit::current().check_bytes(size)` to check a known input or decoded size in bytes.
 The direct driver and the isolated worker keep one setting through the last side.
+Each uses the remaining scan allowance in addition to the per-side SANE checks.
+The parent checks the size reported by the worker's PNG header before decoding its pixels.
+The worker waits for the parent to accept each side and finish its callback before advancing the feeder.
+Closing the control pipe stops a worker that is waiting for acceptance.
+When using [SaneWorker](crates/scanna/src/scanner/sane/worker/mod.rs), run the executable built with the same library version as the caller.
 When `ScannerError::sane_page_limit()` returns a limit, that value belongs to the interrupted job.
 The [size control](#sane-page-size) leaves completed sides available.
 
