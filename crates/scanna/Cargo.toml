@@ -51,6 +51,7 @@ objc2-vision.workspace = true
 objc2-foundation.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+mio.workspace = true
 object.workspace = true
 quick-xml.workspace = true
 windows-core.workspace = true

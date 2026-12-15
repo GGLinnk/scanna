@@ -4473,6 +4473,7 @@ dependencies = [
  "lopdf",
  "lz4_flex",
  "mdns-sd",
+ "mio",
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
  "objc2-vision",
