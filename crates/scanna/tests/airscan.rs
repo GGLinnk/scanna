@@ -5,12 +5,9 @@ use std::{
     sync::Arc,
 };
 
-const CAPS: &str = r#"<scan:ScannerCapabilities xmlns:scan="urn:scanner" xmlns:pwg="urn:pwg">
-<scan:Adf><scan:AdfDuplexInputCaps>
-<scan:MaxWidth>2550</scan:MaxWidth><scan:MaxHeight>3508</scan:MaxHeight>
-<scan:DiscreteResolution><scan:XResolution>300</scan:XResolution><scan:YResolution>300</scan:YResolution></scan:DiscreteResolution>
-<scan:ColorMode>RGB24</scan:ColorMode><pwg:DocumentFormat>image/png</pwg:DocumentFormat>
-</scan:AdfDuplexInputCaps></scan:Adf></scan:ScannerCapabilities>"#;
+#[path = "waiting/service.rs"]
+mod service;
+use service::CAPS;
 
 #[test]
 fn simulated_duplex_job_preserves_front_and_back_then_releases_device() {
@@ -182,103 +179,11 @@ mod waiting {
     use super::*;
     use scanna::scanner::NetworkError;
     use std::{
-        net::TcpStream,
         sync::atomic::{AtomicBool, Ordering},
         time::{Duration, Instant},
     };
 
-    const NEXT: &str = "GET /eSCL/ScanJobs/8/NextDocument ";
-    const RELEASE: &str = "DELETE /eSCL/ScanJobs/8 ";
-
-    fn accept(listener: &TcpListener, expected: &str) -> TcpStream {
-        let start = Instant::now();
-        let mut stream = loop {
-            match listener.accept() {
-                Ok((socket, _)) => break socket,
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    assert!(
-                        start.elapsed() < Duration::from_secs(8),
-                        "Timed out on {expected}"
-                    );
-                    std::thread::sleep(Duration::from_millis(5));
-                }
-                Err(error) => panic!("Local scanner listener failed {error}"),
-            }
-        };
-        stream.set_nonblocking(false).unwrap();
-        stream
-            .set_read_timeout(Some(Duration::from_secs(3)))
-            .unwrap();
-        let mut header = Vec::new();
-        let mut byte = [0];
-        while !header.ends_with(b"\r\n\r\n") {
-            stream.read_exact(&mut byte).unwrap();
-            header.push(byte[0]);
-        }
-        let header = String::from_utf8(header).unwrap();
-        assert!(header.starts_with(expected), "{header}");
-        let size = header
-            .to_lowercase()
-            .lines()
-            .find_map(|s| s.strip_prefix("content-length: ").map(str::to_owned))
-            .unwrap_or_default()
-            .parse()
-            .unwrap_or(0);
-        stream.read_exact(&mut vec![0; size]).unwrap();
-        stream
-    }
-
-    fn send(mut stream: TcpStream, status: &str, data: &[u8]) {
-        write!(
-            stream,
-            "HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
-            data.len()
-        )
-        .unwrap();
-        stream.write_all(data).unwrap();
-    }
-
-    fn serve(
-        after_front: impl FnOnce(&TcpListener) + Send + 'static,
-    ) -> (scanna::ScanRequest, std::thread::JoinHandle<()>) {
-        serve_document(include_bytes!("../assets/sample.png").to_vec(), after_front)
-    }
-
-    fn serve_document(
-        first: Vec<u8>,
-        after_first: impl FnOnce(&TcpListener) + Send + 'static,
-    ) -> (scanna::ScanRequest, std::thread::JoinHandle<()>) {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        listener.set_nonblocking(true).unwrap();
-        let device =
-            Scanner::airscan(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
-        let server = std::thread::spawn(move || {
-            let capabilities =
-                if matches!(image::guess_format(&first), Ok(image::ImageFormat::Tiff)) {
-                    CAPS.replace("image/png", "image/tiff")
-                } else {
-                    CAPS.to_owned()
-                };
-            for _ in 0..2 {
-                send(
-                    accept(&listener, "GET /eSCL/ScannerCapabilities "),
-                    "200 OK",
-                    capabilities.as_bytes(),
-                );
-            }
-            send(
-                accept(&listener, "POST /eSCL/ScanJobs "),
-                "201 Created\r\nLocation: /eSCL/ScanJobs/8",
-                &[],
-            );
-            send(accept(&listener, NEXT), "200 OK", &first);
-            after_first(&listener);
-        });
-        let source = scanner::sources(&device).unwrap().remove(0);
-        let mut request = source.request(&device, source.defaults(), false).unwrap();
-        request.page_limit = Some(2);
-        (request, server)
-    }
+    use service::{NEXT, RELEASE, accept, send, serve, serve_document};
 
     #[test]
     fn a_reduced_back_stops_the_feeder_without_losing_either_face() {
@@ -356,6 +261,7 @@ mod waiting {
     fn a_shared_handle_releases_a_stalled_job_and_delivers_the_front_once() {
         use std::sync::mpsc;
         let (ready, waiting) = mpsc::sync_channel(1);
+        let (finished, acknowledged) = mpsc::channel();
         let (request, server) = serve(move |listener| {
             let mut stalled = accept(listener, NEXT);
             stalled
@@ -363,6 +269,8 @@ mod waiting {
                 .unwrap();
             ready.send(()).unwrap();
             send(accept(listener, RELEASE), "204 No Content", &[]);
+            // The server keeps the body open until the caller has the final report.
+            acknowledged.recv_timeout(Duration::from_secs(8)).unwrap();
             drop(stalled);
         });
         let (send, reports) = mpsc::channel();
@@ -377,7 +285,8 @@ mod waiting {
         assert_eq!(observer.received(), 1);
         assert!(!observer.wait_timeout(Duration::ZERO).unwrap());
         observer.cancel();
-        assert!(observer.wait_timeout(deadline).unwrap());
+        assert!(observer.wait_timeout(Duration::from_secs(3)).unwrap());
+        finished.send(()).unwrap();
         let report = reports.try_recv().unwrap().unwrap();
         assert!(report.canceled && report.issue.is_none());
         assert_eq!(report.batch.pages.len(), 1);
@@ -438,6 +347,30 @@ mod waiting {
             send(accept(listener, RELEASE), "204 No Content", &[]);
         });
         assert!(result.canceled && result.issue.is_none());
+        assert_eq!(result.batch.pages.len(), 1);
+    }
+
+    #[test]
+    fn cancellation_during_headers_reports_a_failed_release_and_keeps_the_front() {
+        let result = run(|listener, cancel| {
+            let mut stalled = accept(listener, NEXT);
+            cancel.store(true, Ordering::Relaxed);
+            send(accept(listener, RELEASE), "500 Internal Server Error", &[]);
+            match stalled.read(&mut [0]) {
+                Ok(0) => {}
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionAborted
+                    ) => {}
+                other => panic!("The data connection stayed open after cancellation {other:?}"),
+            }
+        });
+        assert!(result.canceled);
+        assert!(matches!(
+            result.issue,
+            Some(scanna::ScannerError::Network(NetworkError::Status(500)))
+        ));
         assert_eq!(result.batch.pages.len(), 1);
     }
 
