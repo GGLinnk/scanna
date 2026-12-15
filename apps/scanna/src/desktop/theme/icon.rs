@@ -29,7 +29,8 @@ impl Icon {
         let colors = palette(ui.ctx());
         let ink = match self {
             Self::Done => colors.success,
-            Self::Save | Self::Scan => colors.accent_ink,
+            Self::Save | Self::Scan if ui.is_enabled() => colors.accent_ink,
+            Self::Save | Self::Scan => colors.text,
             _ => tint,
         };
         let stroke = Stroke::new(1.45, ink);

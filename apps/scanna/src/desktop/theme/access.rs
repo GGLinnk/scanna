@@ -26,18 +26,17 @@ pub(in crate::desktop) fn caption(ui: &egui::Ui, label: &str, key: Key) -> Layou
 }
 
 pub(in crate::desktop) fn heading(ui: &egui::Ui, label: &str, key: Key) -> LayoutJob {
-    let font = egui::FontId::new(READING, egui::FontFamily::Name(SEMIBOLD.into()));
-    marked(ui, label, key, alt(ui), font, palette(ui.ctx()).text)
+    marked_heading(ui, label, key, palette(ui.ctx()).text)
 }
 
-pub(in crate::desktop) fn primary_cue(
+pub(super) fn marked_heading(
     ui: &egui::Ui,
     label: &str,
     key: Key,
-) -> egui::Button<'static> {
+    color: egui::Color32,
+) -> LayoutJob {
     let font = egui::FontId::new(READING, egui::FontFamily::Name(SEMIBOLD.into()));
-    let name = marked(ui, label, key, alt(ui), font, palette(ui.ctx()).accent_ink);
-    super::primary_style(ui, egui::Button::new(name))
+    marked(ui, label, key, alt(ui), font, color)
 }
 
 pub(in crate::desktop) fn mnemonic(

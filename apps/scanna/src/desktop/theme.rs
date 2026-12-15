@@ -1,8 +1,10 @@
 mod access;
 mod defaults;
 mod feedback;
-pub(super) use access::{caption, cue, heading, mnemonic, primary_cue};
+pub(super) use access::{caption, cue, heading, mnemonic};
+mod primary;
 pub(super) use feedback::{dismiss_info, feedback, info};
+pub(super) use primary::{primary, primary_cue};
 mod icon;
 mod spacing;
 mod typography;
@@ -158,26 +160,6 @@ pub(super) fn button(label: &str) -> egui::Button<'_> {
     egui::Button::new(label).min_size(egui::vec2(0.0, CONTROL_HEIGHT))
 }
 
-pub(super) fn primary(ui: &egui::Ui, label: &str) -> egui::Button<'static> {
-    let colors = palette(ui.ctx());
-    let text = emphasis(label).color(colors.accent_ink);
-    let button = match label {
-        "Scan" => egui::Button::new((Icon::Scan.atom(), text)),
-        "Export" => egui::Button::new((Icon::Save.atom(), text)),
-        _ => egui::Button::new(text),
-    };
-    primary_style(ui, button)
-}
-
-fn primary_style(ui: &egui::Ui, button: egui::Button<'static>) -> egui::Button<'static> {
-    let colors = palette(ui.ctx());
-    button
-        .fill(colors.accent)
-        .stroke(Stroke::new(LINE_WEIGHT, colors.accent))
-        .corner_radius(RADIUS)
-        .min_size(egui::vec2(0.0, CONTROL_HEIGHT))
-}
-
 pub(super) fn tool<'a>(icon: Icon, label: impl egui::IntoAtoms<'a>) -> egui::Button<'a> {
     egui::Button::new((icon.atom(), label)).frame_when_inactive(false)
 }
@@ -328,6 +310,63 @@ mod tests {
                 .drop_without_applying_deltas();
             }
             assert!(visible);
+        }
+    }
+
+    #[test]
+    fn unavailable_primary_actions_keep_their_size_and_lose_the_accent() {
+        for mode in [egui::Theme::Light, egui::Theme::Dark] {
+            let ctx = egui::Context::default();
+            ctx.set_theme(mode);
+            configure(&ctx);
+            let colors = palette(&ctx);
+            let render = |enabled: bool, parent: bool| {
+                let mut commands = Vec::new();
+                let frame = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    commands.clear();
+                    if !parent {
+                        ui.disable();
+                    }
+                    for button in [
+                        primary(ui, "Scan").min_size(egui::vec2(180., CONTROL_HEIGHT)),
+                        primary(ui, "Export"),
+                        primary_cue(ui, "Keep edits", egui::Key::K),
+                        primary(ui, "Apply"),
+                    ] {
+                        let command = ui.add_enabled(enabled, button);
+                        assert_eq!(command.enabled(), enabled && parent);
+                        commands.push(command.rect);
+                    }
+                });
+                let expected = if enabled && parent {
+                    colors.accent
+                } else {
+                    colors.surface
+                };
+                for bounds in &commands {
+                    let fill = frame
+                        .shapes
+                        .iter()
+                        .find_map(|shape| match &shape.shape {
+                            egui::Shape::Rect(rect) if rect.rect == *bounds => Some(rect.fill),
+                            _ => None,
+                        })
+                        .expect("visible button background");
+                    let actual = fill.to_srgba_unmultiplied();
+                    for (channel, component) in actual.iter().take(3).enumerate() {
+                        // Converting back from premultiplied bytes costs at most two levels.
+                        assert!(
+                            component.abs_diff(expected[channel]) <= 2,
+                            "{mode:?} {actual:?} {expected:?}"
+                        );
+                    }
+                }
+                frame.drop_without_applying_deltas();
+                commands
+            };
+            let ready = render(true, true);
+            assert_eq!(ready, render(false, true));
+            assert_eq!(ready, render(true, false));
         }
     }
 
