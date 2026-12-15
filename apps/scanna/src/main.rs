@@ -46,6 +46,10 @@ fn run() -> anyhow::Result<()> {
         return cli::run(arguments);
     }
     arguments
+        .page_limits()
+        .unwrap_or_else(|error| error.exit())
+        .apply();
+    arguments
         .scan_limits()
         .unwrap_or_else(|error| error.exit())
         .apply();

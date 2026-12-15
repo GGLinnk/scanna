@@ -109,6 +109,14 @@ pub(crate) struct Arguments {
     #[arg(long, global = true, env = "SCANNA_SCAN_MIB", hide_env_values = true,
         default_value_t = scanna::ScanLimits::DEFAULT.mebibytes.to_string(), value_name = "MIB")]
     scan_mib: String,
+    /// Maximum input bytes for one driver stream, including padding.
+    #[arg(long, global = true, env = "SCANNA_PAGE_BYTES", hide_env_values = true,
+        default_value_t = scanna::PageLimits::DEFAULT.bytes.to_string(), value_name = "BYTES")]
+    page_bytes: String,
+    /// Maximum width times height of one decoded side before local cropping.
+    #[arg(long, global = true, env = "SCANNA_PAGE_PIXELS", hide_env_values = true,
+        default_value_t = scanna::PageLimits::DEFAULT.pixels.to_string(), value_name = "PIXELS")]
+    page_pixels: String,
     #[command(subcommand)]
     pub command: Option<Command>,
     /// Export ordered input images without opening the desktop.
@@ -145,7 +153,11 @@ pub(crate) struct Arguments {
 impl Arguments {
     // Clap merges global options after parsing the environment for each command.
     // Validate the winning values so an invalid fallback cannot mask a valid flag.
-    fn positive(value: &str, flag: &str, unit: &str) -> Result<std::num::NonZeroU32, clap::Error> {
+    fn positive<N: std::str::FromStr<Err = std::num::ParseIntError>>(
+        value: &str,
+        flag: &str,
+        unit: &str,
+    ) -> Result<N, clap::Error> {
         use clap::CommandFactory;
         value.parse().map_err(|error| {
             Self::command().error(
@@ -159,6 +171,13 @@ impl Arguments {
         Ok(scanna::ScanLimits {
             sides: Self::positive(&self.scan_sides, "--scan-sides", "sides")?,
             mebibytes: Self::positive(&self.scan_mib, "--scan-mib", "mebibytes")?,
+        })
+    }
+
+    pub(crate) fn page_limits(&self) -> Result<scanna::PageLimits, clap::Error> {
+        Ok(scanna::PageLimits {
+            bytes: Self::positive(&self.page_bytes, "--page-bytes", "bytes")?,
+            pixels: Self::positive(&self.page_pixels, "--page-pixels", "pixels")?,
         })
     }
 
