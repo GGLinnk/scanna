@@ -138,3 +138,89 @@ fn the_next_manual_capture_starts_fresh_and_each_spread_counts_once() {
         4
     );
 }
+
+#[test]
+fn page_limits_accept_exact_values_and_never_replace_a_file_on_rejection() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let destination = root.join("original.tiff");
+    fs::write(&destination, b"preserve").unwrap();
+    for (flag, variable, issue) in [
+        (
+            "--page-bytes",
+            "SCANNA_PAGE_BYTES",
+            "Page input exceeds 10 bytes",
+        ),
+        (
+            "--page-pixels",
+            "SCANNA_PAGE_PIXELS",
+            "Page exceeds 10 pixels",
+        ),
+    ] {
+        for value in ["0", "0.5", "18446744073709551616"] {
+            let response = run(
+                root,
+                &[
+                    "scan",
+                    "--device",
+                    "sample",
+                    flag,
+                    value,
+                    "-o",
+                    "original.tiff",
+                ],
+                b"",
+            );
+            assert_eq!(response.status.code(), Some(2));
+            assert!(String::from_utf8_lossy(&response.stderr).contains(flag));
+        }
+        let rejected = support::client()
+            .current_dir(root)
+            .env(variable, "10")
+            .args([
+                "scan",
+                "--device",
+                "sample",
+                "--progress",
+                "-o",
+                "original.tiff",
+            ])
+            .output()
+            .unwrap();
+        let log = String::from_utf8_lossy(&rejected.stderr);
+        assert_eq!(rejected.status.code(), Some(1), "{log}");
+        assert!(
+            log.contains(issue) && !log.contains("Received side"),
+            "{log}"
+        );
+        assert_eq!(fs::read(&destination).unwrap(), b"preserve");
+    }
+    let valid = support::client()
+        .current_dir(root)
+        .env("SCANNA_PAGE_BYTES", "0")
+        .env("SCANNA_PAGE_PIXELS", "0")
+        .args([
+            "--page-bytes",
+            "4294967296",
+            "scan",
+            "--device",
+            "sample",
+            "--page-pixels",
+            "18446744073709551615",
+            "-o",
+            "valid.tiff",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        valid.status.success(),
+        "{}",
+        String::from_utf8_lossy(&valid.stderr)
+    );
+    assert_eq!(
+        ImportBatch::from_paths(vec![root.join("valid.tiff")])
+            .pages
+            .len(),
+        1
+    );
+}
