@@ -145,3 +145,30 @@ fn the_scan_limit_applies_within_a_multipage_response_and_releases_the_feeder() 
         Some(scanna::ScanLimitExceeded::Sides(ceiling.sides))
     );
 }
+
+#[test]
+fn airscan_rejects_an_oversized_png_before_reading_its_incomplete_pixels() {
+    let mut buffer = Cursor::new(Vec::new());
+    image::DynamicImage::new_luma16(1024, 513)
+        .write_to(&mut buffer, image::ImageFormat::Png)
+        .unwrap();
+    let mut data = buffer.into_inner();
+    let start = data.windows(4).position(|chunk| chunk == b"IDAT").unwrap();
+    data.truncate(start + 4);
+    assert!(image::load_from_memory(&data).is_err());
+    let (request, server) = serve_document(data, release);
+    let limit = scanna::ScanLimits {
+        mebibytes: 1.try_into().unwrap(),
+        ..Default::default()
+    };
+    let events = ScanPreview::new(|_| panic!("The body is incomplete"))
+        .with_limits(limit)
+        .on_page(|_| panic!("Unexpected page"));
+    let report = scanner::acquire(request, Arc::default(), events).unwrap();
+    server.join().unwrap();
+    assert!(report.batch.pages.is_empty() && report.batch.failures.is_empty());
+    assert_eq!(
+        report.issue.unwrap().scan_limit(),
+        Some(scanna::ScanLimitExceeded::Decoded(limit.mebibytes))
+    );
+}

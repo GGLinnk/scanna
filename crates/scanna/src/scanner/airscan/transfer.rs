@@ -190,32 +190,45 @@ pub(in crate::scanner) fn acquire(
                 .limit(MAX_PAGE_BYTES)
                 .read_to_vec()?;
             wait.check_body()?;
-            let outcome = ImportBatch::visit_encoded(&bytes, "Scan", |mut page| {
-                let number = preview.received(&result.batch) + 1;
-                let precision = check_precision(color, &page, number);
-                page.begin_capture(number);
-                if let Some(dpi) = request.resolution {
-                    page.set_dpi(Some([dpi as f32; 2]));
+            let outcome = crate::document::decode::visit_encoded(
+                &bytes,
+                "Scan",
+                |size| preview.check_decoded(size),
+                |mut page| {
+                    let number = preview.received(&result.batch) + 1;
+                    let precision = check_precision(color, &page, number);
+                    page.begin_capture(number);
+                    if let Some(dpi) = request.resolution {
+                        page.set_dpi(Some([dpi as f32; 2]));
+                    }
+                    preview.update(|| Some((page.preview(), page.dimensions())));
+                    if let Err(error) = preview.accept(&mut result.batch, page) {
+                        result.issue = Some(error);
+                        return ControlFlow::Break(Ok(()));
+                    }
+                    // Keep the received face even if the scanner silently changed its mode.
+                    if precision.is_err()
+                        || !input.source.feeder
+                        || request.at_limit(preview.received(&result.batch))
+                        || cancel.load(Ordering::Relaxed)
+                    {
+                        ControlFlow::Break(precision)
+                    } else {
+                        ControlFlow::Continue(())
+                    }
+                },
+            );
+            match outcome {
+                Ok(ControlFlow::Continue(())) => {}
+                Ok(ControlFlow::Break(precision)) => {
+                    precision?;
+                    break;
                 }
-                preview.update(|| Some((page.preview(), page.dimensions())));
-                if let Err(error) = preview.accept(&mut result.batch, page) {
+                Err(ScannerError::Snapshot(error)) => return Err(error.into()),
+                Err(error) => {
                     result.issue = Some(error);
-                    return ControlFlow::Break(Ok(()));
+                    break;
                 }
-                // Keep the received face even if the scanner silently changed its mode.
-                if precision.is_err()
-                    || !input.source.feeder
-                    || request.at_limit(preview.received(&result.batch))
-                    || cancel.load(Ordering::Relaxed)
-                {
-                    ControlFlow::Break(precision)
-                } else {
-                    ControlFlow::Continue(())
-                }
-            })?;
-            if let ControlFlow::Break(precision) = outcome {
-                precision?;
-                break;
             }
             wait = PageWait::new(limits);
         }
