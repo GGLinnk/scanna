@@ -295,7 +295,10 @@ Apply them to the selection or the whole document to change existing pages.
 | Repeat | Wait for paper between feeder batches. |
 | Sheets | Set the number of sheets per batch or enter zero for **All**. Both sides of a duplex sheet count as one sheet. |
 | Batches | Set a limit or enter zero for **Any** to keep going until you finish. |
-| Cancel scan | Stop acquisition and keep completed pages. |
+| Finish series | End the series between scans. |
+| Finish after scan | Complete the current flatbed scan and end the series. |
+| Finish after batch | Complete the current feeder batch and stop before the next request. |
+| Cancel scan | Interrupt the transfer and keep completed sides for review. |
 | Group selection | Assign a name to marked pages or the current page. |
 | Export by group | Save each group separately, retaining the relative order of its pages. |
 | Protect PDF | Enter a password twice and optionally include searchable text. |
@@ -320,7 +323,27 @@ When the transfer ends, navigation returns to the document.
 A scanner bed preview adds no pages.
 The series counter tracks scans and retained pages separately.
 One scanned spread can add two pages and one blank side can leave no pages after cleanup.
-Press Escape or choose **Cancel scan** to stop and keep completed sides.
+### Finish or interrupt a series
+
+Press `Ctrl+Enter` in the main window to finish.
+
+During a transfer, **Last scan** or **Last batch** confirms that Scanna will stop after this request.
+
+An empty feeder ends the series without adding a batch.
+
+Automatic saving still applies to a completed flatbed series or feeder batch.
+
+To interrupt the transfer instead, press Escape or choose **Cancel scan**.
+
+You can still cancel after asking to finish.
+
+Scanna keeps completed sides for review and skips automatic saving of the interrupted work.
+
+If the flatbed reports that it is busy, the timer pauses.
+
+After the scanner becomes available, **Scan now** retries once and leaves the timer paused.
+
+Choose **Resume** to restart the countdown.
 
 ### Go to a page
 
@@ -578,6 +601,9 @@ Between scans or feeder batches, select **Change…** beside **Next group**.
 You can also press `Ctrl+Shift+J` or choose **Scan > Change next group**.
 Opening the window pauses a running timer.
 
+While you edit the group, the main window keeps the document available and prevents a scan under the previous name.
+
+
 Type a name or press `Alt+G` to open **Existing groups**.
 Use the arrow keys to highlight a name and Enter to copy it into the field.
 Escape dismisses the list without changing the draft.
@@ -669,7 +695,7 @@ The previous **Page** keys for image tools and **Scan** keys for virtual scanner
 | `Ctrl+Shift+J` | Change the next group with the timer paused, also available through `Alt+S` then `G`. |
 | `Ctrl+Shift+L` | Pause or resume the timer, also available through `Alt+S` then `T`. |
 | `Enter` | Advance the series once. |
-| `Ctrl+Enter` | Finish a series. |
+| `Ctrl+Enter` | Finish the series after any scan or batch in progress. |
 | `F5` | Refresh devices. |
 | `Ctrl+A` | Select all pages. |
 | `Ctrl+Shift+A` | Select pages by number or side, also available through `Alt+E` then `P`. |
@@ -1132,8 +1158,14 @@ An empty feeder check consumes no batch.
 | `group NAME` then Enter | Assign one name to every future page and pause the timer. |
 | `ungroup` then Enter | Clear incoming names on all future pages and pause the timer. |
 | `source` then Enter | Keep each future page's own group and pause the timer. |
-| `q` then Enter | Finish early and save completed pages. |
+| `q` then Enter | Finish after the current scan or batch and save completed pages. |
 | Ctrl+C | Interrupt the job and return status 130 after recovery. |
+
+If you send `q` during a transfer, Scanna reads it between acquisitions.
+
+A completed feeder batch keeps its groups and output settings.
+
+Use Ctrl+C for immediate interruption and recovery.
 
 Use `scan --progress` or set `SCANNA_PROGRESS=true` to follow a job on standard error.
 For example, the first message from the sample scanner reads `Received side 1 (1320 x 820 px).`
@@ -2411,7 +2443,16 @@ In an editor, call `ScanSeries::tag` on new pages before adding them to the docu
 After edits, pass the whole document to `ScanSeries::recount` to update the page count without changing the timer.
 Call `finish_capture` once per successful flatbed scan or nonempty feeder batch.
 If another scan is allowed, call `schedule_next` and use `remaining`, `pause` and `resume` to control the countdown.
-An empty feeder poll only needs `schedule_next`.
+An empty feeder poll only needs `schedule_next` while the series continues.
+
+Call `ScanSeries::finish_after_current` during a transfer to stop after it without changing the configured limit.
+
+Process a successful result as usual and count it once with `finish_capture`.
+
+If `finish_requested` is true on an empty feeder poll, end the series without counting a batch.
+
+A pending finish leaves the timer idle and preserves the normal recovery path for an interrupted transfer.
+
 Use `ScanProfile::process_into` to keep completed regions if a later page fails.
 Use `ExportFormat::write_recovered` to save a partial document without replacing a previous file.
 After an export error, `ScanProfile::recover_after_failure` takes the processed pages, the optional original file path and the original password.
