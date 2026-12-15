@@ -38,6 +38,7 @@ The historical hosted runs below used revision `6fe05f1`.
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --airscan target/airscan` | Check duplex acquisition, page turns and undo on four simulated faces on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --batch-report target/reports` | Exercise partial grouped export and retry on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --save-conflict target/conflicts` | Verify file conflicts and concurrent edits on a private display. |
+| `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --file-groups target/file-groups` | Change groups between four file scans on a private display and check the eight pages. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --histogram target/histogram` | Check two crops, exact levels, shortcuts and centering on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --page-orientation target/orientation` | Check a mixed series, both target directions, undo and PDF output on a private display. |
 | `cargo run --manifest-path Cargo.toml --release --locked -p scanna-app --example verify_desktop -- --isolated-desktop --page-copies target/copies` | Verify saved images at each manual pause on a private display. |
@@ -136,6 +137,110 @@ The script opens the two text export destinations with `Alt+F` followed by `B` o
 It verifies [correction, restoration and undo](#applying-and-restoring-corrections) before the final crop undo.
 The script also checks that a window stays where the operator moved it.
 A missing position is reported separately on desktops that restrict positioning.
+
+## Local verification for 0.2.45
+
+### File groups during a series
+
+The Ubuntu console read a two-page TIFF at 254 dpi with the groups **Original A** and **Original B**.
+Each run saved the result with `--keep-tiff-groups` and reopened it with `scanna groups`.
+
+| Input to the file scanner | 0.2.44 | 0.2.45 |
+| --- | --- | --- |
+| Full pages | Original A, Original B | Original A, Original B |
+| Crop the first 5 by 5 mm of each page | Both names lost | Original A, Original B |
+| Assign April on scan one and send `ungroup` before scan two | April, April, Original A, Original B | April, April, ungrouped, ungrouped |
+
+The [library checks](../crates/scanna/tests/series.rs) round trip the three choices through a saved profile.
+The [console checks](../apps/scanna/tests/commands/tiff_groups.rs) cover profile overrides, conflicting options, duplex regions and an early stop.
+
+The [native scenario](../apps/scanna/examples/verify_desktop/file_groups.rs) scanned one TIFF four times with a 60-second countdown.
+`Ctrl+Shift+J` opened **Group for next scans**.
+The timer stayed paused after each change.
+Enter advanced one scan.
+
+| Capture | Action | First page | Second page |
+| --- | --- | --- | --- |
+| 1 | Start with **Use file groups** | Orders | April |
+| 2 | Clear the checkbox with `Alt+F` and apply with `Alt+A` | Ungrouped | Ungrouped |
+| 3 | Enter one name and apply | Café, Lyon | Café, Lyon |
+| 4 | Restore **Use file groups** and apply | Orders | April |
+
+All eight pages retained their expected groups.
+Importing the TIFF never enabled sharing those names in a new file.
+
+### File scanner layout
+
+At 880 by 580 points the original panel showed **Delay** and **Scans** with their fields below the visible area.
+Removing the redundant series heading on compact file sources brought both fields above the actions.
+The [layout checks](../apps/scanna/src/desktop/layout/tests.rs) covered light and dark themes at 100%, 125%, 150% and 200%.
+
+| Private display | Main window in points | Child in points | Largest center offset in three openings |
+| --- | --- | --- | ---: |
+| Ubuntu X11, light, 100% | 880 by 580 | 464 by 264 | 0 pixels |
+| Ubuntu X11, dark, 150% | 1220 by 780 | 464 by 264 | 0 pixels |
+| Windows, dark, 100% | 1220 by 780 | 464 by 264 | 0 pixels |
+
+The sampled initials in the group, timing and action rows differed in vertical center by at most 0.34 points.
+The lowest sampled text contrast was 7.09 to 1 in the light theme and 8.6 to 1 in the dark theme.
+The wider frames preceded the compact spacing fix and the change to **Full page** for file sources.
+The compact frame includes both changes.
+
+### Portable group exports
+
+Each of the four packaged programs scanned a synthetic duplex TIFF at 150 dpi.
+The job split a 10 by 10 mm area on each side into two regions.
+It stopped after four of five captures and kept 16 regions.
+The input file stayed byte-identical.
+
+| Capture | Group choice | Groups in reading order |
+| --- | --- | --- |
+| 1 | Default | Café, Café, April, April |
+| 2 | `ungroup` | Four ungrouped regions |
+| 3 | `group Été 2026` | Four regions in Été 2026 |
+| 4 | `source` | Café, Café, April, April |
+
+Pillow compared each region with its source pixels and checked the recorded side.
+The two regions measured 30 by 59 and 29 by 59 pixels.
+All 128 comparisons passed across the grouped and ordinary copies.
+The ordinary copies contained no group tags.
+
+Each program also selected **Café**, turned the page 90 degrees, cropped it and turned it another 270 degrees before recognition.
+MuPDF read the Windows files and Poppler inspected all eight PDFs.
+All 96 expected word boxes contained ink.
+The document number appeared once in each file.
+
+| Image in the PDF | Extracted text |
+| --- | --- |
+| 1188 by 820 pixels | All 12 words and an extra hyphen |
+| 1188 by 615 pixels | Exactly the 12 expected words |
+
+The [sample scanner](../crates/scanna/src/scanner/sample.rs) prints a blue bar on the front to identify the side.
+The bar covered 96.1% of the extra hyphen's bounding box.
+Cropping out the mark removed the extra character.
+
+### Local checks for 0.2.45
+
+| Configuration | Windows x64 | Ubuntu x64 under WSL |
+| --- | ---: | ---: |
+| Workspace with all features | 651 | 634 |
+| Console | 141 | 140 |
+| Driver checks | 1 | 10 |
+| Total | 793 | 784 |
+
+Each case counts once per configuration.
+Formatting, strict Clippy and public and private documentation passed.
+macOS ARM64 passed cross-target Clippy only.
+
+Rust 1.100.1 resolved the latest stable versions of all 48 direct dependencies with stable releases in the refreshed index.
+Only `rustls-rustcrypto` required a prerelease at `0.1.0-pre.0`.
+The Wayland dependency still requires `quick-xml` 0.41 alongside Scanna's 0.42.
+
+Both ZIP archives and the unsigned MSIX passed decompression and SHA-256 checks.
+The Windows SDK unpacked the MSIX without installing or registering it.
+All 1316 blocks matched across 11 entries.
+
+The file scenario leaves physical devices, native macOS and Wayland placement unverified for this version.
 
 ## Local verification for 0.2.44
 
@@ -1752,7 +1857,7 @@ Coverage is tracked per behavior and does not imply compatibility with another a
 
 | Reference | Scanna behavior | Verification or gap |
 | --- | --- | --- |
-| [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) cover order and polling. [Group changes](#changing-the-next-group) cover future scans. [Duplex groups](#duplex-groups) verify face order after blank removal. [Back rotation](#turning-duplex-backs) covers separate feeder batches and marked pages. [Blank backs](#skipping-blank-backs) checks filtering and review while preserving fronts. [Recorded sides](#recorded-sheet-sides) covers edited stacks and repeated TIFF filtering. [Interruption checks](#interrupted-scan-feedback) verify the last received regions. |
+| [ScanPro acquisition](https://github.com/mica-alex/ScanPro#scanpro) | Per-page callbacks, preview bands, blank removal, duplex, repeated jobs and concurrent recognition | [Sample tests](../crates/scanna/tests/sample.rs) cover order and polling. [File groups](#file-groups-during-a-series) and [group changes](#changing-the-next-group) cover future scans. [Duplex groups](#duplex-groups) verify face order after blank removal. [Back rotation](#turning-duplex-backs) covers separate feeder batches and marked pages. [Blank backs](#skipping-blank-backs) checks filtering and review while preserving fronts. [Recorded sides](#recorded-sheet-sides) covers edited stacks and repeated TIFF filtering. [Interruption checks](#interrupted-scan-feedback) verify the last received regions. |
 | [ScanPro editing](https://github.com/mica-alex/ScanPro#scanpro) | Insert, rescan, rotate, group, rearrange, remove, undo and redo | [Book spreads](#book-spreads-and-numbered-crops), [scan placement](#scan-insertion-and-replacement) and [selection moves](#moving-pages) exercise edits and retained pages. |
 | [ScanPro orientation](https://github.com/mica-alex/ScanPro#scanpro) | Combine portrait and landscape pages and respect manual corrections during automatic orientation | [Target directions](#choosing-portrait-or-landscape) cover one-click changes and reversible orientation. [Mixed orientation checks](#manual-turns-on-mixed-pages) cover rotation, crop order, accessible captions and independent checks of searchable PDF output. |
 | [ScanPro output](https://github.com/mica-alex/ScanPro#scanpro) | Direct and automatic filing, filename preview, formatted dates, group limits and extra formats | [Workflow tests](../crates/scanna/tests/workflow.rs) check traversal, collisions, grouping, date extraction and preview accuracy. [Command tests](../apps/scanna/tests/commands.rs) verify refusal to overwrite before acquisition. [Grouped export reports](#grouped-export-reports) cover filenames after a collision. |
