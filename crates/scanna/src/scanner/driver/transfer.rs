@@ -127,7 +127,8 @@ impl Transfer {
             }
             if let Some(start) = stopping {
                 if Instant::now().duration_since(start) >= grace {
-                    report.issue = Some(self.call.expired("stop the scan"));
+                    let blocked = self.call.expired("stop the scan");
+                    report.issue.get_or_insert(blocked);
                     report.canceled = cancel.load(Ordering::Acquire);
                     return Ok(report);
                 }
@@ -141,13 +142,22 @@ impl Transfer {
             }
             let result = match self.call.messages.recv_timeout(POLL) {
                 Ok(Event::Frame(frame, receipt)) => {
-                    preview.publish_frame(frame);
+                    if report.issue.is_none() {
+                        preview.publish_frame(frame);
+                    }
                     self.acknowledge(cancel, receipt);
                     progress = Instant::now();
                     continue;
                 }
                 Ok(Event::Page(page, receipt)) => {
-                    preview.accept(&mut report.batch, *page);
+                    if report.issue.is_none()
+                        && let Err(error) = preview.accept(&mut report.batch, *page)
+                    {
+                        // Signal the driver before releasing its receipt. Preserve the caller's flag.
+                        report.issue = Some(error);
+                        self.stop.store(true, Ordering::Release);
+                        stopping.get_or_insert_with(Instant::now);
+                    }
                     self.acknowledge(cancel, receipt);
                     progress = Instant::now();
                     continue;
@@ -160,10 +170,18 @@ impl Transfer {
             match result {
                 Ok(done) => {
                     report.batch.failures = done.batch.failures;
-                    report.batch.pages.extend(done.batch.pages);
-                    report.issue = done.issue;
-                    report.canceled |= done.canceled && !timed_out;
+                    if report.issue.is_none() {
+                        for page in done.batch.pages {
+                            if let Err(error) = preview.accept(&mut report.batch, page) {
+                                report.issue = Some(error);
+                                return Ok(report);
+                            }
+                        }
+                        report.issue = done.issue;
+                        report.canceled |= done.canceled && !timed_out;
+                    }
                 }
+                Err(_) if report.issue.is_some() => return Ok(report),
                 Err(error) if !timed_out && preview.received(&report.batch) == 0 => {
                     return Err(error);
                 }

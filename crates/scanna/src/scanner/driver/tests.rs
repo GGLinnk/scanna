@@ -90,11 +90,11 @@ fn stalled_duplex_keeps_both_faces_and_cannot_reach_the_caller_again() {
     let report = transfer(&cancel, preview, IDLE, GRACE, move |stop, events| {
         let mut batch = ImportBatch::default();
         for name in ["Front", "Back"] {
-            events.accept(&mut batch, page(name));
+            events.accept(&mut batch, page(name)).unwrap();
         }
         wait.recv_timeout(LIMIT).unwrap();
         assert!(stop.load(Ordering::Acquire));
-        events.accept(&mut batch, page("Late"));
+        events.accept(&mut batch, page("Late")).unwrap();
         events.update(|| Some((image::RgbaImage::new(1, 1), [1, 1])));
         late.send(events).unwrap();
         Ok(Acquisition::default())
@@ -118,7 +118,9 @@ fn stalled_duplex_keeps_both_faces_and_cannot_reach_the_caller_again() {
     release.send(()).unwrap();
     let retained = returned.recv_timeout(LIMIT).unwrap();
     wait_for_count(0);
-    retained.accept(&mut ImportBatch::default(), page("Released"));
+    retained
+        .accept(&mut ImportBatch::default(), page("Released"))
+        .unwrap();
     assert_eq!(observed.load(Ordering::Relaxed), 2);
     assert_eq!(pages[1].render().unwrap().width(), 24);
 }
@@ -132,7 +134,9 @@ fn an_ignored_stop_holds_the_device_until_the_driver_returns() {
     let reservation = Reservation::claim("cancel-and-retry").unwrap();
     let preview = ScanPreview::new(|_| {}).on_page(move |_| clicked.store(true, Ordering::Release));
     let report = super::acquire(reservation, &cancel, preview, move |stop, events| {
-        events.accept(&mut ImportBatch::default(), page("Received"));
+        events
+            .accept(&mut ImportBatch::default(), page("Received"))
+            .unwrap();
         assert!(stop.load(Ordering::Acquire));
         wait.recv_timeout(LIMIT).unwrap();
         Ok(Acquisition::default())
@@ -159,7 +163,9 @@ fn cooperative_timeout_differs_from_cancel_and_a_waiting_consumer_is_not_idle() 
     let cancel = AtomicBool::new(false);
     let slow = ScanPreview::new(|_| {}).on_page(|_| thread::sleep(IDLE + GRACE));
     let report = transfer(&cancel, slow, IDLE, GRACE, |stop, events| {
-        events.accept(&mut ImportBatch::default(), page("Slow observer"));
+        events
+            .accept(&mut ImportBatch::default(), page("Slow observer"))
+            .unwrap();
         assert!(!stop.load(Ordering::Acquire));
         Ok(Acquisition::default())
     })
@@ -174,7 +180,9 @@ fn cooperative_timeout_differs_from_cancel_and_a_waiting_consumer_is_not_idle() 
             assert!(start.elapsed() < LIMIT);
             thread::sleep(Duration::from_millis(5));
         }
-        events.accept(&mut ImportBatch::default(), page("Final"));
+        events
+            .accept(&mut ImportBatch::default(), page("Final"))
+            .unwrap();
         Ok(Acquisition {
             canceled: true,
             ..Default::default()
@@ -200,7 +208,9 @@ fn direct_input_renews_the_deadline_even_if_no_preview_can_be_drawn() {
                 events.update(|| None);
                 assert!(!stop.load(Ordering::Acquire));
             }
-            events.accept(&mut ImportBatch::default(), page("Complete"));
+            events
+                .accept(&mut ImportBatch::default(), page("Complete"))
+                .unwrap();
             Ok(Acquisition::default())
         },
     )
@@ -266,4 +276,39 @@ fn busy_queries_pre_canceled_jobs_and_setup_errors_keep_their_own_result() {
         Err(ScannerError::SourceMissing)
     ));
     assert_eq!(DriverTimeouts::current(), DriverTimeouts::default());
+}
+
+#[test]
+fn the_page_that_crosses_the_limit_stops_the_local_driver_before_its_next_request() {
+    let ceiling = crate::ScanLimits {
+        sides: 1.try_into().unwrap(),
+        ..Default::default()
+    };
+    let (observed, received) = mpsc::channel();
+    let mut preview = ScanPreview::new(|_| {})
+        .with_limits(ceiling)
+        .on_page(move |page| observed.send(page.name().to_owned()).unwrap());
+    preview.begin_transfer();
+    let cancel = AtomicBool::new(false);
+    let report = transfer(&cancel, preview, LIMIT, LIMIT, |stop, events| {
+        let mut batch = ImportBatch::default();
+        events.accept(&mut batch, page("Front"))?;
+        assert!(!stop.load(Ordering::Acquire));
+        events.accept(&mut batch, page("Back"))?;
+        assert!(stop.load(Ordering::Acquire));
+        // Some drivers report a final pending side even after acknowledging a stop.
+        events.accept(&mut batch, page("Late"))?;
+        Ok(Acquisition {
+            canceled: true,
+            ..Default::default()
+        })
+    })
+    .unwrap();
+    assert_eq!(received.try_iter().collect::<Vec<_>>(), ["Front"]);
+    assert!(!cancel.load(Ordering::Acquire) && !report.canceled);
+    assert_eq!(report.batch.pages.len(), 1);
+    assert_eq!(
+        report.issue.unwrap().scan_limit(),
+        Some(crate::ScanLimitExceeded::Sides(ceiling.sides))
+    );
 }
